@@ -3341,3 +3341,7 @@ cleanup-group-merged = Gemergt ({ $count })
 cleanup-group-gone = Auf dem Remote gelöscht ({ $count })
 cleanup-group-stale = Keine neuen Commits ({ $count })
 cleanup-no-match = Kein Branch passt zum Filter.
+repo-core-incomplete-parked-archive = { $count ->
+        [one] Ein Beiseitelegen wurde unterbrochen, bevor sein Archiv vollständig war. Der Merge wurde nie aus dem Arbeitsverzeichnis entfernt, es geht also nichts verloren. Die Reste können entfernt werden: der Ordner { $path } und die Ref { $ref }.
+       *[other] { $count } Beiseitelegen wurden unterbrochen, bevor ihre Archive vollständig waren. Ihre Merges wurden nie aus dem Arbeitsverzeichnis entfernt, es geht also nichts verloren. Die Reste können entfernt werden, zuerst der Ordner { $path } und die Ref { $ref }.
+    }

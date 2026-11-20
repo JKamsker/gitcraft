@@ -3338,3 +3338,7 @@ cleanup-group-merged = Merged ({ $count })
 cleanup-group-gone = Deleted on the remote ({ $count })
 cleanup-group-stale = No recent commits ({ $count })
 cleanup-no-match = No branch matches the filter.
+repo-core-incomplete-parked-archive = { $count ->
+        [one] A put-aside was interrupted before its archive was complete. The merge was never cleared from the worktree, so nothing is lost. Its leftovers can be removed: the folder { $path } and the ref { $ref }.
+       *[other] { $count } put-asides were interrupted before their archives were complete. Their merges were never cleared from the worktree, so nothing is lost. Their leftovers can be removed, the first being the folder { $path } and the ref { $ref }.
+    }
