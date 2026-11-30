@@ -120,8 +120,11 @@ pub(super) fn parents(files: &[PathBuf]) -> Vec<PathBuf> {
         })
         .collect()
 }
-pub(super) fn changed(files: &[PathBuf], path: &Path) -> bool {
-    contains(files, path) || files.iter().any(|file| covers(file, path))
+/// Whether an event at `path` changes one of `files`. A folder above one counts only when it is
+/// made, removed or renamed (`structural`): Windows says a folder changed whenever anything in
+/// it did, and `.git` holds the repository's own config, so git's every read would reload all.
+pub(super) fn changed(files: &[PathBuf], path: &Path, structural: bool) -> bool {
+    contains(files, path) || (structural && files.iter().any(|file| covers(file, path)))
 }
 pub(super) fn contains(files: &[PathBuf], path: &Path) -> bool {
     let wanted = key(path);
@@ -173,6 +176,16 @@ mod tests {
         assert!(covers(&config, dir.path()));
         assert!(!covers(&dir.path().with_extension("sibling"), dir.path()));
         assert!(!contains(&[config], &dir.path().join("other")));
+        Ok(())
+    }
+    #[test]
+    fn a_folder_above_a_config_counts_only_when_made_removed_or_renamed() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let config = dir.path().join(".git/config");
+        let files = std::slice::from_ref(&config);
+        assert!(changed(files, &config, false));
+        assert!(changed(files, &dir.path().join(".git"), true));
+        assert!(!changed(files, &dir.path().join(".git"), false));
         Ok(())
     }
 }
