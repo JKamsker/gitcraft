@@ -3821,7 +3821,7 @@
     },
     "changes": {
       "domains": 14,
-      "exported": 100
+      "exported": 101
     },
     "conflicts": {
       "domains": 11,
@@ -3833,7 +3833,7 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 137
+      "exported": 140
     },
     "doctor": {
       "domains": 8,
@@ -3882,7 +3882,7 @@
     },
     "rewrite": {
       "domains": 14,
-      "exported": 119
+      "exported": 121
     },
     "runtime": {
       "domains": 5,

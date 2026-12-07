@@ -11,6 +11,7 @@ use super::select::{Hit, Side, TextSel, copy_selection, drag_selection, scroll_s
 use super::{DiffData, Kind, LINE_H, MAP_W, MARK_W, NUM_W, Pick, hunk_changes};
 use crate::git::Area;
 use crate::pull_request::DiffSide;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::find::{Find, Hit as FoundHit, Seen};
 use crate::repo::pr_review::{
     DiffReview, LineTarget, PrAct, paint_gutter_mark, target_of, unified_spot,
@@ -406,10 +407,12 @@ impl<'a> Rows<'a> {
                 sel.as_ref(),
                 &self.view.chosen,
             )
-            .map(|p| Action::LineHistory {
-                path: p.path,
-                at: p.at,
-                range: p.range,
+            .map(|p| {
+                Action::FileView(FileViewAct::LineHistory {
+                    path: p.path,
+                    at: p.at,
+                    range: p.range,
+                })
             })
         };
         let picks = std::mem::take(&mut self.picks);

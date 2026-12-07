@@ -10,6 +10,7 @@ use egui::{Color32, RichText, Sense, Stroke, Ui};
 use super::{AbsorbEditor, Match};
 use crate::icons;
 use crate::repo::diff::Kind;
+use crate::repo::surgery::SurgeryAct;
 use crate::repo::surgery::split::Look;
 use crate::repo::{Action, RepoTab, short, widgets};
 use crate::theme::{self, Tokens};
@@ -67,7 +68,7 @@ fn header(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Action>) {
                     )
                     .clicked()
                     {
-                        acts.push(Action::CloseAbsorb);
+                        acts.push(Action::Surgery(SurgeryAct::CloseAbsorb));
                     }
                 });
             });
@@ -93,7 +94,7 @@ fn footer(ui: &mut Ui, t: &Tokens, editor: &mut AbsorbEditor, idle: bool, acts: 
                         &[("count", (n).into())],
                     );
                     if widgets::primary_button(ui, &label, free, 160.0).clicked() {
-                        acts.push(Action::RunAbsorb);
+                        acts.push(Action::Surgery(SurgeryAct::RunAbsorb));
                     }
                     if ui
                         .add_enabled(
@@ -114,13 +115,13 @@ fn footer(ui: &mut Ui, t: &Tokens, editor: &mut AbsorbEditor, idle: bool, acts: 
                 )
                 .clicked()
                 {
-                    acts.push(Action::CheckAbsorb);
+                    acts.push(Action::Surgery(SurgeryAct::CheckAbsorb));
                 }
                 if ui
                     .button(crate::i18n::text("repo-workflows-surgery-footer-19766ed6"))
                     .clicked()
                 {
-                    acts.push(Action::CloseAbsorb);
+                    acts.push(Action::Surgery(SurgeryAct::CloseAbsorb));
                 }
                 if editor.git_absorb
                     && ui
@@ -133,7 +134,7 @@ fn footer(ui: &mut Ui, t: &Tokens, editor: &mut AbsorbEditor, idle: bool, acts: 
                         .on_hover_text(crate::i18n::text("repo-workflows-surgery-footer-605de48c"))
                         .clicked()
                 {
-                    acts.push(Action::RunGitAbsorb);
+                    acts.push(Action::Surgery(SurgeryAct::RunGitAbsorb));
                 }
                 if editor.busy {
                     ui.add(crate::spinner::Spinner::new());

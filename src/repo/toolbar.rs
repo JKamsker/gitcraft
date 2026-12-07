@@ -7,6 +7,7 @@ mod operation_progress;
 #[path = "core_seams/repository_toolbar.rs"]
 mod repository_toolbar;
 
+use crate::repo::file_comparison::ComparisonAct;
 use crate::repo::terminals::TerminalAct;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -108,7 +109,7 @@ impl RepoTab {
                     ),
                 ] {
                     if ui.button(label).clicked() {
-                        acts.push(Action::OpenFileComparison(page));
+                        acts.push(Action::Comparison(ComparisonAct::Open(page)));
                         ui.close();
                     }
                 }

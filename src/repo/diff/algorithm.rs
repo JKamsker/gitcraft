@@ -3,6 +3,7 @@
 //! losing one's place.
 
 use crate::a11y::Named;
+use crate::repo::diff::DiffAct;
 use egui::Ui;
 
 use super::place::place_at;
@@ -96,7 +97,7 @@ pub(in crate::repo) fn algorithm_menu(
             ));
     }
     if picked != current {
-        acts.push(Action::SetDiffAlgorithm(picked));
+        acts.push(Action::Diff(DiffAct::Algorithm(picked)));
     }
 }
 

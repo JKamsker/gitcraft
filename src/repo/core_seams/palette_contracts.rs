@@ -1,15 +1,16 @@
 //! Stable public palette labels, hints and typed targets across feature owners.
 use super::*;
+use crate::repo::file_comparison::ComparisonAct;
 use crate::repo::{file_comparison, partial_stash, reflog, repository_tools, timeline};
 
 fn target(action: &Action) -> &'static str {
     use file_comparison::Page;
     use repository_tools::Act;
     match action {
-        Action::OpenFileComparison(Page::CodeMoves) => "moves",
-        Action::OpenFileComparison(Page::Migration) => "migration",
-        Action::OpenFileComparison(Page::Lens) => "staging",
-        Action::OpenFileComparison(Page::Matrix) => "matrix",
+        Action::Comparison(ComparisonAct::Open(Page::CodeMoves)) => "moves",
+        Action::Comparison(ComparisonAct::Open(Page::Migration)) => "migration",
+        Action::Comparison(ComparisonAct::Open(Page::Lens)) => "staging",
+        Action::Comparison(ComparisonAct::Open(Page::Matrix)) => "matrix",
         Action::RepositoryTools(Act::Deferred) => "deferred",
         Action::RepositoryTools(Act::Virtuals) => "virtuals",
         Action::RepositoryTools(Act::StateReceipts) => "receipts",

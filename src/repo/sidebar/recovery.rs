@@ -5,6 +5,7 @@ use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 use crate::icons;
 use crate::repo::pinned_sections::{Header, Sections};
 use crate::repo::reflog::{ReflogAct, Source};
+use crate::repo::working_drafts::DraftAct;
 use crate::repo::{Action, RepoTab};
 use crate::theme::Tokens;
 
@@ -59,7 +60,7 @@ impl RepoTab {
             acts.push(Action::OpenContentRecovery);
         }
         if ui.button(crate::i18n::text("repo-core-3475")).clicked() {
-            acts.push(Action::EarlierVersions);
+            acts.push(Action::Drafts(DraftAct::EarlierVersions));
         }
         let t = Tokens::get(ui.ctx());
         if ui.button(crate::i18n::text("repo-core-3476")).clicked() {

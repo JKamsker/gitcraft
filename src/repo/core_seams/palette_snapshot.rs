@@ -6,6 +6,12 @@
 //! Record again with `GITCRAFT_WRITE_PALETTE_SNAPSHOT=1` only for an intended palette change.
 use super::*;
 use crate::git::{Commit, StatusFile};
+use crate::repo::diff::DiffAct;
+use crate::repo::file_comparison::ComparisonAct;
+use crate::repo::file_view::FileViewAct;
+use crate::repo::rewrite::RewriteAct;
+use crate::repo::surgery::SurgeryAct;
+use crate::repo::working_drafts::DraftAct;
 use crate::repo::{DiffKey, DiffView, PaletteItem, PaletteRun};
 use std::sync::Arc;
 
@@ -18,18 +24,28 @@ const FIXTURE_PATH: &str = concat!(
 /// What an action is, named by its intent as it was declared before the families moved.
 fn moved(action: &Action) -> Option<String> {
     Some(match action {
-        Action::DiffCoverage(act) => format!("DiffCoverage({act:?})"),
-        Action::OpenFileComparison(page) => format!("OpenFileComparison({page:?})"),
-        Action::FileView { path, rev, tab } => format!("FileView({path:?}, {rev:?}, {tab:?})"),
-        Action::InteractiveRebase { onto, label } => {
+        Action::Diff(DiffAct::Coverage(act)) => format!("DiffCoverage({act:?})"),
+        Action::Comparison(ComparisonAct::Open(page)) => {
+            format!("OpenFileComparison({page:?})")
+        }
+        Action::FileView(FileViewAct::Open { path, rev, tab }) => {
+            format!("FileView({path:?}, {rev:?}, {tab:?})")
+        }
+        Action::Rewrite(RewriteAct::InteractiveRebase { onto, label }) => {
             format!("InteractiveRebase({onto:?}, {label:?})")
         }
-        Action::SavePatch { hash, summary } => format!("SavePatch({hash:?}, {summary:?})"),
-        Action::ApplyPatch => "ApplyPatch".into(),
-        Action::OpenSplit(hash) => format!("OpenSplit({hash:?})"),
-        Action::OpenMove(hash) => format!("OpenMove({hash:?})"),
-        Action::OpenAbsorb => "OpenAbsorb".into(),
-        Action::EarlierVersions => "EarlierVersions".into(),
+        Action::Rewrite(RewriteAct::SavePatch { hash, summary }) => {
+            format!("SavePatch({hash:?}, {summary:?})")
+        }
+        Action::Rewrite(RewriteAct::ApplyPatch) => "ApplyPatch".into(),
+        Action::Surgery(SurgeryAct::OpenSplit(hash)) => {
+            format!("OpenSplit({hash:?})")
+        }
+        Action::Surgery(SurgeryAct::OpenMove(hash)) => {
+            format!("OpenMove({hash:?})")
+        }
+        Action::Surgery(SurgeryAct::OpenAbsorb) => "OpenAbsorb".into(),
+        Action::Drafts(DraftAct::EarlierVersions) => "EarlierVersions".into(),
         _ => return None,
     })
 }

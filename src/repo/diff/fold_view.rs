@@ -7,6 +7,7 @@ use super::context::{STEP, Unfold};
 use super::paint::text_button;
 use super::{DiffData, Kind};
 use crate::repo::Action;
+use crate::repo::diff::DiffAct;
 use crate::theme::{self, Tokens};
 
 /// Room between the controls and the header's text, and between two controls.
@@ -101,7 +102,7 @@ pub(super) fn controls(
         let id = ui.id().with(("fold", i, label.as_str()));
         let (resp, at) = text_button(ui, right, y, label, t.accent, id);
         if resp.on_hover_text(*tip).clicked() {
-            acts.push(Action::DiffUnfold { gap: g, how: *how });
+            acts.push(Action::Diff(DiffAct::Unfold { gap: g, how: *how }));
         }
         right = at - GAP;
     }

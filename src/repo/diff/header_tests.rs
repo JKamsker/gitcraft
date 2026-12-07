@@ -1,5 +1,6 @@
 //! Responsive header regressions, with real egui hit targets and optional PNG evidence.
 use super::*;
+use crate::repo::diff::DiffAct;
 use egui_kittest::{Harness, kittest::Queryable};
 
 const PATH: &str = "src/repo/a-very-long-folder/another-long-folder/graph_view/readability-with-a-very-long-file-name.rs";
@@ -191,7 +192,9 @@ fn responsive_diff_overflow_keeps_algorithm_choices_and_keyboard_access()
     h.step();
     assert!(h.state().1.iter().any(|a| matches!(
         a,
-        Action::SetDiffAlgorithm(Some(crate::git::DiffAlgorithm::Histogram))
+        Action::Diff(DiffAct::Algorithm(Some(
+            crate::git::DiffAlgorithm::Histogram
+        )))
     )));
     evidence(&mut h, "diff-overflow-algorithm");
     Ok(())

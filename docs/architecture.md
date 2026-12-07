@@ -327,6 +327,13 @@ hid the panel. It changes the terminal owner, its tests and its tab strip, with
 **zero edits** to `RepoTab` fields, constructor, root action enum or dispatcher.
 The toolbar/key still toggles (and focuses an existing popout) as before.
 
+Issue #194 applies the same route to six older families: `DiffAct`, `ComparisonAct`,
+`FileViewAct`, `RewriteAct`, `SurgeryAct` and `DraftAct` each live in an `act.rs`
+of their feature, with the match that applies them. The root enum went from 227
+to 171 variants and the dispatcher from 463 to 341 lines; a new action of one of
+these families edits only its feature. A snapshot of the composed command palette
+(`core_seams/palette_snapshot.txt`) pins that the move changed no entry.
+
 The [results](architecture-results.json) and [validation evidence](validation/architecture-178.md)
 record the actual before/after metrics, source equivalence, local checks, timing
 smoke results and limitations. The owning boundary reduces four central state

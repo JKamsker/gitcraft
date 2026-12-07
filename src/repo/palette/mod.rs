@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use super::pull::PullMode;
 use super::toolbar::reveal_label;
 use super::{Action, Dialog, DiffKey, Refresh, RepoTab, ops};
+use crate::repo::rewrite::RewriteAct;
 
 /// One palette entry.
 pub(crate) struct PaletteItem {
@@ -252,7 +253,11 @@ impl RepoTab {
                 "changes",
                 Action::Key(crate::keymap::Command::Commit),
             ),
-            PaletteItem::action("Apply patch…", "patch", Action::ApplyPatch),
+            PaletteItem::action(
+                "Apply patch…",
+                "patch",
+                Action::Rewrite(RewriteAct::ApplyPatch),
+            ),
             PaletteItem::action("Undo", "history", Action::Undo),
             PaletteItem::action("Redo", "history", Action::Redo),
             PaletteItem::action("Stash changes", "stash", Action::Dialog(Dialog::stash())),

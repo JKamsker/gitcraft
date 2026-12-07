@@ -17,6 +17,7 @@ use egui::{RichText, Ui};
 use super::quick_edit::first_parents;
 use super::{Action, Dialog, OpKind, Refresh, RepoTab, abort_action, short};
 use crate::git::{self, Commit, InProgress};
+use crate::repo::rewrite::RewriteAct;
 use crate::theme::Tokens;
 pub(crate) use plan::Plan;
 pub(super) use plan::Stopped;
@@ -372,7 +373,7 @@ impl RepoTab {
     /// changes staged again.
     pub(super) fn abort_for(&self, state: InProgress) -> Action {
         match &self.fold.stopped {
-            Some(_) if state == InProgress::Rebase => Action::AbortFold,
+            Some(_) if state == InProgress::Rebase => Action::Rewrite(RewriteAct::AbortFold),
             _ => abort_action(state),
         }
     }

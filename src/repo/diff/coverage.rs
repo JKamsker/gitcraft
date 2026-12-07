@@ -11,6 +11,7 @@ use std::sync::Arc;
 use egui::{Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use super::{DiffData, Kind};
+use crate::repo::diff::DiffAct;
 use crate::repo::{Action, DiffKey, DiffView, RepoTab, widgets};
 use crate::settings::Settings;
 use crate::theme::Tokens;
@@ -160,7 +161,7 @@ pub(super) fn request(view: &DiffView, on: bool, acts: &mut Vec<Action>) {
         && applies(&view.key)
         && view.coverage.asked != Some(view.data_request)
     {
-        acts.push(Action::DiffCoverage(CoverageAct::Load));
+        acts.push(Action::Diff(DiffAct::Coverage(CoverageAct::Load)));
     }
 }
 
@@ -193,7 +194,7 @@ pub(super) fn control(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Action>) {
         widgets::active_underline(ui, b.rect, t.accent);
     }
     if b.clicked() {
-        acts.push(Action::DiffCoverage(CoverageAct::Toggle));
+        acts.push(Action::Diff(DiffAct::Coverage(CoverageAct::Toggle)));
     }
 }
 

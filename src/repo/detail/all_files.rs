@@ -7,6 +7,7 @@ use egui::Ui;
 
 use crate::git::{ChangedFile, CommitDetail};
 use crate::repo::file_view::FileTab;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::widgets::{self, RowExtra};
 use crate::repo::{Action, RepoTab, branch_tree};
 use crate::settings::Settings;
@@ -160,11 +161,11 @@ impl RepoTab {
                             locks,
                         );
                         if r.row.clicked() {
-                            acts.push(Action::FileView {
+                            acts.push(Action::FileView(FileViewAct::Open {
                                 path: path.clone(),
                                 rev: Some(detail.hash.clone()),
                                 tab: FileTab::File,
-                            });
+                            }));
                         }
                     },
                 )

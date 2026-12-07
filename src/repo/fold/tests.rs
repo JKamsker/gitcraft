@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::Plan;
 use crate::git::{self, InProgress};
+use crate::repo::rewrite::RewriteAct;
 use crate::repo::{Action, Dialog, Msg, RepoTab};
 
 /// A repository with a root commit and `n` more, commit `i` adding `f{i}.txt` with `i` in it.
@@ -141,7 +142,7 @@ fn fold(
     assert!(plan.is_ok(), "{plan:?}");
     let mut plan = plan.ok()?;
     plan.keep_fixup = keep;
-    tab.apply(Action::RunFold(Box::new(plan)), ctx);
+    tab.apply(Action::Rewrite(RewriteAct::RunFold(Box::new(plan))), ctx);
     finish(tab, ctx)
 }
 
@@ -183,7 +184,7 @@ fn a_commit_made_since_the_dialog_stops_the_fold() {
     let since = git::head(&dir);
     assert!(read.is_ok(), "{read:?}");
     let Ok(read) = read else { return };
-    tab.apply(Action::RunFold(Box::new(read)), &ctx);
+    tab.apply(Action::Rewrite(RewriteAct::RunFold(Box::new(read))), &ctx);
     let result = finish(&mut tab, &ctx);
     assert!(matches!(result, Some(Err(_))), "{result:?}");
     assert_eq!(git::head(&dir), since);
@@ -274,7 +275,7 @@ fn the_dialog_runs_the_fold_it_shows() {
     };
     let ran = |acts: &[Action]| {
         acts.iter().find_map(|a| match a {
-            Action::RunFold(plan) => Some(plan.keep_fixup),
+            Action::Rewrite(RewriteAct::RunFold(plan)) => Some(plan.keep_fixup),
             _ => None,
         })
     };

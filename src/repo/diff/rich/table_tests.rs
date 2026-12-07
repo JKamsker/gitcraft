@@ -3,6 +3,7 @@
 use super::table::{self, Change};
 use super::table_view::{Item, layout};
 use super::*;
+use crate::repo::diff::DiffAct;
 
 fn sides(old: &str, new: &str) -> Sides {
     Sides {
@@ -294,10 +295,10 @@ fn a_table_from_a_repository_and_the_grid() -> Result<(), String> {
     harness.run();
     assert!(acts.borrow().iter().any(|a| matches!(
         a,
-        Action::DiffGoToLine {
+        Action::Diff(DiffAct::GoToLine {
             old: None,
             new: Some(3)
-        }
+        })
     )));
     Ok(())
 }

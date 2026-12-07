@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::diff::DiffAct;
 
 impl Rows<'_> {
     pub(super) fn moved_button(&self, ui: &mut Ui, rect: Rect, i: usize, acts: &mut Vec<Action>) {
@@ -57,7 +58,7 @@ impl Rows<'_> {
             .on_hover_text(crate::i18n::text("repo-core-2313"))
             .clicked()
         {
-            acts.push(Action::DiffMoved(Some(b)));
+            acts.push(Action::Diff(DiffAct::Moved(Some(b))));
         }
     }
 
