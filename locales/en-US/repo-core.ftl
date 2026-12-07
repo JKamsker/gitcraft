@@ -3332,3 +3332,4 @@ worktree-branch-tracks = Creates the local branch { $local }, tracking { $remote
 worktree-branch-busy = { $branch } is already checked out in a worktree
 worktree-branch-unknown = No branch named { $name }
 pill-open-worktree = double-click to open its worktree
+diff-syntax-read-only = Syntax is read only. Turn it off to change the file.

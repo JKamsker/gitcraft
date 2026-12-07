@@ -11,7 +11,13 @@ impl RepoTab {
         partial: bool,
         acts: &mut Vec<Action>,
     ) -> bool {
-        let idle = self.busy_op.is_none();
+        let syntax = view.structural.enabled;
+        let idle = self.busy_op.is_none() && !syntax;
+        let busy = if syntax {
+            crate::i18n::text("diff-syntax-read-only")
+        } else {
+            crate::i18n::text("repo-core-1125")
+        };
         let add = || ops(&[&["--literal-pathspecs", "add", "--", &file.path]]);
         let (label, steps) = match file.area {
             Area::Staged => (
@@ -21,7 +27,11 @@ impl RepoTab {
             Area::Conflicted => (crate::i18n::text("repo-core-0179"), add()),
             _ => (crate::i18n::text("repo-core-2370"), add()),
         };
-        if ui.add_enabled(idle, egui::Button::new(label)).clicked() {
+        if ui
+            .add_enabled(idle, egui::Button::new(label))
+            .on_disabled_hover_text(busy)
+            .clicked()
+        {
             acts.push(Action::Ops {
                 label: label.to_owned(),
                 ops: steps,
@@ -82,7 +92,13 @@ impl RepoTab {
         lines: bool,
         acts: &mut Vec<Action>,
     ) -> bool {
-        let idle = self.busy_op.is_none();
+        let syntax = view.structural.enabled;
+        let idle = self.busy_op.is_none() && !syntax;
+        let busy = if syntax {
+            crate::i18n::text("diff-syntax-read-only")
+        } else {
+            crate::i18n::text("repo-core-1125")
+        };
         let chosen = view.chosen.len();
         let revertable = matches!(&view.data, Some(Ok(d)) if d.revertable);
         // Selected lines take the place of the file action. Whole-file revert remains
@@ -99,7 +115,7 @@ impl RepoTab {
                         ),
                     )
                 })
-                .on_disabled_hover_text(crate::i18n::text("repo-core-1125"))
+                .on_disabled_hover_text(busy)
                 .on_hover_text(crate::i18n::text("repo-core-2379"));
             if b.clicked() {
                 acts.push(Action::PickLines {
@@ -116,7 +132,7 @@ impl RepoTab {
             .add_enabled(idle, |ui: &mut Ui| {
                 icons::small_button(ui, "undo-2", crate::i18n::text("repo-core-2380"))
             })
-            .on_disabled_hover_text(crate::i18n::text("repo-core-1125"))
+            .on_disabled_hover_text(busy)
             .on_hover_text(crate::i18n::text("repo-core-2381"));
         if b.clicked() {
             acts.push(Action::RevertFile {
@@ -173,114 +189,93 @@ impl RepoTab {
             .inner_margin(egui::Margin::symmetric(10, 6))
             .stroke(Stroke::new(1.0, t.separator))
             .show(ui, |ui| {
-                // Reserve fixed actions first. Neither the path nor a changing selection can
-                // move the Diff / File pair away from the right edge.
+                // One line: the file, then where it comes from. The path keeps at least half
+                // the width; where it comes from is cut first.
+                let mut source = origin.to_owned();
+                if let Some(ranges) = &view.lines {
+                    source.push_str(&format!(" · {}", lines_chip(ranges)));
+                }
+                let before = if markdown == Some(true) {
+                    matches!(&view.rendered, Some(Ok(md)) if md.before)
+                } else {
+                    matches!(&view.file, Some(Ok(f)) if f.before)
+                };
+                if as_file && before {
+                    source.push_str(" · ");
+                    source.push_str(crate::i18n::text("repo-core-2360"));
+                }
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icons::small_button(ui, "x", crate::i18n::text("repo-core-0711"))
-                            .clicked()
-                        {
-                            acts.push(Action::CloseDiff);
-                        }
-                        popout::button(ui, Panel::Diff, !self.docked(Panel::Diff), acts);
-                        if icons::toggle_button(
-                            ui,
-                            "book-open",
-                            crate::i18n::text("repo-core-2368"),
-                            as_file,
-                        )
-                        .clicked()
-                        {
-                            acts.push(Action::DiffAsFile(true));
-                        }
-                        if icons::toggle_button(
-                            ui,
-                            "file-diff",
-                            crate::i18n::text("repo-core-2367"),
-                            !as_file,
-                        )
-                        .clicked()
-                        {
-                            acts.push(Action::DiffAsFile(false));
-                        }
-                        ui.vertical(|ui| {
-                            ui.set_width(ui.available_width().max(0.0));
-                            let title = ui
-                                .add(
-                                    egui::Label::new(
-                                        egui::RichText::new(path).font(theme::medium(13.0)),
-                                    )
-                                    .truncate()
-                                    .sense(Sense::click()),
-                                )
-                                .on_hover_text(path);
-                            let (rev, ignorable) = match &view.key {
-                                DiffKey::Commit { hash, .. } | DiffKey::Remerge { hash, .. } => {
-                                    (Some(hash.as_str()), false)
-                                }
-                                DiffKey::Range { to: Some(to), .. } => (Some(to.as_str()), false),
-                                DiffKey::Range { to: None, .. } => (None, false),
-                                DiffKey::Work(_) => (None, true),
-                            };
-                            // Linked as it is in the last commit: a new or renamed file isn't there by
-                            // this name. Compared with the working tree, the file shown is in no commit.
-                            let links = || {
-                                self.link_menu(None).filter(|_| match &view.key {
-                                    DiffKey::Work(f) => {
-                                        !matches!(f.code, 'A' | '?') && f.old_path.is_none()
-                                    }
-                                    DiffKey::Range { to: None, .. } => false,
-                                    DiffKey::Commit { .. }
-                                    | DiffKey::Range { .. }
-                                    | DiffKey::Remerge { .. } => true,
-                                })
-                            };
-                            widgets::file_menu_with(
-                                &title,
-                                path,
-                                rev,
-                                ignorable,
-                                (!view.structural.enabled).then_some(&view.key),
-                                &links,
-                                false,
-                                acts,
-                                |ui, acts| {
-                                    self.lock_menu_items(ui, path, rev, acts);
-                                    self.storage_menu_items(ui, path, rev, acts);
-                                },
-                            );
-                            let mut source = origin.to_owned();
-                            if let Some(ranges) = &view.lines {
-                                source.push_str(&format!(" · {}", lines_chip(ranges)));
-                            }
-                            let before = if markdown == Some(true) {
-                                matches!(&view.rendered, Some(Ok(md)) if md.before)
-                            } else {
-                                matches!(&view.file, Some(Ok(f)) if f.before)
-                            };
-                            if as_file && before {
-                                source.push_str(" · ");
-                                source.push_str(crate::i18n::text("repo-core-2360"));
-                            }
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let small = egui::TextStyle::Small.resolve(ui.style());
+                    let source_w = ui
+                        .painter()
+                        .layout_no_wrap(source.clone(), small, t.text_dim)
+                        .size()
+                        .x;
+                    let room = ui.available_width();
+                    let title = ui
+                        .scope(|ui| {
+                            ui.set_max_width((room - source_w - 8.0).max(room / 2.0));
                             ui.add(
                                 egui::Label::new(
-                                    egui::RichText::new(&source).small().color(t.text_dim),
+                                    egui::RichText::new(path).font(theme::medium(13.0)),
                                 )
-                                .truncate(),
+                                .truncate()
+                                .sense(Sense::click()),
                             )
-                            .on_hover_text(source);
-                            if let Some(Ok(data)) = &view.data {
-                                super::super::file_meta::show(ui, &data.file_meta);
+                        })
+                        .inner
+                        .on_hover_text(path);
+                    let (rev, ignorable) = match &view.key {
+                        DiffKey::Commit { hash, .. } | DiffKey::Remerge { hash, .. } => {
+                            (Some(hash.as_str()), false)
+                        }
+                        DiffKey::Range { to: Some(to), .. } => (Some(to.as_str()), false),
+                        DiffKey::Range { to: None, .. } => (None, false),
+                        DiffKey::Work(_) => (None, true),
+                    };
+                    // Linked as it is in the last commit: a new or renamed file isn't there by
+                    // this name. Compared with the working tree, the file shown is in no commit.
+                    let links = || {
+                        self.link_menu(None).filter(|_| match &view.key {
+                            DiffKey::Work(f) => {
+                                !matches!(f.code, 'A' | '?') && f.old_path.is_none()
                             }
-                        });
-                    });
+                            DiffKey::Range { to: None, .. } => false,
+                            DiffKey::Commit { .. }
+                            | DiffKey::Range { .. }
+                            | DiffKey::Remerge { .. } => true,
+                        })
+                    };
+                    widgets::file_menu_with(
+                        &title,
+                        path,
+                        rev,
+                        ignorable,
+                        (!view.structural.enabled).then_some(&view.key),
+                        &links,
+                        false,
+                        acts,
+                        |ui, acts| {
+                            self.lock_menu_items(ui, path, rev, acts);
+                            self.storage_menu_items(ui, path, rev, acts);
+                        },
+                    );
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&source).small().color(t.text_dim))
+                            .truncate(),
+                    )
+                    .on_hover_text(&source);
                 });
-                let mut controls = |ui: &mut Ui| {
+                if let Some(Ok(data)) = &view.data {
+                    super::super::file_meta::show(ui, &data.file_meta);
+                }
+                let mut controls = |ui: &mut Ui, acts: &mut Vec<Action>| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
+                        // Syntax only greys out what doesn't apply to it, so turning it on and
+                        // off leaves every control where it was.
                         if let DiffKey::Work(file) = &view.key
-                            && !view.structural.enabled
                             && !view.encrypted.enabled
                         {
                             let partial = partial && !as_file && !rendered;
@@ -289,7 +284,6 @@ impl RepoTab {
                         if let DiffKey::Commit { hash, path } = &view.key
                             && view.lines.is_none()
                             && self.stash_view.is_none()
-                            && !view.structural.enabled
                             && !view.encrypted.enabled
                         {
                             let lines = !as_file && !rendered;
@@ -315,30 +309,27 @@ impl RepoTab {
                             ui.add_space(4.0);
                         }
                         // A folded diff shows no lines to arrange.
-                        if !as_file
-                            && !rendered
-                            && !folded
-                            && !view.encrypted.enabled
-                            && view.structural.shows_patch()
-                        {
-                            // A diff of some lines only (`git log -L`) shows them whole, with
-                            // whitespace: those options don't apply to it.
-                            wrap_control(ui, acts);
-                            if super::super::coverage::applies(&view.key) {
-                                super::super::coverage::control(ui, &t, acts);
-                            }
-                            if view.lines.is_none() {
-                                view_options(ui, &t, (split, ignore_ws, whole_file), acts);
-                                ui.add_space(4.0);
-                                super::super::algorithm::algorithm_menu(
-                                    ui,
-                                    path,
-                                    view.repairing,
-                                    acts,
-                                );
-                                ui.add_space(8.0);
-                            }
-                            change_steps(ui, acts);
+                        if !as_file && !rendered && !folded && !view.encrypted.enabled {
+                            enabled_if(ui, view.structural.shows_patch(), |ui| {
+                                // A diff of some lines only (`git log -L`) shows them whole,
+                                // with whitespace: those options don't apply to it.
+                                wrap_control(ui, acts);
+                                if super::super::coverage::applies(&view.key) {
+                                    super::super::coverage::control(ui, &t, acts);
+                                }
+                                if view.lines.is_none() {
+                                    view_options(ui, &t, (split, ignore_ws, whole_file), acts);
+                                    ui.add_space(4.0);
+                                    super::super::algorithm::algorithm_menu(
+                                        ui,
+                                        path,
+                                        view.repairing,
+                                        acts,
+                                    );
+                                    ui.add_space(8.0);
+                                }
+                                change_steps(ui, acts);
+                            });
                             ui.add_space(8.0);
                         }
                         if self.split_toggle(ui, acts) {
@@ -371,20 +362,58 @@ impl RepoTab {
                         }
                     });
                 };
-                if ui.available_width() < 620.0 {
-                    let button = icons::small_button(
-                        ui,
-                        "settings",
-                        crate::i18n::text("dev-integration-ui-diff-options"),
-                    );
-                    egui::Popup::menu(&button)
-                        .style(theme::menu_style)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .width(280.0)
-                        .show(|ui| controls(ui));
-                } else {
-                    controls(ui);
-                }
+                let narrow = ui.available_width() < 620.0;
+                // One line of controls. The fixed actions are reserved first: neither the
+                // controls nor a changing selection can move the Diff / File pair away from
+                // the right edge.
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if icons::small_button(ui, "x", crate::i18n::text("repo-core-0711"))
+                            .clicked()
+                        {
+                            acts.push(Action::CloseDiff);
+                        }
+                        popout::button(ui, Panel::Diff, !self.docked(Panel::Diff), acts);
+                        if icons::toggle_button(
+                            ui,
+                            "book-open",
+                            crate::i18n::text("repo-core-2368"),
+                            as_file,
+                        )
+                        .clicked()
+                        {
+                            acts.push(Action::DiffAsFile(true));
+                        }
+                        if icons::toggle_button(
+                            ui,
+                            "file-diff",
+                            crate::i18n::text("repo-core-2367"),
+                            !as_file,
+                        )
+                        .clicked()
+                        {
+                            acts.push(Action::DiffAsFile(false));
+                        }
+                        ui.add_space(8.0);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if narrow {
+                                let button = icons::small_button(
+                                    ui,
+                                    "settings",
+                                    crate::i18n::text("dev-integration-ui-diff-options"),
+                                );
+                                egui::Popup::menu(&button)
+                                    .style(theme::menu_style)
+                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                                    .width(280.0)
+                                    .show(|ui| controls(ui, acts));
+                            } else {
+                                controls(ui, acts);
+                            }
+                        });
+                    });
+                });
             });
         clear
     }
@@ -440,5 +469,15 @@ impl RepoTab {
             DiffKey::Range { from, to, path } => (path.clone(), self.range_label(from, to)),
             DiffKey::Remerge { hash, path, .. } => (path.clone(), remerge::origin(hash)),
         }
+    }
+}
+
+/// `add`, greyed out unless `on`. Enabled, the controls go straight into `ui`, so they wrap
+/// with the rest of its line.
+fn enabled_if<R>(ui: &mut Ui, on: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if on {
+        add(ui)
+    } else {
+        ui.add_enabled_ui(false, add).inner
     }
 }

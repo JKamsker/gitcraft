@@ -73,7 +73,7 @@ fn responsive_diff_header_matrix_keeps_title_and_fixed_switch_separate()
                 let diff = h.get_by_label("Diff").rect();
                 let title = h.get_by_label(PATH).rect();
                 assert!(
-                    title.right() <= diff.left(),
+                    title.bottom() <= diff.top(),
                     "path crosses Diff at {width}/{scale}"
                 );
                 assert!(diff.right() <= file.left());
@@ -111,6 +111,35 @@ fn responsive_diff_header_matrix_keeps_title_and_fixed_switch_separate()
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn syntax_greys_out_patch_controls_without_moving_them() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut h = harness(1280.0, 1.0, true);
+    for _ in 0..4 {
+        h.step();
+    }
+    let labels = ["Revert file", "Syntax", "Wrap", "Diff", "File"];
+    let rects = |h: &Harness<'_, (RepoTab, Vec<Action>)>| {
+        labels.map(|label| h.get_by_label(label).rect())
+    };
+    let before = rects(&h);
+    h.state_mut()
+        .0
+        .diff
+        .as_mut()
+        .ok_or("responsive diff fixture is missing its view")?
+        .structural
+        .enabled = true;
+    h.step();
+    h.step();
+    assert_eq!(before, rects(&h));
+    h.state_mut().1.clear();
+    h.get_by_label("Revert file").click();
+    h.step();
+    assert!(h.state().1.is_empty());
     Ok(())
 }
 

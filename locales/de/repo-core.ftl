@@ -3335,3 +3335,4 @@ worktree-branch-tracks = Erstellt den lokalen Branch { $local }, der { $remote }
 worktree-branch-busy = { $branch } ist bereits in einem Worktree ausgecheckt
 worktree-branch-unknown = Kein Branch namens { $name }
 pill-open-worktree = zum Öffnen seines Worktrees doppelklicken
+diff-syntax-read-only = Syntax ist schreibgeschützt. Zum Ändern der Datei ausschalten.
