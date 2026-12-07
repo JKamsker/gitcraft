@@ -17,7 +17,9 @@ use crate::git::{Area, InProgress, StatusFile};
 use crate::icons;
 use crate::repo::diff::{literal_path, unstage_args};
 use crate::repo::partial_stash::row_problem;
+use crate::repo::surgery::SurgeryAct;
 use crate::repo::widgets::{self, RowExtra};
+use crate::repo::working_drafts::DraftAct;
 use crate::repo::{Action, Dialog, DiffKey, Refresh, RepoTab, branch_tree, folding, ops};
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
@@ -37,7 +39,7 @@ impl RepoTab {
                 .on_hover_text(crate::i18n::text("repo-core-0813"))
                 .clicked()
             {
-                acts.push(Action::EarlierVersions);
+                acts.push(Action::Drafts(DraftAct::EarlierVersions));
             }
             self.review_all_button(
                 ui,
@@ -292,7 +294,7 @@ impl RepoTab {
                     .on_hover_text(crate::i18n::text("repo-core-0841"))
                     .on_disabled_hover_text(reason.unwrap_or_default());
                 if r.clicked() {
-                    acts.push(Action::OpenAbsorb);
+                    acts.push(Action::Surgery(SurgeryAct::OpenAbsorb));
                 }
             },
         ) {

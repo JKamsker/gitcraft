@@ -8,6 +8,7 @@ use super::super::{InsightsAct, Kind};
 use super::{Act, NodeRef, open_node};
 use crate::insights::Evidence;
 use crate::insights::coverage::Ask;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::insights::graph::Pick;
 use crate::repo::{Action, RepoTab};
 
@@ -128,7 +129,7 @@ fn a_commit_with_a_matching_report_is_drawn_and_opens_its_hunks() -> Result<(), 
         .copied()
         .ok_or("no hunk")?;
     match open_node(&data, hunk, None).first() {
-        Some(Action::OpenDiffOfLines { hash, path, lines }) => {
+        Some(Action::FileView(FileViewAct::DiffOfLines { hash, path, lines })) => {
             assert_eq!(
                 (hash.as_str(), path.as_str(), lines.as_slice()),
                 (two.as_str(), "src/lib.rs", &[(1, 3)][..])
@@ -137,7 +138,9 @@ fn a_commit_with_a_matching_report_is_drawn_and_opens_its_hunks() -> Result<(), 
         _ => return Err("the hunk opened something else".to_owned()),
     }
     match open_node(&data, NodeRef::File(0), None).first() {
-        Some(Action::FileView { rev, .. }) => assert_eq!(rev.as_deref(), Some(two.as_str())),
+        Some(Action::FileView(FileViewAct::Open { rev, .. })) => {
+            assert_eq!(rev.as_deref(), Some(two.as_str()))
+        }
         _ => return Err("the file opened something else".to_owned()),
     }
     tab.apply(

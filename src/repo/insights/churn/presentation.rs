@@ -1,6 +1,7 @@
 //! Churn controls, provenance summary, and selected sample details.
 
 use super::*;
+use crate::repo::file_view::FileViewAct;
 
 /// The branch, the history limit, the samples, the rows and the filter.
 pub(super) fn controls(
@@ -209,11 +210,11 @@ pub(super) fn window(
                 .on_hover_text("Open the file as it was at the sample commit")
                 .clicked()
         {
-            acts.push(Action::FileView {
+            acts.push(Action::FileView(FileViewAct::Open {
                 path,
                 rev: Some(sample.sample.hash.clone()),
                 tab: FileTab::File,
-            });
+            }));
         }
         if ui.small_button("Close").on_hover_text("Esc").clicked() {
             open = false;

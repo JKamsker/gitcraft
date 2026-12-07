@@ -1,6 +1,7 @@
 //! Working-file rows, selection and staging interactions.
 
 use super::*;
+use crate::repo::diff::DiffAct;
 
 impl RepoTab {
     /// Working-tree files, each with `buttons`; `on` handles what was clicked on a row. `tree`:
@@ -32,7 +33,7 @@ impl RepoTab {
             }
             if opened {
                 // Clicked: its lines are what was asked for, folded or not.
-                acts.push(Action::UnfoldDiff);
+                acts.push(Action::Diff(DiffAct::ShowFolded));
             }
         };
         // Rows are known by their path within the list: a file can be both staged and unstaged.

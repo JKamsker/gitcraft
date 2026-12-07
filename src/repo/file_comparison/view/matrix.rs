@@ -1,6 +1,7 @@
 //! Branch comparison matrix presentation.
 
 use super::*;
+use crate::repo::file_comparison::ComparisonAct;
 
 pub(super) fn matrix(
     ui: &mut egui::Ui,
@@ -98,11 +99,11 @@ pub(super) fn matrix(
                                     ],
                                 ));
                                 if clicked {
-                                    acts.push(Action::ComparisonCell {
+                                    acts.push(Action::Comparison(ComparisonAct::Cell {
                                         request: state.data_request,
                                         path: path.clone(),
                                         column,
-                                    });
+                                    }));
                                 }
                             }
                         });

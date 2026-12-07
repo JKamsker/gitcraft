@@ -1,6 +1,7 @@
 //! Rewrite/reset menu construction and guarded reset plans.
 
 use super::*;
+use crate::repo::rewrite::RewriteAct;
 
 pub(in crate::repo) struct Rewrite<'a> {
     /// The tab, which marks the cherry-pick with whether it would conflict.
@@ -44,10 +45,10 @@ pub(super) fn rewrite_items(
     .on_hover_text(crate::i18n::text("repo-core-2653"))
     .clicked()
     {
-        acts.push(Action::InteractiveRebase {
+        acts.push(Action::Rewrite(RewriteAct::InteractiveRebase {
             onto: hash.to_owned(),
             label: short.to_owned(),
-        });
+        }));
     }
     let cherry_pick = crate::i18n::text("repo-core-2654").to_owned();
     let picked = if r.merge {

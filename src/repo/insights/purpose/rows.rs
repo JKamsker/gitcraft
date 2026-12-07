@@ -12,6 +12,7 @@ use super::units::{Body, Unit, Units};
 use super::{Act, act};
 use crate::pr_threads::Thread;
 use crate::pull_request::PrFiles;
+use crate::repo::diff::DiffAct;
 use crate::repo::insights::{InsightsAct, Kind};
 use crate::repo::{Action, DiffKey};
 use crate::theme::Tokens;
@@ -51,7 +52,10 @@ pub(super) fn line_of(unit: &Unit) -> Option<(bool, u32)> {
 /// The actions that open `unit`.
 pub(super) fn open(files: &PrFiles, unit: &Unit) -> Vec<Action> {
     let key = key_of(files, unit);
-    let mut acts = vec![Action::OpenDiff(key.clone()), Action::UnfoldDiff];
+    let mut acts = vec![
+        Action::OpenDiff(key.clone()),
+        Action::Diff(DiffAct::ShowFolded),
+    ];
     if let Some(at) = line_of(unit) {
         acts.push(act(Act::Jump { key, at }));
     }

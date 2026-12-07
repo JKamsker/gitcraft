@@ -1,4 +1,6 @@
 //! Separate raw snapshot panes. Opening one drops DiffView and its reading-mode lifetimes.
+mod act;
+pub(crate) use act::ComparisonAct;
 pub(super) mod palette;
 mod selection;
 

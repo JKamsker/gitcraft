@@ -1,6 +1,7 @@
 //! Impact controls, evidence legend, and selected graph-node details.
 
 use super::*;
+use crate::repo::file_view::FileViewAct;
 
 /// The change picked, the filters and the layout.
 pub(super) fn controls(
@@ -225,11 +226,11 @@ pub(super) fn details(
                     if let Some(span) = span {
                         buttons.push((
                             format!("Definition at {side} {}", short(&span.rev)),
-                            Action::BlameAt {
+                            Action::FileView(FileViewAct::BlameAt {
                                 path: span.path.clone(),
                                 rev: Some(span.rev.clone()),
                                 line: span.line as usize,
-                            },
+                            }),
                         ));
                     }
                 }

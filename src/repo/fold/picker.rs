@@ -1,6 +1,7 @@
 //! Fold availability and target selection UI.
 
 use super::*;
+use crate::repo::rewrite::RewriteAct;
 
 impl RepoTab {
     /// Why nothing can be folded now, whatever the commit, as the last read saw it.
@@ -42,7 +43,7 @@ impl RepoTab {
             None => button,
         };
         if button.clicked() {
-            acts.push(Action::FoldInto(hash.to_owned()));
+            acts.push(Action::Rewrite(RewriteAct::FoldInto(hash.to_owned())));
         }
     }
 
@@ -88,7 +89,7 @@ impl RepoTab {
                         None => item,
                     };
                     if item.clicked() {
-                        acts.push(Action::FoldInto(commit.hash.clone()));
+                        acts.push(Action::Rewrite(RewriteAct::FoldInto(commit.hash.clone())));
                     }
                 }
                 if line.len() > PICKER_COMMITS {

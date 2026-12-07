@@ -5,6 +5,7 @@ use egui::Ui;
 
 use super::api::{ApiChange, ApiDiff, Severity};
 use crate::repo::Action;
+use crate::repo::diff::DiffAct;
 use crate::theme::{self, Tokens};
 
 const ROW_H: f32 = 24.0;
@@ -98,6 +99,6 @@ fn row(ui: &mut Ui, t: &Tokens, c: &ApiChange, acts: &mut Vec<Action>) {
             Some(n) => (None, Some(n)),
             None => (c.old_line, None),
         };
-        acts.push(Action::DiffGoToLine { old, new });
+        acts.push(Action::Diff(DiffAct::GoToLine { old, new }));
     }
 }

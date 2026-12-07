@@ -7,6 +7,7 @@ use egui::Ui;
 use super::{Action, DiffKey, RepoTab, widgets};
 use crate::git;
 use crate::icons;
+use crate::repo::diff::DiffAct;
 use crate::settings::Settings;
 use crate::theme::Tokens;
 
@@ -85,7 +86,7 @@ impl RepoTab {
             widgets::active_underline(ui, button.rect, t.accent);
         }
         if button.clicked() {
-            acts.push(Action::DiffBesideGraph(!on));
+            acts.push(Action::Diff(DiffAct::BesideGraph(!on)));
         }
         true
     }

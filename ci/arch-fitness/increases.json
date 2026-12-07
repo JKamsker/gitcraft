@@ -428,5 +428,15 @@
     "reason": "Merging dev into #270 combines two independent coordinator increments: #173 item 8 (diff coverage, 614 -> 616) and #203 slice 1 (the quality_gate field and toolbar chip, +1). Both original declarations are kept unchanged; this records the combined budget.",
     "owner": "@JKamsker",
     "remediation": "As in 203-sonar-quality-gate-composition and 173-diff-coverage-gutter-dispatch: reduce coordinator symbol dependencies and ratchet the budget."
+  },
+  "194-feature-action-enums": {
+    "changes": [
+      "budget/changes/exported=101",
+      "budget/diff/exported=140",
+      "budget/rewrite/exported=121"
+    ],
+    "reason": "Issue #194 moves 62 root Action variants into six feature-owned enums, like TerminalAct (#179). The root Action names each enum, so each is exported once: changes gains DraftAct, diff gains DiffAct, ComparisonAct and FileViewAct, rewrite gains RewriteAct and SurgeryAct. Their payload types were already exported; the coordinator's symbol count is unchanged (six enums in, six payload types out) and no domain edge or RepoTab mutation pair is added.",
+    "owner": "@JKamsker",
+    "remediation": "Narrow payload types that only their own feature now names once the enums can be pub(in crate::repo), and ratchet the budgets."
   }
 }

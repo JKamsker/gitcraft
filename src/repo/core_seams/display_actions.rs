@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::file_view::FileViewAct;
 
 impl RepoTab {
     pub(in crate::repo) fn clear_identity(&mut self, name: bool, email: bool, ctx: &egui::Context) {
@@ -95,11 +96,11 @@ impl RepoTab {
             seed.line,
         );
         self.apply(
-            Action::FileView {
+            Action::FileView(FileViewAct::Open {
                 path: seed.path,
                 rev: Some(seed.commit),
                 tab: crate::repo::file_view::FileTab::File,
-            },
+            }),
             ctx,
         );
         true

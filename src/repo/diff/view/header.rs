@@ -1,4 +1,6 @@
 use super::*;
+use crate::repo::diff::DiffAct;
+use crate::repo::file_comparison::ComparisonAct;
 
 impl RepoTab {
     /// Stage, unstage or mark resolved for the whole file, and the buttons for the lines
@@ -294,16 +296,16 @@ impl RepoTab {
                             if matches!(view.key, DiffKey::Work(_))
                                 && ui.button(crate::i18n::text("repo-core-2361")).clicked()
                             {
-                                acts.push(Action::OpenFileComparison(
+                                acts.push(Action::Comparison(ComparisonAct::Open(
                                     crate::repo::file_comparison::Page::Lens,
-                                ));
+                                )));
                             }
                             if !matches!(view.key, DiffKey::Remerge { .. })
                                 && ui.button(crate::i18n::text("repo-core-2362")).clicked()
                             {
-                                acts.push(Action::OpenFileComparison(
+                                acts.push(Action::Comparison(ComparisonAct::Open(
                                     crate::repo::file_comparison::Page::CodeMoves,
-                                ));
+                                )));
                             }
                             syntax_control(ui, view.structural.enabled, acts);
                             ui.add_space(4.0);
@@ -342,7 +344,7 @@ impl RepoTab {
                                 widgets::active_underline(ui, r.rect, t.accent);
                             }
                             if r.clicked() {
-                                acts.push(Action::DiffRich((!on).then_some(kind)));
+                                acts.push(Action::Diff(DiffAct::Rich((!on).then_some(kind))));
                             }
                         }
                         if markdown.is_some() {
@@ -356,7 +358,7 @@ impl RepoTab {
                                 widgets::active_underline(ui, r.rect, t.accent);
                             }
                             if r.clicked() {
-                                acts.push(Action::DiffRendered(markdown != Some(true)));
+                                acts.push(Action::Diff(DiffAct::Rendered(markdown != Some(true))));
                             }
                             ui.add_space(4.0);
                         }
@@ -383,7 +385,7 @@ impl RepoTab {
                         )
                         .clicked()
                         {
-                            acts.push(Action::DiffAsFile(true));
+                            acts.push(Action::Diff(DiffAct::AsFile(true)));
                         }
                         if icons::toggle_button(
                             ui,
@@ -393,7 +395,7 @@ impl RepoTab {
                         )
                         .clicked()
                         {
-                            acts.push(Action::DiffAsFile(false));
+                            acts.push(Action::Diff(DiffAct::AsFile(false)));
                         }
                         ui.add_space(8.0);
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -436,13 +438,13 @@ impl RepoTab {
         let path = view.key.path();
         let unknown = self.folding.unknown([path]);
         if !unknown.is_empty() {
-            acts.push(Action::FoldAttributes(unknown));
+            acts.push(Action::Diff(DiffAct::FoldAttributes(unknown)));
         }
         let reason = self.folding.reason(&rules, path);
         if reason.is_none() && matches!(view.data, Some(Ok(_))) {
             // Its lines show: they stay, rather than fold away under the reader when an
             // answer about its attributes comes (the first one, or one read again).
-            acts.push(Action::UnfoldDiff);
+            acts.push(Action::Diff(DiffAct::ShowFolded));
         }
         reason
     }

@@ -9,6 +9,9 @@ use crate::repo::commit_actions::{cherry_pick_action, revert_action};
 use crate::repo::detail::{discard_dialog, stage_action};
 use crate::repo::diff::unstage_args;
 use crate::repo::file_view::FileTab;
+use crate::repo::file_view::FileViewAct;
+use crate::repo::rewrite::RewriteAct;
+use crate::repo::surgery::SurgeryAct;
 use crate::repo::{Action, Dialog, DiffKey, Refresh, RepoTab, WIP_HASH, short};
 
 impl RepoTab {
@@ -64,10 +67,10 @@ impl RepoTab {
                 PaletteItem::action(
                     format!("Interactive rebase {target} onto {at}…"),
                     "commit",
-                    Action::InteractiveRebase {
+                    Action::Rewrite(RewriteAct::InteractiveRebase {
                         onto: hash.to_owned(),
                         label: at.to_owned(),
-                    },
+                    }),
                 )
                 .key("commit:interactive-rebase"),
             );
@@ -93,10 +96,10 @@ impl RepoTab {
                 PaletteItem::action(
                     format!("Create patch from {at}…"),
                     "commit",
-                    Action::SavePatch {
+                    Action::Rewrite(RewriteAct::SavePatch {
                         hash: hash.to_owned(),
                         summary: commit.summary.clone(),
-                    },
+                    }),
                 )
                 .key("commit:patch"),
             );
@@ -118,7 +121,7 @@ impl RepoTab {
                 PaletteItem::action(
                     format!("Split commit {at}…"),
                     "rewrite",
-                    Action::OpenSplit(hash.to_owned()),
+                    Action::Surgery(SurgeryAct::OpenSplit(hash.to_owned())),
                 )
                 .key("commit:split"),
             );
@@ -126,7 +129,7 @@ impl RepoTab {
                 PaletteItem::action(
                     format!("Move changes from {at}…"),
                     "rewrite",
-                    Action::OpenMove(hash.to_owned()),
+                    Action::Surgery(SurgeryAct::OpenMove(hash.to_owned())),
                 )
                 .key("commit:move"),
             );
@@ -209,11 +212,11 @@ impl RepoTab {
                     PaletteItem::action(
                         format!("{label} {path}"),
                         "file",
-                        Action::FileView {
+                        Action::FileView(FileViewAct::Open {
                             path: path.to_owned(),
                             rev: rev.clone(),
                             tab,
-                        },
+                        }),
                     )
                     .key(format!("file:{kind}")),
                 );

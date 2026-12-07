@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::rewrite::RewriteAct;
 use egui_kittest::{Harness, kittest::Queryable};
 
 #[test]
@@ -38,7 +39,10 @@ fn actual_patch_menu_hover_resolves_explanation_in_both_locales() {
         h.get_by_role_and_label(egui::accesskit::Role::Button, label)
             .click();
         h.run();
-        assert!(matches!(h.state().1.as_slice(), [Action::ApplyPatch]));
+        assert!(matches!(
+            h.state().1.as_slice(),
+            [Action::Rewrite(RewriteAct::ApplyPatch)]
+        ));
     }
     crate::i18n::set_language("en-US");
 }
