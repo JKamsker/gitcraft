@@ -299,15 +299,16 @@ impl RepoTab {
         result: Result<WorkStatus, String>,
         ctx: &egui::Context,
     ) {
+        // Answered, read or not: staging no longer waits for it (a failed read is said below).
+        if read >= self.work_pending {
+            self.work_pending = 0;
+        }
         match result {
             Ok(work) => {
                 crate::timing::log(format_args!(
                     "status#{read} came in: {} changed files",
                     work.changed_files()
                 ));
-                if read >= self.work_pending {
-                    self.work_pending = 0;
-                }
                 self.work_read = read;
                 // This worktree's count of changes, as the worktree list shows it.
                 let changes = work.changed_files();

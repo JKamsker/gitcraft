@@ -3,7 +3,8 @@
 
 use crate::pr_post::{LineComment, Target};
 use crate::pull_request::PrDetails;
-use crate::repo::{Action, DiffKey, Msg, RepoTab, spawn};
+use crate::repo::messages::spawn_or;
+use crate::repo::{Action, DiffKey, Msg, RepoTab};
 
 use super::lines::{DiffReview, line_marks};
 use super::{Posted, PrAct, PrDraft};
@@ -171,7 +172,15 @@ impl RepoTab {
         let (repo, details) = (self.path.clone(), details.clone());
         draft.posting = true;
         draft.error = None;
-        spawn(&self.forge_sender(), ctx, move || Msg::PrPosted {
+        // Lost before it was sent, it failed: the draft is let go of and says why.
+        let lost = Box::new(hosting.clone());
+        let failed = move |error| Msg::PrPosted {
+            hosting: lost,
+            number,
+            what,
+            result: Err(error),
+        };
+        spawn_or(&self.forge_sender(), ctx, failed, move || Msg::PrPosted {
             hosting: Box::new(hosting.clone()),
             number,
             what,

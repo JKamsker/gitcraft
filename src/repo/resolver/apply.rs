@@ -41,8 +41,16 @@ impl RepoTab {
         let (repo, id) = (self.path.clone(), run.id.clone());
         let done = done_files(&run.progress);
         self.busy_op = Some(APPLYING.to_owned());
-        self.then(
+        // Lost before it ran, nothing was written: the files stay to apply again.
+        let unwritten = picked.clone();
+        let failed = move |error: String| Applied {
+            written: Vec::new(),
+            failed: unwritten.into_iter().map(|p| (p, error.clone())).collect(),
+        };
+        self.then_or(
             ctx,
+            false,
+            failed,
             move || ws.apply(&repo, &picked, &done),
             move |tab, applied, ctx| {
                 tab.resolved_applied(&id, applied, ctx);

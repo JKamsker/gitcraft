@@ -41,11 +41,14 @@ thread_local! {
     static REFRESH_RECORDING: std::cell::RefCell<Option<RefreshRecording>> = const { std::cell::RefCell::new(None) };
 }
 
-pub(super) fn record_refresh(hosting: &crate::forge::Hosting, number: u64) -> Option<Issue> {
+/// The recorded answer for a refresh; a forge's is recorded as a call (a tracker's has none).
+pub(super) fn record_refresh(hosting: Option<&crate::forge::Hosting>, number: u64) -> Option<Issue> {
     REFRESH_RECORDING.with(|r| {
         let mut r = r.borrow_mut();
         let recording = r.as_mut()?;
-        recording.calls.push((hosting.clone(), number));
+        if let Some(hosting) = hosting {
+            recording.calls.push((hosting.clone(), number));
+        }
         Some(recording.answer.clone())
     })
 }

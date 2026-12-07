@@ -168,3 +168,32 @@ fn a_newer_read_of_the_same_page_takes_over_settling() -> Result<(), String> {
     assert!(settled(&tab));
     Ok(())
 }
+
+#[test]
+fn a_post_lost_before_it_was_sent_lets_the_draft_go() {
+    let ctx = egui::Context::default();
+    let mut tab = tab(&ctx);
+    tab.hosting = Some(crate::forge::Hosting {
+        forge: crate::forge::Forge::GitHub,
+        host: "github.com".into(),
+        path: "owner/repo".into(),
+        web: "https://github.com".into(),
+    });
+    record_jobs(|| tab.open_pr(7, &ctx));
+    if let Some(view) = &mut tab.pr_view {
+        view.details = Some(Ok(details()));
+    }
+    tab.pr_drafts.entry(7).or_default().comment = "Looks good".into();
+    let (_, jobs) = record_rejected_jobs(|| tab.pr_act(super::PrAct::PostComment, &ctx));
+    assert_eq!(jobs.len(), 1, "the comment is sent");
+    assert!(tab.pr_drafts[&7].posting);
+    for job in jobs {
+        let msg = job();
+        record_jobs(|| tab.handle(msg, &ctx));
+    }
+    assert!(
+        settled(&tab),
+        "a post lost before it was sent kept the draft posting"
+    );
+    assert!(tab.pr_drafts[&7].error.is_some(), "the draft says why");
+}
