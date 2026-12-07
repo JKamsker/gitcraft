@@ -144,7 +144,8 @@ fn syntax_view_draws_read_only_and_patch_fallback_cannot_stage_lines() -> Result
         .join("\n");
     out.textures_delta.clear();
     assert!(text.contains("Showing the patch"), "{text}");
-    assert!(!text.contains("Stage file"), "{text}");
+    // The file's button keeps its place, greyed out, so turning Syntax on moves nothing.
+    assert!(text.contains("Stage file"), "{text}");
     assert!(!text.contains("Stage hunk"), "{text}");
     assert!(!text.contains("Stage 1 line"), "{text}");
     assert!(tab.find_in().is_some(), "patch fallback retains Find");

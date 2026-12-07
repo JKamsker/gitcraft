@@ -36,13 +36,35 @@ pub(super) fn lines_chip(ranges: &[crate::git::LineRange]) -> String {
 
 pub(super) fn wrap_control(ui: &mut Ui, acts: &mut Vec<Action>) {
     let wrap = crate::settings::Settings::get(ui.ctx()).diff_wrap;
-    if ui
-        .selectable_label(wrap, crate::i18n::text("repo-core-1785"))
+    if steady_toggle(ui, wrap, crate::i18n::text("repo-core-1785"))
         .on_hover_text(crate::i18n::text("repo-core-2387"))
         .clicked()
     {
         acts.push(Action::DiffWrap(!wrap));
     }
+}
+
+/// Syntax: a reading mode, separate from staging and the patch's presentation options.
+pub(super) fn syntax_control(ui: &mut Ui, on: bool, acts: &mut Vec<Action>) {
+    if steady_toggle(ui, on, crate::i18n::text("repo-core-4046"))
+        .on_hover_text(crate::i18n::text("repo-core-4047"))
+        .clicked()
+    {
+        acts.push(Action::DiffStructural(!on));
+    }
+}
+
+/// A selectable label as wide off as on (the selection outline adds its width on both sides),
+/// so turning it on moves nothing after it.
+fn steady_toggle(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    let edge = ui.spacing().button_padding.x + ui.visuals().selection.stroke.width;
+    ui.add(egui::Button::selectable(on, text).min_size(egui::vec2(text_w + 2.0 * edge, 0.0)))
 }
 
 /// Whitespace, whole file, side by side and unified toggles, laid out right to left.

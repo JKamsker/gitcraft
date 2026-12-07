@@ -305,7 +305,7 @@ impl RepoTab {
                                     crate::repo::file_comparison::Page::CodeMoves,
                                 ));
                             }
-                            structural::toggle(ui, view.structural.enabled, acts);
+                            syntax_control(ui, view.structural.enabled, acts);
                             ui.add_space(4.0);
                         }
                         // A folded diff shows no lines to arrange.
