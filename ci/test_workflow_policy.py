@@ -158,6 +158,10 @@ class CiJobTests(unittest.TestCase):
         self.assertIn(f"--deadline 1080 --stall 600 --\n          {command}\n", run)
         self.assertNotIn("--skip", steps)
         self.assertIn("timeout-minutes: 20", steps)  # above the watchdog's 18-minute deadline
+        # Fixtures on the runner's local temp disk: on Windows %TEMP% is on the slow OS disk.
+        harness = steps[steps.index("- name: Recovery recording harness"):steps.index(run)]
+        self.assertIn("TEMP: ${{ runner.temp }}\n", harness)
+        self.assertIn("TMP: ${{ runner.temp }}\n", harness)
         # Its own target directory and cache: the cfg never thrashes the main crate's.
         self.assertIn("workspaces: src/resolver/park/checks -> target", steps)
         self.assertIn("shared-key: recovery-recording-v1", steps)

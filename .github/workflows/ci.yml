@@ -163,10 +163,18 @@ jobs:
           cache-on-failure: true
       - name: Build the recovery recording harness
         run: cargo test --locked --manifest-path src/resolver/park/checks/Cargo.toml --no-run
+      # Fixtures live under the temp directory, and every park, restore and drop flushes its
+      # files and directories for real: the abrupt-stop sweep alone makes about 60,000
+      # directory flushes. Windows runners keep %TEMP% on C:, the network-backed OS disk,
+      # where a directory flush took 2.2 ms on average (that sweep: 221 s), against 1.2 ms
+      # on the runner's D: (75 s). So TEMP/TMP point at the runner's temp directory
+      # (D:\a\_temp on Windows; harmless on Linux).
       - name: Recovery recording harness and real kill/restart tests
         timeout-minutes: 20
         env:
           RUST_BACKTRACE: "1"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: >-
           python ci/libtest_watchdog.py --name recovery-recording --report-dir ci-reports/recovery-recording
           --deadline 1080 --stall 600 --

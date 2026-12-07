@@ -99,7 +99,11 @@ these tests do not infer behavior from a parallel phase model. Existing syntheti
 receipt tests remain supplementary and were not run as application integration tests.
 
 CI runs it on Linux and native Windows (job `recovery recording`, part of `CI result`);
-`python3 ci/check.py --recovery` runs it locally.
+`python3 ci/check.py --recovery` runs it locally. Its fixtures live in the temp directory,
+and each boundary sweep flushes tens of thousands of real files and directories. CI points
+TEMP/TMP at the runner's temp directory: on Windows runners that is the local D: disk,
+while the default %TEMP% is on C:, the network-backed OS disk, where every flush waits on
+remote storage and the sweeps outlast the job's deadline.
 
 The abrupt recording mode panics past production error handlers, so explicit
 failure cleanup cannot mask the recorded stop. Rust RAII still releases handles
