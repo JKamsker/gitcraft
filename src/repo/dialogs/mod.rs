@@ -3,6 +3,7 @@
 mod behaviour;
 mod bisect;
 pub(super) mod branch;
+mod branch_search;
 mod bundles;
 mod checkout_blocked;
 mod cleanup;
@@ -27,6 +28,7 @@ mod stash;
 mod test_commits;
 mod window;
 mod worktree;
+mod worktree_branch;
 
 use std::path::{Path, PathBuf};
 

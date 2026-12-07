@@ -12,14 +12,20 @@ impl RepoTab {
         b: &Branch,
         idle: bool,
     ) {
-        if crate::menu_item::MenuItem::new(crate::i18n::text("repo-core-3486"))
-            .icon("log-in")
-            .enabled(idle)
-            .show(ui)
-            .clicked()
+        // Not when its local branch is checked out in another worktree: that one opens instead.
+        let elsewhere = self
+            .worktree_elsewhere(&self.local_branch_of(&b.name, true))
+            .is_some();
+        if !elsewhere
+            && crate::menu_item::MenuItem::new(crate::i18n::text("repo-core-3486"))
+                .icon("log-in")
+                .enabled(idle)
+                .show(ui)
+                .clicked()
         {
             acts.push(Action::CheckoutRemote(b.name.clone()));
         }
+        self.worktree_items(ui, acts, &b.name, true, idle);
         if let Some(current) = self.refs.current.as_deref() {
             if crate::menu_item::MenuItem::new(crate::i18n::message(
                 "repo-core-3487",

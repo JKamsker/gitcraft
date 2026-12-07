@@ -27,7 +27,7 @@ impl RepoTab {
         let badges = self.graph_badges(commit);
         let first = badges.first()?;
         let marks = self.marks(first, &commit.hash);
-        let (lead, trail) = pill_icons(first, marks.pr);
+        let (lead, trail) = pill_icons(first, marks);
         let font = if first.head {
             theme::semibold(11.0)
         } else {
@@ -142,7 +142,18 @@ impl RepoTab {
         if !stack_open && !dragging && ui.rect_contains_pointer(refs_cell) {
             let mut lines: Vec<String> = badges
                 .iter()
-                .map(|b| format!("{}\n{}", b.describe(), self.ref_description(&b.full_ref)))
+                .map(|b| {
+                    let mut line =
+                        format!("{}\n{}", b.describe(), self.ref_description(&b.full_ref));
+                    if let Some(wt) = self.pill_worktree(b) {
+                        line.push_str(&format!(
+                            "\n{}: {}",
+                            crate::i18n::text("repo-core-3417"),
+                            crate::remote::display(&wt.path)
+                        ));
+                    }
+                    line
+                })
                 .collect();
             lines.extend(
                 badges
@@ -172,10 +183,12 @@ impl RepoTab {
     }
 
     /// What a pill of `badge` on commit `hash` carries besides its name: whether the branch has
-    /// an open pull request, and the build status of its tip.
+    /// an open pull request or is checked out in another worktree, and the build status of its
+    /// tip.
     fn marks(&self, badge: &Badge, hash: &str) -> Marks {
         let branch = badge.kind == BadgeKind::Branch;
         Marks {
+            worktree: badge.local && self.pill_worktree(badge).is_some(),
             pr: branch
                 && (badge.local
                     || badge.remotes.first().map(String::as_str) == self.primary_forge_remote())
@@ -230,7 +243,14 @@ impl RepoTab {
     /// checked-out branch's remote, further on. Nothing for the checked-out one or while an
     /// operation runs.
     fn pill_checkout(&self, badge: &Badge) -> Option<Action> {
-        if badge.head || self.busy_op.is_some() {
+        if badge.head {
+            return None;
+        }
+        // Checked out in another worktree: git won't check it out here too, so open that one.
+        if let Some(wt) = self.pill_worktree(badge) {
+            return Some(Action::OpenWorktree(wt.path.clone()));
+        }
+        if self.busy_op.is_some() {
             return None;
         }
         // The checked-out branch's remote pill, further on than the branch: pull.
@@ -267,6 +287,15 @@ impl RepoTab {
             BadgeKind::Tag => Some(Action::Checkout(format!("refs/tags/{}", badge.label))),
             BadgeKind::DetachedHead | BadgeKind::PullRequest => None,
         }
+    }
+
+    /// The other worktree a branch pill's local branch is checked out in: the branch's own, or
+    /// for a pill only on a remote, the local branch checking it out would switch to.
+    fn pill_worktree(&self, badge: &Badge) -> Option<&crate::git::Worktree> {
+        if badge.kind != BadgeKind::Branch || badge.head {
+            return None;
+        }
+        self.worktree_elsewhere(&badge.label)
     }
 
     /// While the pointer is on a row's `+N` (or on the list itself), every pill of the commit
@@ -340,6 +369,7 @@ impl RepoTab {
             _ if b.kind == BadgeKind::PullRequest => crate::i18n::text("repo-core-2690"),
             _ if b.head => crate::i18n::text("repo-core-2691"),
             Some(Action::Pull) => crate::i18n::text("repo-core-2692"),
+            Some(Action::OpenWorktree(_)) => crate::i18n::text("pill-open-worktree"),
             _ => crate::i18n::text("repo-core-2693"),
         };
         let resp = resp.on_hover_text(format!(

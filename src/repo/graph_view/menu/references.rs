@@ -57,14 +57,19 @@ impl RepoTab {
         if local && let Some(b) = self.refs.local.iter().find(|b| b.name == branch) {
             self.tracking_items(ui, acts, b, idle);
         }
-        if crate::menu_item::MenuItem::new(crate::i18n::message(
-            "repo-core-2632",
-            &[("branch", branch.to_string().into())],
-        ))
-        .icon("log-in")
-        .enabled(idle)
-        .show(ui)
-        .clicked()
+        // Not the branch checked out in another worktree: git won't check it out here too.
+        let elsewhere = self
+            .worktree_elsewhere(&self.local_branch_of(branch, !local))
+            .is_some();
+        if !elsewhere
+            && crate::menu_item::MenuItem::new(crate::i18n::message(
+                "repo-core-2632",
+                &[("branch", branch.to_string().into())],
+            ))
+            .icon("log-in")
+            .enabled(idle)
+            .show(ui)
+            .clicked()
         {
             acts.push(if local {
                 Action::Checkout(branch.to_owned())
@@ -72,6 +77,7 @@ impl RepoTab {
                 Action::CheckoutRemote(branch.to_owned())
             });
         }
+        self.worktree_items(ui, acts, branch, !local, idle);
         let Some(current) = self.refs.current.as_deref() else {
             return;
         };
