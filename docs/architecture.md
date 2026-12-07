@@ -236,6 +236,20 @@ when they decoded as `Git`. `model_parity_tests.rs` checks every marker with up
 to five operands, and every fixture step, against the earlier decode: each
 must still take the same executor branch.
 
+Producers build plans with `OperationPlan` (`model_encode.rs`, re-exported from
+`repo::operations`). They add typed steps (`expect_ref_at`, `expect_ref`, `git`)
+and `encode` them to the same `Vec<Vec<String>>` argv they wrote by hand, so
+saved plans and their format do not change. `encoded` keeps steps of producers
+not converted yet exactly as those encoded them. `model_encode_tests.rs` checks
+that `Plan::decode` reads every built step back as itself, at its own index and
+with the argv `encode` wrote, in any sequence, and that `encode` writes what the
+hand-written helpers write. `check_plan.py` runs these tests with bare `rustc`.
+Producers convert domain by domain, and the builder only gains the step kinds a
+converted producer builds. Branch deletion is the first domain
+(`src/repo/sidebar/branch_delete/plans.rs`): one branch, one with its remote
+branch, many from cleanup, and their undo and redo. `plans_argv_tests.rs` pins
+the argv those producers saved before they were converted.
+
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their
 producers emit. `timeline.json` is a full timeline file with commit (HEAD move),

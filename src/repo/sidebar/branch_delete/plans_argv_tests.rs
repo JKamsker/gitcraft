@@ -1,6 +1,7 @@
 //! The exact argv each branch deletion plan saves (#193). The expectations were taken from the
 //! producers before they built typed steps, so building them typed changes no byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 /// The `EXPECT` marker, spelled out so the pins do not follow a change of the constant.
 const EXPECT: &str = "\0expect";

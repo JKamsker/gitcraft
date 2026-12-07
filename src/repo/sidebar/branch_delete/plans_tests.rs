@@ -2,6 +2,7 @@ use std::path::Path;
 
 use super::*;
 use crate::git;
+use crate::repo::ops;
 
 fn run_all(dir: &Path, steps: &[Vec<String>]) -> bool {
     steps.iter().all(|op| {
@@ -41,13 +42,13 @@ fn remote_branch_pushed_to_since_is_not_deleted() {
     // Forced: the push goes first, and is refused, so the branch here stays too.
     let forced = run_all(
         &dir,
-        &delete_both("-D", "feat", "origin", "feat", seen.trim()),
+        &delete_both("-D", "feat", "origin", "feat", seen.trim()).encode(),
     );
     let kept_forced = local();
     // Not forced: the branch here, merged, goes; the remote one stays.
     let plain = run_all(
         &dir,
-        &delete_both("-d", "feat", "origin", "feat", seen.trim()),
+        &delete_both("-d", "feat", "origin", "feat", seen.trim()).encode(),
     );
     let kept_plain = local();
     let remote = git::run(Some(&bare), &["rev-parse", "refs/heads/feat"]).unwrap_or_default();
@@ -85,12 +86,16 @@ fn undoing_a_delete_on_the_remote_can_be_tried_again() {
     }
     let at = git::head(&dir);
     let undo = delete_both_undo(
-        ops(&[&["branch", "--", "feat", &at]]),
+        OperationPlan::default().git(&["branch", "--", "feat", &at]),
         "origin",
         &format!("{at}:refs/heads/feat"),
         Vec::new(),
+    )
+    .encode();
+    let deleted = run_all(
+        &dir,
+        &delete_both("-D", "feat", "origin", "feat", &at).encode(),
     );
-    let deleted = run_all(&dir, &delete_both("-D", "feat", "origin", "feat", &at));
     // Out of reach: the undo fails…
     let moved = std::fs::rename(&bare, &away);
     let failed = !run_all(&dir, &undo);

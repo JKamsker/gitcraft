@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[path = "operation_plan/model.rs"]
 mod model;
+pub(in crate::repo) use model::OperationPlan;
 const EXPECT_HTTPS_ROUTE: &str = "--gitcraft-expect-https-route";
 pub(super) const LONG_OP: Duration = Duration::from_secs(4);
 #[path = "operation_plan/start.rs"]

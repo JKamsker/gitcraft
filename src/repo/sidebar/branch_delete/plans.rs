@@ -1,9 +1,10 @@
-//! What deleting branches runs, and how it is undone and redone.
+//! What deleting branches runs, and how it is undone and redone. The steps are typed
+//! (`OperationPlan`), and saved as the argv they encode to.
 
 use crate::git::Branch;
+use crate::repo::Undo;
 use crate::repo::branch_cleanup::Candidate;
-use crate::repo::operations::{expect_ref, expect_ref_at};
-use crate::repo::{Undo, ops};
+use crate::repo::operations::OperationPlan;
 
 /// What deleting a branch runs (`plain` with `-d`, `forced` with `-D` when that refuses) and
 /// how it is undone and redone.
@@ -16,29 +17,27 @@ pub(super) struct Deletion {
 }
 
 /// Making `b` again where it was.
-fn restore(b: &Branch) -> Vec<Vec<String>> {
-    ops(&[&["branch", "--", &b.name, &b.target]])
+fn restore(b: &Branch) -> OperationPlan {
+    OperationPlan::default().git(&["branch", "--", &b.name, &b.target])
 }
 
 /// `steps`, only while `b` is where the menu saw it: commits made on it since (in the terminal,
 /// while the dialog is open) are not what was asked to be deleted, nor what undoing would bring
 /// back.
-fn guarded(b: &Branch, steps: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    [
-        vec![expect_ref_at(&format!("refs/heads/{}", b.name), &b.target)],
-        steps,
-    ]
-    .concat()
+fn guarded(b: &Branch, steps: OperationPlan) -> OperationPlan {
+    OperationPlan::default()
+        .expect_ref_at(&format!("refs/heads/{}", b.name), &b.target)
+        .then(steps)
 }
 
 /// Deleting `b` here.
 pub(super) fn delete_here(b: &Branch) -> Deletion {
-    let delete = |flag: &str| guarded(b, ops(&[&["branch", flag, "--", &b.name]]));
+    let delete = |flag: &str| OperationPlan::default().git(&["branch", flag, "--", &b.name]);
     Deletion {
-        plain: delete("-d"),
-        forced: delete("-D"),
-        undo: restore(b),
-        redo: redo_delete(&b.name, ops(&[&["branch", "-D", "--", &b.name]])),
+        plain: guarded(b, delete("-d")).encode(),
+        forced: guarded(b, delete("-D")).encode(),
+        undo: restore(b).encode(),
+        redo: redo(&b.name, delete("-D")).encode(),
     }
 }
 
@@ -55,21 +54,25 @@ pub(super) fn delete_with_remote(
     // Undo pushes the remote branch back where it was and tracks it again.
     let refspec = format!("{tracked}:refs/heads/{name}");
     Deletion {
-        plain: delete("-d"),
-        forced: delete("-D"),
-        undo: delete_both_undo(restore(b), remote, &refspec, track),
-        redo: redo_delete(&b.name, delete("-D")),
+        plain: delete("-d").encode(),
+        forced: delete("-D").encode(),
+        undo: delete_both_undo(restore(b), remote, &refspec, track).encode(),
+        redo: redo(&b.name, delete("-D")).encode(),
     }
 }
 
 /// Redoing the delete of `branch` with `steps` (`-D`): only while the branch is where undoing put
 /// it back. Commits it got since (in the terminal) are on no other branch, and `-D` would drop
 /// them along with the branch's reflog.
+fn redo(branch: &str, steps: OperationPlan) -> OperationPlan {
+    OperationPlan::default()
+        .expect_ref(&format!("refs/heads/{branch}"))
+        .then(steps)
+}
+
+/// [`redo`] for `steps` encoded by a producer that builds no typed steps yet.
 pub(in crate::repo) fn redo_delete(branch: &str, steps: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    [expect_ref(&format!("refs/heads/{branch}"))]
-        .into_iter()
-        .chain(steps)
-        .collect()
+    redo(branch, OperationPlan::default().encoded(steps)).encode()
 }
 
 /// How deleting a branch here and on `remote` is undone: `refspec` (`<commit>:refs/heads/x`)
@@ -78,12 +81,15 @@ pub(in crate::repo) fn redo_delete(branch: &str, steps: Vec<Vec<String>>) -> Vec
 /// undoing again later works. After the branch here, it would leave that made, and undoing again
 /// would stop at making it again, never pushing back the remote one.
 fn delete_both_undo(
-    restore: Vec<Vec<String>>,
+    restore: OperationPlan,
     remote: &str,
     refspec: &str,
     track: Vec<Vec<String>>,
-) -> Vec<Vec<String>> {
-    [ops(&[&["push", remote, refspec]]), restore, track].concat()
+) -> OperationPlan {
+    OperationPlan::default()
+        .git(&["push", remote, refspec])
+        .then(restore)
+        .encoded(track)
 }
 
 /// Deleting the branch `branch` (with `flag`, `-d` or `-D`) and `name` on `remote`, which was at
@@ -94,20 +100,20 @@ fn delete_both(
     remote: &str,
     name: &str,
     expected: &str,
-) -> Vec<Vec<String>> {
+) -> OperationPlan {
     let remote_ref = format!("refs/heads/{name}");
     // Only while the remote branch is where it was last fetched: commits pushed to it since (by
     // someone else) are not this branch's to throw away.
     let lease = format!("--force-with-lease={remote_ref}:{expected}");
-    let here = ops(&[&["branch", flag, "--", branch]]);
-    let there = ops(&[&["push", &lease, remote, "--delete", &remote_ref]]);
+    let here = OperationPlan::default().git(&["branch", flag, "--", branch]);
+    let there = OperationPlan::default().git(&["push", &lease, remote, "--delete", &remote_ref]);
     // `-d` refuses before anything is gone, so it goes first. `-D` doesn't: the push, which can
     // be refused, goes first, or a refusal would leave the branch's unmerged commits deleted
     // here, with nothing to undo (a failed operation has no undo).
     if flag == "-d" {
-        [here, there].concat()
+        here.then(there)
     } else {
-        [there, here].concat()
+        there.then(here)
     }
 }
 
@@ -130,56 +136,50 @@ pub(in crate::repo) fn delete_many(
     chosen: &[&Candidate],
     on_remote: bool,
 ) -> (Vec<Vec<String>>, Undo) {
-    let guards: Vec<Vec<String>> = chosen
-        .iter()
-        .map(|c| expect_ref_at(&format!("refs/heads/{}", c.name), &c.target))
-        .collect();
+    let mut steps = OperationPlan::default();
+    for c in chosen {
+        steps = steps.expect_ref_at(&format!("refs/heads/{}", c.name), &c.target);
+    }
+    for c in chosen {
+        steps = steps.git(&["branch", "-f", "--", &c.name, &c.target]);
+    }
     let remotes = if on_remote {
         by_remote(chosen)
     } else {
         Vec::new()
     };
-    let probes = chosen
-        .iter()
-        .flat_map(|c| ops(&[&["branch", "-f", "--", &c.name, &c.target]]));
-    let mut dry = Vec::new();
-    let mut there = Vec::new();
-    let mut back = Vec::new();
+    let mut there = OperationPlan::default();
+    let mut undo = OperationPlan::default();
     for (remote, list) in &remotes {
         for part in list.chunks(BATCH) {
             let push = push_delete(remote, part);
             let mut trial = push.clone();
             trial.insert(1, "--dry-run".to_owned());
-            dry.push(trial);
-            there.push(push);
-            back.push(push_back(remote, part));
+            steps = steps.git(&trial);
+            there = there.git(&push);
+            undo = undo.git(&push_back(remote, part));
         }
     }
-    let guards: Vec<Vec<String>> = guards.into_iter().chain(probes).chain(dry).collect();
+    steps = steps.then(there);
     let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
-    let here: Vec<Vec<String>> = names
-        .chunks(BATCH)
-        .map(|part| {
-            ["branch", "-D", "--"]
-                .into_iter()
-                .chain(part.iter().copied())
-                .map(str::to_owned)
-                .collect()
-        })
-        .collect();
-    let steps = [guards, there, here].concat();
-    let restore = chosen
-        .iter()
-        .flat_map(|c| ops(&[&["branch", "--", &c.name, &c.target]]));
-    let track = chosen.iter().flat_map(|c| c.track.iter().cloned());
-    let undo: Vec<Vec<String>> = back.into_iter().chain(restore).chain(track).collect();
-    // Redone only while every branch is where undoing put it back (see `redo_delete`).
-    let redo = chosen
-        .iter()
-        .map(|c| expect_ref(&format!("refs/heads/{}", c.name)))
-        .chain(steps.iter().cloned())
-        .collect();
-    (steps, Undo::Custom { undo, redo })
+    for part in names.chunks(BATCH) {
+        steps = steps.git(&[&["branch", "-D", "--"][..], part].concat());
+    }
+    for c in chosen {
+        undo = undo.git(&["branch", "--", &c.name, &c.target]);
+    }
+    let undo = undo.encoded(chosen.iter().flat_map(|c| c.track.iter().cloned()));
+    // Redone only while every branch is where undoing put it back (see `redo`).
+    let mut redo = OperationPlan::default();
+    for c in chosen {
+        redo = redo.expect_ref(&format!("refs/heads/{}", c.name));
+    }
+    let redo = redo.then(steps.clone());
+    let undo = Undo::Custom {
+        undo: undo.encode(),
+        redo: redo.encode(),
+    };
+    (steps.encode(), undo)
 }
 
 /// A branch on a remote to delete: its name there and its last fetched commit.
