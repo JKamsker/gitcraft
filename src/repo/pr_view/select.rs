@@ -83,8 +83,10 @@ impl RepoTab {
             self.remotes.clone(),
             self.credentials.clone(),
         );
-        self.forge_then(
+        // A read lost before it answered fails the comparison, which lets file reloads in again.
+        self.forge_then_or(
             ctx,
+            Err,
             move || {
                 let _scope = crate::timing::scope(format!("pr-diff#{request}"));
                 let start = std::time::Instant::now();

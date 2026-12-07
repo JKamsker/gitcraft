@@ -217,8 +217,11 @@ impl RepoTab {
         }
         let repo = self.path.clone();
         self.busy_op = Some(BRINGING_BACK.to_owned());
-        self.then(
+        // Lost before it ran, it failed: the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || park::bring_back(&repo, &parked).map(|()| parked),
             |tab, back, ctx| {
                 let ok = back.is_ok();

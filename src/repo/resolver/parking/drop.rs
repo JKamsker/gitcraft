@@ -27,8 +27,11 @@ impl RepoTab {
         }
         let repo = self.path.clone();
         self.busy_op = Some(DROPPING.to_owned());
-        self.then(
+        // Lost before it ran, it failed: the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || park::drop_to_branch(&repo, &parked).map(|b| (parked, b)),
             |tab, dropped, ctx| {
                 let ok = dropped.is_ok();

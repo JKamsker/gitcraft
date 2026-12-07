@@ -82,8 +82,11 @@ impl RepoTab {
         // no guard step can see) would take the fixup commit as its own.
         self.busy_op = Some(plan.label());
         let path = self.path.clone();
-        self.then(
+        // A check lost before it ran fails, which lets the slot go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || git::in_progress(&path),
             move |tab, state, ctx| {
                 tab.busy_op = None;

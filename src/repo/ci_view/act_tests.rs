@@ -1,7 +1,9 @@
 //! A re-run or cancel answers the view it was pressed in (#195): an older view's answer does
-//! not release the newer view's buttons while its own request still runs.
+//! not release the newer view's buttons while its own request still runs; one lost before it
+//! ran answers too.
 
 use super::*;
+use crate::repo::messages::record_rejected_jobs;
 
 /// A project whose builds gitcraft does not read, so acting on its runs fails at once
 /// without going on the network.
@@ -71,4 +73,52 @@ fn an_older_views_answer_leaves_the_newer_views_action_running() -> Result<(), S
     assert!(!acting(&tab), "its own answer releases the buttons");
     assert!(tab.ci_view.as_ref().is_some_and(|v| v.next.is_some()));
     Ok(())
+}
+
+/// Hands what `jobs` answer to the tab, as its channel would.
+fn deliver(tab: &mut RepoTab, jobs: Vec<Box<dyn FnOnce() -> Msg + Send>>, ctx: &egui::Context) {
+    for job in jobs {
+        tab.handle(job(), ctx);
+    }
+}
+
+#[test]
+fn an_action_lost_before_it_ran_lets_the_buttons_go_and_says_why() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/ci-lost-act".into(), &ctx);
+    show(&mut tab, "aaaaaaa", 1, "first-run", &ctx);
+    let ((), jobs) = record_rejected_jobs(|| tab.ci_act(CiAct::Cancel, &ctx));
+    assert_eq!(jobs.len(), 1);
+    assert!(acting(&tab));
+    deliver(&mut tab, jobs, &ctx);
+    assert!(
+        !acting(&tab),
+        "a cancel lost before it ran kept the buttons off"
+    );
+    let said = tab.status.as_ref().map(|n| n.raw().0.clone());
+    assert!(
+        said.as_deref()
+            .is_some_and(|s| s.contains("first-run") && s.contains("recorded queue rejection")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_read_of_the_jobs_lost_before_it_ran_ends_the_loading() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/ci-lost-jobs".into(), &ctx);
+    show(&mut tab, "aaaaaaa", 1, "first-run", &ctx);
+    if let Some(view) = &mut tab.ci_view {
+        view.run = None;
+    }
+    let ((), jobs) = record_rejected_jobs(|| tab.ci_act(CiAct::SelectRun(offline(), 1), &ctx));
+    assert_eq!(jobs.len(), 1, "the run's jobs are read");
+    assert!(tab.ci_view.as_ref().is_some_and(|v| v.loading));
+    deliver(&mut tab, jobs, &ctx);
+    let view = tab.ci_view.as_ref();
+    assert!(
+        view.is_some_and(|v| !v.loading),
+        "a read lost before it ran left the view loading"
+    );
+    assert!(view.is_some_and(|v| matches!(v.shown_jobs(), Some(Err(_)))));
 }

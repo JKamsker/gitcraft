@@ -193,8 +193,13 @@ impl super::RepoTab {
             repo: super::messages::mutation_key(&self.path),
         };
         self.rx = receiver;
-        // The CI dots' read on its way answered to the channel just dropped.
+        // The reads on their way answered to the channel just dropped: what waits for them
+        // (one read at a time) is let go of, and asks again when it is next wanted.
         self.ci.answer_lost();
+        self.issue_work.answers_lost();
+        self.structural_running = None;
+        self.structural_pending = false;
+        self.pr_selection_request = None;
         self.watcher = None;
         self.poller = None;
         self.fs_rx = None;

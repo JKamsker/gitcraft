@@ -412,6 +412,9 @@ mod authentication_integration;
 #[path = "direct_tests/request_lifetimes.rs"]
 mod request_lifetimes;
 
+#[path = "direct_tests/lost_jobs.rs"]
+mod lost_jobs;
+
 #[path = "direct_tests/startup_and_mutations.rs"]
 mod startup_and_mutations;
 

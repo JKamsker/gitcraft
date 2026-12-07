@@ -340,8 +340,11 @@ impl RepoTab {
         let path = self.path.clone();
         self.busy_op = Some("Mark in the bisect".to_owned());
         self.op_started = Some(Instant::now());
-        self.then(
+        // Lost before it ran, it failed: the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || {
                 let parents = match parents {
                     Some(parents) => parents,

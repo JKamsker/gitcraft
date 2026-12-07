@@ -310,6 +310,18 @@ impl RepoTab {
             super::Msg::Then(Box::new(move |tab, ctx| then(tab, result, ctx)))
         });
     }
+
+    /// [`Self::forge_then`], where a job lost before it answered gives what `failed` makes of
+    /// the error, so that what waits for it is let go of.
+    pub(super) fn forge_then_or<T: Send + 'static>(
+        &self,
+        ctx: &egui::Context,
+        failed: impl FnOnce(String) -> T + Send + 'static,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        self.then_or_on(Some(self.forge_sender()), ctx, false, failed, work, then);
+    }
 }
 
 #[cfg(test)]

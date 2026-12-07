@@ -27,7 +27,11 @@ impl RepoTab {
         let t = Tokens::get(ui.ctx());
         // Folded or not, per repository and branch, and kept across restarts.
         let fold = egui::Id::new(("issue-card-folded", self.repo_key(), &branch));
-        let refreshing = self.issue_work.refreshing.as_deref() == Some(branch.as_str());
+        let refreshing = self
+            .issue_work
+            .refreshing
+            .as_ref()
+            .is_some_and(|(b, _)| *b == branch);
         egui::Panel::top("repo_issue_card")
             .frame(
                 egui::Frame::new()

@@ -276,8 +276,11 @@ impl RepoTab {
         if put_aside {
             self.busy_op = Some(PUTTING_ASIDE.to_owned());
         }
-        self.then(
+        // Lost before it ran, it failed: the card says so, and the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || prepare(&repo, &files, engine, &for_id, put_aside),
             move |tab, prepared, ctx| {
                 tab.resolver_prepared(&id, prepared, ctx);
