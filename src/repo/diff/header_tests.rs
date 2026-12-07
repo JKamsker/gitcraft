@@ -115,16 +115,14 @@ fn responsive_diff_header_matrix_keeps_title_and_fixed_switch_separate()
 }
 
 #[test]
-fn syntax_greys_out_patch_controls_without_moving_them() -> Result<(), Box<dyn std::error::Error>>
-{
+fn syntax_greys_out_patch_controls_without_moving_them() -> Result<(), Box<dyn std::error::Error>> {
     let mut h = harness(1280.0, 1.0, true);
     for _ in 0..4 {
         h.step();
     }
     let labels = ["Revert file", "Syntax", "Wrap", "Diff", "File"];
-    let rects = |h: &Harness<'_, (RepoTab, Vec<Action>)>| {
-        labels.map(|label| h.get_by_label(label).rect())
-    };
+    let rects =
+        |h: &Harness<'_, (RepoTab, Vec<Action>)>| labels.map(|label| h.get_by_label(label).rect());
     let before = rects(&h);
     h.state_mut()
         .0
