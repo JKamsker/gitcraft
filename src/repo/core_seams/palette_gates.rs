@@ -67,6 +67,42 @@ fn gated_contributions_keep_their_slots() {
 }
 
 #[test]
+fn gated_contributions_run_their_intents() {
+    use crate::repo::conflict::rerere::RerereAct;
+    let ctx = egui::Context::default();
+    let mut tab = gated_tab(&ctx, true);
+    let action = |tab: &RepoTab, name: &str| {
+        tab.additional_palette_items(&ctx)
+            .into_iter()
+            .find(|(label, _, _)| label == name)
+            .map(|(_, _, action)| action)
+    };
+    let stop = action(&tab, "Stop remembering conflict resolutions (rerere)");
+    assert!(matches!(
+        stop,
+        Some(Action::Rerere(RerereAct::SetEnabled(false)))
+    ));
+    tab.rerere.setup = Some(Setup::default());
+    let start = action(&tab, "Remember conflict resolutions (rerere)");
+    assert!(matches!(
+        start,
+        Some(Action::Rerere(RerereAct::SetEnabled(true)))
+    ));
+    assert!(matches!(
+        action(&tab, "Finish hotfix\u{2026}"),
+        Some(Action::Hotfix(crate::repo::hotfix::HotfixAct::OpenFinish))
+    ));
+    assert!(matches!(
+        action(&tab, "Cut release\u{2026}"),
+        Some(Action::Release(crate::repo::release::ReleaseAct::Open(head))) if head == tab.refs.head
+    ));
+    assert!(matches!(
+        action(&tab, "LFS: Fetch"),
+        Some(Action::Ops { label, .. }) if label == "LFS: Fetch"
+    ));
+}
+
+#[test]
 fn closed_gates_offer_nothing() {
     let ctx = egui::Context::default();
     let mut tab = gated_tab(&ctx, false);

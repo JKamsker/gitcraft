@@ -458,8 +458,11 @@ and the keyboard commands before these, and drops a later entry whose label repe
 To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
 feature's module, if it has none) and add one line where it belongs in
 `additional_palette_items`, or extend an existing contributor of that feature at the
-position it already has. `core_seams/palette_snapshot.txt` pins every entry of the composed
-palette across four repository contexts; record it again
+position it already has. `core_seams/palette_snapshot.txt` pins every entry the composed
+palette emits in four repository contexts (label, hint, keys and intent, in order). Those
+contexts leave most gates closed, so `core_seams/palette_gates.rs` pins the slots and
+intents of the gated contributions (rerere, submodules, LFS, hotfix, release, new refs);
+extend it when a new entry is gated. Record the snapshot again
 (`GITCRAFT_WRITE_PALETTE_SNAPSHOT=1`) only for an intended palette change, and review its
 diff. Each contributor that is a free function is one item visible beyond its domain, so
 the architecture baseline's export budget of that domain grows with it (declared in
