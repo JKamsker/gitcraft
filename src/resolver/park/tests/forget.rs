@@ -17,16 +17,26 @@ fn refused_after_keeping(name: &str) -> Result<Repo, String> {
 }
 
 /// The names in `parked/`: archives and tombstones alike.
-fn entries(repo: &Repo) -> Vec<String> {
-    let root = crate::agent::repo_file(repo.path(), "parked").unwrap();
-    let mut names: Vec<String> = std::fs::read_dir(root)
-        .map(|d| {
-            d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                .collect()
-        })
-        .unwrap_or_default();
+fn entries(repo: &Repo) -> Result<Vec<String>, String> {
+    let root = crate::agent::repo_file(repo.path(), "parked")?;
+    let Ok(dir) = std::fs::read_dir(root) else {
+        return Ok(Vec::new());
+    };
+    let mut names = Vec::new();
+    for entry in dir {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        names.push(name.to_string_lossy().into_owned());
+    }
     names.sort();
-    names
+    Ok(names)
+}
+
+/// Where `label` is among `steps`.
+fn at(steps: &[String], label: &str) -> Result<usize, String> {
+    steps
+        .iter()
+        .position(|l| l == label)
+        .ok_or_else(|| format!("no boundary {label} in {steps:?}"))
 }
 
 fn pinned(repo: &Repo, id: &str) -> bool {
@@ -59,16 +69,16 @@ fn a_put_aside_refused_after_it_was_kept_leaves_nothing_behind() -> Result<(), S
     );
     // It was kept whole (manifest and ref) before it was forgotten, in order.
     let steps = labels();
-    let at = |label: &str| steps.iter().position(|l| l == label).unwrap();
-    assert!(at("archive-manifest-written") < at("forget-tombstoned"));
-    assert!(at("forget-tombstone-durable") < at("git:update-ref -d refs/gitcraft/parked/r1"));
-    assert!(at("git:update-ref -d refs/gitcraft/parked/r1") < at("forget-removed"));
+    let unpinned = "git:update-ref -d refs/gitcraft/parked/r1";
+    assert!(at(&steps, "archive-manifest-written")? < at(&steps, "forget-tombstoned")?);
+    assert!(at(&steps, "forget-tombstone-durable")? < at(&steps, unpinned)?);
+    assert!(at(&steps, unpinned)? < at(&steps, "forget-removed")?);
     assert_eq!(state(&repo)?, before, "nothing of the merge changed");
     assert_eq!(
         read(repo.path(), "gone.txt").as_deref(),
         Some("USER DATA\n")
     );
-    assert!(entries(&repo).is_empty(), "no folder, no tombstone");
+    assert!(entries(&repo)?.is_empty(), "no folder, no tombstone");
     assert!(!pinned(&repo, "r1"));
     assert_eq!(list_all(repo.path())?, (Vec::new(), Vec::new()));
     Ok(())
@@ -83,7 +93,7 @@ fn a_forget_stopped_at_any_step_is_never_listed_and_the_next_listing_finishes_it
         let _ = put_aside(&repo, "s1");
         labels()
     };
-    let first = steps.iter().position(|l| l == "forget-tombstoned").unwrap();
+    let first = at(&steps, "forget-tombstoned")?;
     assert_eq!(steps.len() - first, 5, "{steps:?}");
     for stop in first + 1..=steps.len() {
         let repo = refused_after_keeping(&format!("park-forget-step-{stop}"))?;
@@ -93,15 +103,18 @@ fn a_forget_stopped_at_any_step_is_never_listed_and_the_next_listing_finishes_it
         traced(None);
         let step = &steps[stop - 1];
         // Stopped after the rename: what is left is a tombstone, whatever it still holds.
-        assert!(entries(&repo).len() <= 1, "{step}");
+        assert!(entries(&repo)?.len() <= 1, "{step}");
         assert!(
-            entries(&repo).iter().all(|n| n == ".forgetting-s1"),
+            entries(&repo)?.iter().all(|n| n == ".forgetting-s1"),
             "{step}"
         );
         assert!(discovery::identities(repo.path())?.is_empty(), "{step}");
         assert_eq!(pinned(&repo, "s1"), stop <= first + 2, "{step}");
         assert_eq!(list_all(repo.path())?, (Vec::new(), Vec::new()), "{step}");
-        assert!(entries(&repo).is_empty(), "{step}: the listing finished it");
+        assert!(
+            entries(&repo)?.is_empty(),
+            "{step}: the listing finished it"
+        );
         assert!(!pinned(&repo, "s1"), "{step}");
         assert_eq!(state(&repo)?, before, "{step}");
         assert_eq!(
@@ -130,7 +143,7 @@ fn a_tombstone_with_a_manifest_and_no_journal_is_never_listed() -> Result<(), St
         "the ref outlives the folder's name"
     );
     assert_eq!(list_all(repo.path())?, (Vec::new(), Vec::new()));
-    assert!(entries(&repo).is_empty());
+    assert!(entries(&repo)?.is_empty());
     assert!(!pinned(&repo, &parked.id), "and goes with the tombstone");
     Ok(())
 }
@@ -145,7 +158,7 @@ fn a_stale_tombstone_never_takes_the_ref_of_its_ids_new_put_aside() -> Result<()
     std::fs::create_dir_all(tomb.join("raw")).map_err(|e| e.to_string())?;
     std::fs::write(tomb.join("parked.json"), b"{}").map_err(|e| e.to_string())?;
     assert_eq!(list_all(repo.path())?, (vec![parked.clone()], Vec::new()));
-    assert_eq!(entries(&repo), vec!["n1".to_owned()], "the tombstone went");
+    assert_eq!(entries(&repo)?, vec!["n1".to_owned()], "the tombstone went");
     assert!(pinned(&repo, "n1"));
     bring_back(repo.path(), &parked)?;
     assert_eq!(state(&repo)?, before);
@@ -155,7 +168,7 @@ fn a_stale_tombstone_never_takes_the_ref_of_its_ids_new_put_aside() -> Result<()
     std::fs::create_dir_all(&tomb).map_err(|e| e.to_string())?;
     std::fs::write(tomb.join("x"), b"x").map_err(|e| e.to_string())?;
     assert!(put_aside(&again, "n1").is_err());
-    assert!(entries(&again).is_empty());
+    assert!(entries(&again)?.is_empty());
     assert!(!pinned(&again, "n1"));
     Ok(())
 }
@@ -172,6 +185,6 @@ fn an_id_named_like_a_tombstone_is_refused() -> Result<(), String> {
         "{refused:?}"
     );
     assert_eq!(state(&repo)?, before);
-    assert!(entries(&repo).is_empty());
+    assert!(entries(&repo)?.is_empty());
     Ok(())
 }
