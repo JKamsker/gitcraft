@@ -3572,7 +3572,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 618,
+      "symbols": 620,
       "exported": 181
     },
     "review": {
@@ -3618,7 +3618,7 @@
     },
     "worktrees": {
       "domains": 5,
-      "exported": 69
+      "exported": 72
     }
   }
 }

@@ -77,6 +77,8 @@ struct StripActions {
     switch_to: Option<PathBuf>,
     /// The active tab's worktree is to be closed.
     close_worktree: bool,
+    /// The task context of the active tab's branch is to be opened.
+    task_context: bool,
     /// The tab closed last is to be opened again.
     reopen: bool,
     quit: bool,
