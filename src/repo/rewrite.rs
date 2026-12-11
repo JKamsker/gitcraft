@@ -196,13 +196,18 @@ impl RepoTab {
         });
     }
 
-    /// Opens the interactive rebase editor on the commits `interactive_rebase` read.
+    /// Opens the interactive rebase editor on the commits `interactive_rebase` read. The
+    /// answer to a read asked for before the last one neither opens nor reports anything.
     pub(super) fn open_rebase(
         &mut self,
+        request: u64,
         onto: String,
         label: String,
         result: Result<Vec<git::RebaseCommit>, String>,
     ) {
+        if request != self.rebase_commits_request {
+            return;
+        }
         match result {
             Ok(commits) if commits.is_empty() => {
                 self.status = Some(crate::repo::Notice::plain((

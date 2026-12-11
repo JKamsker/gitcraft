@@ -345,6 +345,15 @@ impl RepoTab {
         });
     }
 
+    /// Takes in what `reload_identity` read, unless something newer is shown: a later
+    /// identity read, or a reload started since, came in first.
+    pub(in crate::repo) fn identity_arrived(&mut self, request: u64, identity: git::Identity) {
+        if Self::newer(request, &mut self.identity_read) {
+            self.identity = identity;
+            self.saved_views.dirty = true;
+        }
+    }
+
     /// Re-reads the submodules: the commits they should be at are in the index, which can
     /// change without any ref moving (`git add` of a submodule, `git submodule add`).
     pub(in crate::repo) fn reload_submodules(&mut self, ctx: &egui::Context) {
