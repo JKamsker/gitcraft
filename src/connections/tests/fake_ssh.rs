@@ -35,6 +35,10 @@ exit 7
     Ok(script)
 }
 
+/// How the expansion probe expands an identity: the value, and the probe's quoted ControlPath.
+#[cfg(unix)]
+type Expansion<'a> = Option<(String, &'a str)>;
+
 #[cfg(unix)]
 fn fake_ssh_calls(dir: &Path) -> Result<Vec<Vec<String>>, String> {
     let mut calls = Vec::new();
@@ -103,7 +107,7 @@ fn profile_ssh_pins_its_key_in_every_ssh_command_line_and_stops_before_other_ide
     let fenced = r#""${FIXTURE_IDENTITY}__GITCRAFT_IDENTITY_END__""#;
     let tilde = r#"~/x/%d "quoted" \ key"#;
     // (identity `ssh -G` prints, expanded value and the probe's ControlPath, accepted)
-    let cases: Vec<(&str, Option<(String, &str)>, bool)> = vec![
+    let cases: Vec<(&str, Expansion<'_>, bool)> = vec![
         (absolute.as_str(), None, true),
         (variable, Some((absolute.clone(), fenced)), true),
         (variable, Some((format!("{absolute}\nother-key"), fenced)), false),

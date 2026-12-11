@@ -101,7 +101,10 @@ pub(super) fn run_witnessed(
 }
 
 /// What to start for `program` in `dir`: a test's stand-in when it put one there.
-fn executable(dir: &Path, program: &str) -> std::ffi::OsString {
+fn executable(
+    #[cfg_attr(not(test), allow(unused_variables))] dir: &Path,
+    program: &str,
+) -> std::ffi::OsString {
     #[cfg(test)]
     if let Some(fake) = super::fake_tools::stand_in(dir, program) {
         return fake.into_os_string();
