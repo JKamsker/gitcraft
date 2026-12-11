@@ -2,6 +2,7 @@
 //! producers before they built typed steps, so building them typed changes no byte of a plan.
 use super::*;
 use crate::git::InProgress;
+use crate::repo::ops;
 
 const KEEP: Undo = Undo::HeadMove { mode: "--keep" };
 
