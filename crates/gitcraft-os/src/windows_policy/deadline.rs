@@ -31,14 +31,16 @@ const RUNNING: u8 = 0;
 const WRITING: u8 = 1;
 const EXPIRED: u8 = 2;
 
-/// Whether the work may still start a write: none starts once its deadline has passed.
+/// Admission of the work's writes: none is admitted once its deadline has passed; one
+/// admitted before it may still run after it.
 pub(super) struct Writes(AtomicU8);
 
 impl Writes {
     pub(super) fn new() -> Self {
         Self(AtomicU8::new(RUNNING))
     }
-    /// Run `write` unless the deadline has passed (`Native(ERROR_TIMEOUT)`, nothing run).
+    /// Admit and run `write` unless the deadline has passed (`Native(ERROR_TIMEOUT)`, nothing
+    /// run).
     pub(super) fn start<R>(&self, write: impl FnOnce() -> R) -> Result<R, PolicyError> {
         if self
             .0
