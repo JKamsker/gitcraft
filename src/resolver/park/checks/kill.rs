@@ -201,10 +201,11 @@ pub(super) fn untouched(f: &Fixture) {
 /// archive is retired to.
 fn described(f: &Fixture, p: &Parked, at: &str) {
     let refs = crate::git::refs(&f.0);
-    let archive = crate::agent::repo_file(&f.0, &format!("parked-recovery/{}/parked", p.id));
+    // Joined as `drop_to_branch` joins it (a backslash before `parked` on Windows).
+    let archive = crate::agent::repo_file(&f.0, &format!("parked-recovery/{}", p.id));
     let expected = format!(
         "Original byte-exact files and index: {}",
-        archive.unwrap().display()
+        archive.unwrap().join("parked").display()
     );
     let branches: Vec<_> = refs
         .keys()
