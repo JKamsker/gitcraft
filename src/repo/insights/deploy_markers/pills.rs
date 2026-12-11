@@ -43,7 +43,7 @@ impl RepoTab {
         let (named, previews) = on_commit(&state.markers, hash);
         let split = named.len().min(MAX_PILLS);
         let rest: Vec<&Marker> = named[split..].iter().chain(&previews).copied().collect();
-        let mut pills: Vec<Pill> = named[..split].iter().map(|m| Pill::One(*m)).collect();
+        let mut pills: Vec<Pill> = named[..split].iter().copied().map(Pill::One).collect();
         if !rest.is_empty() {
             pills.push(Pill::Many(rest));
         }
