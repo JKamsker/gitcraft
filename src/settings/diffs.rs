@@ -1,8 +1,9 @@
 //! The Diffs card of the Git page: folding generated files and lockfiles, test coverage marks,
 //! and the diff algorithms chosen per file type.
 
+use super::Settings;
+use super::form::FIELD_WIDTH;
 use super::layout::{self, Card};
-use super::{FIELD_WIDTH, Settings};
 
 impl Settings {
     pub(super) fn diffs_ui(&mut self, card: &mut Card) {

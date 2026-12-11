@@ -1,8 +1,9 @@
 //! Appearance preferences and composition of the theme editor.
 
+use super::form::{COMBO_WIDTH, SLIDER_WIDTH, indented_note};
 use super::layout::{self, Filter, section};
 use super::preview::Preview;
-use super::{COMBO_WIDTH, SLIDER_WIDTH, Settings, SettingsView, indented_note};
+use super::{Settings, SettingsView};
 use crate::theme::Tokens;
 use egui::Ui;
 
