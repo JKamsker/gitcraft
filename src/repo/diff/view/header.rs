@@ -20,15 +20,12 @@ impl RepoTab {
         } else {
             crate::i18n::text("repo-core-1125")
         };
-        let add = || ops(&[&["--literal-pathspecs", "add", "--", &file.path]]);
-        let (label, steps) = match file.area {
-            Area::Staged => (
-                crate::i18n::text("repo-core-2369"),
-                vec![unstage_args(&self.refs.head, &file.path)],
-            ),
-            Area::Conflicted => (crate::i18n::text("repo-core-0179"), add()),
-            _ => (crate::i18n::text("repo-core-2370"), add()),
+        let label = match file.area {
+            Area::Staged => crate::i18n::text("repo-core-2369"),
+            Area::Conflicted => crate::i18n::text("repo-core-0179"),
+            _ => crate::i18n::text("repo-core-2370"),
         };
+        let steps = whole_file_steps(&self.refs.head, file);
         if ui
             .add_enabled(idle, egui::Button::new(label))
             .on_disabled_hover_text(busy)

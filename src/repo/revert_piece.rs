@@ -138,12 +138,7 @@ impl RepoTab {
         let ok = matches!(&outcome, Ok((_, Reverted::Clean | Reverted::Merged)));
         self.status = Some(crate::repo::Notice::plain(match outcome {
             Ok((file, Reverted::Clean)) => {
-                // Applying the same patch forward brings the changes back.
-                // Whatever `apply.whitespace` says: the revert itself ignored it too.
-                let undo = Undo::Custom {
-                    undo: ops(&[&["apply", "--whitespace=nowarn", &file]]),
-                    redo: ops(&[&["apply", "--reverse", "--whitespace=nowarn", &file]]),
-                };
+                let undo = clean_revert_undo(&file);
                 self.record_undo(label, OpKind::Normal(undo, self.refs.head.clone()), ctx);
                 (
                     crate::i18n::message(
@@ -205,3 +200,16 @@ impl RepoTab {
         self.busy_op_released(ok, ctx);
     }
 }
+
+/// How a piece reverted cleanly from the patch at `file` is undone and redone. Applying the
+/// same patch forward brings the changes back. Whatever `apply.whitespace` says: the revert
+/// itself ignored it too.
+fn clean_revert_undo(file: &str) -> Undo {
+    Undo::Custom {
+        undo: ops(&[&["apply", "--whitespace=nowarn", file]]),
+        redo: ops(&[&["apply", "--reverse", "--whitespace=nowarn", file]]),
+    }
+}
+
+#[cfg(test)]
+mod argv_tests;

@@ -15,6 +15,25 @@ fn quick_rewrites_preserve_the_original_branch_guard_before_head_and_rebase() {
     );
 }
 
+/// The exact argv a quick edit saves (#193), taken from the producer before it built typed
+/// steps: the branch guard the edit was asked with, HEAD where the rebase read it, the rebase.
+#[test]
+fn quick_rewrites_save_the_same_argv() {
+    let argv = |args: &[&str]| args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+    let guard = argv(&["\0expect-symref", "HEAD", "refs/heads/main"]);
+    let command = argv(&["-c", "sequence.editor=x", "rebase", "-i", "c1^"]);
+    assert_eq!(
+        guarded_commands(guard.clone(), "h1", command.clone()),
+        vec![guard, argv(&["\0expect", "HEAD", "h1"]), command.clone()]
+    );
+    // Detached when asked: the guard expects no branch, and is kept as it was given.
+    let detached = argv(&["\0expect-symref", "HEAD", ""]);
+    assert_eq!(
+        guarded_commands(detached.clone(), "", command.clone()),
+        vec![detached, argv(&["\0expect", "HEAD", ""]), command]
+    );
+}
+
 fn commit(hash: &str, parents: &[&str]) -> Commit {
     Commit {
         hash: hash.to_owned(),

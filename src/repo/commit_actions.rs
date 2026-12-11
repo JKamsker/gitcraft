@@ -158,6 +158,9 @@ mod tests {
 }
 
 #[cfg(test)]
+mod argv_tests;
+
+#[cfg(test)]
 mod fluent_action_tests {
     use super::*;
 

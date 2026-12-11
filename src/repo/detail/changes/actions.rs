@@ -47,7 +47,7 @@ pub(in crate::repo) fn discard_dialog(f: &StatusFile) -> Dialog {
             "Delete new file",
             crate::i18n::message("repo-core-0852", &[("path", f.path.to_string().into())]),
             crate::i18n::text("repo-core-0853"),
-            ops(&[&["--literal-pathspecs", "clean", "-f", "-q", "--", &f.path]]),
+            discard_steps(f),
             None,
         )
         .refresh(Refresh::Status)
@@ -61,8 +61,7 @@ pub(in crate::repo) fn discard_dialog(f: &StatusFile) -> Dialog {
             "Discard changes",
             crate::i18n::message("repo-core-0857", &[("path", f.path.to_string().into())]),
             crate::i18n::text("repo-core-0858"),
-            // Not `--literal-pathspecs`: restore runs the post-checkout hook, which would get it.
-            ops(&[&["restore", "--", &literal_path(&f.path)]]),
+            discard_steps(f),
             None,
         )
         .refresh(Refresh::Status)
@@ -73,3 +72,16 @@ pub(in crate::repo) fn discard_dialog(f: &StatusFile) -> Dialog {
         .files_heading(crate::i18n::text("repo-core-0860"))
     }
 }
+
+/// What discarding `f` runs: a new file is deleted (`git clean`), a changed one is restored.
+fn discard_steps(f: &StatusFile) -> Vec<Vec<String>> {
+    if f.area == Area::Untracked {
+        ops(&[&["--literal-pathspecs", "clean", "-f", "-q", "--", &f.path]])
+    } else {
+        // Not `--literal-pathspecs`: restore runs the post-checkout hook, which would get it.
+        ops(&[&["restore", "--", &literal_path(&f.path)]])
+    }
+}
+
+#[cfg(test)]
+mod argv_tests;

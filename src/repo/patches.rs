@@ -227,27 +227,28 @@ impl RepoTab {
 
     /// Applies the patch at `file` (as git reads it), as commits when it is a `mail`.
     fn apply_patch_file(&mut self, label: &str, file: &str, mail: bool, ctx: &egui::Context) {
-        let label = label.to_owned();
-        if mail {
-            self.run_undoable(
-                &label,
-                ops(&[&["am", "--3way", file]]),
-                Refresh::All,
-                Undo::HeadMove { mode: "--keep" },
-                ctx,
-            );
-        } else {
-            self.run_undoable(
-                &label,
-                ops(&[&["apply", file]]),
-                Refresh::All,
-                Undo::Custom {
-                    undo: ops(&[&["apply", "-R", file]]),
-                    redo: ops(&[&["apply", file]]),
-                },
-                ctx,
-            );
-        }
+        let (steps, undo) = apply_patch_steps(file, mail);
+        self.run_undoable(label, steps, Refresh::All, undo, ctx);
+    }
+}
+
+/// What applying the patch at `file` runs, and how it is undone and redone: a `mail` becomes
+/// commits (undone by moving HEAD back), any other diff goes on the working tree (undone by
+/// applying it in reverse).
+fn apply_patch_steps(file: &str, mail: bool) -> (Vec<Vec<String>>, Undo) {
+    if mail {
+        (
+            ops(&[&["am", "--3way", file]]),
+            Undo::HeadMove { mode: "--keep" },
+        )
+    } else {
+        (
+            ops(&[&["apply", file]]),
+            Undo::Custom {
+                undo: ops(&[&["apply", "-R", file]]),
+                redo: ops(&[&["apply", file]]),
+            },
+        )
     }
 }
 
@@ -298,6 +299,9 @@ fn is_mail(patch: &str) -> bool {
     let from = lines.next().is_some_and(|l| l.starts_with("From "));
     from && head.lines().any(|l| l.starts_with("Subject:"))
 }
+
+#[cfg(test)]
+mod argv_tests;
 
 #[cfg(test)]
 mod tests {
