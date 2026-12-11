@@ -30,14 +30,6 @@ fn commit(dir: &Path, message: &str) -> Result<String, String> {
     Ok(run(Some(dir), &["rev-parse", "HEAD"])?.trim().to_owned())
 }
 
-#[cfg(unix)]
-fn ssh_keygen_available() -> bool {
-    std::process::Command::new("ssh-keygen")
-        .arg("-?")
-        .output()
-        .is_ok()
-}
-
 /// A throwaway ed25519 key at `path` (and `path.pub`).
 #[cfg(unix)]
 fn keygen(path: &Path) -> Result<String, String> {
@@ -55,13 +47,11 @@ fn keygen(path: &Path) -> Result<String, String> {
 /// A commit signed with a throwaway SSH key checks as valid against an allowed signers file
 /// that has it; as of an unknown key against one that doesn't; as invalid once its message is
 /// changed; and as not checked with nothing to check against. An unsigned one is unsigned.
+/// Real signatures need OpenSSH's ssh-keygen, which the real-OpenSSH CI step provides.
 #[cfg(unix)]
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn ssh_signatures_valid_tampered_unknown_and_unchecked() -> Result<(), String> {
-    if !ssh_keygen_available() {
-        eprintln!("ssh-keygen isn't installed: SSH signatures not tested");
-        return Ok(());
-    }
     let dir = repo("ssh-signature")?;
     let keys = dir.join(".keys");
     std::fs::create_dir_all(&keys).map_err(|e| e.to_string())?;

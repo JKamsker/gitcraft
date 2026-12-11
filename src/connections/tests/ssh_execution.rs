@@ -37,6 +37,7 @@ fn profile_ssh_fixture_child() -> Result<(), String> {
 
 #[cfg(unix)]
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn actual_ssh_helper_refuses_lf_cr_and_different_keys_before_transport_and_accepts_equivalent_paths()
 -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!(
@@ -170,6 +171,7 @@ fn actual_ssh_helper_refuses_lf_cr_and_different_keys_before_transport_and_accep
 
 #[cfg(unix)]
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn actual_profile_ssh_wrapper_auto_probe_preserves_nondefault_port_over_inherited_plink()
 -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;

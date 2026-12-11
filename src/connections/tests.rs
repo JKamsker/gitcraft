@@ -243,6 +243,7 @@ fn ssh_effective_config_cannot_fall_back_to_another_identity() {
 
 #[cfg(unix)]
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn openssh_fixture_configuration_confirms_additive_identity_files_are_refused() -> Result<(), String>
 {
     let dir = std::env::temp_dir().join(format!(
@@ -298,6 +299,7 @@ fn expected_accounts_are_nonsecret_exact_host_metadata_not_transport_or_tea_alia
 
 #[cfg(unix)]
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn openssh_expands_equivalent_tilde_and_percent_identity_paths_but_refuses_other_keys()
 -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!(
@@ -389,5 +391,7 @@ fn fenced_ssh_expansion_preserves_the_whole_path_and_refuses_ambiguous_fields() 
 }
 
 include!("tests/ssh_execution.rs");
+
+include!("tests/fake_ssh.rs");
 
 include!("tests/ssh_options.rs");
