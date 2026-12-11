@@ -577,7 +577,11 @@
     "coordinators": [
       "repo-core"
     ],
-    "owners": {},
+    "owners": {
+      "rewrite": [
+        "rebase_commits_request"
+      ]
+    },
     "owner_layers": [
       "features"
     ],
