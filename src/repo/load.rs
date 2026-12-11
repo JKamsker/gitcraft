@@ -69,7 +69,8 @@ impl RepoTab {
     /// Takes in what `reload` read, then reads again if a reload was asked for meanwhile.
     pub(super) fn loaded(&mut self, result: Result<Box<Loaded>, String>, ctx: &egui::Context) {
         self.loading = false;
-        let resumed = std::mem::take(&mut self.resuming);
+        self.resuming = false;
+        let succeeded = result.is_ok();
         if let Some(started) = self.load_started.take() {
             if self.load_times.len() == 5 {
                 self.load_times.pop_front();
@@ -93,7 +94,9 @@ impl RepoTab {
                 self.load_error = Some(e);
             }
         }
-        if resumed {
+        // The place the tab was suspended at, once there is history to find it in: after a
+        // failed read it waits for the next read that succeeds.
+        if succeeded {
             self.reopen_after_resume(ctx);
         }
         if std::mem::take(&mut self.reload_again) {

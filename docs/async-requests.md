@@ -103,7 +103,7 @@ stateDiagram-v2
 
 | Flow | Owner | Witness | Invalidated by | Late or stale reply | Busy and error cleared by | Stops work? |
 | --- | --- | --- | --- | --- | --- | --- |
-| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true | Lost. `loaded` takes `resuming` and calls `reopen_after_resume` whether the reload succeeded or failed. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
+| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true | Lost. `loaded` clears `resuming` and, after a reload that succeeded, calls `reopen_after_resume`. After a failed one, `resume_select` and `resume_diff` wait for the next reload that succeeds, and a suspend meanwhile keeps them. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
 | Tab close | Dropping `RepoTab` (it has no `Drop` impl of its own) | Scope and channel | `app::tabs::close_tab` | Lost. Late sends fail silently. Parked views drop with the tab. `Terminal::drop` kills its PTY child. | — | Yes, including running mutations, whose `OpControl` is a child of `tx.cancel` (built by `running::RepoTab::follow_op`) |
 | Worktree park and show | `RepoTab::parked: Vec<Box<RepoTab>>`, polled by `worktree_tab::RepoTab::poll_parked`, which calls `poll_parked_view` (`shown = false`) | Each parked view keeps its own `tx`, `rx` and `_jobs` | Parking calls `invalidate_repository_context` and drops the remote `poller`. Showing calls it again, then rewatches a remote view and reloads. | Replies reach the parked view's own `rx`, so they apply only to that view. File-change reloads, fetch and CI are skipped while parked. | Each view clears its own state. | Reads and mutations keep running. A view evicted by `parked_to_drop` is dropped, which cancels its work. |
 | Folder watcher | `watch::RepoTab::watch`, which sends `Msg::Watcher(watch, …)` | `RepoTab::watches: u64` | A new `watch`, suspend | `handle` accepts a watcher only when `watch == watches` and the tab is not sleeping. Otherwise it is dropped, which stops the OS watch. | — | **Uncertain:** whether `start_watcher` observes cancellation while it walks the tree |
@@ -273,9 +273,11 @@ These were found while writing this page. They are not fixed here.
     the identity shown is as new as: an identity read applies only when it is newer, and a
     reload's identity only when no identity read was asked for after it started
     (`direct_tests/identity_read_tests.rs`).
-11. **A failed resume reload loses the place.** `loaded` calls `reopen_after_resume` after an
-    `Err` too. `index` is empty at that point, so `resume_select` is used up without being
-    restored, while `resume_diff` is reopened.
+11. **Fixed: a failed resume reload lost the place.** `loaded` called `reopen_after_resume`
+    after an `Err` too. `index` was empty at that point, so `resume_select` was used up
+    without being restored, while `resume_diff` was reopened. `loaded` now calls it only
+    after a reload that succeeded, so after a failed one the selection and the diff wait for
+    the next reload that does, and a suspend in between keeps them (`a_failed_read_after_resuming_keeps_the_place_for_the_next_read`).
 
 ### Missing or unrun tests
 
@@ -300,7 +302,8 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   starts), `repo::ci_view::act_tests`, `repo::pr_review::settling_tests` and
   `repo::issue_work::tests::lost_answers`, which also covers a suspend.
 - Lifecycle: `repo::lifecycle::tests` (`direct_tests/lifecycle_tests.rs`: suspension of
-  prefetch, file-view slots and private readers, resume, `a_watcher_from_before_is_dropped`).
+  prefetch, file-view slots and private readers, resume, `a_watcher_from_before_is_dropped`)
+  and `repo::lifecycle::resume_failure_tests` (a failed reload after resuming).
 - Identity: `repo::load::identity_read_tests` (`an_older_identity_read_answering_last_does_not_replace_a_newer_one`,
   `a_reload_and_an_identity_read_show_whichever_was_asked_for_last`).
 - Diffs: `repo::diff::structural::tests` (`stale_answers_cannot_replace_a_newer_diff_or_read`,

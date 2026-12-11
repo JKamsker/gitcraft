@@ -136,7 +136,8 @@ impl super::RepoTab {
         }
     }
 
-    /// Once read again after a suspension: the commit and the diff it showed.
+    /// Once read again after a suspension: the commit and the diff it showed. Called after
+    /// every read that succeeds; nothing is left to restore once one has.
     pub(super) fn reopen_after_resume(&mut self, ctx: &egui::Context) {
         let hash = self.resume_select.take();
         let diff = self.resume_diff.take();
@@ -209,8 +210,10 @@ impl super::RepoTab {
             .log_stream
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-        self.resume_select = self.selected_hash();
-        self.resume_diff = self.diff.as_ref().map(|d| d.key.clone());
+        // Or the place not restored yet (the read after the last resume failed).
+        self.resume_select = self.selected_hash().or(self.resume_select.take());
+        let diff = self.diff.as_ref().map(|d| d.key.clone());
+        self.resume_diff = diff.or(self.resume_diff.take());
         self.pending_goto = None;
         self.history = Vec::new();
         self.history_index.clear();
@@ -276,3 +279,7 @@ impl super::RepoTab {
 #[cfg(test)]
 #[path = "direct_tests/lifecycle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "direct_tests/resume_failure_tests.rs"]
+mod resume_failure_tests;
