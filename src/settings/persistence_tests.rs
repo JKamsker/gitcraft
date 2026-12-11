@@ -77,6 +77,7 @@ fn every_field_changed() -> Settings {
         show_date: true,
         show_hash: true,
         show_test_lane: true,
+        show_deploy_markers: true,
         show_branches: false,
         show_detail: false,
         worktrees_in_same_tab: false,
@@ -180,16 +181,16 @@ fn the_fixture_changes_every_field() {
         auto_refs_width, branch_names_keep_end, graph_width, compact_graph, graph_motion,
         graph_lane_walk, graph_sounds, celebration_motion, celebration_sound, author_width,
         when_width, date_width, hash_width, last_resized, column_push, description_space,
-        show_author, show_when, show_date, show_hash, show_test_lane, show_branches, show_detail,
-        worktrees_in_same_tab, tabs_in_title_bar, history_map, button_layout, files_as_tree,
-        commit_files_as_tree, diff_split, diff_wrap, diff_whole_file, diff_coverage,
-        diff_beside_graph, diff_algorithms, fold_generated, fold_patterns, auto_fetch_minutes,
-        offline, pause_on_metered, pull_mode, avatars, editor, notifications,
+        show_author, show_when, show_date, show_hash, show_test_lane, show_deploy_markers,
+        show_branches, show_detail, worktrees_in_same_tab, tabs_in_title_bar, history_map,
+        button_layout, files_as_tree, commit_files_as_tree, diff_split, diff_wrap, diff_whole_file,
+        diff_coverage, diff_beside_graph, diff_algorithms, fold_generated, fold_patterns,
+        auto_fetch_minutes, offline, pause_on_metered, pull_mode, avatars, editor, notifications,
         keep_running_in_tray, check_updates, update_channel, download_updates, vscode_colors,
-        theme_tweaks, mergiraf, diff_tool, merge_tool, keep_submodules,
-        portable_credential_store, stale_branch_days, worktree_archives, identities,
-        user_profiles, active_profile, ai, custom_commands, trusted_command_files, agent_writes,
-        show_agents, context_menus, tips, seen_hints,
+        theme_tweaks, mergiraf, diff_tool, merge_tool, keep_submodules, portable_credential_store,
+        stale_branch_days, worktree_archives, identities, user_profiles, active_profile, ai,
+        custom_commands, trusted_command_files, agent_writes, show_agents, context_menus, tips,
+        seen_hints,
     );
 }
 
@@ -204,19 +205,18 @@ fn every_field_survives_a_save_and_a_load() {
 
 /// The names of the saved fields, as a file holds them.
 const SAVED_NAMES: &str = "\
-    language ui_scale key_bindings terminal_font shell refs_width history_filter \
-    auto_refs_width branch_names_keep_end graph_width compact_graph graph_motion \
-    graph_lane_walk graph_sounds celebration_motion celebration_sound author_width when_width \
-    date_width hash_width last_resized column_push description_space show_author show_when \
-    show_date show_hash show_test_lane show_branches show_detail worktrees_in_same_tab \
+    language ui_scale key_bindings terminal_font shell refs_width history_filter auto_refs_width \
+    branch_names_keep_end graph_width compact_graph graph_motion graph_lane_walk graph_sounds \
+    celebration_motion celebration_sound author_width when_width date_width hash_width \
+    last_resized column_push description_space show_author show_when show_date show_hash \
+    show_test_lane show_deploy_markers show_branches show_detail worktrees_in_same_tab \
     tabs_in_title_bar history_map button_layout files_as_tree commit_files_as_tree diff_split \
     diff_wrap diff_whole_file diff_coverage diff_beside_graph diff_algorithms fold_generated \
     fold_patterns auto_fetch_minutes offline pause_on_metered pull_mode avatars editor \
-    notifications keep_running_in_tray check_updates update_channel download_updates \
-    vscode_colors theme_tweaks mergiraf diff_tool merge_tool keep_submodules \
-    portable_credential_store stale_branch_days worktree_archives profiles user_profiles \
-    active_profile ai custom_commands trusted_command_files agent_writes show_agents \
-    context_menus tips seen_hints";
+    notifications keep_running_in_tray check_updates update_channel download_updates vscode_colors \
+    theme_tweaks mergiraf diff_tool merge_tool keep_submodules portable_credential_store \
+    stale_branch_days worktree_archives profiles user_profiles active_profile ai custom_commands \
+    trusted_command_files agent_writes show_agents context_menus tips seen_hints";
 
 /// The names fields are saved under; a rename would lose what older files hold. (`identities`
 /// is saved as `profiles`, as it was before profiles were what they are now.)

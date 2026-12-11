@@ -3556,7 +3556,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 340
+      "exported": 341
     },
     "os": {
       "domains": 4,
@@ -3572,7 +3572,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 617,
+      "symbols": 618,
       "exported": 181
     },
     "review": {
