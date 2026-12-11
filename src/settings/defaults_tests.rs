@@ -52,6 +52,7 @@ fn the_defaults_stay_what_they_are() {
         show_date: false,
         show_hash: false,
         show_test_lane: false,
+        show_deploy_markers: false,
         show_branches: true,
         show_detail: true,
         worktrees_in_same_tab: true,
