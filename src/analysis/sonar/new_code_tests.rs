@@ -331,17 +331,14 @@ fn both_severity_schemes_are_normalized_from_the_answer() -> Result<(), String> 
         return Err("two findings".into());
     };
     assert_eq!(first.key, "new", "the blocker sorts first");
-    assert_eq!(first.class.severity, Some(Severity::Blocker));
+    assert_eq!(first.severity, Some(Severity::Blocker));
     assert_eq!(
-        first.class.qualities().collect::<Vec<_>>(),
+        first.qualities().collect::<Vec<_>>(),
         [Quality::Reliability, Quality::Maintainability]
     );
     assert_eq!(first.status.as_deref(), Some("CONFIRMED"));
-    assert_eq!(second.class.severity, Some(Severity::High));
-    assert_eq!(
-        second.class.qualities().collect::<Vec<_>>(),
-        [Quality::Security]
-    );
+    assert_eq!(second.severity, Some(Severity::High));
+    assert_eq!(second.qualities().collect::<Vec<_>>(), [Quality::Security]);
     assert_eq!(
         (second.path.as_deref(), second.line),
         (Some("src/A.java"), Some(12))

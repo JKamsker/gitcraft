@@ -9,7 +9,8 @@ fn finding(key: &str, class: Class, path: Option<&str>, line: Option<u32>) -> Fi
         message: "m".into(),
         path: path.map(str::to_owned),
         line,
-        class,
+        severity: class.severity,
+        qualities: class.qualities,
         status: None,
         link: String::new(),
     }

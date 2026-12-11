@@ -91,7 +91,7 @@ impl Quality {
 
 /// How a finding was classified, as the server described it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Class {
+pub(in crate::analysis) struct Class {
     /// The highest severity; `None` when the server sent none gitcraft recognizes.
     pub severity: Option<Severity>,
     /// Affected qualities, most severe first, without repeats.
@@ -133,7 +133,7 @@ impl Class {
         }
     }
 
-    pub(crate) fn qualities(&self) -> impl Iterator<Item = Quality> + '_ {
+    pub(in crate::analysis) fn qualities(&self) -> impl Iterator<Item = Quality> + '_ {
         self.qualities.iter().flatten().copied()
     }
 }
@@ -150,11 +150,20 @@ pub(crate) struct Finding {
     pub path: Option<String>,
     /// The first line of the finding (1-based), when it has one.
     pub line: Option<u32>,
-    pub class: Class,
+    /// The highest severity; `None` when the server sent none gitcraft recognizes.
+    pub severity: Option<Severity>,
+    /// Affected qualities, most severe first, without repeats.
+    pub qualities: [Option<Quality>; 3],
     /// The issue's workflow status (`OPEN`, `CONFIRMED`, …), when sent.
     pub status: Option<String>,
     /// The finding on the server.
     pub link: String,
+}
+
+impl Finding {
+    pub(crate) fn qualities(&self) -> impl Iterator<Item = Quality> + '_ {
+        self.qualities.iter().flatten().copied()
+    }
 }
 
 /// The metrics shown; each provider maps its own metric keys onto these.
@@ -225,9 +234,8 @@ impl Report {
     /// Most severe first (unknown severities last), then by file and line.
     pub(in crate::analysis) fn sort(&mut self) {
         self.findings.sort_by(|a, b| {
-            b.class
-                .severity
-                .cmp(&a.class.severity)
+            b.severity
+                .cmp(&a.severity)
                 .then_with(|| a.path.cmp(&b.path))
                 .then_with(|| a.line.cmp(&b.line))
                 .then_with(|| a.key.cmp(&b.key))
@@ -252,10 +260,10 @@ pub(crate) struct Filter {
 impl Filter {
     pub(crate) fn matches(&self, finding: &Finding) -> bool {
         self.severity
-            .is_none_or(|min| finding.class.severity.is_some_and(|s| s >= min))
+            .is_none_or(|min| finding.severity.is_some_and(|s| s >= min))
             && self
                 .quality
-                .is_none_or(|q| finding.class.qualities().any(|f| f == q))
+                .is_none_or(|q| finding.qualities().any(|f| f == q))
     }
 }
 

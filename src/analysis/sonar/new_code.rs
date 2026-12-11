@@ -216,7 +216,8 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
                         message: issue.message,
                         path: issue.path,
                         line: issue.line,
-                        class: issue.class,
+                        severity: issue.class.severity,
+                        qualities: issue.class.qualities,
                         status: issue.status,
                     });
                 }

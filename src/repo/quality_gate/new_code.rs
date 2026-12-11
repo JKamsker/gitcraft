@@ -110,11 +110,11 @@ fn place(finding: &Finding) -> String {
 }
 
 fn row_text(finding: &Finding) -> String {
-    let qualities: Vec<&str> = finding.class.qualities().map(quality_label).collect();
+    let qualities: Vec<&str> = finding.qualities().map(quality_label).collect();
     crate::i18n::message(
         "analysis-finding-row",
         &[
-            ("severity", severity_label(finding.class.severity).into()),
+            ("severity", severity_label(finding.severity).into()),
             ("quality", qualities.join(", ").into()),
             ("place", place(finding).into()),
             ("message", finding.message.clone().into()),
@@ -247,7 +247,7 @@ impl RepoTab {
                 for finding in &matching[range] {
                     let text = RichText::new(row_text(finding))
                         .small()
-                        .color(severity_color(&tokens, finding.class.severity));
+                        .color(severity_color(&tokens, finding.severity));
                     let row = ui
                         .add(
                             egui::Label::new(text)
