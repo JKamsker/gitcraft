@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Msg, Refresh, RepoTab, Undo, ops, spawn};
+use super::operations::OperationPlan;
+use super::{Msg, Refresh, RepoTab, Undo, spawn};
 use crate::git;
 
 impl RepoTab {
@@ -236,17 +237,18 @@ impl RepoTab {
 /// commits (undone by moving HEAD back), any other diff goes on the working tree (undone by
 /// applying it in reverse).
 fn apply_patch_steps(file: &str, mail: bool) -> (Vec<Vec<String>>, Undo) {
+    let git = |args: &[&str]| OperationPlan::default().git(args).encode();
     if mail {
         (
-            ops(&[&["am", "--3way", file]]),
+            git(&["am", "--3way", file]),
             Undo::HeadMove { mode: "--keep" },
         )
     } else {
         (
-            ops(&[&["apply", file]]),
+            git(&["apply", file]),
             Undo::Custom {
-                undo: ops(&[&["apply", "-R", file]]),
-                redo: ops(&[&["apply", file]]),
+                undo: git(&["apply", "-R", file]),
+                redo: git(&["apply", file]),
             },
         )
     }

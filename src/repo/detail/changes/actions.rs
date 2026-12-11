@@ -1,6 +1,7 @@
 //! Typed row outcomes and staging/discard command construction.
 
 use super::*;
+use crate::repo::operations::OperationPlan;
 
 pub(super) enum RowClick {
     None,
@@ -10,13 +11,14 @@ pub(super) enum RowClick {
     Pick,
 }
 
+/// Runs the Git commands `steps`, in order, then re-reads the status.
 pub(in crate::repo) fn stage_action(label: &str, steps: Vec<Vec<&str>>) -> Action {
+    let plan = steps
+        .iter()
+        .fold(OperationPlan::default(), |plan, step| plan.git(step));
     Action::Ops {
         label: label.to_owned(),
-        ops: steps
-            .into_iter()
-            .map(|s| s.into_iter().map(str::to_owned).collect())
-            .collect(),
+        ops: plan.encode(),
         refresh: Refresh::Status,
     }
 }
@@ -75,12 +77,14 @@ pub(in crate::repo) fn discard_dialog(f: &StatusFile) -> Dialog {
 
 /// What discarding `f` runs: a new file is deleted (`git clean`), a changed one is restored.
 fn discard_steps(f: &StatusFile) -> Vec<Vec<String>> {
+    let plan = OperationPlan::default();
     if f.area == Area::Untracked {
-        ops(&[&["--literal-pathspecs", "clean", "-f", "-q", "--", &f.path]])
+        plan.git(&["--literal-pathspecs", "clean", "-f", "-q", "--", &f.path])
     } else {
         // Not `--literal-pathspecs`: restore runs the post-checkout hook, which would get it.
-        ops(&[&["restore", "--", &literal_path(&f.path)]])
+        plan.git(&["restore", "--", &literal_path(&f.path)])
     }
+    .encode()
 }
 
 #[cfg(test)]

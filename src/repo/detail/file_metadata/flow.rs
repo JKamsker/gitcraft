@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, TryRecvError};
 
 use super::{Edit, FileMetaForm, Pending, Reread};
 use crate::git::file_metadata::{self as meta, Plan};
-use crate::repo::operations::try_step;
+use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, Refresh, Undo};
 
 impl FileMetaForm {
@@ -133,20 +133,18 @@ pub(super) fn rolled_back(plan: Plan) -> Plan {
                 ("from", from.to_owned().into()),
             ],
         );
-        vec![
-            ["mv", "--", from, &via].map(str::to_owned).to_vec(),
-            try_step(&["mv", "--", &via, to], &note),
-            ["mv", "-k", "--", &via, from].map(str::to_owned).to_vec(),
-            [
+        OperationPlan::default()
+            .git(&["mv", "--", from, &via])
+            .try_git(&["mv", "--", &via, to], &note)
+            .git(&["mv", "-k", "--", &via, from])
+            .git(&[
                 "--literal-pathspecs",
                 "ls-files",
                 "--error-unmatch",
                 "--",
                 to,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        ]
+            ])
+            .encode()
     };
     Plan {
         ops: steps(&plan.from, &plan.to),

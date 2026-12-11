@@ -2,6 +2,7 @@
 //! expectations were taken from the producers before they built typed steps, so building them
 //! typed changes no byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 fn file(path: &str, area: Area) -> StatusFile {
     StatusFile {
@@ -90,6 +91,24 @@ fn discarding_a_file_saves_the_same_argv() -> Result<(), String> {
             return Err("discarding asks first".into());
         };
         assert_eq!(steps, expected);
+    }
+    Ok(())
+}
+
+/// Every step staging, unstaging and discarding save reads back as Git, also with paths that
+/// look like markers or options: none is taken for an internal step.
+#[test]
+fn every_saved_step_reads_back_as_git() -> Result<(), String> {
+    use crate::repo::operations::is_expectation;
+    let mut steps = staged(stage_action("Stage", vec![vec!["add", "--", "\0expect"]]))?.1;
+    steps.extend(staged(stage_action("Unstage all", vec![unstage_all_args("")]))?.1);
+    for area in [Area::Untracked, Area::Unstaged] {
+        steps.extend(discard_steps(&file("\0expect", area)));
+        steps.extend(discard_steps(&file("-x", area)));
+    }
+    for step in &steps {
+        let git = step.first().is_some_and(|word| !word.starts_with('\0'));
+        assert!(git && !is_expectation(step), "{step:?}");
     }
     Ok(())
 }

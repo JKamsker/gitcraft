@@ -2,6 +2,7 @@
 //! expectations were taken from the producers before they built typed steps, so building them
 //! typed changes no byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 /// The markers, spelled out so the pins do not follow a change of the constants.
 const EXPECT: &str = "\0expect";
@@ -123,5 +124,34 @@ fn every_reset_mode_asks_with_the_same_argv_and_undo() -> Result<(), String> {
         );
         assert_eq!(undo, Undo::HeadMove { mode: undo_mode });
     }
+    Ok(())
+}
+
+/// Every step these plans save reads back as the step it was built as: the guards as what they
+/// expect, every other step as Git, also with operands that look like markers or options.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() -> Result<(), String> {
+    use crate::repo::operations::{expected_ref, expected_symref, is_expectation};
+    let plans = [
+        undoable(cherry_pick_action(EXPECT, "x"))?.1,
+        undoable(revert_action("-x", "x"))?.1,
+        reset_steps("--hard", EXPECT_SYMREF, "HEAD", "h1"),
+        reset_steps("--keep", "-c", "\0expect", "h2"),
+    ];
+    let mut guards = Vec::new();
+    for step in plans.iter().flatten() {
+        if let Some((name, tip)) = expected_ref(step) {
+            guards.push(format!("{name}@{tip}"));
+        } else if let Some((name, target, None)) = expected_symref(step) {
+            guards.push(format!("{name}->{target}"));
+        } else {
+            let git = step.first().is_some_and(|word| !word.starts_with('\0'));
+            assert!(git && !is_expectation(step), "{step:?}");
+        }
+    }
+    assert_eq!(
+        guards,
+        ["HEAD->", "HEAD@h1", "HEAD->refs/heads/\0expect", "HEAD@h2"]
+    );
     Ok(())
 }

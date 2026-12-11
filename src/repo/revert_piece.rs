@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use super::messages::spawn_or;
-use super::{DiffKey, DiffView, Msg, OpKind, Refresh, RepoTab, Undo, diff, ops, short};
+use super::operations::OperationPlan;
+use super::{DiffKey, DiffView, Msg, OpKind, Refresh, RepoTab, Undo, diff, short};
 use crate::git::{self, Reverted};
 
 impl RepoTab {
@@ -205,9 +206,10 @@ impl RepoTab {
 /// same patch forward brings the changes back. Whatever `apply.whitespace` says: the revert
 /// itself ignored it too.
 fn clean_revert_undo(file: &str) -> Undo {
+    let apply = |args: &[&str]| OperationPlan::default().git(args).encode();
     Undo::Custom {
-        undo: ops(&[&["apply", "--whitespace=nowarn", file]]),
-        redo: ops(&[&["apply", "--reverse", "--whitespace=nowarn", file]]),
+        undo: apply(&["apply", "--whitespace=nowarn", file]),
+        redo: apply(&["apply", "--reverse", "--whitespace=nowarn", file]),
     }
 }
 

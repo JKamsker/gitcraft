@@ -87,7 +87,7 @@ impl RepoTab {
 /// Stops tracking `path` (a file or a folder) and leaves it on disk: `git rm --cached`, the
 /// path taken literally.
 fn untrack_steps(path: &str) -> Vec<Vec<String>> {
-    ops(&[&[
+    let untrack = [
         "--literal-pathspecs",
         "rm",
         "-r",
@@ -95,7 +95,10 @@ fn untrack_steps(path: &str) -> Vec<Vec<String>> {
         "--quiet",
         "--",
         path,
-    ]])
+    ];
+    crate::repo::operations::OperationPlan::default()
+        .git(&untrack)
+        .encode()
 }
 
 #[cfg(test)]

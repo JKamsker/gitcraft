@@ -255,11 +255,13 @@ pub(super) fn unstage_args(head: &str, path: &str) -> Vec<String> {
 /// What the button for the whole of `file` runs: unstage it when staged (`head`: HEAD's
 /// commit, empty before the first commit), stage it otherwise (marking a conflict resolved).
 pub(super) fn whole_file_steps(head: &str, file: &crate::git::StatusFile) -> Vec<Vec<String>> {
+    let plan = super::operations::OperationPlan::default();
     if file.area == Area::Staged {
-        vec![unstage_args(head, &file.path)]
+        plan.git(&unstage_args(head, &file.path))
     } else {
-        super::ops(&[&["--literal-pathspecs", "add", "--", &file.path]])
+        plan.git(&["--literal-pathspecs", "add", "--", &file.path])
     }
+    .encode()
 }
 
 #[cfg(test)]

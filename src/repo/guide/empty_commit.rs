@@ -3,8 +3,8 @@
 //! deleted again) only while it is still checked out, still at that commit and not published.
 
 use crate::git::Refs;
-use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
-use crate::repo::{Dialog, RepoTab, Undo, UndoEntry, ops};
+use crate::repo::operations::OperationPlan;
+use crate::repo::{Dialog, RepoTab, Undo, UndoEntry};
 
 /// The message of the empty first commit.
 pub(crate) const EMPTY_COMMIT_MESSAGE: &str = "Initial commit";
@@ -20,19 +20,16 @@ pub(crate) const EMPTY_COMMIT_LABEL: &str = "Empty first commit";
 /// branch is still at the commit made (learnt once it is made), and deletes that branch, not
 /// whatever HEAD is then (a detached HEAD, or another branch at the same commit).
 pub(crate) fn empty_commit_steps(branch: &str) -> (Vec<Vec<String>>, Undo) {
-    let commit: Vec<Vec<String>> = [expect_ref_at("HEAD", ""), expect_symref("HEAD", branch)]
-        .into_iter()
-        .chain(ops(&[&[
-            "commit",
-            "--allow-empty",
-            "-m",
-            EMPTY_COMMIT_MESSAGE,
-        ]]))
-        .collect();
-    let undo = [expect_symref("HEAD", branch), expect_ref(branch)]
-        .into_iter()
-        .chain(ops(&[&["update-ref", "-d", branch]]))
-        .collect();
+    let commit = OperationPlan::default()
+        .expect_ref_at("HEAD", "")
+        .expect_symref("HEAD", branch)
+        .git(&["commit", "--allow-empty", "-m", EMPTY_COMMIT_MESSAGE])
+        .encode();
+    let undo = OperationPlan::default()
+        .expect_symref("HEAD", branch)
+        .expect_ref(branch)
+        .git(&["update-ref", "-d", branch])
+        .encode();
     let how = Undo::Custom {
         undo,
         redo: commit.clone(),
@@ -132,6 +129,8 @@ mod argv_tests;
 mod tests {
     use super::*;
     use crate::git::Branch;
+    use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
+    use crate::repo::ops;
 
     fn entry(label: &str) -> UndoEntry {
         let (_, undo) = empty_commit_steps("refs/heads/main");
