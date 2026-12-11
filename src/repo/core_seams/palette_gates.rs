@@ -98,7 +98,9 @@ fn gated_contributions_run_their_intents() {
     ));
     assert!(matches!(
         action(&tab, "LFS: Fetch"),
-        Some(Action::Ops { label, .. }) if label == "LFS: Fetch"
+        Some(Action::Ops { label, ops: steps, refresh: Refresh::All })
+            if label == "LFS: Fetch"
+                && format!("{steps:?}") == format!("{:?}", ops(&[&["lfs", "fetch"]]))
     ));
 }
 
