@@ -58,6 +58,18 @@ jobs:
         run: python ci/stress.py --check-args --test "$env:TESTS" --repeat "$env:REPEAT"
       - name: Build test binaries
         run: python ci/windows-test-build.py
+      - name: Upload test binaries for symbolizing dumps (probe only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-binaries
+          path: |
+            target/debug/build/gitcraft/*/out/gitcraft-*.exe
+            target/debug/build/gitcraft/*/out/gitcraft-*.pdb
+            target/debug/build/gitcraft/*/out/*.pdb
+            target/debug/deps/gitcraft-*.pdb
+            target/debug/deps/gitcraft-*.exe
+          if-no-files-found: warn
+          retention-days: 3
       # The budget ends before this step's timeout, so the report is written and uploaded.
       - name: Repeat the tests
         timeout-minutes: 280
