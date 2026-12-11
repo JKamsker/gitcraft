@@ -394,9 +394,10 @@ when unavailable.
 3. Render from the owner and explicit borrowed inputs (`path`, context, settings,
    dock state). Return typed effects for genuinely cross-feature coordination;
    do not pass the entire mutable tab into the owner.
-4. Keep palette contributions beside the feature. Compose them at named positions
-   to preserve deterministic order and shortcuts. Adding a local feature action
-   should not require editing root fields, constructor or dispatcher.
+4. Keep palette contributions beside the feature, in its `palette.rs` (see
+   [Command palette contributions](#command-palette-contributions)). Compose them at
+   named positions to preserve deterministic order and shortcuts. Adding a local
+   feature action should not require editing root fields, constructor or dispatcher.
 5. Keep Git/forge/process I/O below the UI; preserve bounded jobs, cancellation,
    offline policy and persisted formats. Dependency direction is window/tab →
    feature → Git/forge/terminal services; services must not depend on `RepoTab`.
@@ -434,3 +435,32 @@ limitations; the [results](architecture-results.json) now hold the latest survey
 (see [change amplification](#change-amplification)). The owning boundary reduces four central state
 fields to one and four root variants to one; it does not eliminate the remaining
 `RepoTab`, settings, operation or async hotspots. Continue those as bounded phases.
+
+### Command palette contributions
+
+The palette's repository entries come from the features that own them (#178 §4). A feature
+has a `palette.rs` next to its action enum that returns its entries as
+`PaletteContribution`s (label, hint or keys, `Action`) and decides from explicit inputs
+whether they apply: `owners::palette::items(&self.owners)` offers "Check CODEOWNERS" only
+when there is a CODEOWNERS file, `lfs_storage::palette::transfers(self.lfs)` only in an LFS
+repository. When the decision needs several facts of the tab (the hotfix branch prefix and
+the checked-out branch, HEAD and the CI forge), the contributor is a `&self` method of
+`RepoTab` in that `palette.rs`. Some older contributors are still `*_palette_item(s)`
+methods elsewhere in their feature (bisect, test lane, custom commands, versions, insights,
+task context, conflict decisions, terminals, offline mode). `RepoTab::additional_palette_items`
+(`core_seams/palette_actions.rs`) only composes: one line per named position, in palette
+order. The coordinator's own commands (behaviour runs and linked copies; staging,
+committing and search; reload and cleanup; the folder; the forge page; new branch and tag)
+are private functions beside it. There is no registry; the order is the order of those
+lines. `palette/mod.rs` puts the selection's entries, the fixed commands, the branch verbs
+and the keyboard commands before these, and drops a later entry whose label repeats an earlier one.
+
+To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
+feature's module, if it has none) and add one line where it belongs in
+`additional_palette_items`, or extend an existing contributor of that feature at the
+position it already has. `core_seams/palette_snapshot.txt` pins every entry of the composed
+palette across four repository contexts; record it again
+(`GITCRAFT_WRITE_PALETTE_SNAPSHOT=1`) only for an intended palette change, and review its
+diff. Each contributor that is a free function is one item visible beyond its domain, so
+the architecture baseline's export budget of that domain grows with it (declared in
+`ci/arch-fitness/increases.json`).

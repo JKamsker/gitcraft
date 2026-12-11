@@ -4,6 +4,7 @@
 
 mod graph;
 mod page;
+mod palette;
 mod steps;
 
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -511,5 +511,21 @@
     "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
     "owner": "@JKamsker",
     "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
+  },
+  "178-palette-contributors": {
+    "changes": [
+      "budget/agents/exported=247",
+      "budget/changes/exported=106",
+      "budget/conflicts/exported=109",
+      "budget/diff/exported=142",
+      "budget/doctor/exported=45",
+      "budget/release/exported=73",
+      "budget/repo-core/symbols=640",
+      "budget/review/exported=116",
+      "budget/rewrite/exported=123"
+    ],
+    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 \u00a74). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   }
 }

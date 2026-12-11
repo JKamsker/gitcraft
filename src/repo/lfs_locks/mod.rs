@@ -4,6 +4,7 @@
 
 mod banner;
 mod jobs;
+pub(super) mod palette;
 mod panel;
 #[cfg(test)]
 mod tests;

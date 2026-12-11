@@ -5,274 +5,66 @@ use crate::repo::toolbar::reveal_label;
 pub(crate) type PaletteContribution = (String, String, Action);
 
 impl RepoTab {
-    /// What the command palette offers for this repository.
+    /// What the command palette offers for this repository, after its fixed commands.
+    ///
+    /// Each line is one named position: a feature's own `palette` contributor (or, for the
+    /// coordinator's commands, a function below), in the palette's order. A feature decides
+    /// whether its entries apply from the inputs passed here; a new entry goes in its
+    /// feature's `palette.rs` and gets a line here where it belongs.
     pub(crate) fn additional_palette_items(&self, ctx: &egui::Context) -> Vec<PaletteContribution> {
-        let mut items = vec![(
-            "DVC: Pull".into(),
-            "data download remote".into(),
-            Action::DvcPull,
-        )];
+        let mut items = Vec::new();
+        items.extend(crate::repo::diff::palette::dvc());
         items.extend(crate::repo::file_comparison::palette::items());
-        items.push((
-            crate::i18n::text("diff-coverage-toggle").to_owned(),
-            "coverage lcov cobertura gutter tests".to_owned(),
-            Action::Diff(diff::DiffAct::Coverage(
-                crate::repo::diff::coverage::CoverageAct::Toggle,
-            )),
-        ));
+        items.extend(crate::repo::diff::palette::coverage());
         items.extend(crate::repo::push::palette::items(
             ctx,
             self.gerrit.is_some(),
         ));
-        items.extend([
-            (
-                "Behaviour timeline…".into(),
-                "command output benchmark screenshot".into(),
-                Action::OpenBehaviour,
-            ),
-            (
-                "Linked project copies…".into(),
-                "machines".into(),
-                Action::OpenLinkedMachines,
-            ),
-            (
-                "Export Git bundle…".into(),
-                "offline backup".into(),
-                Action::OpenBundleExport,
-            ),
-            (
-                "Inspect local Git bundle…".into(),
-                "offline exchange".into(),
-                Action::OpenBundleInspect,
-            ),
-        ]);
+        items.extend(recorded_work());
+        items.extend(crate::repo::bundles::palette::items());
         items.extend(crate::repo::partial_stash::palette::snapshots());
-        items.push((
-            "Distribute staged fixes…".into(),
-            "absorb".into(),
-            Action::Surgery(crate::repo::surgery::SurgeryAct::OpenAbsorb),
-        ));
+        items.extend(crate::repo::surgery::palette::items());
         items.extend(crate::repo::timeline::palette::items(ctx));
         items.extend(crate::repo::partial_stash::palette::stash(ctx));
-        items.extend([
-            (
-                "Stage all changes".into(),
-                label(ctx, Command::StageAll),
-                Action::Key(Command::StageAll),
-            ),
-            (
-                "Commit".into(),
-                label(ctx, Command::Commit),
-                Action::Key(Command::Commit),
-            ),
-            (
-                "Search commits".into(),
-                label(ctx, Command::Search),
-                Action::ToggleSearch,
-            ),
-        ]);
+        items.extend(changes_and_search(ctx));
         items.extend(crate::repo::reflog::palette::items());
         items.push(crate::repo::terminals::toggle_palette_item(ctx));
         items.push(crate::repo::offline::palette_item(
             crate::network::refused().is_some(),
         ));
-        items.extend([
-            (
-                "Activity: operations and their output".into(),
-                "log".into(),
-                Action::ToggleActivity,
-            ),
-            crate::repo::terminals::new_palette_item(),
-            ("Reload".into(), label(ctx, Command::Reload), Action::Reload),
-            (
-                "Select stale or merged branches…".into(),
-                "branch".into(),
-                Action::Cleanup(crate::repo::dialogs::CleanupAct::Branches),
-            ),
-            (
-                "Clean up worktrees of merged branches…".into(),
-                "worktree".into(),
-                Action::Cleanup(crate::repo::dialogs::CleanupAct::Worktrees),
-            ),
-        ]);
+        items.extend(crate::repo::activity::palette::items());
+        items.push(crate::repo::terminals::new_palette_item());
+        items.extend(reload_and_cleanup(ctx));
         items.extend(crate::repo::repository_tools::palette::items());
-        items.extend([
-            (
-                "Repository doctor".into(),
-                "doctor".into(),
-                Action::OpenDoctor(doctor::Section::ALL[0]),
-            ),
-            (
-                "Start agent task…".into(),
-                "agent".into(),
-                Action::Agent(crate::repo::agents::AgentAct::OpenStart),
-            ),
-            (
-                "Bake-off: compare attempts…".into(),
-                "agent".into(),
-                Action::Bake(crate::repo::bakeoff::BakeAct::OpenPicker),
-            ),
-            (
-                "Agent turns: save each turn in this worktree".into(),
-                "agent".into(),
-                Action::Agent(crate::repo::agents::AgentAct::InstallHooks),
-            ),
-            (
-                "Worktree setup…".into(),
-                "agent".into(),
-                Action::Agent(crate::repo::agents::AgentAct::OpenRecipe),
-            ),
-            (
-                "What a package will publish".into(),
-                "cargo / npm".into(),
-                Action::Package(crate::repo::package::PackageAct::Open),
-            ),
-            (
-                reveal_label().into(),
-                "folder".into(),
-                Action::OpenPath(PathBuf::new()),
-            ),
-            (
-                "Open in editor".into(),
-                "folder".into(),
-                Action::OpenInEditor(PathBuf::new()),
-            ),
-        ]);
+        items.extend(crate::repo::doctor::palette::open());
+        items.extend(crate::repo::agents::palette::start());
+        items.extend(crate::repo::bakeoff::palette::items());
+        items.extend(crate::repo::agents::palette::worktree());
+        items.extend(crate::repo::package::palette::items());
+        items.extend(folder());
         items.extend(crate::repo::popout::palette_items());
-        for section in doctor::Section::ALL {
-            items.push((
-                format!("Doctor: {}", section.title()),
-                "doctor".into(),
-                Action::OpenDoctor(section),
-            ));
-        }
-        if let Some(url) = self.web_page() {
-            items.push((
-                "Open in browser".into(),
-                "remote".into(),
-                Action::OpenUrl(url),
-            ));
-        }
+        items.extend(crate::repo::doctor::palette::sections());
+        items.extend(self.browser());
         items.extend(self.versions_palette_item());
         items.extend(self.insights_palette_items());
         items.push(self.deploy_markers_palette_item());
         items.extend(self.task_context_palette_item());
-        if self.owners.file().is_some() {
-            items.push((
-                "Check CODEOWNERS".into(),
-                "owners".into(),
-                Action::Owners(crate::repo::owners::OwnersAct::Check),
-            ));
-        }
-        if let Some(on) = self.rerere.enabled() {
-            items.push((
-                if on {
-                    "Stop remembering conflict resolutions (rerere)"
-                } else {
-                    "Remember conflict resolutions (rerere)"
-                }
-                .into(),
-                "conflicts".into(),
-                Action::Rerere(crate::repo::conflict::rerere::RerereAct::SetEnabled(!on)),
-            ));
-        }
+        items.extend(crate::repo::owners::palette::items(&self.owners));
+        items.extend(crate::repo::conflict::rerere::palette::items(&self.rerere));
         items.extend(self.decision_palette_items());
-        let unused = self.forks.unused().len();
-        if unused > 0 {
-            items.push((
-                format!("Remove unused fork remotes ({unused})"),
-                "remote".into(),
-                Action::Fork(crate::repo::forks::ForkAct::Tidy),
-            ));
-        }
-        if !self.submodules.is_empty() {
-            items.push((
-                "Update submodules".into(),
-                "submodule".into(),
-                crate::repo::keep_submodules::update_all(),
-            ));
-        }
-        if self.unity.project().is_some() {
-            items.push((
-                "Unity: Set-up…".into(),
-                "settings".into(),
-                Action::Unity(crate::repo::unity::UnityAct::OpenPanel),
-            ));
-        }
-        if self.lfs {
-            for (label, args) in [
-                ("LFS: Fetch", ["lfs", "fetch"]),
-                ("LFS: Pull", ["lfs", "pull"]),
-            ] {
-                items.push((
-                    label.into(),
-                    "remote".into(),
-                    Action::Ops {
-                        label: label.into(),
-                        ops: ops(&[&args]),
-                        refresh: Refresh::All,
-                    },
-                ));
-            }
-            items.push((
-                "LFS: Locks…".into(),
-                "remote".into(),
-                Action::LfsLocks(crate::repo::lfs_locks::LockAct::OpenPanel),
-            ));
-            items.push((
-                "LFS: Storage…".into(),
-                "remote".into(),
-                Action::LfsStorage(crate::repo::lfs_storage::StorageAct::OpenPanel),
-            ));
-        }
-        {
-            items.push((
-                "Start work from an issue…".into(),
-                "issue".into(),
-                Action::Issue(issue_work::IssueAct::OpenPicker),
-            ));
-        }
-        if !self.refs.head.is_empty() && self.ci_project().is_some() {
-            items.push((
-                "Show CI for HEAD".into(),
-                "builds".into(),
-                Action::OpenCi {
-                    sha: self.refs.head.clone(),
-                    run: None,
-                },
-            ));
-        }
-        if self
-            .refs
-            .current
-            .as_deref()
-            .is_some_and(|b| b.starts_with(&self.hotfix_prefix()))
-        {
-            items.push((
-                "Finish hotfix…".into(),
-                "release".into(),
-                Action::Hotfix(crate::repo::hotfix::HotfixAct::OpenFinish),
-            ));
-        }
-        if !self.refs.head.is_empty() {
-            items.push((
-                "Cut release…".into(),
-                "release".into(),
-                Action::Release(crate::repo::release::ReleaseAct::Open(
-                    self.refs.head.clone(),
-                )),
-            ));
-            items.push((
-                "Create branch".into(),
-                label(ctx, Command::NewBranch),
-                Action::Dialog(Dialog::create_branch(&self.refs.head, "HEAD")),
-            ));
-            items.push((
-                "Create tag".into(),
-                "tag".into(),
-                Action::Dialog(Dialog::tag(&self.refs.head, "HEAD", self.default_remote())),
-            ));
-        }
+        items.extend(crate::repo::forks::palette::items(&self.forks));
+        items.extend(crate::repo::keep_submodules::palette::items(
+            &self.submodules,
+        ));
+        items.extend(crate::repo::unity::palette::items(&self.unity));
+        items.extend(crate::repo::lfs_storage::palette::transfers(self.lfs));
+        items.extend(crate::repo::lfs_locks::palette::items(self.lfs));
+        items.extend(crate::repo::lfs_storage::palette::panel(self.lfs));
+        items.extend(crate::repo::issue_work::palette::items());
+        items.extend(self.ci_palette_item());
+        items.extend(self.hotfix_palette_item());
+        items.extend(crate::repo::release::palette::items(&self.refs.head));
+        items.extend(self.new_refs(ctx));
         items.extend(self.bisect_palette_items());
         items.extend(self.parallel_palette_items());
         items.extend(self.test_palette_items());
@@ -280,6 +72,104 @@ impl RepoTab {
         items.extend(self.custom_palette_items());
         items
     }
+
+    /// The repository's page on its forge, when it has one.
+    fn browser(&self) -> Option<PaletteContribution> {
+        self.web_page().map(|url| {
+            (
+                "Open in browser".into(),
+                "remote".into(),
+                Action::OpenUrl(url),
+            )
+        })
+    }
+
+    /// Branching and tagging HEAD, when there is one.
+    fn new_refs(&self, ctx: &egui::Context) -> Vec<PaletteContribution> {
+        if self.refs.head.is_empty() {
+            return Vec::new();
+        }
+        vec![
+            (
+                "Create branch".into(),
+                label(ctx, Command::NewBranch),
+                Action::Dialog(Dialog::create_branch(&self.refs.head, "HEAD")),
+            ),
+            (
+                "Create tag".into(),
+                "tag".into(),
+                Action::Dialog(Dialog::tag(&self.refs.head, "HEAD", self.default_remote())),
+            ),
+        ]
+    }
+}
+
+/// Records kept outside Git history: behaviour runs and linked copies of the project.
+fn recorded_work() -> [PaletteContribution; 2] {
+    [
+        (
+            "Behaviour timeline…".into(),
+            "command output benchmark screenshot".into(),
+            Action::OpenBehaviour,
+        ),
+        (
+            "Linked project copies…".into(),
+            "machines".into(),
+            Action::OpenLinkedMachines,
+        ),
+    ]
+}
+
+fn changes_and_search(ctx: &egui::Context) -> [PaletteContribution; 3] {
+    [
+        (
+            "Stage all changes".into(),
+            label(ctx, Command::StageAll),
+            Action::Key(Command::StageAll),
+        ),
+        (
+            "Commit".into(),
+            label(ctx, Command::Commit),
+            Action::Key(Command::Commit),
+        ),
+        (
+            "Search commits".into(),
+            label(ctx, Command::Search),
+            Action::ToggleSearch,
+        ),
+    ]
+}
+
+fn reload_and_cleanup(ctx: &egui::Context) -> [PaletteContribution; 3] {
+    [
+        ("Reload".into(), label(ctx, Command::Reload), Action::Reload),
+        (
+            "Select stale or merged branches…".into(),
+            "branch".into(),
+            Action::Cleanup(crate::repo::dialogs::CleanupAct::Branches),
+        ),
+        (
+            "Clean up worktrees of merged branches…".into(),
+            "worktree".into(),
+            Action::Cleanup(crate::repo::dialogs::CleanupAct::Worktrees),
+        ),
+    ]
+}
+
+/// The repository's folder, in the file manager or the editor.
+fn folder() -> [PaletteContribution; 2] {
+    [
+        (
+            reveal_label().into(),
+            "folder".into(),
+            Action::OpenPath(PathBuf::new()),
+        ),
+        (
+            "Open in editor".into(),
+            "folder".into(),
+            Action::OpenInEditor(PathBuf::new()),
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -288,6 +178,9 @@ mod palette_contexts;
 #[cfg(test)]
 #[path = "palette_contracts.rs"]
 mod palette_contracts;
+#[cfg(test)]
+#[path = "palette_gates.rs"]
+mod palette_gates;
 
 #[cfg(test)]
 #[path = "palette_shortcuts.rs"]

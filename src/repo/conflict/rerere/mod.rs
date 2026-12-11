@@ -2,6 +2,7 @@
 //! file that rerere already resolved, opened in the conflict editor with what it reused.
 
 mod commands;
+pub(in crate::repo) mod palette;
 
 use std::collections::BTreeSet;
 use std::path::Path;
