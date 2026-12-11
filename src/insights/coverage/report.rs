@@ -3,7 +3,7 @@
 //! whether a report is current.
 use std::sync::Arc;
 
-use super::read::read_sidecar;
+use super::read::{read_sidecar, read_sidecar_tree};
 use super::*;
 
 /// When the file at `path` was last modified, if that can be told here.
@@ -38,11 +38,12 @@ pub(super) fn committed_at(repo: &Path, sha: &str) -> Result<i64, String> {
 
 /// The reports `found` and the one picked (`name`), with their `.sha` files: not changes to
 /// look at, even when they show up as untracked files.
-pub(super) fn report_files(found: &[String], name: Option<&String>) -> HashSet<String> {
+pub(super) fn report_files(found: &[String], name: Option<&str>) -> HashSet<String> {
     found
         .iter()
+        .map(String::as_str)
         .chain(name)
-        .flat_map(|r| [r.clone(), format!("{r}{SIDECAR}")])
+        .flat_map(|r| [r.to_owned(), format!("{r}{SIDECAR}")])
         .collect()
 }
 
@@ -51,6 +52,8 @@ pub(super) struct Read {
     pub(super) report: Arc<Report>,
     /// What its `.sha` holds, if it has one.
     pub(super) recorded: Option<String>,
+    /// The staged tree its `.sha` records (`tree <id>`), if it records one.
+    pub(super) tree: Option<String>,
     /// When it was written (seconds since the epoch), when that could be told.
     pub(super) written: Option<i64>,
 }
@@ -72,6 +75,7 @@ impl Read {
             per_test: self.report.per_test(),
             files: self.report.files.len(),
             recorded: self.recorded.clone(),
+            tree: self.tree.clone(),
             freshness,
             written: self.written,
         }
@@ -89,12 +93,11 @@ pub(super) fn read(repo: &Path, name: &str) -> Result<Read, String> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
     ));
-    let recorded = crate::remote::read_to_string(&sidecar)
-        .ok()
-        .and_then(|t| read_sidecar(&t));
+    let text = crate::remote::read_to_string(&sidecar).ok();
     Ok(Read {
         report,
-        recorded,
+        recorded: text.as_deref().and_then(read_sidecar),
+        tree: text.as_deref().and_then(read_sidecar_tree),
         written: modified(&path),
     })
 }
@@ -130,7 +133,7 @@ pub(super) fn read_report(
     let edited = (*ask == Ask::WorkTree)
         .then(|| edited_after(repo, read.written, changed))
         .flatten();
-    let freshness = judge(
+    let mut freshness = judge(
         read.recorded.as_deref(),
         ask,
         sha,
@@ -138,8 +141,37 @@ pub(super) fn read_report(
         committed,
         edited,
     );
+    // A report of a staged snapshot only: no commit's, so unknown here, but not unrecorded.
+    if let (None, Some(tree)) = (&read.recorded, &read.tree) {
+        freshness.said = format!(
+            "its .sha records only the staged tree {}, which isn't a commit",
+            &tree[..tree.len().min(8)]
+        );
+    }
     Ok(Loaded {
         found: read.found(name, freshness),
         report: read.report,
     })
+}
+
+/// How far a report whose `.sha` records the staged tree `tree` can be trusted for the index's
+/// lines: observed when the index holds exactly that tree now (`holds`), else known not to
+/// match, since what is staged was changed after it was measured.
+pub(super) fn judge_staged(tree: &str, holds: bool) -> Freshness {
+    let short = &tree[..tree.len().min(8)];
+    if holds {
+        Freshness {
+            evidence: Evidence::Observed,
+            said: format!("its .sha records the staged tree {short}, which the index holds"),
+            stale: None,
+        }
+    } else {
+        Freshness {
+            evidence: Evidence::Unknown,
+            said: format!("its .sha records the staged tree {short}"),
+            stale: Some(format!(
+                "it was made from the staged tree {short}, not what is staged now"
+            )),
+        }
+    }
 }

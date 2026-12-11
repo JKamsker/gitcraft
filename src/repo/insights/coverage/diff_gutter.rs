@@ -30,17 +30,21 @@ pub(super) fn side_of(key: &DiffKey) -> Option<Side> {
 /// How far the report `cov` was read with can be trusted, in the gutter's terms.
 pub(super) fn trust_of(cov: &LinesCoverage) -> Option<Trust> {
     let found = cov.found.as_ref()?;
-    Some(if cov.index_differs {
-        Trust::IndexDiffers
-    } else if cov.evidence() != Evidence::Unknown {
-        Trust::Current
-    } else {
-        match &found.recorded {
+    let tree = || found.tree.clone().unwrap_or_default();
+    Some(match cov.staged {
+        // The staged diff, by a report of a staged tree: current only while the index holds it.
+        Some(true) => Trust::StagedTree(tree()),
+        Some(false) => Trust::Restaged(tree()),
+        None if cov.index_differs => Trust::IndexDiffers,
+        None if cov.evidence() != Evidence::Unknown => Trust::Current,
+        None => match &found.recorded {
+            // A report of a staged snapshot only, shown for anything but the index's lines.
+            None if found.tree.is_some() => Trust::StagedOnly(tree()),
             None => Trust::NoRevision,
             Some(r) if !cov.sha.starts_with(r.as_str()) => Trust::Other(r.clone()),
             Some(_) if found.freshness.stale.is_some() => Trust::EditedAfter,
             Some(_) => Trust::Undetermined,
-        }
+        },
     })
 }
 

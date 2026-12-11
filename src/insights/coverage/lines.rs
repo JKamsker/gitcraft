@@ -14,7 +14,8 @@ pub enum Side {
     Commit(String),
     /// The working tree's file.
     WorkTree,
-    /// The index's file: measured lines only when it is what the working tree holds.
+    /// The index's file: measured lines only when the report's `.sha` records the staged tree
+    /// the index holds, or (a report of HEAD) when the file is what the working tree holds.
     Index,
 }
 
@@ -27,9 +28,13 @@ pub struct LinesCoverage {
     pub sha: String,
     /// The report has an entry for the file.
     pub in_report: bool,
-    /// The file's staged version isn't what the working tree holds (only for [`Side::Index`]),
-    /// so the report, measured on the working tree, says nothing of its lines.
+    /// The file's staged version isn't what the working tree holds (only for [`Side::Index`]
+    /// with a report of HEAD), so the report, measured on the working tree, says nothing of its
+    /// lines.
     pub index_differs: bool,
+    /// For [`Side::Index`] with a report whose `.sha` records a staged tree
+    /// ([`Found::tree`]): whether the index holds exactly that tree now. `None` otherwise.
+    pub staged: Option<bool>,
     /// Each line asked about, by its number on the side, and what is known of it.
     pub lines: Vec<(u32, LineCov)>,
 }
@@ -67,38 +72,25 @@ pub fn of_lines(
             sha,
             in_report: false,
             index_differs: false,
+            staged: None,
             lines: lines.iter().map(|&n| (n, LineCov::Unknown)).collect(),
         });
     };
-    // The report is parsed again only when its file changed. Git is asked only what can change
-    // the verdict ([`judge`]): when the commit was made only matters without a `.sha`, and
-    // whether files were edited after the report only when its `.sha` names HEAD.
+    // The report is parsed again only when its file changed.
     let read = report::read(repo, name)?;
-    let committed = match read.recorded {
-        None => committed_at(repo, &sha)?,
-        Some(_) => 0,
+    // A report of a staged tree is of exactly the index's content, whatever HEAD and the
+    // working tree hold: it is current while the index holds that tree, and only then.
+    let staged = match (side, &read.tree) {
+        (Side::Index, Some(tree)) => Some(index_holds(repo, tree)?),
+        _ => None,
     };
-    let edited = if ask == Ask::WorkTree && read.names(&sha) {
-        let skip = report_files(&reports, Some(name));
-        let changed: Vec<String> = work_tree_files(repo, &sha, &mut Vec::new())?
-            .into_iter()
-            .filter(|f| !f.deleted && !f.binary && !skip.contains(&f.path))
-            .map(|f| f.path)
-            .collect();
-        let changed: Vec<&str> = changed.iter().map(String::as_str).collect();
-        report::edited_after(repo, read.written, &changed)
-    } else {
-        None
+    let (freshness, index_differs) = match (staged, &read.tree) {
+        (Some(holds), Some(tree)) => (report::judge_staged(tree, holds), false),
+        _ => (
+            judged(repo, &read, &reports, name, &ask, &sha)?,
+            *side == Side::Index && index_differs(repo, path)?,
+        ),
     };
-    let freshness = judge(
-        read.recorded.as_deref(),
-        &ask,
-        &sha,
-        read.written,
-        committed,
-        edited,
-    );
-    let index_differs = *side == Side::Index && index_differs(repo, path)?;
     let root = super::cache::toplevel(repo)?;
     let loaded = report::Loaded {
         found: read.found(name, freshness),
@@ -110,6 +102,7 @@ pub fn of_lines(
         sha,
         in_report: entry.is_some(),
         index_differs,
+        staged,
         lines: Vec::new(),
     };
     let evidence = out.evidence();
@@ -118,6 +111,70 @@ pub fn of_lines(
         .map(|&n| (n, mapping::classify(entry, n, evidence)))
         .collect();
     Ok(out)
+}
+
+/// How far `read` (the report `name`, the first of `reports`) can be trusted for the lines of
+/// `ask` at commit `sha`, by [`judge`]. Git is asked only what can change the verdict: when the
+/// commit was made only matters without a `.sha`, and whether files were edited after the
+/// report only when its `.sha` names HEAD.
+fn judged(
+    repo: &Path,
+    read: &report::Read,
+    reports: &[String],
+    name: &str,
+    ask: &Ask,
+    sha: &str,
+) -> Result<Freshness, String> {
+    let committed = match read.recorded {
+        None => committed_at(repo, sha)?,
+        Some(_) => 0,
+    };
+    let edited = if *ask == Ask::WorkTree && read.names(sha) {
+        let skip = report_files(reports, Some(name));
+        let changed: Vec<String> = work_tree_files(repo, sha, &mut Vec::new())?
+            .into_iter()
+            .filter(|f| !f.deleted && !f.binary && !skip.contains(&f.path))
+            .map(|f| f.path)
+            .collect();
+        let changed: Vec<&str> = changed.iter().map(String::as_str).collect();
+        report::edited_after(repo, read.written, &changed)
+    } else {
+        None
+    };
+    Ok(judge(
+        read.recorded.as_deref(),
+        ask,
+        sha,
+        read.written,
+        committed,
+        edited,
+    ))
+}
+
+/// Whether the index holds exactly the tree `tree` now: it names a tree here, and nothing
+/// staged differs from it (nor is unresolved). Read-only: the index isn't refreshed or written.
+fn index_holds(repo: &Path, tree: &str) -> Result<bool, String> {
+    // Missing here (made elsewhere), or not a tree: what is staged can't be shown to be it.
+    let is_tree =
+        git::run(Some(repo), &["cat-file", "-t", tree]).is_ok_and(|kind| kind.trim() == "tree");
+    if !is_tree {
+        return Ok(false);
+    }
+    // Intent-to-add entries aren't in a tree written from the index (the staged test's), so
+    // they aren't counted as staged here either.
+    let out = git::run(
+        Some(repo),
+        &[
+            "diff-index",
+            "--cached",
+            "--ita-invisible-in-index",
+            "--name-only",
+            "-z",
+            tree,
+            "--",
+        ],
+    )?;
+    Ok(out.trim_matches('\0').trim().is_empty())
 }
 
 /// Whether the working tree's `path` differs from the index's.

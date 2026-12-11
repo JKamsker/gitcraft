@@ -98,11 +98,42 @@ pub fn find_reports(repo: &Path) -> Vec<String> {
     found
 }
 
-/// What a report's sidecar records: the commit id it starts with, if it is one.
+/// The lines of a sidecar that record a staged tree: `tree <id>`.
+fn tree_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().map(str::trim).filter_map(|l| {
+        l.strip_prefix("tree")
+            .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+    })
+}
+
+/// What a report's sidecar records: the commit id it starts with (its `tree` lines aside), if
+/// it is one.
 pub fn read_sidecar(text: &str) -> Option<String> {
-    let first = text.split_whitespace().next()?;
+    let first = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .find(|l| tree_lines(l).next().is_none())?
+        .split_whitespace()
+        .next()?;
     (first.len() >= 7 && first.len() <= 64 && first.chars().all(|c| c.is_ascii_hexdigit()))
         .then(|| first.to_ascii_lowercase())
+}
+
+/// The staged tree a report's sidecar records, as a line `tree <id>` with the tree's full id
+/// (what **Test staged changes** shows as the tree tested). Anything else (an abbreviated or
+/// malformed id, two different trees) records none.
+pub fn read_sidecar_tree(text: &str) -> Option<String> {
+    let mut trees = tree_lines(text).map(|rest| {
+        let mut words = rest.split_whitespace();
+        let id = words.next().filter(|_| words.next().is_none())?;
+        (matches!(id.len(), 40 | 64) && id.chars().all(|c| c.is_ascii_hexdigit()))
+            .then(|| id.to_ascii_lowercase())
+    });
+    let first = trees.next()??;
+    trees
+        .all(|t| t.as_deref() == Some(first.as_str()))
+        .then_some(first)
 }
 
 /// The changed lines of `ask` and what the report `chosen` (or the first found in the
@@ -144,7 +175,7 @@ pub fn analyze(repo: &Path, ask: &Ask, chosen: Option<&str>) -> Result<Coverage,
     let found = find_reports(repo);
     let name = chosen.map(str::to_owned).or_else(|| found.first().cloned());
     // The reports and their `.sha` files aren't the change being looked at.
-    let reports = report_files(&found, name.as_ref());
+    let reports = report_files(&found, name.as_deref());
     files.retain(|f| !f.binary && !reports.contains(&f.path));
     if files.len() > MAX_FILES {
         partial.push(format!(
