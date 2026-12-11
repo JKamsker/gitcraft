@@ -16,14 +16,14 @@ use crate::git::changed_lines::{FileHunks, Hunk};
 /// The revisions a diff compares, as full object ids; `None` for a side that is no commit
 /// (the working tree or the index, or nothing before a root commit).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Revisions<'a> {
+pub(in crate::analysis) struct Revisions<'a> {
     pub old: Option<&'a str>,
     pub new: Option<&'a str>,
 }
 
 /// Which lines of a changed file findings may be shown on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Scope {
+pub(in crate::analysis) enum Scope {
     /// Only the lines the change added or removed.
     #[default]
     ChangedLines,
@@ -33,14 +33,14 @@ pub(crate) enum Scope {
 
 /// A side of the diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub(in crate::analysis) enum Side {
     Old,
     New,
 }
 
 /// Where in a changed file a finding is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Spot {
+pub(in crate::analysis) enum Spot {
     /// The finding has no line: it is about the whole file.
     File,
     /// A line of the given side (`Old` only for a line the change removed); `changed` is false
@@ -55,7 +55,7 @@ pub(crate) enum Spot {
 /// A finding (by its index in the findings given) shown in a changed file (by its index in the
 /// diff given, whose `path` is the file's new name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Placed {
+pub(in crate::analysis) struct Placed {
     pub finding: usize,
     pub file: usize,
     pub spot: Spot,
@@ -63,7 +63,7 @@ pub(crate) struct Placed {
 
 /// Why a finding is not shown in the diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reason {
+pub(in crate::analysis) enum Reason {
     /// The analysis records no commit, or the diff has no commit to compare it with.
     RevisionUnknown,
     /// The analysis is of neither revision the diff compares.
@@ -82,14 +82,14 @@ pub(crate) enum Reason {
 
 /// A finding (by its index in the findings given) the diff cannot show, and why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Unplaced {
+pub(in crate::analysis) struct Unplaced {
     pub finding: usize,
     pub reason: Reason,
 }
 
 /// Every finding, either placed or unplaced, each in the order given.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Placement {
+pub(in crate::analysis) struct Placement {
     /// The side the analysis is of; `None` when it is of neither (all findings unplaced).
     pub side: Option<Side>,
     pub placed: Vec<Placed>,
@@ -98,7 +98,7 @@ pub(crate) struct Placement {
 
 impl Placement {
     /// The findings placed in the changed file `file` (its index in the diff).
-    pub(crate) fn in_file(&self, file: usize) -> impl Iterator<Item = &Placed> {
+    pub(in crate::analysis) fn in_file(&self, file: usize) -> impl Iterator<Item = &Placed> {
         self.placed.iter().filter(move |p| p.file == file)
     }
 }
@@ -106,7 +106,7 @@ impl Placement {
 /// Places `findings` of `analysis` (of the SonarQube project `project`) in `diff`, which
 /// compares `revisions`; `diff` is read with renames detected (`git diff -M`, as
 /// [`crate::git::changed_lines::read`] does).
-pub(crate) fn place(
+pub(in crate::analysis) fn place(
     findings: &[Finding],
     project: &str,
     analysis: &Analysis,

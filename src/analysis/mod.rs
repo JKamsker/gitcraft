@@ -9,7 +9,8 @@
 
 pub(crate) mod findings;
 pub(crate) mod gate;
-// The diff gutter's findings overlay (#203 slice 3, unit 203-2) is its consumer.
+// The diff gutter's findings overlay (#203 slice 3, unit 203-2) is its consumer; it widens
+// the visibility it needs.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod positions;
 pub(crate) mod sonar;

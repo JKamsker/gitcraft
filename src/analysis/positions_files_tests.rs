@@ -125,3 +125,74 @@ fn deleted_and_binary_files_place_no_lines() {
         [Err(Reason::NotInDiff), Err(Reason::NotInDiff)]
     );
 }
+
+#[test]
+fn a_real_rename_with_edits_places_both_analyses() -> Result<(), String> {
+    let repo = crate::git::fixture::Repo::new("finding-positions")?;
+    let old_text: String = (1..=10).map(|n| format!("line {n}\n")).collect();
+    let new_text = format!("added\n{}", old_text.replace("line 3\n", "line three\n"));
+    let base = repo.commit(
+        "base",
+        &[("src/old ü.rs", Some(&old_text)), ("gone.rs", Some("x\n"))],
+    )?;
+    let head = repo.commit(
+        "head",
+        &[
+            ("src/old ü.rs", None),
+            ("src/new ü.rs", Some(&new_text)),
+            ("gone.rs", None),
+        ],
+    )?;
+    let diff = crate::git::changed_lines::read(repo.path(), &base, Some(&head), &[])?;
+    let revisions = Revisions {
+        old: Some(&base),
+        new: Some(&head),
+    };
+    let file = diff
+        .iter()
+        .position(|f| f.path == "src/new ü.rs")
+        .ok_or("the rename is detected")?;
+    let findings = [
+        at("src/old ü.rs", 3),
+        at("src/old ü.rs", 7),
+        at("gone.rs", 1),
+    ];
+    let of_base = place(
+        &findings,
+        "p",
+        &of(&base),
+        &diff,
+        revisions,
+        Scope::ChangedFiles,
+    );
+    assert_eq!(
+        outcome(&of_base, 3),
+        [
+            Ok((file, line(Side::Old, 3, true))),
+            Ok((file, line(Side::New, 8, false))),
+            Err(Reason::FileDeleted),
+        ]
+    );
+    let findings = [
+        at("src/new ü.rs", 1),
+        at("src/new ü.rs", 4),
+        at("src/new ü.rs", 8),
+    ];
+    let of_head = place(
+        &findings,
+        "p",
+        &of(&head),
+        &diff,
+        revisions,
+        Scope::ChangedLines,
+    );
+    assert_eq!(
+        outcome(&of_head, 3),
+        [
+            Ok((file, line(Side::New, 1, true))),
+            Ok((file, line(Side::New, 4, true))),
+            Err(Reason::OutsideChanges),
+        ]
+    );
+    Ok(())
+}
