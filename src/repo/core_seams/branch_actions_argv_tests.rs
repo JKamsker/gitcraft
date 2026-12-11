@@ -15,8 +15,11 @@ fn undoable(action: Action) -> Option<(String, Vec<Vec<String>>, Undo)> {
     }
 }
 
+/// What a confirmation runs once confirmed, and its alternative (label, steps).
+type Confirmed = (Vec<Vec<String>>, Option<(String, Vec<Vec<String>>)>);
+
 /// What a confirmation runs once confirmed, and its alternative.
-fn confirmed(action: Action) -> Option<(Vec<Vec<String>>, Option<(String, Vec<Vec<String>>)>)> {
+fn confirmed(action: Action) -> Option<Confirmed> {
     match action {
         Action::Dialog(Dialog::Confirm {
             ops, alternative, ..
