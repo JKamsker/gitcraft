@@ -15,7 +15,7 @@ mod porcelain;
 mod tests;
 
 use super::messages::{Msg, spawn_or};
-use super::operations::expect_ref_at;
+use super::operations::OperationPlan;
 use super::pull::PullMode;
 use super::{Dialog, OpKind, Refresh, RepoTab, Undo};
 use crate::git;

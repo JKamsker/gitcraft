@@ -35,6 +35,33 @@ impl OperationPlan {
         self.with(OperationStep::Git(argv))
     }
 
+    /// A step that runs nothing, but refuses the whole operation unless the symbolic ref
+    /// `name` points to the ref `target`, or is detached when `target` is empty (see
+    /// `expect_symref`).
+    pub fn expect_symref(self, name: &str, target: &str) -> Self {
+        self.with(OperationStep::ExpectSymref {
+            name: name.to_owned(),
+            target: target.to_owned(),
+            directory: None,
+        })
+    }
+
+    /// A step that runs Git with `args` unattended and does not stop the operation when it
+    /// fails: the status says `says` then (see `try_step`).
+    pub fn try_git<S: AsRef<str>>(self, args: &[S], says: &str) -> Self {
+        let args = owned(args);
+        debug_assert!(!starts_with_marker(&args));
+        self.with(OperationStep::Try {
+            note: says.to_owned(),
+            args,
+        })
+    }
+
+    /// The tracking change `json` (a `tracking` request), applied by gitcraft, not Git.
+    pub fn tracking_apply(self, json: &str) -> Self {
+        self.with(OperationStep::TrackingApply(json.to_owned()))
+    }
+
     /// `steps` as a producer that builds no typed steps yet encoded them.
     pub fn encoded(mut self, steps: impl IntoIterator<Item = Vec<String>>) -> Self {
         self.steps
@@ -63,17 +90,6 @@ impl OperationPlan {
 /// caller when its domain converts (#193), and the allowance goes once all have converted.
 #[allow(dead_code)]
 impl OperationPlan {
-    /// A step that runs nothing, but refuses the whole operation unless the symbolic ref
-    /// `name` points to the ref `target`, or is detached when `target` is empty (see
-    /// `expect_symref`).
-    pub fn expect_symref(self, name: &str, target: &str) -> Self {
-        self.with(OperationStep::ExpectSymref {
-            name: name.to_owned(),
-            target: target.to_owned(),
-            directory: None,
-        })
-    }
-
     /// [`Self::expect_symref`] in the worktree whose folder is `dir` (see `expect_symref_in`).
     pub fn expect_symref_in(self, dir: &str, name: &str, target: &str) -> Self {
         self.with(OperationStep::ExpectSymref {
@@ -128,17 +144,6 @@ impl OperationPlan {
         self.with(OperationStep::ExpectForkGuard(step))
     }
 
-    /// A step that runs Git with `args` unattended and does not stop the operation when it
-    /// fails: the status says `says` then (see `try_step`).
-    pub fn try_git<S: AsRef<str>>(self, args: &[S], says: &str) -> Self {
-        let args = owned(args);
-        debug_assert!(!starts_with_marker(&args));
-        self.with(OperationStep::Try {
-            note: says.to_owned(),
-            args,
-        })
-    }
-
     /// The push that push preflight registered as `id` (`push_preflight::register`), with
     /// the command-source `evidence` (`["-c", "gitcraft.commandSource=…"]`) bound to it, if any.
     pub fn reviewed_push(self, id: &str, evidence: Option<&[String]>) -> Self {
@@ -163,11 +168,6 @@ impl OperationPlan {
     /// validates and completes at dispatch.
     pub fn gerrit_amend<S: AsRef<str>>(self, args: &[S]) -> Self {
         self.with(OperationStep::GerritAmend(owned(args)))
-    }
-
-    /// The tracking change `json` (a `tracking` request), applied by gitcraft, not Git.
-    pub fn tracking_apply(self, json: &str) -> Self {
-        self.with(OperationStep::TrackingApply(json.to_owned()))
     }
 }
 

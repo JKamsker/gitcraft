@@ -14,7 +14,7 @@ use std::path::Path;
 
 use super::{Entry, RefState};
 use crate::git;
-use crate::repo::operations::{expect_ref_at, expect_symref};
+use crate::repo::operations::OperationPlan;
 
 /// Where gitcraft keeps refs of its own.
 pub(crate) const ROOT: &str = "refs/gitcraft/";
@@ -179,12 +179,12 @@ pub(crate) fn restore_steps(
         ));
     }
     let current = now.branch.as_str();
-    let mut steps = vec![expect_symref("HEAD", &full(current))];
+    let mut steps = OperationPlan::default().expect_symref("HEAD", &full(current));
     if current.is_empty() {
-        steps.push(expect_ref_at("HEAD", &now.head));
+        steps = steps.expect_ref_at("HEAD", &now.head);
     }
     for (name, old, _) in &moved {
-        steps.push(expect_ref_at(&full(name), old.map_or("", |s| s.as_str())));
+        steps = steps.expect_ref_at(&full(name), old.map_or("", |s| s.as_str()));
     }
     let update = |name: &str, old: Option<&String>, new: Option<&String>| -> Vec<String> {
         let full = full(name);
@@ -208,19 +208,19 @@ pub(crate) fn restore_steps(
     let mut made = false;
     if !same_place {
         if target.branch.is_empty() {
-            steps.push(strings(&["checkout", "--detach", &target.head, "--"]));
+            steps = steps.git(&["checkout", "--detach", &target.head, "--"]);
         } else {
             if let Some((name, None, new)) = target_moves {
-                steps.push(update(name, None, *new));
+                steps = steps.git(&update(name, None, *new));
                 made = true;
             }
-            steps.push(strings(&["checkout", &target.branch, "--"]));
+            steps = steps.git(&["checkout", &target.branch, "--"]);
         }
     }
     // Then every other branch, the one checked out before among them.
     for (name, old, new) in &moved {
         if target.branch.is_empty() || **name != target.branch {
-            steps.push(update(name, *old, *new));
+            steps = steps.git(&update(name, *old, *new));
         }
     }
     // Last, the branch checked out now moves in place, keeping uncommitted changes.
@@ -228,7 +228,7 @@ pub(crate) fn restore_steps(
         && !made
     {
         match new {
-            Some(new) => steps.push(strings(&["reset", "--keep", new])),
+            Some(new) => steps = steps.git(&["reset", "--keep", new]),
             None => {
                 return Err(crate::i18n::message(
                     "repo-workflows-timeline-restore-steps-115ccf2e",
@@ -237,7 +237,7 @@ pub(crate) fn restore_steps(
             }
         }
     }
-    Ok(steps)
+    Ok(steps.encode())
 }
 
 /// What [`restore_steps`] would change, as a line each ("main: 1a2b3c4d → 5e6f7a8b").

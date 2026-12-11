@@ -4,7 +4,8 @@
 use egui::Ui;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Refresh, RepoTab, Undo, ops};
+use super::operations::OperationPlan;
+use super::{Action, Refresh, RepoTab, Undo};
 use crate::settings::Settings;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -39,7 +40,7 @@ impl PullMode {
 
     /// The steps a pull the way `self` says runs.
     pub(in crate::repo) fn steps(self) -> Vec<Vec<String>> {
-        ops(&[self.args()])
+        OperationPlan::default().git(self.args()).encode()
     }
 
     /// What the toolbar's Pull says it does.

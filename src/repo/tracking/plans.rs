@@ -1,7 +1,10 @@
 //! What changing a branch's tracking runs, and how it is undone and redone: one step each, the
-//! change gitcraft applies itself (not Git), carrying the request `View::requests` wrote.
+//! change gitcraft applies itself (not Git), carrying the request `View::requests` wrote. The
+//! steps are typed (`OperationPlan::tracking_apply`), and saved as the argv they encode to: the
+//! git layer, which cannot see `OperationPlan`, writes only the requests.
 
-use crate::git::repository_tools::tracking::{APPLY, View};
+use crate::git::repository_tools::tracking::View;
+use crate::repo::operations::OperationPlan;
 
 /// What a tracking change runs, and how it is undone and redone.
 #[derive(Debug, PartialEq, Eq)]
@@ -14,7 +17,7 @@ pub(super) struct Plan {
 /// Tracking the remote branch `selected` (none: tracking nothing), as `view` read the branch.
 pub(super) fn plan(view: &View, selected: Option<&str>) -> Result<Plan, String> {
     let requests = view.requests(selected)?;
-    let step = |json: String| vec![vec![APPLY.to_owned(), json]];
+    let step = |json: String| OperationPlan::default().tracking_apply(&json).encode();
     Ok(Plan {
         ops: step(requests.apply),
         undo: step(requests.undo),

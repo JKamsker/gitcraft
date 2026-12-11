@@ -146,3 +146,27 @@ fn a_force_push_saves_the_same_argv() {
         .concat()
     );
 }
+
+/// Every step these plans save reads back as the step it was built as: the force push's guard
+/// as the expectation of the branch at the commit checked, every other step as Git, also with
+/// operands that look like markers or options.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let to = target(EXPECT, "-x");
+    let renamed = ["push", "--", EXPECT, "-x"].map(str::to_owned).to_vec();
+    for steps in [
+        tracked_push_ops(),
+        renamed_push_ops(renamed),
+        publish_ops("-x", EXPECT),
+        explicit_push(EXPECT, &to, true, "Push").1,
+        pull_from(PullMode::Rebase, &to),
+        PullMode::Merge.steps(),
+    ] {
+        assert_eq!(read_back(&steps), ["git"], "{steps:?}");
+    }
+    assert_eq!(
+        read_back(&force_push_ops(&rejection(true, true))),
+        ["expect-ref refs/heads/main l1", "git", "git", "git"]
+    );
+}

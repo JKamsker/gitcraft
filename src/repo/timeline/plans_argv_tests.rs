@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use super::super::RefState;
 use super::super::snapshot::restore_steps;
 use super::*;
+use crate::repo::ops;
 
 /// The markers, spelled out so the pins do not follow a change of the constants.
 const EXPECT: &str = "\0expect";
@@ -98,5 +99,49 @@ fn a_jump_to_another_branch_or_a_detached_head_saves_the_same_argv() {
             &[EXPECT, "HEAD", C],
             &["checkout", "--detach", A, "--"],
         ]))
+    );
+}
+
+/// Every step these plans save reads back as the step it was built as: the checks as the
+/// expectations of HEAD and of each branch where it was read, every other step as Git.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let (steps, undo) = branch_at("-x", A);
+    assert_eq!(read_back(&steps), ["git"]);
+    let Undo::Custom { undo, redo } = undo else {
+        unreachable!("a branch at an old tip is undone with its own steps");
+    };
+    assert_eq!(read_back(&undo), ["git"]);
+    assert_eq!(read_back(&redo), ["git"]);
+    let (undo, redo) = replayed_branch_undo("-x", A);
+    assert_eq!(
+        read_back(&undo),
+        [format!("expect-ref refs/heads/-x {A}"), "git".to_owned()]
+    );
+    assert_eq!(read_back(&redo), ["git"]);
+    let now = state("main", B, &[("main", B), ("feat", C)]);
+    let target = state("main", A, &[("main", A), ("gone", C)]);
+    let jump = restore_steps(&now, &target, &[]).unwrap_or_default();
+    assert_eq!(
+        read_back(&jump),
+        [
+            "expect-symref HEAD refs/heads/main".to_owned(),
+            format!("expect-ref refs/heads/feat {C}"),
+            "expect-ref refs/heads/gone ".to_owned(),
+            format!("expect-ref refs/heads/main {B}"),
+            "git".to_owned(),
+            "git".to_owned(),
+            "git".to_owned(),
+        ]
+    );
+    let detached = restore_steps(&state("", C, &[]), &state("", A, &[]), &[]).unwrap_or_default();
+    assert_eq!(
+        read_back(&detached),
+        [
+            "expect-symref HEAD ".to_owned(),
+            format!("expect-ref HEAD {C}"),
+            "git".to_owned(),
+        ]
     );
 }

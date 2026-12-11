@@ -1,4 +1,5 @@
-//! Explicit push, pull and force-with-lease command assembly.
+//! Explicit push, pull and force-with-lease command assembly. The steps are typed
+//! (`OperationPlan`), and saved as the argv they encode to.
 
 use super::*;
 
@@ -19,32 +20,32 @@ pub(in crate::repo) fn refused_target(asked: Option<Target>, to: &str) -> Option
 /// refs/for/*), and `simple` (with push.default=upstream, a source alone goes to the branch it
 /// tracks).
 pub(in crate::repo) fn publish_ops(branch: &str, remote: &str) -> Vec<Vec<String>> {
-    vec![
-        [
-            "-c",
-            "push.default=simple",
-            "push",
-            "--porcelain",
-            "-u",
-            "--",
-            remote,
-            &format!("refs/heads/{branch}"),
-        ]
-        .map(str::to_owned)
-        .to_vec(),
-    ]
+    let to = format!("refs/heads/{branch}");
+    let args = [
+        "-c",
+        "push.default=simple",
+        "push",
+        "--porcelain",
+        "-u",
+        "--",
+        remote,
+        to.as_str(),
+    ];
+    OperationPlan::default().git(&args).encode()
 }
 
 /// A push of the branch checked out to where it is tracked, its outcome read from `--porcelain`.
 pub(super) fn tracked_push_ops() -> Vec<Vec<String>> {
-    super::super::ops(&[&["push", "--porcelain"]])
+    OperationPlan::default()
+        .git(&["push", "--porcelain"])
+        .encode()
 }
 
 /// The push `args` of a fork's branch under the name it has there (`forks::plan::renamed_push`),
 /// its outcome read from `--porcelain`.
 pub(super) fn renamed_push_ops(mut args: Vec<String>) -> Vec<Vec<String>> {
     args.insert(1, "--porcelain".to_owned());
-    vec![args]
+    OperationPlan::default().git(&args).encode()
 }
 
 /// A push of `branch` to `target`, named in full; `-u` for a first one.
@@ -54,13 +55,14 @@ pub(super) fn explicit_push(
     publish: bool,
     label: &str,
 ) -> (Attempt, Vec<Vec<String>>) {
-    let mut args = vec!["push".to_owned(), "--porcelain".to_owned()];
-    if publish {
-        args.push("-u".to_owned());
-    }
-    args.push("--".to_owned());
-    args.push(target.remote.clone());
-    args.push(format!("refs/heads/{branch}:refs/heads/{}", target.branch));
+    let track: &[&str] = if publish { &["-u"] } else { &[] };
+    let refspec = format!("refs/heads/{branch}:refs/heads/{}", target.branch);
+    let args = [
+        &["push", "--porcelain"][..],
+        track,
+        &["--", target.remote.as_str(), refspec.as_str()],
+    ]
+    .concat();
     let attempt = Attempt {
         label: label.to_owned(),
         branch: branch.to_owned(),
@@ -69,21 +71,14 @@ pub(super) fn explicit_push(
         publish,
         done: None,
     };
-    (attempt, vec![args])
+    (attempt, OperationPlan::default().git(&args).encode())
 }
 
 /// A pull of the remote branch `target` (which need not be the upstream), the way `mode` pulls.
 pub(in crate::repo) fn pull_from(mode: PullMode, target: &Target) -> Vec<Vec<String>> {
-    vec![
-        mode.args()
-            .iter()
-            .map(|a| (*a).to_owned())
-            .chain([
-                target.remote.clone(),
-                format!("refs/heads/{}", target.branch),
-            ])
-            .collect(),
-    ]
+    let from = format!("refs/heads/{}", target.branch);
+    let args = [mode.args(), &[target.remote.as_str(), from.as_str()]].concat();
+    OperationPlan::default().git(&args).encode()
 }
 
 /// A force push of what was checked: the branch's commit then (refused if the branch has
@@ -92,34 +87,30 @@ pub(in crate::repo) fn pull_from(mode: PullMode, target: &Target) -> Vec<Vec<Str
 /// git does no more with it, the lease is what guards.
 pub(in crate::repo) fn force_push_ops(r: &Rejection) -> Vec<Vec<String>> {
     let dst = format!("refs/heads/{}", r.target.branch);
-    let mut push = vec![
-        "push".to_owned(),
-        "--porcelain".to_owned(),
-        format!("--force-with-lease={dst}:{}", r.remote),
-    ];
-    if r.if_includes {
-        push.push("--force-if-includes".to_owned());
-    }
-    push.push("--".to_owned());
-    push.push(r.target.remote.clone());
-    push.push(format!("{}:{dst}", r.local));
-    let mut steps = vec![
-        expect_ref_at(&format!("refs/heads/{}", r.branch), &r.local),
-        push,
-    ];
+    let lease = format!("--force-with-lease={dst}:{}", r.remote);
+    let includes: &[&str] = if r.if_includes {
+        &["--force-if-includes"]
+    } else {
+        &[]
+    };
+    let refspec = format!("{}:{dst}", r.local);
+    let push = [
+        &["push", "--porcelain", lease.as_str()][..],
+        includes,
+        &["--", r.target.remote.as_str(), refspec.as_str()],
+    ]
+    .concat();
+    let mut steps = OperationPlan::default()
+        .expect_ref_at(&format!("refs/heads/{}", r.branch), &r.local)
+        .git(&push);
     // A first push: tracked as `-u` would have (which sets nothing for a commit pushed).
     if r.publish {
-        let config = |key: &str, value: &str| {
-            vec![
-                "config".to_owned(),
-                format!("branch.{}.{key}", r.branch),
-                value.to_owned(),
-            ]
-        };
-        steps.push(config("remote", &r.target.remote));
-        steps.push(config("merge", &dst));
+        let key = |key: &str| format!("branch.{}.{key}", r.branch);
+        steps = steps
+            .git(&["config", &key("remote"), &r.target.remote])
+            .git(&["config", &key("merge"), &dst]);
     }
-    steps
+    steps.encode()
 }
 
 /// The confirmation of a force push, naming what it takes off the remote, and the push it

@@ -143,3 +143,15 @@ fn starting_from_a_fetched_base_saves_the_same_argv() {
     expected.extend(written("7-fix"));
     assert_eq!(steps, expected);
 }
+
+/// Every step these plans save reads back as the step it was built as: the fetch as a tried
+/// step, every other step as Git, also with values that look like markers.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let start = start(Place::Here, Source::Exists, true);
+    let mut expected = vec!["git".to_owned(), "try fetch origin dev".to_owned()];
+    expected.extend(std::iter::repeat_n("git".to_owned(), 8));
+    assert_eq!(read_back(&start_ops(&start, &link())), expected);
+    assert_eq!(read_back(&write_ops("-x", &link())), ["git"; 7]);
+}
