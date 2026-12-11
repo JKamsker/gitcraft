@@ -258,7 +258,10 @@ missing or invalid.
   `create_dir_all`, boundary `record-dir-created`, then the journal's `sync_ancestors(dir)`.
   That flushes `dir` and every ancestor (a real `FlushFileBuffers` on Windows), with the
   store rule of G8. All of this happens before the first receipt is written. A failure
-  fails `keep_record`, and the scratch worktree is still preserved. **[code; real kills,
+  fails `keep_record`, and the scratch worktree is still preserved. Since this fix the tab
+  also lets go of it (`parked_work_kept`): its error names the folder, and closing the tab
+  no longer removes it. That explicit removal ignored the preservation. This was already
+  true of any earlier `keep_record` failure. **[code; real kills,
   `checks/kill_record.rs`]**
 - Windows: `sync_dir` in this file did nothing before this slice. It now flushes, like
   the journal's, and `sync_tree` flushes every directory of the kept copy strictly. If a directory
