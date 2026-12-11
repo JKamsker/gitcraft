@@ -102,16 +102,27 @@ pub(crate) fn snapshot_bytes(scope: u32, raw: &[u8]) -> Result<Vec<u8>, Descript
 
 /// A well-formed `raw` as a descriptor to set: in 8-byte aligned words (the kernel probes
 /// the alignment of what it captures), without the auto-inherit request bits, so the
-/// target stores it as given rather than merged with what it would inherit.
+/// target stores it as given rather than merged with what it would inherit. An absent or
+/// null SACL is given as an empty one: set alone, the label class of an absent SACL leaves
+/// the target's label in place (elevated CI), while an empty SACL removes it.
 pub(crate) fn to_set(raw: &[u8]) -> Result<Vec<u64>, DescriptorError> {
     canonical(raw, u32::MAX)?;
-    let mut words = vec![0u64; raw.len().div_ceil(8)];
-    for (word, chunk) in words.iter_mut().zip(raw.chunks(8)) {
-        let mut bytes = [0; 8];
-        bytes[..chunk.len()].copy_from_slice(chunk);
-        *word = u64::from_le_bytes(bytes);
+    let mut bytes = raw.to_vec();
+    let mut control = u16_at(raw, 2)? & !INHERITANCE_REQUEST;
+    if control & SACL_PRESENT == 0 || u32_at(raw, 12)? == 0 {
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        let at = u32::try_from(bytes.len()).map_err(|_| DescriptorError::TooLarge)?;
+        bytes.extend_from_slice(&[2, 0, 8, 0, 0, 0, 0, 0]);
+        bytes[12..16].copy_from_slice(&at.to_le_bytes());
+        control |= SACL_PRESENT;
     }
-    words[0] &= !(u64::from(INHERITANCE_REQUEST) << 16);
+    bytes[2..4].copy_from_slice(&control.to_le_bytes());
+    let mut words = vec![0u64; bytes.len().div_ceil(8)];
+    for (word, chunk) in words.iter_mut().zip(bytes.chunks(8)) {
+        let mut eight = [0; 8];
+        eight[..chunk.len()].copy_from_slice(chunk);
+        *word = u64::from_le_bytes(eight);
+    }
     Ok(words)
 }
 

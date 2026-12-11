@@ -106,7 +106,7 @@ pub fn copy_file_policy(source: &Path, target: &Path) -> Result<(), PolicyError>
 }
 
 /// Every part of `scope` is written, from the source's descriptor read in that scope, and
-/// verified in it. A part the source lacks is written as absent (a label is removed, an
+/// verified in it. A part the source lacks is written as empty (a label is removed, an
 /// audit SACL emptied), so a narrower retry after a failed wider one leaves only the
 /// source's own parts behind.
 fn copy_in_scope(source: &Path, target: &Path, scope: u32) -> Result<(), PolicyError> {

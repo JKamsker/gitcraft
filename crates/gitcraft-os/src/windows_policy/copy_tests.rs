@@ -55,6 +55,19 @@ fn scope_of(snapshot: &[u8]) -> u32 {
         .map_or(0, |b| u32::from_le_bytes(*b))
 }
 
+/// Both files' snapshots in `scope`, in hex, for a failure message.
+fn compare(source: &Path, target: &Path, scope: u32) -> String {
+    let hex = |path: &Path| match file_policy_snapshot_in_scope(path, scope) {
+        Ok(bytes) => bytes.iter().map(|b| format!("{b:02x}")).collect(),
+        Err(e) => format!("{e:?}"),
+    };
+    format!(
+        "scope {scope:#x}\nsource {}\ntarget {}",
+        hex(source),
+        hex(target)
+    )
+}
+
 #[test]
 fn an_unprotected_dacl_is_copied_as_stored_never_merged_with_the_target_folder()
 -> Result<(), String> {
@@ -121,6 +134,9 @@ fn every_scope_copies_on_its_own_and_after_a_wider_one() -> Result<(), String> {
     );
     assert_eq!(copy_file_policy(&source, &target), Ok(()));
     assert_eq!(file_policy_snapshot(&target), Ok(widest));
+    // Unprivileged too: the label scope alone removes a label the source lacks.
+    let copied = copy_in_scope(&plain, &target, LABEL_POLICY);
+    assert_eq!(copied, Ok(()), "{}", compare(&plain, &target, LABEL_POLICY));
     for &scope in scopes {
         let fresh = dir.0.join(format!("fresh-{scope:x}"));
         std::fs::write(&fresh, b"policy").map_err(|e| e.to_string())?;
@@ -133,11 +149,8 @@ fn every_scope_copies_on_its_own_and_after_a_wider_one() -> Result<(), String> {
         // A narrower retry after a wider attempt: what the wider one wrote outside the
         // narrower scope is the source's own and is not compared.
         for &narrower in scopes.iter().filter(|&&s| s < scope) {
-            assert_eq!(
-                copy_in_scope(&plain, &fresh, narrower),
-                Ok(()),
-                "{narrower:#x}"
-            );
+            let copied = copy_in_scope(&plain, &fresh, narrower);
+            assert_eq!(copied, Ok(()), "{}", compare(&plain, &fresh, narrower));
         }
     }
     Ok(())

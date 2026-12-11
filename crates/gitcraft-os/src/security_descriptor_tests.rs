@@ -202,11 +202,14 @@ fn sacl_protection_counts_only_with_the_sacl_in_scope() {
     );
 }
 
+fn bytes_of(words: &[u64]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
 #[test]
 fn a_descriptor_to_set_is_aligned_as_read_without_inheritance_requests() {
     let raw = with_sacl(0x8004 | 0x0100 | 0x0200 | 0x0400, Some(&[sacl_ace(2)]));
-    let words = to_set(&raw).expect("well formed");
-    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let bytes = bytes_of(&to_set(&raw).expect("well formed"));
     assert_eq!(bytes.len(), raw.len().div_ceil(8) * 8);
     assert_eq!(&bytes[2..4], &(0x8014u16 | 0x0400).to_le_bytes());
     assert_eq!(&bytes[..2], &raw[..2]);
@@ -215,4 +218,21 @@ fn a_descriptor_to_set_is_aligned_as_read_without_inheritance_requests() {
     let mut malformed = raw;
     malformed[0] = 2;
     assert_eq!(to_set(&malformed), Err(DescriptorError::Malformed));
+}
+
+#[test]
+fn an_absent_or_null_sacl_is_set_as_an_empty_one() {
+    for raw in [stored(0x8004 | SACL_PROTECTED, 0), with_sacl(0x8004, None)] {
+        let bytes = bytes_of(&to_set(&raw).expect("well formed"));
+        let control = u16::from_le_bytes([bytes[2], bytes[3]]);
+        assert_eq!(control & SACL_PRESENT, SACL_PRESENT);
+        let at = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
+        assert_eq!(at % 4, 0);
+        assert_eq!(&bytes[at..at + 8], &[2, 0, 8, 0, 0, 0, 0, 0]);
+        assert_eq!(&bytes[16..at], &raw[16..at], "the rest as read");
+        // The same policy in every scope: an empty SACL is no SACL.
+        for scope in [SACL_POLICY, LABEL_POLICY, BASIC_POLICY] {
+            assert_eq!(snap(scope, &bytes[..at + 8]), snap(scope, &raw));
+        }
+    }
 }
