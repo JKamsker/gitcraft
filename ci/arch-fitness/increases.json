@@ -512,6 +512,22 @@
     "owner": "@JKamsker",
     "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
   },
+  "178-palette-contributors": {
+    "changes": [
+      "budget/agents/exported=247",
+      "budget/changes/exported=106",
+      "budget/conflicts/exported=109",
+      "budget/diff/exported=142",
+      "budget/doctor/exported=45",
+      "budget/release/exported=73",
+      "budget/repo-core/symbols=640",
+      "budget/review/exported=116",
+      "budget/rewrite/exported=123"
+    ],
+    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 \u00a74). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
+  },
   "205-run-record-reachable-109": {
     "changes": [
       "budget/conflicts/exported=109"
@@ -519,5 +535,13 @@
     "reason": "#205 gap G6: resolver::park::create_reachable (create a folder, then flush it and every ancestor with the parking journal's sync_ancestors) is used by the agent run record in repo::resolver::parking::record, the same conflicts domain. The two module roots share only the crate root, so pub(crate) is the narrowest visibility that reaches it; no other domain uses it. 108 -> 109.",
     "owner": "@JKamsker",
     "remediation": "Narrow when the conflicts domain gets a single module root (or the run record moves under resolver::park), then ratchet the budget."
+  },
+  "205-178-combined-conflicts-110": {
+    "changes": [
+      "budget/conflicts/exported=110"
+    ],
+    "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
   }
 }

@@ -4,6 +4,7 @@
 //! owner). The file is read at HEAD in the background, again when HEAD or the forge changes.
 
 mod lint;
+pub(super) mod palette;
 mod suggest;
 #[cfg(test)]
 mod tests;

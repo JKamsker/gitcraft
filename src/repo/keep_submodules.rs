@@ -1,6 +1,8 @@
 //! Updating the submodules, on request or, with "Keep submodules up to date", after each
 //! checkout, pull, merge or rebase.
 
+pub(super) mod palette;
+
 use super::{Action, OpKind, Refresh, RepoTab, ops};
 use crate::settings::Settings;
 

@@ -4,6 +4,7 @@
 //! changes, and Unity's Smart Merge registered and offered in the conflict editor.
 
 mod banner;
+pub(super) mod palette;
 mod panel;
 pub(super) mod smart_merge;
 #[cfg(test)]

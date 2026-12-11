@@ -4,6 +4,7 @@
 //! GitHub), and removing the remotes added for forks once nothing uses them.
 
 mod completion;
+pub(super) mod palette;
 mod planning;
 
 pub(super) mod guard;

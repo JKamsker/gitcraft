@@ -3,6 +3,7 @@
 //! pruning), and Track in LFS from a file's menu.
 
 mod menu;
+pub(super) mod palette;
 mod panel;
 #[cfg(test)]
 mod tests;
