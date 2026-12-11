@@ -32,6 +32,7 @@ mod transform;
 use std::collections::HashSet;
 
 use super::RepoTab;
+use crate::repo::navigate::CentralPage;
 
 /// The views, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -290,19 +291,7 @@ impl RepoTab {
         self.resolver_act(super::resolver::ResolverAct::CloseReview, ctx);
         let pr = self.pr_view.as_ref().map(|v| v.number);
         // The page takes the big area: what was open over it closes.
-        self.file_comparison = None;
-        self.tour = None;
-        self.symbols.close();
-        self.dossier.close();
-        self.review_document.open = false;
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
-        self.versions.view = None;
-        self.timeline_view = None;
-        self.doctor = None;
-        self.bakeoff.view = None;
+        self.take_central_area(CentralPage::Insights);
         let view = self
             .insights
             .get_or_insert_with(|| Box::new(InsightsView::new(kind)));

@@ -5,6 +5,7 @@ mod view;
 
 use super::RepoTab;
 use crate::git::activity::{self, Clock, Day, History, Query, Summary};
+use crate::repo::navigate::CentralPage;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -135,10 +136,7 @@ impl RepoTab {
             )));
             return;
         }
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
+        self.take_central_area(CentralPage::Activity);
         if let Some(view) = &mut self.history_activity {
             view.page = page;
         } else {

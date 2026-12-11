@@ -1,6 +1,7 @@
 //! A commit target owns its browsing/restoration intent through graph paging.
 use crate::repo::file_comparison::ComparisonAct;
 use crate::repo::file_view::FileViewAct;
+use crate::repo::navigate::CentralPage;
 use crate::repo::rewrite::RewriteAct;
 use crate::repo::surgery::SurgeryAct;
 use crate::repo::{
@@ -132,9 +133,8 @@ impl RepoTab {
 
     /// A branch clicked by name: a navigation step to its tip, details without a diff.
     pub(in crate::repo) fn select_branch(&mut self, hash: String, ctx: &egui::Context) {
-        self.leave_pages();
+        self.take_central_area(CentralPage::Graph);
         self.nav_jump = true;
-        self.doctor = None;
         self.goto_target(PendingGoto::BranchTip(hash), ctx);
     }
 

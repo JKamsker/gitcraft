@@ -8,6 +8,7 @@ mod rebase_execution;
 use super::operations::{expect_ref, expect_ref_at, expect_symref};
 use super::{Msg, Refresh, RepoTab, Undo, ops, rebase, short, spawn};
 use crate::git;
+use crate::repo::navigate::CentralPage;
 
 impl RepoTab {
     /// The latest commit is amended (its message only, whatever is staged); an older one is
@@ -222,9 +223,7 @@ impl RepoTab {
                 )));
             }
             Ok(commits) => {
-                self.diff = None;
-                self.conflict = None;
-                self.file_view = None;
+                self.take_central_area(CentralPage::Rebase);
                 let mut editor = rebase::RebaseEditor::new(onto, label, commits);
                 editor.branch_guard = Some(self.same_branch());
                 self.rebase = Some(editor);

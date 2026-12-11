@@ -416,6 +416,18 @@ to 171 variants and the dispatcher from 463 to 341 lines; a new action of one of
 these families edits only its feature. A snapshot of the composed command palette
 (`core_seams/palette_snapshot.txt`) pins that the move changed no entry.
 
+Issue #194 also gives "a page takes the big area" one transition. A feature that opens a
+page calls `RepoTab::take_central_area(CentralPage::…)` (`core_seams/central_area.rs`)
+instead of clearing the other pages' fields itself. `CentralPage` names the page that opens.
+A private table lists what each page closes, with the old exceptions: going back to the
+graph keeps a conflicted file's diff, and the file view closes only the tour, a diff and a
+conflict. `diff_split::leave_pages` became `CentralPage::Graph`. Before the change,
+`central_area_tests.rs` pinned what each opener closes over a tab with every page open, and
+the pin did not change. The move removed 43 cross-feature `RepoTab` mutation pairs from the
+fitness baseline (251 to 208). Still written by hand: selecting a reflog entry, the forge
+selection's invalidation, the surgery editors, and the lenses that `prepare_repo_action`
+closes before some actions.
+
 The [validation evidence](validation/architecture-178.md) records that phase's
 before/after metrics, source equivalence, local checks, timing smoke results and
 limitations; the [results](architecture-results.json) now hold the latest survey

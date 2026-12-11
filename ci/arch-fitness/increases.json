@@ -479,5 +479,13 @@
     "reason": "Merging dev into #274 combines independent increments: dev's #173 item 8 (diff coverage, insights 337 -> 340) and #203/#173 coordinator references (repo-core 614 -> 617) with #173 item 9's deploy_markers::State field (+1 each). Both original declarations are kept unchanged; this records the combined budgets.",
     "owner": "@JKamsker",
     "remediation": "As in 173-graph-deployment-markers-state and 173-graph-deployment-markers-field: hold feature tab state behind one coordinator interface and ratchet the budgets."
+  },
+  "194-central-area-transition": {
+    "changes": [
+      "budget/repo-core/exported=181"
+    ],
+    "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
+    "owner": "@JKamsker",
+    "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
   }
 }
