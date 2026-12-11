@@ -100,7 +100,7 @@ fn descriptor_error(error: DescriptorError) -> PolicyError {
 /// attempt (open, stream check, read, canonical form) runs in each scope `widest` tries.
 pub fn file_policy_snapshot(path: &Path) -> Result<Vec<u8>, PolicyError> {
     let path = path.to_path_buf();
-    deadline::bounded(deadline::DEADLINE, move || {
+    deadline::bounded(deadline::DEADLINE, move |_| {
         widest(|scope| snapshot_in_scope(&path, scope))
     })
 }
@@ -108,7 +108,7 @@ pub fn file_policy_snapshot(path: &Path) -> Result<Vec<u8>, PolicyError> {
 /// The policy in exactly `scope`, never narrowed: for comparison with a reference.
 pub fn file_policy_snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
     let path = path.to_path_buf();
-    deadline::bounded(deadline::DEADLINE, move || snapshot_in_scope(&path, scope))
+    deadline::bounded(deadline::DEADLINE, move |_| snapshot_in_scope(&path, scope))
 }
 
 fn snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
@@ -120,8 +120,8 @@ fn snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
 /// Apply the policy of `source` to `target`, then verify both through their handles.
 pub fn copy_file_policy(source: &Path, target: &Path) -> Result<(), PolicyError> {
     let (source, target) = (source.to_path_buf(), target.to_path_buf());
-    deadline::bounded(deadline::DEADLINE, move || {
-        widest_attempt(|scope| copy_attempt(&source, &target, scope))
+    deadline::bounded(deadline::DEADLINE, move |writes| {
+        widest_attempt(|scope| copy_attempt(&source, &target, scope, writes))
     })
 }
 
@@ -152,21 +152,27 @@ impl Attempt {
 /// One scope's copy alone, for the tests.
 #[cfg(test)]
 fn copy_in_scope(source: &Path, target: &Path, scope: u32) -> Result<(), PolicyError> {
-    copy_attempt(source, target, scope).map_err(Attempt::error)
+    copy_attempt(source, target, scope, &deadline::Writes::new()).map_err(Attempt::error)
 }
 
 /// Every part of `scope` is written, from the source's descriptor read in that scope, and
 /// verified in it. A part the source lacks is written as empty (a label is removed, an
 /// audit SACL emptied), so a narrower copy after a wider one leaves only the source's own
 /// parts behind.
-fn copy_attempt(source: &Path, target: &Path, scope: u32) -> Result<(), Attempt> {
+fn copy_attempt(
+    source: &Path,
+    target: &Path,
+    scope: u32,
+    writes: &deadline::Writes,
+) -> Result<(), Attempt> {
     let source = open(source, read_access(scope))?;
     streams::refuse_named(&source)?;
     let descriptor = Descriptor::read(&source, scope)?;
     let before = descriptor.snapshot()?;
     let target = open(target, read_access(scope) | WRITE_DAC | WRITE_OWNER)?;
-    // One SetKernelObjectSecurity call: when it fails, nothing was written.
-    descriptor.apply(&target)?;
+    // One SetKernelObjectSecurity call: when it fails, nothing was written. None starts
+    // past the deadline.
+    writes.start(|| descriptor.apply(&target))??;
     let verify = || {
         if Descriptor::read(&target, scope)?.snapshot()? != before {
             return Err(PolicyError::Differs);

@@ -2,15 +2,17 @@
 //! deadline): staging snapshots and copies policy while it holds `index.lock`, and a file
 //! system that stalls a call (a hung network share) must not keep that lock.
 //!
-//! The work runs on a thread of its own. Past the deadline, that thread's pending
-//! synchronous I/O is cancelled (`CancelSynchronousIo`, repeated through a short grace period,
-//! since it cancels only what is pending at that moment), so the stalled call fails and the
-//! work ends at its next check. The caller gets `ERROR_TIMEOUT` either way and releases its
-//! lock. A call the file system does not cancel is left to finish on that thread; what it
-//! may still write goes only to a target the caller has already been told is not prepared,
-//! and so never publishes.
+//! The work runs on a thread of its own. Past the deadline, no write may start any more
+//! (`Writes`), and that thread's pending synchronous I/O is cancelled (`CancelSynchronousIo`,
+//! repeated through a short grace period, since it cancels only what is pending at that
+//! moment), so a stalled call fails. The caller gets `ERROR_TIMEOUT` either way and releases
+//! its lock. A thread the cancellation cannot stop is left to end on its own, and whatever
+//! it reaches later, it writes nothing: only a write already in flight at the deadline, one
+//! call the file system did not cancel, can still complete (as a killed helper's could).
 use super::{PolicyError, native};
 use std::os::windows::io::AsRawHandle;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::Duration;
 use windows::Win32::Foundation::HANDLE;
@@ -22,19 +24,53 @@ const CANCEL_EVERY: Duration = Duration::from_millis(50);
 /// `ERROR_TIMEOUT`.
 pub(super) const TIMEOUT: u32 = 1460;
 
-/// `work`'s result if it finishes within `deadline`, else `Native(ERROR_TIMEOUT)` after its
-/// pending I/O has been cancelled.
+const RUNNING: u8 = 0;
+const WRITING: u8 = 1;
+const EXPIRED: u8 = 2;
+
+/// Whether the work may still start a write: none starts once its deadline has passed.
+pub(super) struct Writes(AtomicU8);
+
+impl Writes {
+    pub(super) fn new() -> Self {
+        Self(AtomicU8::new(RUNNING))
+    }
+    /// Run `write` unless the deadline has passed (`Native(ERROR_TIMEOUT)`, nothing run).
+    pub(super) fn start<R>(&self, write: impl FnOnce() -> R) -> Result<R, PolicyError> {
+        if self
+            .0
+            .compare_exchange(RUNNING, WRITING, SeqCst, SeqCst)
+            .is_err()
+        {
+            return Err(PolicyError::Native(TIMEOUT));
+        }
+        let written = write();
+        // Fails only once expired, which then stays so.
+        let _ = self.0.compare_exchange(WRITING, RUNNING, SeqCst, SeqCst);
+        Ok(written)
+    }
+    fn expire(&self) {
+        self.0.store(EXPIRED, SeqCst);
+    }
+}
+
+/// `work`'s result if it finishes within `deadline`, else `Native(ERROR_TIMEOUT)`, after
+/// its writes are stopped and its pending I/O is cancelled.
 pub(super) fn bounded<T: Send + 'static>(
     deadline: Duration,
-    work: impl FnOnce() -> Result<T, PolicyError> + Send + 'static,
+    work: impl FnOnce(&Writes) -> Result<T, PolicyError> + Send + 'static,
 ) -> Result<T, PolicyError> {
+    let writes = Arc::new(Writes::new());
     let (done, result) = sync_channel(1);
-    let worker = std::thread::Builder::new()
-        .name("gitcraft-file-policy".into())
-        .spawn(move || {
-            let _ = done.send(work());
-        })
-        .map_err(native)?;
+    let worker = {
+        let writes = writes.clone();
+        std::thread::Builder::new()
+            .name("gitcraft-file-policy".into())
+            .spawn(move || {
+                let _ = done.send(work(&writes));
+            })
+            .map_err(native)?
+    };
     match result.recv_timeout(deadline) {
         Ok(result) => {
             let _ = worker.join();
@@ -47,7 +83,7 @@ pub(super) fn bounded<T: Send + 'static>(
             }
             return Err(PolicyError::Malformed);
         }
-        Err(RecvTimeoutError::Timeout) => {}
+        Err(RecvTimeoutError::Timeout) => writes.expire(),
     }
     let mut waited = Duration::ZERO;
     while waited < GRACE && !worker.is_finished() {
@@ -70,12 +106,29 @@ mod tests {
     use windows::Win32::System::Pipes::CreatePipe;
 
     #[test]
-    fn work_within_the_deadline_returns_its_own_result() {
-        assert_eq!(bounded(DEADLINE, || Ok(7)), Ok(7));
+    fn work_within_the_deadline_returns_its_own_result_and_may_write() {
+        assert_eq!(bounded(DEADLINE, |writes| writes.start(|| 7)), Ok(7));
         assert_eq!(
-            bounded(DEADLINE, || Err::<(), _>(PolicyError::Differs)),
+            bounded(DEADLINE, |_| Err::<(), _>(PolicyError::Differs)),
             Err(PolicyError::Differs)
         );
+    }
+
+    #[test]
+    fn no_write_starts_after_the_deadline_where_cancelling_cannot_stop_the_work() {
+        let wrote = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (ended, end) = sync_channel(1);
+        let flag = wrote.clone();
+        let result = bounded(Duration::from_millis(100), move |writes| {
+            // Not I/O, so nothing to cancel: the work resumes after the deadline and grace.
+            std::thread::sleep(GRACE + Duration::from_millis(500));
+            let _ = ended.send(writes.start(|| flag.store(true, SeqCst)));
+            Ok(())
+        });
+        assert_eq!(result, Err(PolicyError::Native(TIMEOUT)));
+        let started = end.recv_timeout(Duration::from_secs(10));
+        assert_eq!(started, Ok(Err(PolicyError::Native(TIMEOUT))));
+        assert!(!wrote.load(SeqCst), "the late write never ran");
     }
 
     #[test]
@@ -93,7 +146,7 @@ mod tests {
         let (ended, end) = sync_channel(1);
         let started = Instant::now();
         // A synchronous read of a pipe nobody writes to: it stalls as a hung share would.
-        let result = bounded(Duration::from_millis(200), move || {
+        let result = bounded(Duration::from_millis(200), move |_| {
             let mut byte = [0u8; 1];
             let read = std::fs::File::from(read).read(&mut byte);
             let _ = ended.send(read.map_err(|e| e.raw_os_error()));
