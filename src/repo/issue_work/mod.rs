@@ -8,6 +8,7 @@ mod card;
 pub(crate) mod criteria;
 pub(crate) mod link;
 pub(crate) mod naming;
+pub(super) mod palette;
 pub(crate) use naming::branch_name as issue_branch;
 pub(crate) use naming::tracker_branch;
 mod picker;

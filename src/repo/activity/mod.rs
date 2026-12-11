@@ -2,6 +2,7 @@
 //! took, how it ended and all it printed. Shown in the Activity panel (see [`view`]), and
 //! where an error in the toolbar is read in full.
 
+pub(super) mod palette;
 mod view;
 
 use std::collections::VecDeque;
