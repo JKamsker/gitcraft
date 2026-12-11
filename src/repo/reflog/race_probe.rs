@@ -17,7 +17,8 @@ fn probe_once(worker: usize, round: usize) -> Result<(Duration, Option<String>, 
     if round % 2 == 0 {
         tab.apply(Action::Reflog(ReflogAct::FindLost), &ctx);
     }
-    drop(tab);
+    // After: close the tab and wait for its jobs, as the fixed tests do.
+    let drained = tab.close_and_wait(Duration::from_secs(10)).err();
     let started = Instant::now();
     let first = std::fs::remove_dir_all(repo.path())
         .err()
