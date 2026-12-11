@@ -12,6 +12,7 @@ mod absorb_tests;
 #[cfg(test)]
 mod move_tests;
 mod moving;
+pub(super) mod palette;
 mod patchset;
 mod replay;
 mod split;

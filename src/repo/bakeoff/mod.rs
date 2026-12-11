@@ -5,6 +5,7 @@
 mod presentation;
 use presentation::*;
 mod builds;
+pub(super) mod palette;
 mod picker;
 mod view;
 

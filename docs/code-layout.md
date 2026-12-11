@@ -119,7 +119,7 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/repo/dialogs/` | branch, tag, stash, remote, worktree, pull request and confirm dialogs |
 | `src/git/preview.rs` | what a destructive operation would change, read before it runs |
 | `src/repo/widgets/` | shared painted widgets (panel headers, file rows, avatars, tabs) |
-| `src/repo/palette/` | what the palette offers a repository: commands, the selection's, branch verbs |
+| `src/repo/palette/` | what the palette offers a repository: commands, the selection's, branch verbs; features' own entries come from their `palette.rs`, composed in `core_seams/palette_actions.rs` |
 | `src/repo/commit_actions.rs` | cherry-pick, revert and reset of a commit, for its menu and the palette |
 | `src/app/` | window shell: tabs, start page, cloning, palette, settings, toasts |
 | `src/app/palette/` | the command palette: scored matching, recently used entries, the second step |
