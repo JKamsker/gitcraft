@@ -5,10 +5,13 @@
 //! question per [`Query`] with an [`gate::Observation`]; whether that observation may be shown
 //! as current is decided by [`gate::evaluate`], independently of the provider. New-code
 //! metrics and findings ([`findings::Report`]) are shown only for an analysis that verdict
-//! verified ([`findings::verified`]).
+//! verified ([`findings::verified`]); [`positions::place`] says where in a diff they go.
 
 pub(crate) mod findings;
 pub(crate) mod gate;
+// The diff gutter's findings overlay (#203 slice 3, unit 203-2) is its consumer.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod positions;
 pub(crate) mod sonar;
 
 /// Which analysis of a project is asked about.

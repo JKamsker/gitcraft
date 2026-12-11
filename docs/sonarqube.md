@@ -1,7 +1,8 @@
 # SonarQube Server and SonarQube Cloud
 
 Issue [#203](https://github.com/JKamsker/gitcraft/issues/203), slices 1 and 2: connection,
-quality gate, new-code metrics and a findings list. Gitcraft only **reads** results that
+quality gate, new-code metrics and a findings list; slice 3 (findings in the diff) is in
+progress. Gitcraft only **reads** results that
 SonarQube already computed. It never runs a scanner, never uploads source code and never
 changes anything on the server.
 
@@ -164,10 +165,39 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 - SonarQube Cloud Web API: <https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/web-api/>
   (per-endpoint reference at <https://sonarcloud.io/web_api>).
 
+## Findings in a diff (in progress)
+
+Slice 3 shows findings in the diff. Its first part, `analysis::positions::place`, decides
+where each finding goes; the gutter that shows them is still to come. Nothing is shown yet.
+
+- **Which side.** The analysis must be of one of the two commits the diff compares. Both
+  must be full object ids, compared ignoring letter case. If the analysis is of neither, or
+  either side has no commit to compare, no finding is placed.
+  - **New side** (the head of a pull request, or the commit shown): the finding's path and
+    line are used as they are.
+  - **Old side** (the base, or `HEAD` while the working tree has changes): the path follows a
+    rename to the file's new name. A line the change removed stays on the old side. An
+    unchanged line moves by the lines the hunks above it added and removed.
+- **Copies.** A copy is not where its source went: findings of the source stay with the
+  source file.
+- **Paths.** The path SonarQube reports is matched exactly first. If that fails, gitcraft
+  removes a leftover `project:` prefix of the bound project, turns `\` into `/`, and drops
+  a leading `./` or `/`, then matches again.
+- **Lines.** By default only lines the change added or removed get findings. A whole-file
+  mode also places unchanged lines of changed files. A finding without a line goes on its
+  file.
+- **Unplaced findings.** Every finding that cannot be shown is listed with its reason:
+  - the analysis's commit is unknown, or is neither side of the diff;
+  - the finding belongs to the project, not to a file;
+  - the change does not touch its file;
+  - the change deletes its file;
+  - its file is binary;
+  - its line is not a changed line.
+
 ## Not yet
 
-Later slices of #203: inline diff annotations (mapping findings to changed lines, renamed
-files and an unplaced-findings list), caching across restarts and other polish. The new-code
+Later parts of #203: the findings overlay in the diff gutter with the unplaced list, caching
+across restarts and other polish. The new-code
 requests were checked against the published Web API documentation and tested against a
 mocked server only; they still need verification against a real SonarQube Server and a
 SonarQube Cloud project.
