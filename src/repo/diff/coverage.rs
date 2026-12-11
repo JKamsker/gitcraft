@@ -3,7 +3,9 @@
 //! the report says is read and judged in the background by the Insights coverage map's own
 //! logic (`repo::insights::coverage`); here it is only shown. A report that isn't of the
 //! diff's revision is never applied: its lines show unknown, under a conspicuous chip that
-//! says why. No report: no marks and no chip.
+//! says why. A staged diff's lines are of the index: a report whose `.sha` records the staged
+//! tree tested (`tree <id>`) applies to them while the index holds exactly that tree, and goes
+//! stale once anything is staged again. No report: no marks and no chip.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -50,6 +52,12 @@ pub(in crate::repo) enum Trust {
     IndexDiffers,
     /// No `.sha` beside it records the commit tested.
     NoRevision,
+    /// Its `.sha` records the staged tree (this id) the index holds: current for staged lines.
+    StagedTree(String),
+    /// Its `.sha` records a staged tree (this id) the index no longer holds: staged again since.
+    Restaged(String),
+    /// Its `.sha` records only a staged tree (this id), which says nothing of other revisions.
+    StagedOnly(String),
 }
 
 /// The marks of a diff and what they rest on.
@@ -302,6 +310,21 @@ fn banner_text(g: &Gutter) -> (String, String, bool) {
                 crate::i18n::text("diff-coverage-legend").to_owned(),
                 false,
             );
+        }
+        Trust::StagedTree(tree) => {
+            return (
+                args("diff-coverage-current-staged", tree),
+                crate::i18n::text("diff-coverage-legend").to_owned(),
+                false,
+            );
+        }
+        Trust::Restaged(tree) => {
+            let id = "diff-coverage-stale-restaged";
+            return (args(id, tree), args("diff-coverage-staged-tip", tree), true);
+        }
+        Trust::StagedOnly(tree) => {
+            let id = "diff-coverage-staged-only";
+            return (args(id, tree), args("diff-coverage-staged-tip", tree), true);
         }
         Trust::Other(recorded) => ("diff-coverage-stale-other", recorded.as_str()),
         Trust::EditedAfter => ("diff-coverage-stale-edited", g.sha.as_str()),

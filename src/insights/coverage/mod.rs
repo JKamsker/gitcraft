@@ -4,8 +4,11 @@
 //! revision it was made at, so it is only taken as matching when a file beside it says so:
 //! `<report>.sha` (`lcov.info.sha`), holding the full or abbreviated id of the commit tested.
 //! Without one its revision is unknown, and so is what it says of the changed lines: shown as
-//! unknown, never as uncovered. Per-test relationships come only from lcov's `TN:` sections,
-//! when they name at least two tests; Cobertura records none.
+//! unknown, never as uncovered. A line `tree <id>` in it instead records the staged tree a
+//! report was made from (testing exactly what was staged): such a report is applied only to
+//! the index's lines, and only while the index holds exactly that tree. Per-test
+//! relationships come only from lcov's `TN:` sections, when they name at least two tests;
+//! Cobertura records none.
 //!
 //! Read-only: the report and its `.sha` are read, nothing is written or run.
 
@@ -244,6 +247,9 @@ pub struct Found {
     pub files: usize,
     /// What its `.sha` holds, if it has one.
     pub recorded: Option<String>,
+    /// The staged tree its `.sha` records (a line `tree <id>`), if it records one: a report
+    /// made by testing exactly what was staged, applied only to the index's lines.
+    pub tree: Option<String>,
     pub freshness: Freshness,
     /// When it was written (seconds since the epoch), when that could be told.
     pub written: Option<i64>,
@@ -311,4 +317,4 @@ pub use lines::{LinesCoverage, Side, of_lines};
 #[cfg(test)]
 mod lines_tests;
 #[cfg(test)]
-use read::read_sidecar;
+use read::{read_sidecar, read_sidecar_tree};

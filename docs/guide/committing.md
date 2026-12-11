@@ -62,6 +62,10 @@ hashed with Git's repository object format (SHA-1 or SHA-256, including the blob
 and compared with its indexed object ID; same-length object-store corruption is refused.
 The resulting namespace, regular files and executable modes are checked before execution.
 
+Coverage measured by the command can be shown on the staged diff's lines: write the report and
+a `<report>.sha` holding `tree <id>` (in the snapshot, `git rev-parse 'HEAD^{tree}'` is the
+tested tree) outside the snapshot. See [Test coverage](diffs.md#test-coverage).
+
 Ignored assets, build outputs and untracked helpers are excluded.
 Prepare dependencies inside the snapshot in the test command (for example, `npm ci && npm test`).
 The copied index and repository info attributes must be regular files, read through one
