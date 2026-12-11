@@ -117,7 +117,7 @@ pub(crate) fn evaluate(observation: &Observation, open: Option<&str>) -> Verdict
 }
 
 /// A full SHA-1 or SHA-256 object id; abbreviated or decorated values never match.
-fn is_object_id(value: &str) -> bool {
+pub(in crate::analysis) fn is_object_id(value: &str) -> bool {
     matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
