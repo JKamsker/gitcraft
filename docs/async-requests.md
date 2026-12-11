@@ -144,8 +144,10 @@ These were found while writing this page. They are not fixed here.
    opening commit B and pressing Re-run before A answered let A's reply re-enable B's
    buttons. `CiView::acting` now holds the action's request number from
    `ci_view::REQUESTS`, and `Msg::CiActed` carries it. Only the matching reply releases the
-   buttons and schedules the re-read; an older reply still reports its outcome in the
-   status line (`ci_view::act_tests`).
+   buttons and schedules the re-read; an older reply from the current forge generation still
+   reports its outcome in the status line (`ci_view::act_tests`). A reply sent before the
+   forge selection changed is dropped with the old channel and reports nothing
+   (`forge_selection_tests`).
 3. **Fixed: a stale forge operation left queued actions stranded.** The stale-operation
    branch of `RepoTab::handle` (`Msg::ForgeResult` with `operation = true`) now goes through
    `running::release::RepoTab::stale_forge_operation_ended`. It also clears `running` and calls
