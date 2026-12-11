@@ -16,6 +16,10 @@ mod account_tests;
 #[cfg(test)]
 mod client_tests;
 #[cfg(test)]
+mod new_code_failure_tests;
+#[cfg(test)]
+mod new_code_fake;
+#[cfg(test)]
 mod new_code_tests;
 #[cfg(test)]
 mod parse_tests;
