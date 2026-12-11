@@ -84,33 +84,31 @@ fn a_low_integrity_label_is_captured_and_kept_across_a_copy() -> Result<(), Stri
 }
 
 #[test]
-fn native_copies_reproduce_every_fixture_policy_and_match_the_helpers() -> Result<(), String> {
+fn native_copies_reproduce_every_fixture_policy_as_the_helper_reads_it() -> Result<(), String> {
+    // Only the helper's reader is the reference here. Its SetNamedSecurityInfo copy merges
+    // the target folder's inheritable ACEs into an unprotected DACL, so on a folder whose
+    // DACL is not auto-inherited (CI's temp folder) it is no faithful copy itself.
     let temp = crate::git::file_comparison::Scratch::new()?;
     for (i, (source, folder)) in fixtures(&temp.0)?.iter().enumerate() {
-        let native_target = folder.join(format!("native-{i}"));
-        let helper_target = folder.join(format!("helper-{i}"));
-        write(&native_target, b"candidate")?;
-        write(&helper_target, b"candidate")?;
+        let target = folder.join(format!("native-{i}"));
+        write(&target, b"candidate")?;
         let expected = snapshot(source)?;
         if i > 0 {
             // Only the plainly inherited fixture already equals a fresh sibling.
-            assert_ne!(snapshot(&native_target)?, expected, "{}", source.display());
+            assert_ne!(snapshot(&target)?, expected, "{}", source.display());
         }
-        if let Err(e) = prepare(source, &native_target) {
+        if let Err(e) = prepare(source, &target) {
             let hex = |b: Vec<u8>| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
             return Err(format!(
                 "{}: {e}\nsource {}\ntarget {}",
                 source.display(),
                 hex(snapshot(source)?),
-                hex(snapshot(&native_target)?)
+                hex(snapshot(&target)?)
             ));
         }
-        assert_eq!(snapshot(&native_target)?, expected, "{}", source.display());
-        script_prepare(source, &helper_target)?;
+        assert_eq!(snapshot(&target)?, expected, "{}", source.display());
         let helper = script_snapshot(source)?;
-        let scope = scope_of(&helper)?;
-        assert_eq!(native(&native_target, scope)?, helper);
-        assert_eq!(native(&helper_target, scope)?, helper);
+        assert_eq!(native(&target, scope_of(&helper)?)?, helper);
     }
     Ok(())
 }

@@ -198,7 +198,6 @@ interaction-standalone-error-system-root-unavailable = SystemRoot ist nicht verf
 interaction-standalone-error-unknown-option = Unbekannte Option: { $option }
     { $usage }
 
-interaction-standalone-error-windows-copy-response = Unerwartete Antwort beim Kopieren der Windows-Metadaten
 
 interaction-standalone-error-windows-metadata = Die Windows-Zugriffsmetadaten konnten nicht erhalten werden; das Original ist unverändert: { $detail }
 

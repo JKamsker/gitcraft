@@ -161,14 +161,6 @@ fn helper_cause(detail: &str) -> String {
     }
 }
 
-/// The helper's own copy, the reference for the native one.
-#[cfg(windows)]
-pub(super) fn script_prepare(source: &Path, target: &Path) -> Result<(), String> {
-    if String::from_utf8_lossy(&execute(source, Some(target))?).trim() != "gitcraft-acl-v1-ok" {
-        return Err(crate::i18n::text("interaction-standalone-error-windows-copy-response").into());
-    }
-    Ok(())
-}
 /// The helper's own snapshot, the reference for the native one.
 #[cfg(windows)]
 pub(super) fn script_snapshot(source: &Path) -> Result<Vec<u8>, String> {

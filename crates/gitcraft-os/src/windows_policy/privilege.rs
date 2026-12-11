@@ -2,9 +2,9 @@
 //!
 //! Opening a handle with ACCESS_SYSTEM_SECURITY needs the privilege *enabled*; an elevated
 //! token holds it disabled. The access check happens at open: the handle keeps its granted
-//! access, so later GetSecurityInfo/SetSecurityInfo calls on it need no privilege. Rather than
-//! change the process token, this thread impersonates an enabled duplicate of it for the
-//! guard's lifetime and then reverts to self. A token that does not hold the privilege
+//! access, so later GetSecurityInfo/SetKernelObjectSecurity calls on it need no privilege.
+//! Rather than change the process token, this thread impersonates an enabled duplicate of it
+//! for the guard's lifetime and then reverts to self. A token that does not hold the privilege
 //! (ERROR_NOT_ALL_ASSIGNED) yields no guard, and the caller's scope narrows as before. A thread
 //! that already impersonates, or whose impersonation cannot be inspected, is left untouched.
 use std::marker::PhantomData;

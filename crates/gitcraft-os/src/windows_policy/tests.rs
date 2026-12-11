@@ -8,13 +8,13 @@ use windows::Win32::System::IO::DeviceIoControl;
 const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
 const GENERIC_WRITE: u32 = 0x4000_0000;
 
-struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn temp(name: &str) -> std::io::Result<Dir> {
+pub(super) fn temp(name: &str) -> std::io::Result<Dir> {
     let dir =
         std::env::temp_dir().join(format!("gitcraft-os-reparse-{}-{name}", std::process::id()));
     std::fs::create_dir(&dir)?;
@@ -75,30 +75,13 @@ fn a_non_surrogate_reparse_file_keeps_its_policy_and_a_name_surrogate_is_refused
     assert_eq!(tag, 0x0000_1234);
     let snapshot = file_policy_snapshot(&placeholder);
     assert!(snapshot.is_ok(), "{snapshot:?}");
-    // Elevated runners hold SeSecurityPrivilege: record what the SACL scope does there, step
-    // by step, without depending on it (a failure narrows to the label scope).
-    eprintln!(
-        "[policy-probe] full-scope copy: {:?}",
-        copy_in_scope(&placeholder, &plain, ALL_POLICY)
-    );
-    if let Ok(target) = open(&plain, read_access(ALL_POLICY) | WRITE_DAC | WRITE_OWNER) {
-        let source = open(&placeholder, read_access(ALL_POLICY));
-        let descriptor = source.and_then(|s| Descriptor::read(&s, ALL_POLICY));
-        if let Ok(d) = descriptor {
-            for info in [APPLIED, ALL_POLICY, 0x7, 0x8, 0x10] {
-                eprintln!(
-                    "[policy-probe] apply {info:#x}: {:?}",
-                    d.apply(
-                        &target,
-                        info | if info & 0x4 != 0 { 0x2000_0000 } else { 0 }
-                    )
-                );
-            }
-        }
-    } else {
-        eprintln!("[policy-probe] no full-scope target handle");
+    // Elevated (CI runners hold SeSecurityPrivilege): the SACL scope itself copies; no
+    // narrowing hides a failure there.
+    if privilege::SecurityPrivilege::enable().is_some() {
+        assert_eq!(copy_in_scope(&placeholder, &plain, SACL_POLICY), Ok(()));
     }
     assert_eq!(copy_file_policy(&placeholder, &plain), Ok(()));
+    assert_eq!(file_policy_snapshot(&plain), snapshot);
     assert_eq!(copy_file_policy(&plain, &placeholder), Ok(()));
     assert_eq!(
         file_policy_snapshot(&surrogate),
@@ -161,7 +144,7 @@ fn any_failure_with_the_sacl_in_scope_narrows_like_a_missing_privilege() {
         }
     });
     assert_eq!(result, Ok(LABEL_POLICY));
-    assert_eq!(tried, [ALL_POLICY, LABEL_POLICY]);
+    assert_eq!(tried, [SACL_POLICY, LABEL_POLICY]);
     // Verification and descriptor failures in the SACL scope narrow too.
     for error in [
         PolicyError::Differs,
@@ -169,7 +152,7 @@ fn any_failure_with_the_sacl_in_scope_narrows_like_a_missing_privilege() {
         PolicyError::StreamQuery(1),
     ] {
         let result = widest(|scope| {
-            if scope == ALL_POLICY {
+            if scope == SACL_POLICY {
                 Err(error)
             } else {
                 Ok(scope)
@@ -184,7 +167,7 @@ fn below_the_sacl_only_a_missing_privilege_narrows_and_refusals_never_do() {
     let denied = widest(|scope| {
         if scope == LABEL_POLICY {
             Err(PolicyError::Native(5))
-        } else if scope == ALL_POLICY {
+        } else if scope == SACL_POLICY {
             Err(PolicyError::Native(PRIVILEGE_NOT_HELD))
         } else {
             Ok(scope)

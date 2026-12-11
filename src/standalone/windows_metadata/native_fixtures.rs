@@ -44,17 +44,17 @@ pub(super) fn icacls(path: &Path, args: &[&str]) -> Result<(), String> {
 /// A directory junction (no privilege needed), the reparse point the protocol refuses.
 pub(super) fn junction(link: &Path, target: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let quoted = |path: &Path| {
-        let path = path.display().to_string();
-        // cmd.exe has no escape for a quote inside a quoted name; owned temp names have none.
-        (!path.contains('"')).then(|| format!("\"{path}\""))
-    };
-    let (Some(link), Some(target)) = (quoted(link), quoted(target)) else {
-        return Err("Junction fixture paths must not contain quotes".into());
-    };
+    // The paths reach cmd.exe only as variables, expanded once and never again (`/v:off`:
+    // no delayed expansion), so `%` or `!` in a temporary path stays literal. A Windows
+    // path cannot contain the quote that ends each quoted argument.
     let mut command = Command::new(system_program("cmd.exe")?);
-    command.raw_arg(format!("/d /c mklink /J {link} {target}"));
-    run(command).map_err(|e| format!("mklink /J {link} {target}: {e}"))
+    command
+        .raw_arg(
+            r#"/d /v:off /c mklink /J "%GITCRAFT_JUNCTION_LINK%" "%GITCRAFT_JUNCTION_TARGET%""#,
+        )
+        .env("GITCRAFT_JUNCTION_LINK", link)
+        .env("GITCRAFT_JUNCTION_TARGET", target);
+    run(command).map_err(|e| format!("mklink /J {} {}: {e}", link.display(), target.display()))
 }
 
 pub(super) fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {

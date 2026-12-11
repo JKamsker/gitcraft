@@ -6,8 +6,10 @@
 //! natively, through handles that never follow the final component (name-surrogate reparse
 //! points such as links and junctions are refused; Cloud Files placeholders are not), enables
 //! a held SeSecurityPrivilege for the call, and keeps the integrity label when the audit SACL
-//! needs a privilege the caller lacks. The PowerShell helper stays as the
-//! reviewed reference; the Windows tests check both against each other.
+//! needs a privilege the caller lacks. Snapshots, copies and their verification share one
+//! scope: owner, group, DACL, audit SACL and label, which a copy writes as the source stores
+//! them. The PowerShell helper stays as the reviewed reference reader; the Windows tests
+//! check both against each other.
 //!
 //! These are synchronous file-system calls with no process deadline. Every caller runs on a
 //! background worker (staging mutations via `spawn_mutation`, standalone loads and saves via

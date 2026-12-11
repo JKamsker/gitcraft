@@ -3,6 +3,9 @@
 //! It is the form `RawSecurityDescriptor.GetBinaryForm` writes (owner, group, SACL, DACL,
 //! each ACL's size recomputed) after clearing the inheritance status bits the resource
 //! manager recalculates on an otherwise identical apply. ACE bytes are kept as stored.
+//! A snapshot keeps only what its scope covers: the SACL ACEs of the information classes in
+//! scope, and the SACL's protection only with the SACL itself. A SACL with no ACE left is
+//! no SACL (absent, null and empty all audit nothing and carry no label).
 //! Pure byte parsing: no OS calls, so it is checked on every platform.
 // Elsewhere only its tests use it.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -14,10 +17,31 @@ const HEADER: usize = 20;
 const SELF_RELATIVE: u16 = 0x8000;
 const DACL_PRESENT: u16 = 0x0004;
 const SACL_PRESENT: u16 = 0x0010;
-/// DACL/SACL auto-inherit-required and auto-inherited.
-const INHERITANCE_STATUS: u16 = 0x0100 | 0x0200 | 0x0400 | 0x0800;
-pub(crate) const DACL_PROTECTED: u16 = 0x1000;
+const SACL_DEFAULTED: u16 = 0x0020;
+/// DACL/SACL auto-inherit-required (requests, never policy).
+const INHERITANCE_REQUEST: u16 = 0x0100 | 0x0200;
+/// The request bits and DACL/SACL auto-inherited.
+const INHERITANCE_STATUS: u16 = INHERITANCE_REQUEST | 0x0400 | 0x0800;
 pub(crate) const SACL_PROTECTED: u16 = 0x2000;
+
+/// `SACL_SECURITY_INFORMATION`.
+pub(crate) const SACL_INFORMATION: u32 = 0x0000_0008;
+/// `LABEL_SECURITY_INFORMATION`.
+pub(crate) const LABEL_INFORMATION: u32 = 0x0000_0010;
+
+/// The `*_SECURITY_INFORMATION` class a SACL ACE of type `kind` belongs to: mandatory
+/// label, resource attribute, scoped policy ID, process trust label, access filter; audit
+/// and alarm ACEs (and any other type) are the SACL proper.
+fn sacl_class(kind: u8) -> u32 {
+    match kind {
+        0x11 => LABEL_INFORMATION,
+        0x12 => 0x0000_0020,
+        0x13 => 0x0000_0040,
+        0x14 => 0x0000_0080,
+        0x15 => 0x0000_0100,
+        _ => SACL_INFORMATION,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DescriptorError {
@@ -27,22 +51,32 @@ pub(crate) enum DescriptorError {
     Malformed,
 }
 
-/// The canonical descriptor and its control flags (inheritance status cleared).
-pub(crate) fn canonical(raw: &[u8]) -> Result<(Vec<u8>, u16), DescriptorError> {
+/// The canonical descriptor in `scope` and its control flags (inheritance status cleared).
+pub(crate) fn canonical(raw: &[u8], scope: u32) -> Result<(Vec<u8>, u16), DescriptorError> {
     if raw.is_empty() || raw.len() > DESCRIPTOR_LIMIT {
         return Err(DescriptorError::TooLarge);
     }
     if raw.len() < HEADER || raw[0] != 1 {
         return Err(DescriptorError::Malformed);
     }
-    let control = u16_at(raw, 2)?;
+    let mut control = u16_at(raw, 2)?;
     if control & SELF_RELATIVE == 0 {
         return Err(DescriptorError::Malformed);
     }
     let owner = sid(raw, u32_at(raw, 4)?)?;
     let group = sid(raw, u32_at(raw, 8)?)?;
-    let sacl = acl(raw, u32_at(raw, 12)?, control & SACL_PRESENT != 0)?;
-    let dacl = acl(raw, u32_at(raw, 16)?, control & DACL_PRESENT != 0)?;
+    let sacl = acl(raw, u32_at(raw, 12)?, control & SACL_PRESENT != 0, |kind| {
+        sacl_class(kind) & scope != 0
+    })?
+    .filter(|sacl| sacl[4..6] != [0, 0]);
+    let dacl = acl(raw, u32_at(raw, 16)?, control & DACL_PRESENT != 0, |_| true)?;
+    if sacl.is_none() {
+        control &= !(SACL_PRESENT | SACL_DEFAULTED);
+    }
+    if scope & SACL_INFORMATION == 0 {
+        // Set only together with the SACL itself; a label scope reports it, cannot set it.
+        control &= !SACL_PROTECTED;
+    }
     let control = control & !INHERITANCE_STATUS;
     let mut out = Vec::with_capacity(raw.len());
     out.extend_from_slice(&[1, raw[1]]);
@@ -57,13 +91,28 @@ pub(crate) fn canonical(raw: &[u8]) -> Result<(Vec<u8>, u16), DescriptorError> {
     Ok((out, control))
 }
 
-/// What a policy snapshot holds: the captured scope, then the canonical descriptor. An
-/// omitted SACL is thereby never equal to an empty one.
-pub(crate) fn snapshot_bytes(info: u32, raw: &[u8]) -> Result<Vec<u8>, DescriptorError> {
-    let (canonical, _) = canonical(raw)?;
-    let mut snapshot = info.to_le_bytes().to_vec();
+/// What a policy snapshot holds: the captured scope, then the canonical descriptor in it.
+/// Snapshots of different scopes thereby never compare equal.
+pub(crate) fn snapshot_bytes(scope: u32, raw: &[u8]) -> Result<Vec<u8>, DescriptorError> {
+    let (canonical, _) = canonical(raw, scope)?;
+    let mut snapshot = scope.to_le_bytes().to_vec();
     snapshot.extend_from_slice(&canonical);
     Ok(snapshot)
+}
+
+/// A well-formed `raw` as a descriptor to set: in 8-byte aligned words (the kernel probes
+/// the alignment of what it captures), without the auto-inherit request bits, so the
+/// target stores it as given rather than merged with what it would inherit.
+pub(crate) fn to_set(raw: &[u8]) -> Result<Vec<u64>, DescriptorError> {
+    canonical(raw, u32::MAX)?;
+    let mut words = vec![0u64; raw.len().div_ceil(8)];
+    for (word, chunk) in words.iter_mut().zip(raw.chunks(8)) {
+        let mut bytes = [0; 8];
+        bytes[..chunk.len()].copy_from_slice(chunk);
+        *word = u64::from_le_bytes(bytes);
+    }
+    words[0] &= !(u64::from(INHERITANCE_REQUEST) << 16);
+    Ok(words)
 }
 
 fn place(out: &mut Vec<u8>, slot: usize, part: Option<&[u8]>) -> Result<(), DescriptorError> {
@@ -107,8 +156,13 @@ fn sid(raw: &[u8], at: usize) -> Result<Option<Vec<u8>>, DescriptorError> {
         .ok_or(DescriptorError::Malformed)
 }
 
-/// An ACL with its size recomputed from its ACEs (stored slack is not policy).
-fn acl(raw: &[u8], at: usize, present: bool) -> Result<Option<Vec<u8>>, DescriptorError> {
+/// An ACL with its size recomputed from the ACEs it keeps (stored slack is not policy).
+fn acl(
+    raw: &[u8],
+    at: usize,
+    present: bool,
+    keep: impl Fn(u8) -> bool,
+) -> Result<Option<Vec<u8>>, DescriptorError> {
     if !present || at == 0 {
         return Ok(None);
     }
@@ -121,26 +175,26 @@ fn acl(raw: &[u8], at: usize, present: bool) -> Result<Option<Vec<u8>>, Descript
         .get(at..end(at, size)?)
         .ok_or(DescriptorError::Malformed)?;
     let mut aces = Vec::new();
+    let mut kept = 0u16;
     let mut next = 8;
     for _ in 0..count {
         let ace_size = usize::from(u16_at(body, end(next, 2)?)?);
         if ace_size < 4 || !ace_size.is_multiple_of(4) {
             return Err(DescriptorError::Malformed);
         }
-        aces.extend_from_slice(
-            body.get(next..end(next, ace_size)?)
-                .ok_or(DescriptorError::Malformed)?,
-        );
+        let ace = body
+            .get(next..end(next, ace_size)?)
+            .ok_or(DescriptorError::Malformed)?;
+        if keep(ace[0]) {
+            aces.extend_from_slice(ace);
+            kept += 1;
+        }
         next = end(next, ace_size)?;
     }
     let total = u16::try_from(8 + aces.len()).map_err(|_| DescriptorError::Malformed)?;
     let mut out = vec![body[0], 0];
     out.extend_from_slice(&total.to_le_bytes());
-    out.extend_from_slice(
-        &u16::try_from(count)
-            .map_err(|_| DescriptorError::Malformed)?
-            .to_le_bytes(),
-    );
+    out.extend_from_slice(&kept.to_le_bytes());
     out.extend_from_slice(&[0, 0]);
     out.extend_from_slice(&aces);
     Ok(Some(out))
