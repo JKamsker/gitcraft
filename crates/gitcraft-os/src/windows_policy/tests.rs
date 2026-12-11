@@ -145,7 +145,8 @@ fn any_failure_with_the_sacl_in_scope_narrows_like_a_missing_privilege() {
     });
     assert_eq!(result, Ok(LABEL_POLICY));
     assert_eq!(tried, [SACL_POLICY, LABEL_POLICY]);
-    // Verification and descriptor failures in the SACL scope narrow too.
+    // Any other failure before a write in the SACL scope narrows too: stream listing and
+    // descriptor form, in a snapshot as in a copy.
     for error in [
         PolicyError::Differs,
         PolicyError::Malformed,
@@ -160,6 +161,38 @@ fn any_failure_with_the_sacl_in_scope_narrows_like_a_missing_privilege() {
         });
         assert_eq!(result, Ok(LABEL_POLICY), "{error:?}");
     }
+}
+
+#[test]
+fn a_copy_that_wrote_and_then_failed_verification_never_narrows() {
+    for error in [
+        PolicyError::Differs,
+        PolicyError::SourceChanged,
+        PolicyError::Native(5),
+    ] {
+        let mut tried = Vec::new();
+        let result = widest_attempt(|scope| {
+            tried.push(scope);
+            if scope == SACL_POLICY {
+                Err(Attempt::Written(error))
+            } else {
+                Ok(scope)
+            }
+        });
+        assert_eq!(
+            (result, tried),
+            (Err(error), vec![SACL_POLICY]),
+            "{error:?}"
+        );
+    }
+    let before_writing = widest_attempt(|scope| {
+        if scope == SACL_POLICY {
+            Err(Attempt::Failed(PolicyError::Native(5)))
+        } else {
+            Ok(scope)
+        }
+    });
+    assert_eq!(before_writing, Ok(LABEL_POLICY));
 }
 
 #[test]

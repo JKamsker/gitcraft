@@ -45,6 +45,7 @@ use windows::Win32::Security::{
     PSECURITY_DESCRIPTOR, SetKernelObjectSecurity,
 };
 
+mod deadline;
 mod privilege;
 mod streams;
 
@@ -95,15 +96,22 @@ fn descriptor_error(error: DescriptorError) -> PolicyError {
     }
 }
 
-/// The policy of the file at `path`, comparable with any other snapshot.
+/// The policy of the file at `path`, comparable with any other snapshot. The whole
+/// attempt (open, stream check, read, canonical form) runs in each scope `widest` tries.
 pub fn file_policy_snapshot(path: &Path) -> Result<Vec<u8>, PolicyError> {
-    let (file, descriptor) = read_widest(path)?;
-    streams::refuse_named(&file)?;
-    descriptor.snapshot()
+    let path = path.to_path_buf();
+    deadline::bounded(deadline::DEADLINE, move || {
+        widest(|scope| snapshot_in_scope(&path, scope))
+    })
 }
 
 /// The policy in exactly `scope`, never narrowed: for comparison with a reference.
 pub fn file_policy_snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
+    let path = path.to_path_buf();
+    deadline::bounded(deadline::DEADLINE, move || snapshot_in_scope(&path, scope))
+}
+
+fn snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
     let file = open(path, read_access(scope))?;
     streams::refuse_named(&file)?;
     Descriptor::read(&file, scope)?.snapshot()
@@ -111,27 +119,62 @@ pub fn file_policy_snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>,
 
 /// Apply the policy of `source` to `target`, then verify both through their handles.
 pub fn copy_file_policy(source: &Path, target: &Path) -> Result<(), PolicyError> {
-    widest(|scope| copy_in_scope(source, target, scope))
+    let (source, target) = (source.to_path_buf(), target.to_path_buf());
+    deadline::bounded(deadline::DEADLINE, move || {
+        widest_attempt(|scope| copy_attempt(&source, &target, scope))
+    })
+}
+
+/// A failed attempt in one scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Attempt {
+    /// Nothing was written: `narrows` decides whether a narrower scope is tried.
+    Failed(PolicyError),
+    /// The policy was written, then not verified. Final: a narrower scope would only verify
+    /// less of what was written (a changed audit ACE would pass unseen).
+    Written(PolicyError),
+}
+
+impl From<PolicyError> for Attempt {
+    fn from(error: PolicyError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl Attempt {
+    fn error(self) -> PolicyError {
+        match self {
+            Self::Failed(error) | Self::Written(error) => error,
+        }
+    }
+}
+
+fn copy_in_scope(source: &Path, target: &Path, scope: u32) -> Result<(), PolicyError> {
+    copy_attempt(source, target, scope).map_err(Attempt::error)
 }
 
 /// Every part of `scope` is written, from the source's descriptor read in that scope, and
 /// verified in it. A part the source lacks is written as empty (a label is removed, an
-/// audit SACL emptied), so a narrower retry after a failed wider one leaves only the
-/// source's own parts behind.
-fn copy_in_scope(source: &Path, target: &Path, scope: u32) -> Result<(), PolicyError> {
+/// audit SACL emptied), so a narrower copy after a wider one leaves only the source's own
+/// parts behind.
+fn copy_attempt(source: &Path, target: &Path, scope: u32) -> Result<(), Attempt> {
     let source = open(source, read_access(scope))?;
     streams::refuse_named(&source)?;
     let descriptor = Descriptor::read(&source, scope)?;
     let before = descriptor.snapshot()?;
     let target = open(target, read_access(scope) | WRITE_DAC | WRITE_OWNER)?;
+    // One SetKernelObjectSecurity call: when it fails, nothing was written.
     descriptor.apply(&target)?;
-    if Descriptor::read(&target, scope)?.snapshot()? != before {
-        return Err(PolicyError::Differs);
-    }
-    if Descriptor::read(&source, scope)?.snapshot()? != before {
-        return Err(PolicyError::SourceChanged);
-    }
-    Ok(())
+    let verify = || {
+        if Descriptor::read(&target, scope)?.snapshot()? != before {
+            return Err(PolicyError::Differs);
+        }
+        if Descriptor::read(&source, scope)?.snapshot()? != before {
+            return Err(PolicyError::SourceChanged);
+        }
+        Ok(())
+    };
+    verify().map_err(Attempt::Written)
 }
 
 fn read_access(scope: u32) -> u32 {
@@ -141,14 +184,6 @@ fn read_access(scope: u32) -> u32 {
         0
     };
     READ_CONTROL | FILE_READ_ATTRIBUTES | system
-}
-
-/// The widest scope this caller may read, with the handle it was read through.
-fn read_widest(path: &Path) -> Result<(File, Descriptor), PolicyError> {
-    widest(|scope| {
-        let file = open(path, read_access(scope))?;
-        Descriptor::read(&file, scope).map(|d| (file, d))
-    })
 }
 
 /// Whether a failure in `scope` lets the next, narrower scope be tried. With the SACL in
@@ -166,15 +201,22 @@ fn narrows(scope: u32, error: PolicyError) -> bool {
 
 /// `attempt` in the widest scope `narrows` permits, widest first.
 fn widest<T>(mut attempt: impl FnMut(u32) -> Result<T, PolicyError>) -> Result<T, PolicyError> {
+    widest_attempt(|scope| attempt(scope).map_err(Attempt::Failed))
+}
+
+/// As `widest`, where a failure after a write is final in every scope.
+fn widest_attempt<T>(mut attempt: impl FnMut(u32) -> Result<T, Attempt>) -> Result<T, PolicyError> {
     let mut last = PolicyError::Native(PRIVILEGE_NOT_HELD);
     for scope in SCOPES {
         match attempt(scope) {
-            Err(error) if narrows(scope, error) => last = error,
-            result => return result,
+            Ok(value) => return Ok(value),
+            Err(Attempt::Failed(error)) if narrows(scope, error) => last = error,
+            Err(failed) => return Err(failed.error()),
         }
     }
     Err(last)
 }
+
 /// Open `path` itself, never what a link names; a reparse point is refused.
 fn open(path: &Path, access: u32) -> Result<File, PolicyError> {
     use std::os::windows::ffi::OsStrExt;
