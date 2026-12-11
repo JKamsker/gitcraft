@@ -54,7 +54,7 @@ pub(in crate::repo) enum Trust {
     NoRevision,
     /// Its `.sha` records the staged tree (this id) the index holds: current for staged lines.
     StagedTree(String),
-    /// Its `.sha` records a staged tree (this id) the index no longer holds: staged again since.
+    /// Its `.sha` records a staged tree (this id) the index doesn't hold: staged again since.
     Restaged(String),
     /// Its `.sha` records only a staged tree (this id), which says nothing of other revisions.
     StagedOnly(String),
