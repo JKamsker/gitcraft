@@ -1,8 +1,9 @@
 # SonarQube Server and SonarQube Cloud
 
 Issue [#203](https://github.com/JKamsker/gitcraft/issues/203), slices 1 and 2: connection,
-quality gate, new-code metrics and a findings list. Gitcraft only **reads** results that SonarQube already computed. It never
-runs a scanner, never uploads source code and never changes anything on the server.
+quality gate, new-code metrics and a findings list. Gitcraft only **reads** results that
+SonarQube already computed. It never runs a scanner, never uploads source code and never
+changes anything on the server.
 
 ## Setup
 
@@ -152,7 +153,8 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 - Only `GET` requests of the endpoints above are sent. A refresh with new-code results makes
   at most about 23 requests (most of them issue pages for a large backlog).
 - Finding messages are shown as plain text (control characters removed, 500 characters at
-  most); links to findings are built from the configured address, never from server text.
+  most). A finding's link is built from the configured address, the project key and the
+  URL-encoded issue key; no URL the server sends is opened.
 
 ## API references
 
