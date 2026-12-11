@@ -6,6 +6,7 @@
 //! - Cloud: <https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/web-api/>
 
 mod client;
+mod new_code;
 mod parse;
 mod transport;
 pub(crate) mod ui;
@@ -14,6 +15,8 @@ pub(crate) mod ui;
 mod account_tests;
 #[cfg(test)]
 mod client_tests;
+#[cfg(test)]
+mod new_code_tests;
 #[cfg(test)]
 mod parse_tests;
 #[cfg(test)]

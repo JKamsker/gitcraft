@@ -1,7 +1,7 @@
 # SonarQube Server and SonarQube Cloud
 
-Issue [#203](https://github.com/JKamsker/gitcraft/issues/203), slice 1: connection and
-quality gate. Gitcraft only **reads** results that SonarQube already computed. It never
+Issue [#203](https://github.com/JKamsker/gitcraft/issues/203), slices 1 and 2: connection,
+quality gate, new-code metrics and a findings list. Gitcraft only **reads** results that SonarQube already computed. It never
 runs a scanner, never uploads source code and never changes anything on the server.
 
 ## Setup
@@ -32,6 +32,7 @@ Use a **user token** (*My Account → Security*). Gitcraft needs read access onl
 | --- | --- |
 | Quality gate, branches, pull requests, analyses (`api/qualitygates/project_status`, `api/project_branches/list`, `api/project_pull_requests/list`, `api/project_analyses/search`) | **Browse** on the project (private projects) |
 | "Pending" and "newest analysis failed" (`api/ce/component`) | Browse; servers that refuse it simply don't report these states |
+| New-code metrics and findings (`api/measures/component`, `api/issues/search`) | **Browse** on the project |
 
 Project analysis tokens and global analysis tokens are meant for scanners and are not
 needed. A token without Browse gets *Access denied*; an unknown or invisible project gets
@@ -74,6 +75,53 @@ is the project's single most recent finished task, not one per branch: if anothe
 was analyzed after a failed attempt on yours, the failure is not seen. That reason is a
 best-effort extra; the commit match above is what keeps an old result from passing.
 
+## New code: metrics and findings
+
+When the badge says **Passed** or **Failed** (that is, the analysis is proven to be of the
+open commit), the popup also shows that analysis's **New code** block:
+
+- **Metrics**: reliability, security and maintainability issues, security hotspots, coverage,
+  duplicated lines and lines of the new code, then the overall coverage and duplicated lines
+  of the same branch or pull request for comparison. A metric the server does not report
+  says *not available*; it is never shown as zero.
+- **Findings**: the unresolved issues of the new code (for a pull request: all of its
+  issues), most severe first, then by file and line. Filter by a minimum severity and by
+  software quality. Hover a finding for its rule and status; click it to open it in
+  SonarQube. At most 1,000 findings are listed (ten pages of 100); the count says how many
+  the server has.
+
+The block is **hidden** whenever the gate is not of the open commit: a **Stale** badge says
+so instead of showing another commit's findings, and new-code results are not even read for
+such an analysis. They are hidden as well when a newer analysis landed while they were read:
+gitcraft reads the analysis identity again afterwards (the newest analysis of the branch, or
+the pull request's commit and date) and drops results that no longer belong to the analysis
+the gate was read for. Findings the server labels with another branch or pull request make
+the whole list untrusted. A branch or pull request the server does not know reads nothing.
+
+Severities and types are normalized across the two SonarQube issue models:
+
+| Legacy (`severity`, `type`) | Shown as |
+| --- | --- |
+| `BLOCKER` / `CRITICAL` / `MAJOR` / `MINOR` / `INFO` | Blocker / High / Medium / Low / Info |
+| `BUG` / `VULNERABILITY` / `CODE_SMELL` | Reliability / Security / Maintainability |
+
+The newer model (`impacts`: software quality and severity, Server 10.2+ and Cloud) maps
+directly; when a server sends both, the impacts win, and a finding with several impacts is
+listed under its most severe one and matches the filter of every quality it affects. The
+metrics likewise prefer the software-quality counts (`new_software_quality_*_issues`,
+Server 10.8+ and Cloud) over `new_bugs`, `new_vulnerabilities` and `new_code_smells`.
+
+Version differences handled:
+
+| | Server before 9.4 | Server 9.4–10.1 | Server 10.2+ | Cloud |
+| --- | --- | --- | --- | --- |
+| Project parameter of `api/issues/search` | `componentKeys` | `componentKeys` | `components` | `componentKeys` |
+| New-code filter | `sinceLeakPeriod` | `inNewCodePeriod` | `inNewCodePeriod` | `sinceLeakPeriod` |
+
+`api/measures/component` answers 400 for a metric key the server does not know; gitcraft
+then asks again without the software-quality counts, then without security hotspots (8.2+).
+New-code values are read from `period.value` (8.1+) or `periods[0].value`.
+
 ## Server and Cloud differences
 
 | | SonarQube Server | SonarQube Cloud |
@@ -101,7 +149,10 @@ best-effort extra; the commit match above is what keeps an old result from passi
   trusted by the OS is trusted here. Redirects are
   refused so that the token cannot be replayed to another host: configure the server's
   final address.
-- Only `GET` requests of the endpoints above are sent.
+- Only `GET` requests of the endpoints above are sent. A refresh with new-code results makes
+  at most about 23 requests (most of them issue pages for a large backlog).
+- Finding messages are shown as plain text (control characters removed, 500 characters at
+  most); links to findings are built from the configured address, never from server text.
 
 ## API references
 
@@ -113,5 +164,8 @@ best-effort extra; the commit match above is what keeps an old result from passi
 
 ## Not yet
 
-Later slices of #203: new-code metrics and a findings browser, inline diff annotations,
-caching across restarts.
+Later slices of #203: inline diff annotations (mapping findings to changed lines, renamed
+files and an unplaced-findings list), caching across restarts and other polish. The new-code
+requests were checked against the published Web API documentation and tested against a
+mocked server only; they still need verification against a real SonarQube Server and a
+SonarQube Cloud project.

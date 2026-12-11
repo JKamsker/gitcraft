@@ -1,6 +1,8 @@
 //! The read-only request sequence for a quality gate. Every call is a GET of a documented
 //! Web API v1 endpoint; the transport is injected so the sequence is tested without a server.
+//! New-code metrics and findings are read by the sequence in `new_code.rs`.
 
+use super::super::findings::Report;
 use super::super::gate::{Analysis, Observation, ServerGate};
 use super::super::{Connected, Failure, Provider, Query, Target};
 use super::parse::{self, Version};
@@ -23,17 +25,25 @@ const OLDEST: Version = Version { major: 7, minor: 7 };
 const BEARER_SINCE: u32 = 10;
 
 pub(in crate::analysis) struct Client<F> {
-    account: Account,
+    pub(super) account: Account,
     send: F,
     auth: Auth,
+    /// The digits of `api/server/version`, once read; one client serves one refresh.
+    prepared: Option<String>,
+    /// The parsed Server version; `None` on Cloud or when the server did not say.
+    pub(super) version: Option<Version>,
+    /// The project whose Cloud organization was confirmed.
+    organization_checked: Option<String>,
+    /// `api/project_branches/list` of the project, once read.
+    branches: Option<(String, Vec<parse::Branch>)>,
 }
 
-fn encoded(value: &str) -> String {
+pub(super) fn encoded(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 /// A 404 of an endpoint that addresses the project means it is absent or invisible to the token.
-fn project(result: Result<String, Failure>) -> Result<String, Failure> {
+pub(super) fn project(result: Result<String, Failure>) -> Result<String, Failure> {
     result.map_err(|e| match e {
         Failure::Http(404) => Failure::ProjectNotFound,
         other => other,
@@ -47,15 +57,28 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             account,
             send,
             auth: Auth::Bearer,
+            prepared: None,
+            version: None,
+            organization_checked: None,
+            branches: None,
         }
     }
 
-    fn get(&mut self, path: &str) -> Result<String, Failure> {
+    pub(super) fn get(&mut self, path: &str) -> Result<String, Failure> {
         (self.send)(path, self.auth)
     }
 
-    /// Reads the version and picks the authentication scheme it supports.
-    fn prepare(&mut self) -> Result<String, Failure> {
+    /// Reads the version (once per client) and picks the authentication scheme it supports.
+    pub(super) fn prepare(&mut self) -> Result<String, Failure> {
+        if let Some(raw) = &self.prepared {
+            return Ok(raw.clone());
+        }
+        let raw = self.read_version()?;
+        self.prepared = Some(raw.clone());
+        Ok(raw)
+    }
+
+    fn read_version(&mut self) -> Result<String, Failure> {
         let raw = match (self.send)("api/server/version", Auth::None) {
             // Digits and dots only: no other server text reaches the UI.
             Ok(text) => text
@@ -72,7 +95,8 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             self.auth = Auth::Bearer;
             return Ok(raw);
         }
-        match parse::version(&raw) {
+        self.version = parse::version(&raw);
+        match self.version {
             Some(v) if v < OLDEST => Err(Failure::UnsupportedVersion(format!(
                 "{}.{}",
                 v.major, v.minor
@@ -89,15 +113,34 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
     }
 
     /// SonarQube Cloud keys are global: confirm the project is in the configured organization.
-    fn same_organization(&mut self, key: &str) -> Result<(), Failure> {
-        if self.account.edition != Edition::Cloud {
+    pub(super) fn same_organization(&mut self, key: &str) -> Result<(), Failure> {
+        if self.account.edition != Edition::Cloud
+            || self.organization_checked.as_deref() == Some(key)
+        {
             return Ok(());
         }
         let body = project(self.get(&format!("api/components/show?component={key}")))?;
         match parse::organization(&body)? {
-            Some(org) if org.eq_ignore_ascii_case(self.account.organization.trim()) => Ok(()),
+            Some(org) if org.eq_ignore_ascii_case(self.account.organization.trim()) => {
+                self.organization_checked = Some(key.to_owned());
+                Ok(())
+            }
             _ => Err(Failure::WrongOrganization),
         }
+    }
+
+    /// Every branch of the project (read once per client).
+    pub(super) fn branches(&mut self, key: &str) -> Result<Vec<parse::Branch>, Failure> {
+        if let Some((cached, branches)) = &self.branches
+            && cached == key
+        {
+            return Ok(branches.clone());
+        }
+        let branches = parse::branches(&project(
+            self.get(&format!("api/project_branches/list?project={key}")),
+        )?)?;
+        self.branches = Some((key.to_owned(), branches.clone()));
+        Ok(branches)
     }
 
     fn branch_analysis(
@@ -143,7 +186,7 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
         Ok((Some(analysis), gate, failing))
     }
 
-    fn pull_request_row(
+    pub(super) fn pull_request_row(
         &mut self,
         key: &str,
         pr: &str,
@@ -239,9 +282,7 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Provider for Client<F> {
         self.prepare()?;
         let key = encoded(&query.project);
         self.same_organization(&key)?;
-        let branches = parse::branches(&project(
-            self.get(&format!("api/project_branches/list?project={key}")),
-        )?)?;
+        let branches = self.branches(&key)?;
         let main = branches.iter().find(|b| b.is_main).map(|b| b.name.clone());
         let (analysis, gate, failing) = match &query.target {
             Target::Branch(name) => match branches.iter().find(|b| &b.name == name) {
@@ -260,5 +301,9 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Provider for Client<F> {
             last_task_failed,
             failing,
         })
+    }
+
+    fn new_code(&mut self, query: &Query, analysis: &Analysis) -> Result<Option<Report>, Failure> {
+        self.read_new_code(query, analysis)
     }
 }
