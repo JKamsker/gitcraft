@@ -2,7 +2,7 @@
 // tab dropped just before still has its jobs (reads, the lost-commit scan, the watcher)
 // running, as the reflog/test-lane/stack fixtures did when they hung on Windows.
 
-fn probe_once(worker: usize, round: usize) -> Result<(Duration, Option<String>, usize), String> {
+fn probe_once(worker: usize, round: usize, drain: bool) -> Result<(Duration, Option<String>, usize), String> {
     let repo = Repo::new(&format!("probe-{worker}-{round}"))?;
     repo.commit("base.txt")?;
     repo.commit("second.txt")?;
@@ -17,12 +17,17 @@ fn probe_once(worker: usize, round: usize) -> Result<(Duration, Option<String>, 
     if round % 2 == 0 {
         tab.apply(Action::Reflog(ReflogAct::FindLost), &ctx);
     }
-    // After: close the tab and wait for its jobs, as the fixed tests do.
-    let drained = tab.close_and_wait(Duration::from_secs(10)).err();
+    let drained = if drain {
+        tab.close_and_wait(Duration::from_secs(10)).err()
+    } else {
+        drop(tab);
+        None
+    };
     let started = Instant::now();
     let first = std::fs::remove_dir_all(repo.path())
         .err()
-        .map(|e| e.to_string());
+        .map(|e| e.to_string())
+        .or(drained);
     let took = started.elapsed();
     // What is left (a failed removal), counted before the fixture's own drop retries.
     let left = walk_count(repo.path());
@@ -47,6 +52,15 @@ fn walk_count(path: &Path) -> usize {
 
 #[test]
 fn race_probe_remove_while_dropped_tab_jobs_run() -> Result<(), String> {
+    race_probe(false)
+}
+
+#[test]
+fn race_probe_remove_after_draining_the_tab() -> Result<(), String> {
+    race_probe(true)
+}
+
+fn race_probe(drain: bool) -> Result<(), String> {
     const WORKERS: usize = 4;
     const ROUNDS: usize = 30;
     let (tx, rx) = std::sync::mpsc::channel::<String>();
@@ -56,7 +70,7 @@ fn race_probe_remove_while_dropped_tab_jobs_run() -> Result<(), String> {
             .name(format!("probe-{worker}"))
             .spawn(move || {
                 for round in 0..ROUNDS {
-                    let line = match probe_once(worker, round) {
+                    let line = match probe_once(worker, round, drain) {
                         Ok((took, err, left)) => format!(
                             "[race-probe] worker={worker} round={round} remove_ms={} error={:?} left={left}",
                             took.as_millis(),
