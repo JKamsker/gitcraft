@@ -172,17 +172,20 @@ fn sockets_and_configuration_are_private_and_instance_local()
 }
 
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn explicit_user_choices_and_aliases_precede_managed_defaults()
 -> Result<(), Box<dyn std::error::Error>> {
     super::security::tests::explicit_user_choices_and_aliases_precede_managed_defaults()
 }
 
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn final_pass_choices_precede_managed_defaults() -> Result<(), Box<dyn std::error::Error>> {
     super::security::tests::final_pass_choices_precede_managed_defaults()
 }
 
 #[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
 fn separate_config_roots_do_not_inherit_the_previous_host_condition()
 -> Result<(), Box<dyn std::error::Error>> {
     super::security::tests::separate_config_roots_do_not_inherit_the_previous_host_condition()

@@ -119,7 +119,9 @@ jobs:
           --deadline 270 --
           cargo test --locked -p gitcraft --lib parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped
           -- --exact --nocapture
-      - name: Real OpenSSH transport reuse and recovery
+      # The main suite runs SSH checks against stand-ins and ignores the real-OpenSSH ones; this
+      # step runs those (ssh -G, ssh-keygen), then the disposable-sshd transport test.
+      - name: Real OpenSSH client checks, transport reuse and recovery
         timeout-minutes: 5
         run: |
           sudo mkdir -p /run/sshd
