@@ -143,22 +143,23 @@ pub(super) fn ssh_command_with_control_path(key: &str, control_path: &str) -> Co
     cmd
 }
 
-/// The OpenSSH client: `ssh` from the PATH, or a test's stand-in on this thread.
+/// The OpenSSH client: `ssh` from the PATH, or a test's stand-in on this thread (the tests
+/// using one are Unix-only).
 fn ssh_program() -> std::ffi::OsString {
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     if let Some(fake) = FAKE_SSH.with(|f| f.borrow().clone()) {
         return fake.into_os_string();
     }
     "ssh".into()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 thread_local! {
     static FAKE_SSH: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 /// Runs `body` with `program` started in place of `ssh` on this thread.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(super) fn with_fake_ssh<T>(program: &Path, body: impl FnOnce() -> T) -> T {
     struct Restore(Option<PathBuf>);
     impl Drop for Restore {

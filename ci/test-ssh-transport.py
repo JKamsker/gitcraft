@@ -46,12 +46,12 @@ def run_client_tests(binary):
     for tool in ("ssh", "ssh-keygen"):
         if not shutil.which(tool):
             raise SystemExit(f"OpenSSH client missing: install openssh-client ({tool}) before running this test")
-    harness = [str(binary.resolve())] if binary else ["cargo", "test", "--locked", "--lib", "--"]
+    harness = [str(binary.resolve())] if binary else ["cargo", "test", "--locked", "-p", "gitcraft", "--lib", "--"]
     out = subprocess.run(
         [*harness, *CLIENT_TESTS, "--ignored", "--exact"],
         cwd=ROOT, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900,
     )
-    print(out.stdout)
+    print(out.stdout, flush=True)
     passed = re.findall(r"^test result: ok\. (\d+) passed", out.stdout, re.MULTILINE)
     if out.returncode != 0 or passed != [str(len(CLIENT_TESTS))]:
         raise SystemExit(f"Real OpenSSH client checks: expected {len(CLIENT_TESTS)} passed tests, got {passed or 'a failure'}")
