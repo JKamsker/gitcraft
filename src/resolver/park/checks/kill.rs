@@ -11,6 +11,7 @@ use super::recording_regressions::refs_clean;
 use super::*;
 
 pub(super) const UNTRACKED: &[u8] = b"\xffuntracked user file\0\r\n";
+pub(super) const IN_THE_WAY: &str = "in-the-way";
 
 /// Where a kill stops: the first or last boundary starting with `prefix`, only among those
 /// before the first `before` boundary when that is given.
@@ -30,7 +31,7 @@ pub(super) const fn first(action: &'static str, prefix: &'static str) -> At {
     }
 }
 
-const fn last(action: &'static str, prefix: &'static str) -> At {
+pub(super) const fn last(action: &'static str, prefix: &'static str) -> At {
     At {
         last: true,
         ..first(action, prefix)
@@ -39,7 +40,7 @@ const fn last(action: &'static str, prefix: &'static str) -> At {
 
 /// What restart finds, per the durability audit's kill table.
 const UNLISTED: &str = "not listed, live worktree untouched, forgotten";
-const BUSY: &str = "listed, bring back refused (progress)";
+pub(super) const BUSY: &str = "listed, bring back refused (progress)";
 const STOPPED: &str = "listed, bring back refused (Interrupted recovery)";
 const BACK: &str = "listed, brought back byte-exact";
 
@@ -100,17 +101,32 @@ const KEY: &[(At, &str)] = &[
 pub(super) fn act(action: &str, repo: &Path, parked: Option<&Parked>) -> Result<(), String> {
     match (action, parked) {
         ("park", _) => park(repo, "test-id", &["file".into()]).map(drop),
+        // Refused once all of it is kept: the put-aside forgets what it kept (`forgetting`).
+        ("park-refused", _) => match park(repo, "test-id", &["file".into()]) {
+            Err(e) if e.contains("isn't tracked") => Ok(()),
+            other => Err(format!("expected the put-aside to be refused: {other:?}")),
+        },
         ("restore", Some(p)) => bring_back(repo, p),
         ("drop", Some(p)) => drop_to_branch(repo, p).map(drop),
         _ => Err(format!("unknown kill action {action}")),
     }
 }
 
-/// A fixture with an untracked file too; for bring back and drop, already parked.
+/// Whether `action` starts with nothing put aside.
+pub(super) fn parks(action: &str) -> bool {
+    action.starts_with("park")
+}
+
+/// A fixture with an untracked file too; for bring back and drop, already parked. For a
+/// refused put-aside, the user's file is where the merge's branch has one.
 pub(super) fn fixture(action: &str) -> (Fixture, Option<Parked>) {
     let f = Fixture::new();
     std::fs::write(f.0.join("untracked"), UNTRACKED).unwrap();
-    let parked = (action != "park").then(|| f.park());
+    if action == "park-refused" {
+        std::fs::write(f.0.join(IN_THE_WAY), UNTRACKED).unwrap();
+        crate::git::added(&f.0, &format!("{IN_THE_WAY}\0"));
+    }
+    let parked = (!parks(action)).then(|| f.park());
     trace(None);
     (f, parked)
 }
@@ -175,14 +191,19 @@ pub(super) fn untouched(f: &Fixture) {
 
 /// A restart after the kill: production entry points only, byte-exact, then replayed.
 /// Returns what it found, one of the outcomes of [`KEY`].
-fn restart(f: &Fixture, action: &str, parked: Option<&Parked>, at: &str) -> &'static str {
+pub(super) fn restart(
+    f: &Fixture,
+    action: &str,
+    parked: Option<&Parked>,
+    at: &str,
+) -> &'static str {
     untouched(f);
     let lock = std::fs::read(f.0.join(".git/index.lock")).ok();
     let listed = list(&f.0).unwrap();
     assert_eq!(list(&f.0).unwrap(), listed, "{at}");
     let Some(p) = parked.or(listed.first()).cloned() else {
         // Killed before the manifest was published: the worktree was never touched.
-        assert_eq!(action, "park", "{at}");
+        assert!(parks(action), "{at}");
         live_original(f);
         // Reported as incomplete (the user is told where), then forgotten on request.
         let found = discovery::listing(&f.0).unwrap();
@@ -192,7 +213,7 @@ fn restart(f: &Fixture, action: &str, parked: Option<&Parked>, at: &str) -> &'st
             vec![("test-id".into(), reservation)],
             "{at}"
         );
-        forget(&f.0, "test-id");
+        forget(&f.0, "test-id").unwrap();
         assert_eq!(list_all(&f.0).unwrap(), (Vec::new(), Vec::new()), "{at}");
         let pinned = run(
             &f.0,
@@ -205,7 +226,7 @@ fn restart(f: &Fixture, action: &str, parked: Option<&Parked>, at: &str) -> &'st
         );
         assert!(pinned.is_err(), "{at}: forget left the ref");
         let settled = tree(&f.0);
-        forget(&f.0, "test-id");
+        forget(&f.0, "test-id").unwrap();
         assert!(list(&f.0).unwrap().is_empty(), "{at}");
         assert_eq!(tree(&f.0), settled, "{at}: forget replay changed files");
         untouched(f);

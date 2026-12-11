@@ -1,7 +1,7 @@
 //! The owned child of the kill tests (`kill.rs`): the same test binary, re-executed with
 //! one boundary to abort at. The parent spawns it, waits for that one handle only and reads
 //! its log; nothing is looked up by PID and no signal is sent to anything else.
-use super::recording_kill::act;
+use super::recording_kill::{act, parks};
 use super::*;
 use std::io::Write as _;
 use std::process::{Command, ExitStatus, Stdio};
@@ -23,7 +23,7 @@ fn child() {
         .unwrap();
     let stop: usize = stop.parse().unwrap();
     let repo = PathBuf::from(repo);
-    let parked = (action != "park").then(|| list(&repo).unwrap().remove(0));
+    let parked = (!parks(action)).then(|| list(&repo).unwrap().remove(0));
     let mut seen = 0;
     effects::HOOK.with(|h| {
         *h.borrow_mut() = Some(Box::new(move |label| {

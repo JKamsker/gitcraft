@@ -186,7 +186,7 @@ fn abrupt_effect_stops_restart_through_production_entrypoints() {
                     std::fs::read(f.0.join(".git/MERGE_HEAD")).unwrap(),
                     b"theirs\r\n"
                 );
-                forget(&f.0, "test-id");
+                forget(&f.0, "test-id").unwrap();
                 assert!(
                     run(
                         &f.0,
