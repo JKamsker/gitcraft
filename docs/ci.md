@@ -119,12 +119,31 @@ long-running tests. The shard has an 18-minute budget, before the 20-minute step
 timeout. A process with no test starting or finishing for 10 minutes is stopped.
 In both cases the shard fails with a report instead of a bare `KeyboardInterrupt`.
 These limits are bounds for diagnosis. Never raise them to make a hang pass.
-The `repo::stack`, `repo::test_lane`, `repo::reflog` and ACL hangs are still
-unexplained. They need native Windows repro runs with these diagnostics: use the
-[stress lane](#windows-stress-lane).
+The ACL timeouts were a PowerShell process per snapshot (#266). The
+`repo::test_lane` and `repo::reflog` hangs stopped in the fixture's
+`remove_dir_all` (run 43585251979, job 129866096548), with no child process
+left: a deadlock between the test thread removing its repository and notify's
+watcher thread. The `repo::stack`, palette and pull request comparison stalls
+left no stage trace but follow the same steps. The tests dropped a live tab and
+then removed the repository. Dropping the tab stopped its watcher, and
+notify 8.2.1 closed the watched directory's handle while a successful
+`ReadDirectoryChangesW` completion (caused by the removal itself) was still
+queued. That completion re-armed the read on the closed handle value, which
+`remove_dir_all` had just been given for its own synchronous directory handle.
+The watcher thread then waited inside `ReadDirectoryChangesW` for a change in
+that directory, and the test thread waited for the same file object in
+`fill_dir_buff`. A stress probe's thread-stack dump showed exactly these two
+frames (#211). notify 8.2.2 fixes it, and `Cargo.toml` now requires it. The
+same probe showed that removing the repository under a tab dropped without
+draining also failed with os error 32 in 273 of 1,440 tries, because the tab's
+`git -C <repository>` was still running; those fixtures ignored the error. The
+tests now close their tabs with `hang_diagnostics::live_tab`, which waits until
+the tab's jobs are gone, before `hang_diagnostics::remove_fixture`, and the
+historically hung ones run under `hang_diagnostics::bounded`.
 `repo::push::tests::toolbar_publish_starts_directly_with_one_remote_and_asks_with_two`
-stalled once (run 43430908730) with no child process left in its Job Object. Its
-cause is not proven. The test now closes its first tab before it changes the
+stalled once (run 43430908730) with no child process left in its Job Object. It
+fits the watcher deadlock above (it closes a live tab and changes the
+repository) but was not reproduced. The test now closes its first tab before it changes the
 repository, as the app would, and traces its stages (`[hang-stage …]`), so a
 repeat names the step it stopped in.
 
