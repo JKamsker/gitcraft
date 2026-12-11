@@ -281,6 +281,25 @@ enum Later {
             self.git("config", key, value)
         self.assertEqual(self.amplification(), result)
 
+    def test_amplification_only_follows_declarations_that_moved(self):
+        # The tray's Action is edited alongside the root's creation; it did not move there.
+        self.write({"src/tray/mod.rs": ACTION})
+        self.write({"src/tray/mod.rs": ACTION.replace("Reload", "Quit")})
+        created = self.write({"src/repo/mod.rs": TAB + TAB_IMPL + ACTION,
+                              "src/tray/mod.rs": ACTION.replace("Reload", "Show")})
+        result = self.amplification()
+        self.assertEqual(result["touching_commits"],
+                         {created: ["repo_tab_fields", "constructor", "action", "dispatcher"]})
+        self.assertEqual(result["locations"]["action"], ["src/repo/mod.rs"])
+
+    def test_amplification_rejects_equally_near_move_sources(self):
+        self.write({"src/repo/mod.rs": TAB + TAB_IMPL, "src/repo/a.rs": ACTION,
+                    "src/repo/z.rs": ACTION})
+        moved = self.write({"src/repo/a.rs": None, "src/repo/z.rs": None,
+                            "src/repo/actions.rs": ACTION})
+        with self.assertRaisesRegex(ValueError, f"{moved}: action at src/repo/actions.rs moved from one of"):
+            self.amplification()
+
     def test_fitness_counts_results_and_deltas_against_previous_results(self):
         self.write({"src/repo/mod.rs": TAB + TAB_IMPL + ACTION})
         commit = self.write({

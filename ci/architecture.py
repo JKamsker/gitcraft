@@ -332,7 +332,8 @@ def amplification(revision, count, endpoint, windows):
     Each declaration is followed backwards from its location at `revision`. A commit
     touches it when a changed line (first-parent diff, -U0, no rename detection) falls
     inside its span on either side. When it is absent from the same path before the
-    commit, it moved: the nearest changed file that held it before is followed.
+    commit, it moved: the nearest changed file that lost such a declaration is
+    followed (equally near sources fail); with none, it was created by the commit.
     """
     pairs = first_parent_commits(revision, count)
     diffs = patches(pairs)
@@ -374,8 +375,15 @@ def amplification(revision, count, endpoint, windows):
                 kinds.add(kind)
             prior = before.get(path)
             if prior is None or not at(prior["old_oid"], kind):
-                load(f["old_oid"] for f in before.values())
-                best = nearest([p for p, f in before.items() if at(f["old_oid"], kind)], path)
+                # Moved here: only a file that lost such a declaration can be the source.
+                load([f["old_oid"] for f in before.values()]
+                     + [after[p]["new_oid"] for p in before if p in after])
+                sources = [p for p, f in before.items() if at(f["old_oid"], kind)
+                           and len(at(after[p]["new_oid"] if p in after else None, kind))
+                           < len(at(f["old_oid"], kind))]
+                best = nearest(sources, path)
+                if len(best) > 1:
+                    raise ValueError(f"{commit}: {kind} at {path} moved from one of {best!r}")
                 prior = before[best[0]] if best else None
             if prior is not None and overlaps(prior["old_ranges"], at(prior["old_oid"], kind)):
                 kinds.add(kind)

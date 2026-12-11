@@ -149,8 +149,10 @@ first-parent commits. A commit touches it when a changed line of its first-paren
 diff (`-U0`, the same pinned diff options, no rename detection) lies within the
 declaration's span before or after the commit; changes elsewhere in the same file
 do not count. When the declaration is not in the same file before the commit, it
-moved: the changed file nearest to it that held it before is followed (a move
-touches the declaration on both sides). `locations` lists the files each one
+moved: the changed file nearest to it that lost such a declaration in the commit
+is followed (a move touches the declaration on both sides). Equally near sources
+fail the run. With no source, the commit created it and earlier commits do not
+count. `locations` lists the files each one
 lived in, newest first, and the results' `history_window.central_files` gives
 their churn. `overall` counts the commits touching each declaration and `any` of
 them, with their share of the window; `windows` splits the survey into equal
