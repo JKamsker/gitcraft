@@ -463,3 +463,5 @@ fn a_tracked_file_the_merge_makes_a_folder_comes_back() -> Result<(), String> {
 
 // Source grouping retains the established qualified test names.
 include!("tests/raw_bytes.rs");
+
+mod forget;
