@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise managed transports against a disposable, real OpenSSH server (no root).
+"""Check gitcraft against real OpenSSH: first the client checks (what `ssh -G` and `ssh-keygen`
+make of gitcraft's command lines, configurations and keys), then managed transports against a
+disposable, real OpenSSH server (no root).
+
+The ordinary test suite runs these client checks against stand-ins and ignores the real ones,
+so it needs no OpenSSH installed; this harness runs them, and fails when one is missing.
 
 Linux prerequisites: openssh-client, openssh-server, and /run/sshd created by CI setup.
 Uses RUSTUP_TOOLCHAIN/CARGO_TARGET_DIR normally. Never reads or changes ~/.ssh.
@@ -8,6 +13,7 @@ import argparse
 import getpass
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -17,17 +23,46 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 TEST = "remote::transport::unix::tests::real_openssh_reuses_concurrently_and_recovers"
+# Ignored tests that need only the OpenSSH client tools (no server).
+CLIENT_TESTS = (
+    "connections::tests::actual_profile_ssh_wrapper_auto_probe_preserves_nondefault_port_over_inherited_plink",
+    "connections::tests::actual_ssh_helper_refuses_lf_cr_and_different_keys_before_transport_and_accepts_equivalent_paths",
+    "connections::tests::openssh_expands_equivalent_tilde_and_percent_identity_paths_but_refuses_other_keys",
+    "connections::tests::openssh_fixture_configuration_confirms_additive_identity_files_are_refused",
+    "git::extras_tests::ssh_signatures_valid_tampered_unknown_and_unchecked",
+    "remote::transport::unix::tests::explicit_user_choices_and_aliases_precede_managed_defaults",
+    "remote::transport::unix::tests::final_pass_choices_precede_managed_defaults",
+    "remote::transport::unix::tests::separate_config_roots_do_not_inherit_the_previous_host_condition",
+    "settings::profiles::connection_tests::real_openssh_reads_the_selected_profiles_nondefault_port",
+)
 
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
+def run_client_tests(binary):
+    """Runs CLIENT_TESTS, and fails unless every one of them ran and passed."""
+    for tool in ("ssh", "ssh-keygen"):
+        if not shutil.which(tool):
+            raise SystemExit(f"OpenSSH client missing: install openssh-client ({tool}) before running this test")
+    harness = [str(binary.resolve())] if binary else ["cargo", "test", "--locked", "-p", "gitcraft", "--lib", "--"]
+    out = subprocess.run(
+        [*harness, *CLIENT_TESTS, "--ignored", "--exact"],
+        cwd=ROOT, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900,
+    )
+    print(out.stdout, flush=True)
+    passed = re.findall(r"^test result: ok\. (\d+) passed", out.stdout, re.MULTILINE)
+    if out.returncode != 0 or passed != [str(len(CLIENT_TESTS))]:
+        raise SystemExit(f"Real OpenSSH client checks: expected {len(CLIENT_TESTS)} passed tests, got {passed or 'a failure'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark", action="store_true", help="also measure cold/warm real SSH reloads with and without multiplexing")
-    parser.add_argument("--binary", type=Path, help="compiled test harness for --benchmark")
+    parser.add_argument("--binary", type=Path, help="compiled test harness (required for --benchmark)")
     args = parser.parse_args()
+    run_client_tests(args.binary)
     sshd = shutil.which("sshd") or "/usr/sbin/sshd"
     if not Path(sshd).is_file():
         raise SystemExit("OpenSSH server missing: install openssh-server before running this test")
