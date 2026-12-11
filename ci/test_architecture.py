@@ -2,20 +2,56 @@
 
 import unittest
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from architecture import central_declaration, history, mask, named_fields, report, source_metrics, sources_at
+import json
+
+from architecture import (deltas, history, locate, mask, named_fields, report, results, source_metrics,
+                          sources_at)
+
+TAB = "pub struct RepoTab {\n    path: String,\n}\n"
+TAB_IMPL = ("impl RepoTab {\n    pub fn new_deferred() -> Self {\n        Self { path: String::new() }\n"
+            "    }\n    pub(crate) fn apply(&mut self, action: Action) {}\n}\n")
+ACTION = "pub(crate) enum Action {\n    Select(usize),\n    Reload,\n}\n"
 
 
 class MetricsTests(unittest.TestCase):
-    def test_central_declaration_fails_on_missing_or_ambiguous_owners(self):
-        paths = ("src/repo/mod.rs", "src/repo/tab_owner/model.rs")
-        with self.assertRaisesRegex(ValueError, "found 0"):
-            central_declaration([], "RepoTab", paths)
-        with self.assertRaisesRegex(ValueError, "found 2"):
-            central_declaration([{"name": "RepoTab", "path": p} for p in paths], "RepoTab", paths)
+    def test_locate_fails_on_missing_or_ambiguous_owners(self):
+        with self.assertRaisesRegex(ValueError, "one repo_tab_fields declaration; found 0"):
+            locate({"src/repo/mod.rs": mask(TAB_IMPL + ACTION)})
+        with self.assertRaisesRegex(ValueError, "one repo_tab_fields declaration; found 2"):
+            locate({"src/repo/mod.rs": mask(TAB + TAB_IMPL + ACTION), "src/repo/model.rs": mask(TAB)})
+        with self.assertRaisesRegex(ValueError, "one dispatcher declaration; found 2"):
+            locate({"src/repo/mod.rs": mask(TAB + TAB_IMPL + ACTION),
+                    "src/repo/apply.rs": mask("impl super::RepoTab { fn apply(&mut self) {} }\n")})
+        # Two Action enums equally near RepoTab cannot be told apart.
+        with self.assertRaisesRegex(ValueError, "one Action enum nearest src/repo/mod.rs; found 2"):
+            locate({"src/repo/mod.rs": mask(TAB + TAB_IMPL),
+                    "src/repo/a.rs": mask(ACTION), "src/repo/b.rs": mask(ACTION)})
+
+    def test_locate_follows_declarations_by_name_and_owner(self):
+        central = locate({
+            "src/repo/tab_owner/model.rs": mask(TAB),
+            # Methods of other types and functions nested in RepoTab methods are not central.
+            "src/repo/tab_owner/construction.rs": mask(
+                "impl Other { fn apply(&self) {} fn new_deferred() {} }\n"
+                "impl super::RepoTab {\n    fn helper() {\n        fn apply() {}\n    }\n"
+                "    pub fn new_deferred() -> Self {\n        todo!()\n    }\n}\n"),
+            "src/repo/apply.rs": mask("impl RepoTab {\n    // fn apply() {}\n"
+                                      "    pub(crate) fn apply(&mut self) {\n    }\n}\n"),
+            # Visible Action enums elsewhere (e.g. the tray's) are farther from RepoTab.
+            "src/tray/mod.rs": mask(ACTION),
+            "src/repo/actions.rs": mask("enum Earlier {\n    Decoy,\n}\n" + ACTION),
+        })
+        self.assertEqual({kind: (path, decl["line"]) for kind, (path, decl) in central.items()}, {
+            "repo_tab_fields": ("src/repo/tab_owner/model.rs", 1),
+            "constructor": ("src/repo/tab_owner/construction.rs", 6),
+            "action": ("src/repo/actions.rs", 4),
+            "dispatcher": ("src/repo/apply.rs", 3),
+        })
 
     def test_literals_comments_lifetimes_and_nested_blocks(self):
         source = '''
@@ -156,6 +192,149 @@ enum Later {
             moved = report("HEAD", 1)
         for key in ("repo_tab_fields", "constructor_lines", "dispatcher_lines", "root_action_variants"):
             self.assertEqual(moved["summary"][key], result["summary"][key])
+        self.assertEqual(moved["central_declarations"]["constructor"]["path"],
+                         "src/repo/tab_owner/construction.rs")
+        amplification = moved["change_amplification"]
+        self.assertEqual(amplification["locations"]["repo_tab_fields"],
+                         ["src/repo/tab_owner/model.rs", "src/repo/mod.rs"])
+        self.assertEqual(amplification["overall"]["touches"],
+                         {"repo_tab_fields": 1, "constructor": 1, "action": 0, "dispatcher": 0, "any": 1})
+        self.assertEqual(moved["fitness"], {})
+
+    def write(self, files):
+        for name, text in files.items():
+            path = self.root / name
+            if text is None:
+                path.unlink()
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "fixture")
+        return self.git("rev-parse", "HEAD").decode().strip()
+
+    def amplification(self, windows=1):
+        with patch("architecture.git", side_effect=self.git):
+            self.full = report("HEAD", 50, windows)
+        return self.full["change_amplification"]
+
+    def test_amplification_follows_moves_and_counts_only_declaration_lines(self):
+        unrelated = "fn unrelated() {\n    let a = 1;\n}\n"
+        touched = {}
+        touched[self.write({
+            "src/repo/mod.rs": TAB + TAB_IMPL + ACTION + unrelated,
+            "src/tray/mod.rs": ACTION,
+        })] = ["repo_tab_fields", "constructor", "action", "dispatcher"]
+        touched[self.write({"src/repo/mod.rs": TAB.replace("path: String,", "path: String,\n    name: String,")
+                            + TAB_IMPL + ACTION + unrelated})] = ["repo_tab_fields"]
+        # Outside every central span, including lines that look like diff headers.
+        base = TAB.replace("path: String,", "path: String,\n    name: String,") + TAB_IMPL + ACTION
+        touched[self.write({"src/repo/mod.rs": base + unrelated.replace("    let a = 1;", "-- a/x.rs\n++ b/y.rs"),
+                            "src/tray/mod.rs": ACTION.replace("Reload", "Quit"),
+                            "README.md": "docs only\n"})] = []
+        # RepoTab, its constructor and Action move out of mod.rs (Action to a quoted path).
+        moved_tab = TAB.replace("path: String,", "path: String,\n    name: String,")
+        touched[self.write({
+            "src/repo/mod.rs": "mod tab_owner;\n" + unrelated,
+            "src/repo/tab_owner/model.rs": moved_tab,
+            "src/repo/tab_owner/construction.rs": TAB_IMPL.replace("RepoTab", "super::RepoTab", 1),
+            "src/repo/act ü.rs": ACTION,
+        })] = ["repo_tab_fields", "constructor", "action", "dispatcher"]
+        touched[self.write({"src/repo/act ü.rs": ACTION.replace("Reload,", "Reload,\n    Close,")})] = ["action"]
+        touched[self.write({"src/repo/tab_owner/model.rs": moved_tab + "\nfn after() {}\n",
+                            "src/repo/apply.rs": "fn decoy() {}\n"})] = []
+        # A merge counts once, as its first-parent diff; the side commit is outside the survey.
+        self.git("checkout", "-qb", "side")
+        self.write({"src/repo/tab_owner/construction.rs":
+                    TAB_IMPL.replace("RepoTab", "super::RepoTab", 1).replace("String::new()", "\"x\".into()")})
+        self.git("checkout", "-q", "-")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        touched[self.git("rev-parse", "HEAD").decode().strip()] = ["constructor"]
+
+        result = self.amplification()
+        expected = {commit: kinds for commit, kinds in touched.items() if kinds}
+        self.assertEqual(result["touching_commits"], expected)
+        self.assertEqual(result["locations"], {
+            "repo_tab_fields": ["src/repo/tab_owner/model.rs", "src/repo/mod.rs"],
+            "constructor": ["src/repo/tab_owner/construction.rs", "src/repo/mod.rs"],
+            "action": ["src/repo/act ü.rs", "src/repo/mod.rs"],
+            "dispatcher": ["src/repo/tab_owner/construction.rs", "src/repo/mod.rs"],
+        })
+        self.assertEqual(result["overall"]["commits"], 7)
+        self.assertEqual(result["overall"]["touches"],
+                         {"repo_tab_fields": 3, "constructor": 3, "action": 3, "dispatcher": 2, "any": 5})
+        self.assertEqual(result["overall"]["shares"]["any"], round(5 / 7, 4))
+        churn = results(self.full)["history_window"]["central_files"]
+        self.assertEqual(churn["src/repo/act ü.rs"], {"commits": 2, "added": 5, "deleted": 0})
+        self.assertEqual(churn["src/repo/mod.rs"]["commits"], 4)
+
+        # Equal windows, newest first; the oldest remainder is left out.
+        windows = self.amplification(windows=2)
+        self.assertEqual(windows["window_commits"], 3)
+        self.assertEqual([w["touches"]["any"] for w in windows["windows"]], [2, 2])
+        self.assertEqual(windows["windows"][0]["newest"], list(touched)[-1])
+        self.assertEqual(windows["windows"][1]["oldest"], list(touched)[-6])
+
+        # Local diff configuration cannot change the result.
+        for key, value in (("diff.noprefix", "true"), ("diff.renames", "copies"),
+                           ("diff.algorithm", "histogram"), ("core.quotePath", "false")):
+            self.git("config", key, value)
+        self.assertEqual(self.amplification(), result)
+
+    def test_fitness_counts_results_and_deltas_against_previous_results(self):
+        self.write({"src/repo/mod.rs": TAB + TAB_IMPL + ACTION})
+        commit = self.write({
+            "src/repo/mod.rs": TAB.replace("path: String,", "path: String,\n    name: String,") + TAB_IMPL + ACTION,
+            "ci/arch-fitness/baseline.json": json.dumps({"repo_tab_mutations": [
+                {"domain": "agents", "field": "busy_op"}, {"domain": "diff", "field": "status"}]}),
+        })
+        measured = self.root / "fitness.json"
+        measured.write_text(json.dumps({
+            "source": {"revision": commit}, "summary": {"repo_tab_fields": 2},
+            "repo_tab": {"cross_mutations": [{"domain": "agents", "field": "busy_op", "count": 3},
+                                             {"domain": "agents", "field": "status", "count": 1}]},
+        }))
+        with patch("architecture.git", side_effect=self.git):
+            result = report("HEAD", 2, 1, measured)
+            with self.assertRaisesRegex(ValueError, "measures"):
+                report("HEAD~1", 2, 1, measured)
+        self.assertEqual(result["fitness"], {
+            "baseline_cross_feature_mutations": 2, "cross_feature_mutations": 2,
+            "cross_feature_mutation_sites": 4, "mutating_domains": 1, "repo_tab_fields": 2,
+        })
+
+        # Schema 1 results kept the summary as "after"; new metrics have no "before".
+        legacy = {"source_revision": "old", "after": {**result["summary"], "repo_tab_fields": 5}}
+        compared = deltas(legacy, result)
+        self.assertEqual(compared["revision"], "old")
+        self.assertEqual(compared["metrics"]["repo_tab_fields"], {"before": 5, "after": 2, "delta": -3})
+        self.assertEqual(compared["metrics"]["fitness_cross_feature_mutation_sites"],
+                         {"before": None, "after": 4, "delta": None})
+
+        summary = results(result, compared)
+        self.assertEqual(summary["compare"], compared)
+        self.assertEqual(summary["source_revision"], commit)
+        self.assertEqual(list(summary["history_window"]["central_files"]), ["src/repo/mod.rs"])
+        self.assertEqual(summary["history_window"]["central_files"]["src/repo/mod.rs"]["commits"], 2)
+        again = deltas(summary, result)
+        self.assertEqual(again["revision"], commit)
+        self.assertEqual({m["delta"] for m in again["metrics"].values()}, {0})
+        self.assertEqual(again["metrics"]["share_touching_repo_tab_fields"]["after"], 1.0)
+
+    def test_cli_compares_against_the_results_file_it_replaces(self):
+        self.write({"src/repo/mod.rs": TAB + TAB_IMPL + ACTION})
+        saved = self.root / "results.json"
+        saved.write_text(json.dumps({"source_revision": "old", "after": {"repo_tab_fields": 3}}))
+        script = Path(__file__).with_name("architecture.py")
+        out = subprocess.run([sys.executable, str(script), "--commits", "5", "--results", str(saved),
+                              "--compare", str(saved)], cwd=self.root, check=True,
+                             capture_output=True, text=True).stdout
+        written = json.loads(saved.read_text())
+        self.assertEqual(written["schema"], 2)
+        self.assertEqual(written["compare"], json.loads(out))
+        self.assertEqual(written["compare"]["metrics"]["repo_tab_fields"],
+                         {"before": 3, "after": 1, "delta": -2})
+        self.assertEqual(written["change_amplification"]["overall"]["touches"]["any"], 1)
 
 
 if __name__ == "__main__":

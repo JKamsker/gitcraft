@@ -76,13 +76,26 @@ From the repository root, with Python 3.10+ and Git:
 python3 -m unittest discover -s ci -p test_architecture.py
 python3 ci/architecture.py --revision 760c79bb69ffc3af5401612bd9c48dcd254eca54 \
   --commits 207 --output /tmp/architecture-before.json
-python3 ci/architecture.py --revision HEAD --commits 207 \
-  --output /tmp/architecture-after.json --compare /tmp/architecture-before.json
+REV=$(git rev-parse HEAD)
+cargo run --locked --release --manifest-path ci/arch-fitness/Cargo.toml -- \
+  report --revision "$REV" --json /tmp/fitness.json
+python3 ci/architecture.py --revision "$REV" --commits 207 \
+  --fitness-report /tmp/fitness.json --output /tmp/architecture-after.json \
+  --results docs/architecture-results.json --compare docs/architecture-results.json
 ```
+
+The history needs the full first-parent window: in a shallow clone, run
+`git fetch --unshallow` first. `--results` writes the compact
+[results](architecture-results.json); `--compare` takes an earlier full report or
+results file (including the schema-1 results' `after`), prints each metric's
+`before`, `after` and `delta`, and records them in the results as `compare`. It
+reads the earlier file first, so both options can name the same file. Metrics an
+earlier file lacks have a `null` delta.
 
 The full [baseline](architecture-baseline.json) binds the source and Git history
 to a commit and tree. Running at that revision reproduces the JSON, with no
-timestamps or machine paths. It includes all tracked Rust under `src/` and
+timestamps or machine paths, except that the current script (schema 2) adds the
+`central_declarations`, `change_amplification` and `fitness` sections to it. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -118,6 +131,54 @@ At `760c79bb`: 948 Rust files, 308,298 physical lines, 188 `RepoTab` fields,
 this window. These replace the issue's older source baseline, not its historical
 Oct 27–Nov 8 analysis. Measure central state/constructor/dispatcher edits in each
 new isolated feature PR as well as file sizes.
+
+### Change amplification
+
+File churn cannot follow `RepoTab` since PR #200 moved its struct to
+`src/repo/tab_owner/model.rs` and its constructor to `construction.rs`: from then
+on, `repo/mod.rs` churn no longer measures it. The survey therefore finds the
+four central declarations of #178 by name, not by path: the `RepoTab` struct
+(its fields), `new_deferred` and `apply` declared directly in an inherent
+`impl RepoTab` block (constructor and dispatcher), and the root `Action` enum, the
+`enum Action` nearest to `RepoTab` in the directory tree (the tray's and Git
+backend's `Action` enums are farther away). A missing or ambiguous declaration
+fails the run. `central_declarations` records where each is.
+
+`change_amplification` follows each declaration backwards through the surveyed
+first-parent commits. A commit touches it when a changed line of its first-parent
+diff (`-U0`, the same pinned diff options, no rename detection) lies within the
+declaration's span before or after the commit; changes elsewhere in the same file
+do not count. When the declaration is not in the same file before the commit, it
+moved: the changed file nearest to it that held it before is followed (a move
+touches the declaration on both sides). `locations` lists the files each one
+lived in, newest first, and the results' `history_window.central_files` gives
+their churn. `overall` counts the commits touching each declaration and `any` of
+them, with their share of the window; `windows` splits the survey into equal
+consecutive windows (`--windows`, default 3; the oldest remainder is dropped),
+newest first. Compare shares only across equal window sizes. A touch says a
+commit edited a central declaration, not that it had to: refactors, renames and
+moves count like feature work. Doc comments and attributes above a declaration
+are outside its span. `touching_commits` in the full report lists each commit's
+touches for audit. On `dev`, these counts agree commit for commit with
+`git log -L` over the same declaration ranges, followed across the move by hand.
+
+`fitness` reports the [architecture fitness gate](architecture-boundaries.md)'s
+cross-feature `RepoTab` mutations: `baseline_cross_feature_mutations` is the
+number of (domain, field) pairs its committed `ci/arch-fitness/baseline.json`
+allows at the revision. With `--fitness-report` (the gate's `report --json` for
+the same revision; another revision is refused) it adds the measured pairs, their
+mutation sites, the number of mutating domains and the gate's `RepoTab` field
+count. These are resolved by the gate's parser, not by this lexical survey.
+
+The [results](architecture-results.json) at `c4e010ac`, over 207 commits back to
+`d433890f`: 248 `RepoTab` fields, 270 constructor lines, 341 dispatcher lines and
+171 root action variants. 89 commits (43%) touched a central declaration: fields
+71, constructor 71, `Action` 64, dispatcher 70. By window, oldest first, the
+share touching any of them was 49%, 59% and 20%; the newest window starts at the
+PR #200 merge. The gate measures 251 cross-feature mutation pairs (its baseline
+allows 251) at 775 sites from 16 domains. The same survey at `760c79bb` finds
+fields touched in 82 and the constructor in 63 of its 207 commits, close to the
+issue's separate Oct 27–Nov 8 analysis (81 and 62).
 
 ## Owners and lifetimes
 
@@ -334,8 +395,9 @@ to 171 variants and the dispatcher from 463 to 341 lines; a new action of one of
 these families edits only its feature. A snapshot of the composed command palette
 (`core_seams/palette_snapshot.txt`) pins that the move changed no entry.
 
-The [results](architecture-results.json) and [validation evidence](validation/architecture-178.md)
-record the actual before/after metrics, source equivalence, local checks, timing
-smoke results and limitations. The owning boundary reduces four central state
+The [validation evidence](validation/architecture-178.md) records that phase's
+before/after metrics, source equivalence, local checks, timing smoke results and
+limitations; the [results](architecture-results.json) now hold the latest survey
+(see [change amplification](#change-amplification)). The owning boundary reduces four central state
 fields to one and four root variants to one; it does not eliminate the remaining
 `RepoTab`, settings, operation or async hotspots. Continue those as bounded phases.

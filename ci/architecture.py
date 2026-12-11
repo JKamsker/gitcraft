@@ -7,6 +7,7 @@ full-tree physical line gate is ci/rust_file_size.py (issue #198).
 """
 
 import argparse
+import codecs
 import collections
 import json
 import re
@@ -80,6 +81,7 @@ def declarations(code, kind):
             "line": code.count("\n", 0, start) + 1,
             "lines": code.count("\n", start, end) + 1,
             "body": code[body + 1:end - 1],
+            "start": start,
         }
 
 
@@ -102,22 +104,102 @@ def source_metrics(path, source):
     functions = []
     for decl in declarations(code, "fn"):
         body = decl.pop("body")
+        del decl["start"]
         # A deliberately simple branching indicator, not cyclomatic/cognitive complexity.
         decl["branch_tokens"] = len(re.findall(r"\b(?:if|for|while|loop|match)\b|&&|\|\||\?", body))
         functions.append({"path": path, **decl})
     structs = []
     for decl in declarations(code, "struct"):
         body = decl.pop("body")
+        del decl["start"]
         structs.append({"path": path, **decl, "fields": named_fields(body)})
     return code, functions, structs
 
 
-def central_declaration(items, name, paths):
-    """Follow the known ownership moves without selecting unrelated test helpers."""
-    found = [item for item in items if item["name"] == name and item["path"] in paths]
-    if len(found) != 1:
-        raise ValueError(f"Expected one {name} declaration in {paths!r}; found {len(found)}")
-    return found[0]
+# The change-amplification chain of #178: RepoTab fields -> constructor -> Action -> apply.
+CENTRAL = ("repo_tab_fields", "constructor", "action", "dispatcher")
+TAB_IMPL = re.compile(r"\bimpl\s+(?:\w+\s*::\s*)*RepoTab\s*\{")
+
+
+def central_declarations(code):
+    """Central declarations in one masked file, found by name, not by path.
+
+    `RepoTab`'s fields are its struct; constructor and dispatcher are `new_deferred`
+    and `apply` declared directly in an inherent `impl RepoTab` block (not nested in
+    another method). Every `enum Action` is a candidate; `locate` picks the root one.
+    """
+    found = {kind: [] for kind in CENTRAL}
+    if "RepoTab" not in code and "Action" not in code:
+        return found
+    found["repo_tab_fields"] = [d for d in declarations(code, "struct") if d["name"] == "RepoTab"]
+    found["action"] = [d for d in declarations(code, "enum") if d["name"] == "Action"]
+    blocks = []
+    for match in TAB_IMPL.finditer(code):
+        blocks.append((match.end() - 1, block_end(code, match.end() - 1)))
+    if blocks:
+        for decl in declarations(code, "fn"):
+            kind = {"new_deferred": "constructor", "apply": "dispatcher"}.get(decl["name"])
+            if kind and any(open_ < decl["start"] < end
+                            and code.count("{", open_ + 1, decl["start"])
+                            == code.count("}", open_ + 1, decl["start"])
+                            for open_, end in blocks):
+                found[kind].append(decl)
+    return found
+
+
+def nearest(paths, anchor):
+    """The paths sharing the most leading directories with `anchor`, best first."""
+    def shared(path):
+        a, b = Path(path).parent.parts, Path(anchor).parent.parts
+        return next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    if not paths:
+        return []
+    best = max(shared(p) for p in paths)
+    return sorted(p for p in paths if shared(p) == best)
+
+
+def locate(codes):
+    """Each central declaration's (path, declaration) in a tree, wherever it moved.
+
+    The root `Action` is the `enum Action` nearest to `RepoTab` (other modules have
+    private or unrelated `Action` enums). Missing or ambiguous declarations fail.
+    """
+    found = {kind: [] for kind in CENTRAL}
+    for path, code in codes.items():
+        for kind, decls in central_declarations(code).items():
+            found[kind].extend((path, decl) for decl in decls)
+    for kind in ("repo_tab_fields", "constructor", "dispatcher"):
+        if len(found[kind]) != 1:
+            raise ValueError(f"Expected one {kind} declaration; found {len(found[kind])}: "
+                             f"{sorted(path for path, _ in found[kind])!r}")
+    tab_path = found["repo_tab_fields"][0][0]
+    best = nearest([path for path, _ in found["action"]], tab_path)
+    candidates = [item for item in found["action"] if item[0] in best]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one Action enum nearest {tab_path}; found {len(candidates)}: "
+                         f"{sorted(path for path, _ in candidates)!r}")
+    found["action"] = candidates
+    return {kind: items[0] for kind, items in found.items()}
+
+
+def read_blobs(oids):
+    """Raw blob bytes by object ID, read in one batch (no checkout or filters)."""
+    oids = list(dict.fromkeys(oids))
+    if not oids:
+        return {}
+    data = git("cat-file", "--batch", input="".join(f"{oid}\n" for oid in oids).encode())
+    blobs = {}
+    offset = 0
+    for oid in oids:
+        end = data.index(b"\n", offset)
+        header = data[offset:end].split()
+        if len(header) != 3 or header[0].decode() != oid or header[1] != b"blob":
+            raise ValueError(f"Unexpected Git object {oid}")
+        offset = end + 1
+        size = int(header[2])
+        blobs[oid] = data[offset:offset + size]
+        offset += size + 1
+    return blobs
 
 
 def sources_at(revision):
@@ -130,28 +212,18 @@ def sources_at(revision):
         metadata, path = entry.split(b"\t", 1)
         mode, kind, oid = metadata.split()
         if mode in (b"100644", b"100755") and kind == b"blob" and path.endswith(b".rs"):
-            entries.append((oid, path.decode("utf-8")))
-    if not entries:
-        return {}
-    blobs = git("cat-file", "--batch", input=b"\n".join(oid for oid, _ in entries) + b"\n")
-    sources = {}
-    offset = 0
-    for oid, path in entries:
-        end = blobs.index(b"\n", offset)
-        actual, kind, size = blobs[offset:end].split()
-        if actual != oid or kind != b"blob":
-            raise ValueError(f"Unexpected Git object for {path}")
-        offset = end + 1
-        size = int(size)
-        sources[path] = blobs[offset:offset + size].decode("utf-8")
-        offset += size + 1
-    return sources
+            entries.append((oid.decode(), path.decode("utf-8")))
+    blobs = read_blobs(oid for oid, _ in entries)
+    return {path: blobs[oid].decode("utf-8") for oid, path in entries}
+
+
+# Pinned so local diff configuration cannot change history results.
+DIFF_OPTIONS = ("--no-renames", "--diff-algorithm=myers", "--no-ext-diff", "--no-textconv")
 
 
 def history(revision, count):
     log = git("-c", "core.quotePath=true", "log", "--first-parent", "--diff-merges=first-parent",
-              "--no-renames", "--diff-algorithm=myers", "--no-ext-diff", "--no-textconv",
-              "--no-show-signature", f"-{count}", "--format=COMMIT %H", "--numstat",
+              *DIFF_OPTIONS, "--no-show-signature", f"-{count}", "--format=COMMIT %H", "--numstat",
               revision, "--").decode("utf-8")
     churn = collections.defaultdict(lambda: {"commits": 0, "added": 0, "deleted": 0})
     commits = []
@@ -174,7 +246,184 @@ def history(revision, count):
     }
 
 
-def report(revision, count):
+def first_parent_commits(revision, count):
+    """(commit, first parent or None) for the surveyed window, newest first."""
+    log = git("log", "--first-parent", "--no-show-signature", f"-{count}", "--format=%H %P",
+              revision, "--").decode()
+    return [tuple((line.split() + [None])[:2]) for line in log.splitlines()]
+
+
+def diff_path(raw, prefix):
+    if raw.endswith("\t"):  # Git appends a tab to names containing spaces.
+        raw = raw[:-1]
+    if raw == "/dev/null":
+        return None
+    if raw.startswith('"'):
+        raw = codecs.escape_decode(raw[1:-1].encode("ascii"))[0].decode("utf-8")
+    return raw[len(prefix):] if raw.startswith(prefix) else raw
+
+
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def patches(pairs):
+    """Changed Rust files per commit against its first parent: paths, blobs, changed line ranges."""
+    if not pairs:
+        return {}
+    stdin = "".join(f"{commit} {parent}\n" if parent else f"{commit}\n" for commit, parent in pairs)
+    text = git("-c", "core.quotePath=true", "diff-tree", "--stdin", "--root", "-r", "-p", "-U0",
+               "--inter-hunk-context=0", "--full-index", "--src-prefix=a/", "--dst-prefix=b/",
+               *DIFF_OPTIONS, "--format=COMMIT %H", "--", "*.rs",
+               input=stdin.encode()).decode("utf-8", "replace")
+    out = {}
+    files = current = None
+    old_left = new_left = 0
+    for line in text.split("\n"):
+        if old_left or new_left:  # hunk body: content may look like a header
+            if line.startswith("-"):
+                old_left -= 1
+            elif line.startswith("+"):
+                new_left -= 1
+            continue
+        if line.startswith("COMMIT "):
+            files = out.setdefault(line.split()[1], [])
+            current = None
+        elif line.startswith("diff --git ") and files is not None:
+            current = {"old": None, "new": None, "old_oid": None, "new_oid": None,
+                       "old_ranges": [], "new_ranges": []}
+            files.append(current)
+        elif current is None:
+            continue
+        elif line.startswith("index "):
+            current["old_oid"], current["new_oid"] = line.split()[1].split("..")
+        elif line.startswith("--- "):
+            current["old"] = diff_path(line[4:], "a/")
+        elif line.startswith("+++ "):
+            current["new"] = diff_path(line[4:], "b/")
+        elif hunk := HUNK.match(line):
+            old_start, old_left, new_start, new_left = (
+                int(value) if value is not None else 1 for value in hunk.groups())
+            if old_left:
+                current["old_ranges"].append((old_start, old_start + old_left - 1))
+            if new_left:
+                current["new_ranges"].append((new_start, new_start + new_left - 1))
+    return out
+
+
+def overlaps(ranges, spans):
+    return any(a <= end and start <= b for a, b in ranges for start, end in spans)
+
+
+def tally(touched, commits):
+    counts = {kind: sum(kind in kinds for kinds in touched) for kind in CENTRAL}
+    counts["any"] = sum(bool(kinds) for kinds in touched)
+    return {
+        "newest": commits[0],
+        "oldest": commits[-1],
+        "commits": len(touched),
+        "touches": counts,
+        "shares": {kind: round(n / len(touched), 4) for kind, n in counts.items()},
+    }
+
+
+def amplification(revision, count, endpoint, windows):
+    """Which surveyed commits changed a central declaration, following it across files.
+
+    Each declaration is followed backwards from its location at `revision`. A commit
+    touches it when a changed line (first-parent diff, -U0, no rename detection) falls
+    inside its span on either side. When it is absent from the same path before the
+    commit, it moved: the nearest changed file that held it before is followed.
+    """
+    pairs = first_parent_commits(revision, count)
+    diffs = patches(pairs)
+    spans = {}
+
+    def load(oids):
+        missing = [oid for oid in oids if oid and oid.strip("0") and oid not in spans]
+        for oid, data in read_blobs(missing).items():
+            if b"RepoTab" not in data and b"Action" not in data:
+                spans[oid] = {kind: [] for kind in CENTRAL}
+                continue
+            found = central_declarations(mask(data.decode("utf-8", "replace")))
+            spans[oid] = {kind: [(d["line"], d["line"] + d["lines"] - 1) for d in decls]
+                          for kind, decls in found.items()}
+
+    def at(oid, kind):
+        return spans.get(oid, {}).get(kind, [])
+
+    location = {kind: path for kind, (path, _) in endpoint.items()}
+    held = {kind: [] for kind in CENTRAL}
+    touched = []
+    for commit, _ in pairs:
+        files = diffs.get(commit, [])
+        after = {f["new"]: f for f in files if f["new"]}
+        before = {f["old"]: f for f in files if f["old"]}
+        load([after[p]["new_oid"] for p in location.values() if p in after]
+             + [before[p]["old_oid"] for p in location.values() if p in before])
+        kinds = set()
+        for kind in CENTRAL:
+            path = location[kind]
+            if path is None:
+                continue
+            if path not in held[kind]:
+                held[kind].append(path)
+            change = after.get(path)
+            if change is None:
+                continue  # file unchanged: same declaration in the parent
+            if overlaps(change["new_ranges"], at(change["new_oid"], kind)):
+                kinds.add(kind)
+            prior = before.get(path)
+            if prior is None or not at(prior["old_oid"], kind):
+                load(f["old_oid"] for f in before.values())
+                best = nearest([p for p, f in before.items() if at(f["old_oid"], kind)], path)
+                prior = before[best[0]] if best else None
+            if prior is not None and overlaps(prior["old_ranges"], at(prior["old_oid"], kind)):
+                kinds.add(kind)
+            location[kind] = prior["old"] if prior else None
+            if location[kind] is not None and location[kind] not in held[kind]:
+                held[kind].append(location[kind])
+        touched.append(kinds)
+    commits = [commit for commit, _ in pairs]
+    size = len(pairs) // windows
+    return {
+        "locations": held,
+        "overall": tally(touched, commits) if pairs else None,
+        "window_commits": size,
+        "windows": [tally(touched[i * size:(i + 1) * size], commits[i * size:(i + 1) * size])
+                    for i in range(windows)] if size else [],
+        "touching_commits": {commit: [kind for kind in CENTRAL if kind in kinds]
+                             for commit, kinds in zip(commits, touched) if kinds},
+    }
+
+
+FITNESS_BASELINE = "ci/arch-fitness/baseline.json"
+
+
+def fitness(revision, report_path=None):
+    """The architecture fitness gate's cross-feature RepoTab mutation counts.
+
+    The committed baseline (always read at `revision`) is the gate's ratcheted budget
+    of (domain, field) pairs. A `gitcraft-arch-fitness report --json` for the same
+    revision adds the measured pairs, their sites and mutating domains.
+    """
+    result = {}
+    if git("ls-tree", "--full-tree", revision, "--", FITNESS_BASELINE).strip():
+        baseline = json.loads(git("cat-file", "blob", f"{revision}:{FITNESS_BASELINE}"))
+        result["baseline_cross_feature_mutations"] = len(baseline["repo_tab_mutations"])
+    if report_path:
+        measured = json.loads(Path(report_path).read_text())
+        source = measured.get("source", {}).get("revision")
+        if source != revision:
+            raise ValueError(f"{report_path} measures {source}, not {revision}")
+        mutations = measured["repo_tab"]["cross_mutations"]
+        result["cross_feature_mutations"] = len(mutations)
+        result["cross_feature_mutation_sites"] = sum(m["count"] for m in mutations)
+        result["mutating_domains"] = len({m["domain"] for m in mutations})
+        result["repo_tab_fields"] = measured["summary"]["repo_tab_fields"]
+    return result
+
+
+def report(revision, count, windows=3, fitness_report=None):
     revision = git("rev-parse", "--verify", revision + "^{commit}").decode().strip()
     sources = sources_at(revision)
     codes = {}
@@ -185,17 +434,9 @@ def report(revision, count):
         codes[path] = code
         functions.extend(found_functions)
         structs.extend(found_structs)
-    tab = central_declaration(structs, "RepoTab", (
-        "src/repo/mod.rs", "src/repo/tab_owner/model.rs",
-    ))
-    fields = tab["fields"]
-    constructor = central_declaration(functions, "new_deferred", (
-        "src/repo/mod.rs", "src/repo/tab_owner/construction.rs",
-    ))
-    dispatch = central_declaration(functions, "apply", ("src/repo/apply.rs",))
-    action_code = next(decl for decl in declarations(codes["src/repo/actions.rs"], "enum")
-                       if decl["name"] == "Action")["body"]
-    action_variants = re.findall(r"^    (\w+)(?:\s*[,({])", action_code, re.M)
+    central = locate(codes)
+    fields = named_fields(central["repo_tab_fields"][1]["body"])
+    action_variants = re.findall(r"^    (\w+)(?:\s*[,({])", central["action"][1]["body"], re.M)
     # References identify collaborators for a manual writes/invariants audit; they aren't writes.
     references = {field: {} for field in fields}
     access = re.compile(r"\b(?:self|tab)\s*\.\s*(\w+)\b")
@@ -206,7 +447,7 @@ def report(revision, count):
                 references[field][path] = counts[field]
     lengths = sorted(f["lines"] for f in functions)
     return {
-        "schema": 1,
+        "schema": 2,
         "revision": revision,
         "tree": git("rev-parse", revision + "^{tree}").decode().strip(),
         "method": "Lexical, all tracked Rust in src/ and crates/, including tests and cfg branches; see docs/architecture.md",
@@ -217,38 +458,105 @@ def report(revision, count):
             "largest_function_lines": max(lengths, default=0),
             "function_lines_p95": lengths[(len(lengths) - 1) * 95 // 100] if lengths else 0,
             "repo_tab_fields": len(fields),
-            "constructor_lines": constructor["lines"],
-            "dispatcher_lines": dispatch["lines"],
+            "constructor_lines": central["constructor"][1]["lines"],
+            "dispatcher_lines": central["dispatcher"][1]["lines"],
             "root_action_variants": len(action_variants),
         },
+        "central_declarations": {kind: {"path": path, "line": decl["line"], "lines": decl["lines"]}
+                                 for kind, (path, decl) in central.items()},
         "largest_functions": sorted(functions, key=lambda f: (-f["lines"], f["path"], f["line"]))[:25],
         "largest_structs": sorted(structs, key=lambda s: (-len(s["fields"]), s["path"], s["line"]))[:15],
         "repo_tab_field_references": references,
         "root_action_variants": action_variants,
         "history": history(revision, count),
+        "change_amplification": amplification(revision, count, central, windows),
+        "fitness": fitness(revision, fitness_report),
     }
+
+
+def scalars(doc):
+    """Comparable numbers of a full report or results file, any schema."""
+    if "summary" not in doc:  # results files before schema 2 kept it as "after"
+        return dict(doc["after"])
+    values = dict(doc["summary"])
+    overall = (doc.get("change_amplification") or {}).get("overall")
+    if overall:
+        values["amplification_commits"] = overall["commits"]
+        for kind, n in overall["touches"].items():
+            values[f"commits_touching_{kind}"] = n
+            values[f"share_touching_{kind}"] = overall["shares"][kind]
+    for key, value in (doc.get("fitness") or {}).items():
+        values[f"fitness_{key}"] = value
+    return values
+
+
+def deltas(before, after):
+    old, new = scalars(before), scalars(after)
+    metrics = {}
+    for key in [*new, *(key for key in old if key not in new)]:
+        a, b = old.get(key), new.get(key)
+        metrics[key] = {"before": a, "after": b,
+                        "delta": None if a is None or b is None else round(b - a, 4)}
+    return {"revision": before.get("source_revision") or before.get("revision"), "metrics": metrics}
+
+
+def results(result, compare=None):
+    """The compact, checked-in summary (docs/architecture-results.json)."""
+    amp = result["change_amplification"]
+    # History keys are Git-quoted (core.quotePath); locations are plain paths.
+    files = {diff_path(path, ""): churn for path, churn in result["history"]["files"].items()}
+    held = sorted({path for paths in amp["locations"].values() for path in paths})
+    doc = {
+        "schema": 2,
+        "source_revision": result["revision"],
+        "source_tree": result["tree"],
+        "method": result["method"],
+        "summary": result["summary"],
+        "central_declarations": result["central_declarations"],
+        "history_window": {
+            "first_parent_commits": len(result["history"]["commits_newest_first"]),
+            "median_text_files_per_commit": result["history"]["median_text_files_per_commit"],
+            "central_files": {path: files[path] for path in held if path in files},
+        },
+        "change_amplification": {key: amp[key] for key in
+                                 ("locations", "overall", "window_commits", "windows")},
+        "fitness": result["fitness"],
+    }
+    if compare:
+        doc["compare"] = compare
+    return doc
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", default="HEAD", help="immutable source/history endpoint")
     parser.add_argument("--commits", type=int, default=207, help="first-parent commits to survey")
-    parser.add_argument("--output", type=Path, help="write full JSON (otherwise stdout)")
-    parser.add_argument("--compare", type=Path, help="print summary deltas against a saved report")
+    parser.add_argument("--windows", type=int, default=3,
+                        help="equal consecutive trend windows within the surveyed commits")
+    parser.add_argument("--fitness-report", type=Path,
+                        help="`gitcraft-arch-fitness report --revision REV --json FILE` output for REV")
+    parser.add_argument("--output", type=Path, help="write full JSON (otherwise stdout, unless --results)")
+    parser.add_argument("--results", type=Path, help="write the compact results summary")
+    parser.add_argument("--compare", type=Path,
+                        help="print (and record in --results) deltas against a saved report or results file")
     args = parser.parse_args()
     if args.commits < 1:
         parser.error("--commits must be positive")
-    result = report(args.revision, args.commits)
+    if args.windows < 1:
+        parser.error("--windows must be positive")
+    # Read first: --compare and --results may name the same file.
+    before = json.loads(args.compare.read_text()) if args.compare else None
+    result = report(args.revision, args.commits, args.windows, args.fitness_report)
     encoded = json.dumps(result, indent=2) + "\n"
     if args.output:
         args.output.write_text(encoded)
-    else:
+    elif not args.results:
         print(encoded, end="")
-    if args.compare:
-        before = json.loads(args.compare.read_text())
-        print(json.dumps({key: {"before": before["summary"][key], "after": value,
-                               "delta": value - before["summary"][key]}
-                          for key, value in result["summary"].items()}, indent=2))
+    compare = deltas(before, result) if before else None
+    if args.results:
+        args.results.write_text(json.dumps(results(result, compare), indent=2) + "\n")
+    if compare:
+        print(json.dumps(compare, indent=2))
 
 
 if __name__ == "__main__":
