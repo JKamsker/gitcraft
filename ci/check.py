@@ -5,11 +5,13 @@
     python3 ci/check.py --test repo::stack      # gates + those tests (repeatable)
     python3 ci/check.py --full                  # gates + the whole Linux/macOS test suite
     python3 ci/check.py --recovery              # also the parking recovery harness (slow)
+    python3 ci/check.py --base fork/dev         # compare the architecture baseline with another target
     python3 ci/check.py --dry-run               # print the commands only
 
-The gates are the exact commands CI runs: formatting, the tooling tests, the Rust
-file-size and complexity-policy checks of the committed tree (`--revision HEAD`,
-so commit first), the pure operation-plan compiles, the architecture boundary check
+The gates are the exact commands CI runs: formatting, the tooling tests, the
+architecture baseline-growth check (against the merge base with `dev` instead of
+CI's event range), the Rust file-size and complexity-policy checks of the committed
+tree (`--revision HEAD`, so commit first), the pure operation-plan compiles, the architecture boundary check
 of the committed tree, and strict all-target Clippy for every package. Cargo and rustc run at the lowest OS priority. Windows shards:
 after `python ci/windows-test-build.py`,
 `python ci/test-shards.py --check-only` and `python ci/test-shards.py <shard>`
@@ -18,6 +20,7 @@ run the CI shards natively. It stops at the first failure.
 
 import argparse
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -30,7 +33,8 @@ PLAN_CHECKER = "src/repo/operation_plan/check_plan.py"
 GRAMMAR_CHECKER = "src/repo/operation_plan/check_grammar.py"
 COMPILES = ("ci/clippy_packages.py", PLAN_CHECKER, GRAMMAR_CHECKER)
 
-# The same commands as .github/workflows (ci/test_workflow_gates.py pins them).
+# The same commands as .github/workflows (ci/test_workflow_gates.py pins them). gates() adds
+# the baseline-growth check, whose comparison target is local.
 GATES = (
     ("formatting", ["cargo", "fmt", "--check"]),
     ("tooling tests", [PYTHON, "-m", "unittest", "discover", "-s", "ci", "-p", "test_*.py"]),
@@ -45,6 +49,30 @@ GATES = (
 )
 
 
+# CI's `arch_baseline.py --event-range` compares a pull request with its target. Locally there is
+# no GitHub event, so the committed HEAD is compared with its merge base with the target branch.
+BASELINE_GATE = "architecture baseline growth"
+# The fork that takes pull requests; a checkout may call it `origin` or `fork` (AGENTS.md).
+FORK = re.compile(r"[/:]JKamsker/gitcraft(?:\.git)?/?$", re.IGNORECASE)
+
+
+def default_base(cwd=None):
+    """`<remote>/dev` of the remote that points at the fork, else `origin/dev`."""
+    remotes = subprocess.run(["git", "remote", "-v"], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             text=True).stdout
+    for line in remotes.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and FORK.search(fields[1]):
+            return f"{fields[0]}/dev"
+    return "origin/dev"
+
+
+def gates(base):
+    steps = list(GATES)
+    steps.insert(2, (BASELINE_GATE, [PYTHON, "ci/arch_baseline.py", "--base", base, "--revision", "HEAD"]))
+    return steps
+
+
 # The parking recovery harness (#205): its own Cargo package, built with a cfg of its own and
 # run by CI's `recovery-recording` job on Linux and Windows. A few minutes, so opt-in here.
 RECOVERY_MANIFEST = "src/resolver/park/checks/Cargo.toml"
@@ -53,8 +81,8 @@ RECOVERY = ("recovery recording harness",
 RECOVERY_ENV = {"RUSTFLAGS": "--cfg recovery_recording"}
 
 
-def plan(tests=(), full=False, recovery=False):
-    steps = list(GATES)
+def plan(tests=(), full=False, recovery=False, base="origin/dev"):
+    steps = gates(base)
     if full:
         steps.append(("all tests", ["cargo", "test", "--locked"]))
     elif tests:
@@ -92,9 +120,11 @@ def main(argv=None):
     parser.add_argument("--full", action="store_true", help="run the whole test suite")
     parser.add_argument("--recovery", action="store_true",
                         help="also run the parking recovery harness, as CI's recovery-recording job does")
+    parser.add_argument("--base", help="target branch of the architecture baseline comparison "
+                                       "(default: dev of the remote pointing at JKamsker/gitcraft, else origin/dev)")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    steps = plan(args.test, args.full, args.recovery)
+    steps = plan(args.test, args.full, args.recovery, args.base or default_base())
     if args.dry_run:
         for name, command in steps:
             prefix = "".join(f"{key}={shlex.quote(value)} " for key, value in environment(name).items())
