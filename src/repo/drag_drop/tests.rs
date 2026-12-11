@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::{DragBranch, DragCommit, DragItem, DropTarget, Offer};
 use crate::git;
+use crate::repo::rewrite::RewriteAct;
 use crate::repo::{Action, RepoTab};
 
 /// A repository on `main` with the commit `base`, in a fresh folder named after `name`.
@@ -417,11 +418,11 @@ fn filtered_ancestor_keeps_rewrite_offers_and_drop_replays_hidden_commit_then_un
     run(
         &mut tab,
         &ctx,
-        Action::QuickEdit {
+        Action::Rewrite(RewriteAct::QuickEdit {
             edit: crate::repo::quick_edit::Edit::Drop,
             hash: older,
             branch_guard: crate::repo::operations::expect_symref("HEAD", "refs/heads/main"),
-        },
+        }),
     );
     assert_eq!(subjects(&dir), ["head", "hidden checkpoint", "base"]);
     assert_eq!(

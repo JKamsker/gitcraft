@@ -10,6 +10,7 @@ use super::RichState;
 use super::prose::{Part, ProseDiff};
 use super::words::{Change, starts_block};
 use crate::repo::Action;
+use crate::repo::diff::DiffAct;
 use crate::theme::{self, Tokens};
 
 /// The text wraps to this at most, as rendered Markdown does.
@@ -280,7 +281,7 @@ fn part(ui: &mut Ui, t: &Tokens, part: &Part, rect: Rect, captions: bool, acts: 
     };
     crate::a11y::a11y(&resp, egui::WidgetType::Button, &label);
     if resp.on_hover_text(tip).clicked() {
-        acts.push(Action::DiffGoToLine { old, new });
+        acts.push(Action::Diff(DiffAct::GoToLine { old, new }));
     }
 }
 

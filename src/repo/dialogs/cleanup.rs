@@ -1,7 +1,11 @@
 //! _Select stale or merged branches…_: a checklist of the branches that could go, each with
 //! why, deleted here (and on the remote, if asked) in one undoable go.
 
+mod list;
+
 use egui::{RichText, Ui};
+
+use list::{FILTER_FROM, checklist, select_buttons};
 
 use super::{Outcome, cancel_button};
 use crate::repo::branch_cleanup::Candidate;
@@ -28,6 +32,8 @@ pub(crate) struct CleanupDialog {
     error: Option<String>,
     /// Worktrees whose branch is merged: offered in a window of their own.
     worktrees: usize,
+    /// Only the branches whose name has this in it are listed (and ticked by _All_).
+    filter: String,
 }
 
 impl CleanupDialog {
@@ -44,6 +50,7 @@ impl CleanupDialog {
             checking,
             error,
             worktrees: 0,
+            filter: String::new(),
         }
     }
 
@@ -126,7 +133,7 @@ fn delete_label(count: usize, there: Option<(usize, &[&str])>) -> String {
 
 pub(super) fn cleanup(ui: &mut Ui, dialog: &mut CleanupDialog) -> Outcome {
     let t = Tokens::get(ui.ctx());
-    ui.set_width(460.0);
+    ui.set_width(560.0);
     ui.label(RichText::new(crate::i18n::text("repo-core-1273")).font(theme::semibold(15.0)));
     ui.add_space(4.0);
     ui.add(
@@ -159,8 +166,17 @@ pub(super) fn cleanup(ui: &mut Ui, dialog: &mut CleanupDialog) -> Outcome {
             Outcome::Open
         };
     }
-    select_buttons(ui, &mut dialog.rows);
-    checklist(ui, &mut dialog.rows, &t);
+    // A long list is narrowed by name, such as every `fix/s…` branch.
+    if dialog.rows.len() > FILTER_FROM {
+        ui.add(
+            egui::TextEdit::singleline(&mut dialog.filter)
+                .hint_text(crate::i18n::text("cleanup-filter"))
+                .desired_width(f32::INFINITY),
+        );
+        ui.add_space(4.0);
+    }
+    select_buttons(ui, &mut dialog.rows, &dialog.filter);
+    checklist(ui, &mut dialog.rows, &dialog.filter, &t);
     let count = dialog.chosen().len();
     let (there, remotes) = dialog.on_remotes();
     let remotes: Vec<String> = remotes.into_iter().map(str::to_owned).collect();
@@ -230,77 +246,12 @@ fn worktrees_offer(ui: &mut Ui, count: usize, t: &Tokens) -> bool {
     clicked
 }
 
-/// _All_ and _None_.
-fn select_buttons(ui: &mut Ui, rows: &mut [(Candidate, bool)]) {
-    ui.horizontal(|ui| {
-        let ticked = rows.iter().filter(|(_, on)| *on).count();
-        ui.label(crate::i18n::message(
-            "repo-core-1281",
-            &[
-                ("ticked", format!("{}", ticked).into()),
-                ("count", (rows.len()).into()),
-            ],
-        ));
-        if ui
-            .small_button(crate::i18n::text("repo-core-1282"))
-            .clicked()
-        {
-            rows.iter_mut().for_each(|(_, on)| *on = true);
-        }
-        if ui
-            .small_button(crate::i18n::text("repo-core-1283"))
-            .clicked()
-        {
-            rows.iter_mut().for_each(|(_, on)| *on = false);
-        }
-    });
-    ui.add_space(4.0);
-}
-
-/// A row per branch: its box and name, why it is offered, and its remote branch.
-fn checklist(ui: &mut Ui, rows: &mut [(Candidate, bool)], t: &Tokens) {
-    egui::ScrollArea::vertical()
-        .id_salt("cleanup-checklist")
-        .max_height(300.0)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for (c, on) in rows.iter_mut() {
-                let mut why: Vec<String> = c.reasons.iter().map(|r| r.describe()).collect();
-                if let Some((remote, name, _)) = &c.remote {
-                    why.push(crate::i18n::message(
-                        "repo-core-1285",
-                        &[
-                            ("remote", remote.to_string().into()),
-                            ("name", name.to_string().into()),
-                        ],
-                    ));
-                }
-                let why = why.join(" · ");
-                ui.horizontal(|ui| {
-                    ui.checkbox(on, "");
-                    ui.add(
-                        egui::Label::new(RichText::new(&c.name).font(theme::medium(12.5)))
-                            .truncate(),
-                    )
-                    .on_hover_text(format!("{}\n{why}", c.name));
-                });
-                ui.horizontal(|ui| {
-                    ui.add_space(26.0);
-                    ui.add(
-                        egui::Label::new(RichText::new(&why).color(t.text_dim).small()).truncate(),
-                    );
-                });
-                ui.add_space(4.0);
-            }
-        });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::repo::branch_health::{Merged, Reason};
 
-    fn candidate(name: &str, reasons: Vec<Reason>, remote: bool) -> Candidate {
+    pub(super) fn candidate(name: &str, reasons: Vec<Reason>, remote: bool) -> Candidate {
         Candidate {
             name: name.to_owned(),
             target: "a".repeat(40),

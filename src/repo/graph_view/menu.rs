@@ -18,6 +18,7 @@ use crate::repo::commit_actions::revert_action;
 use crate::repo::conflict_check::Op;
 use crate::repo::ghost::{GhostOp, offer};
 use crate::repo::operations::{expect_ref_at, expect_symref};
+use crate::repo::rewrite::RewriteAct;
 use crate::repo::{
     Action, Dialog, RepoTab, Undo, WIP_HASH, fast_forward_action, merge_action, ops, rebase_action,
 };
@@ -37,7 +38,7 @@ fn apply_patch_item(ui: &mut Ui, idle: bool, acts: &mut Vec<Action>) {
         .on_hover_text(crate::i18n::text(super::APPLY_PATCH_TIP))
         .clicked()
     {
-        acts.push(Action::ApplyPatch);
+        acts.push(Action::Rewrite(RewriteAct::ApplyPatch));
     }
 }
 
@@ -240,10 +241,10 @@ impl RepoTab {
                     .on_hover_text(crate::i18n::text("repo-core-2629"))
                     .clicked()
                 {
-                    acts.push(Action::SavePatch {
+                    acts.push(Action::Rewrite(RewriteAct::SavePatch {
                         hash: hash.clone(),
                         summary: summary.clone(),
-                    });
+                    }));
                 }
                 if is_head {
                     apply_patch_item(ui, idle, acts);

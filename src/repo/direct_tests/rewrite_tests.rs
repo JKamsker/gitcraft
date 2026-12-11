@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::super::{Msg, RepoTab, rebase};
 use crate::git;
+use crate::repo::rewrite::RewriteAct;
 
 #[test]
 fn recording_interactive_approval_rejects_same_head_branch_and_todo_changes() -> Result<(), String>
@@ -272,7 +273,7 @@ fn esc_in_a_message_does_not_close_the_rebase_editor() {
         let mut out = ctx.run_ui(input, |ui| tab.shortcuts(ui.ctx(), &mut acts));
         out.textures_delta.clear();
         acts.iter()
-            .any(|a| matches!(a, super::super::Action::CloseRebase))
+            .any(|a| matches!(a, super::super::Action::Rewrite(RewriteAct::CloseRebase)))
     };
     if let Some(e) = tab.rebase.as_mut() {
         e.typing = true;

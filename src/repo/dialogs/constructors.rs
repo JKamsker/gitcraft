@@ -192,7 +192,7 @@ impl Dialog {
             base_label: format!("HEAD ({})", base.get(..8).unwrap_or(base)),
             focus: true,
         };
-        dialog.suggest_path();
+        dialog.suggest_path(&worktree_branch::Branches::default());
         dialog
     }
 

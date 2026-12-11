@@ -6,6 +6,7 @@ use super::prose::{self, Part};
 use super::prose_view::{Item, layout};
 use super::words::{self, Change};
 use super::*;
+use crate::repo::diff::DiffAct;
 use crate::repo::diff::{Kind, parse};
 
 fn sides(old: &str, new: &str) -> Sides {
@@ -270,10 +271,10 @@ fn the_prose_view_shows_changes_and_goes_back_to_the_line() {
     harness.run();
     assert!(acts.borrow().iter().any(|a| matches!(
         a,
-        Action::DiffGoToLine {
+        Action::Diff(DiffAct::GoToLine {
             old: None,
             new: Some(5)
-        }
+        })
     )));
 }
 

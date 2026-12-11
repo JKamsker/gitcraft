@@ -159,7 +159,9 @@ impl RepoTab {
         self.work_pending = read;
         let path = self.path.clone();
         let asked = std::time::Instant::now();
-        spawn(&self.tx, ctx, move || {
+        // A read lost before it ran answers as a failed one, so it doesn't stay pending.
+        let failed = move |error| Msg::Status(read, Err(error));
+        crate::repo::messages::spawn_or(&self.tx, ctx, failed, move || {
             let _scope = crate::timing::scope(format!("status#{read}"));
             crate::timing::step("waited for a worker", asked);
             Msg::Status(read, git::status(&path))

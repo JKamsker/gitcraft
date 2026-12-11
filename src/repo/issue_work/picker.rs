@@ -73,6 +73,11 @@ impl Picker {
         self.issues = Some(result);
     }
 
+    /// The forge hasn't answered yet.
+    pub(super) fn waiting(&self) -> bool {
+        self.issues.is_none()
+    }
+
     fn list(&self) -> &[Issue] {
         match &self.issues {
             Some(Ok(list)) => list,

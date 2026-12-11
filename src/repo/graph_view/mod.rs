@@ -101,6 +101,7 @@ impl RepoTab {
         badges.retain(|b| {
             b.kind != BadgeKind::Branch || b.head || self.visibility.shows(&b.full_ref)
         });
+        self.fold_upstreams(&mut badges);
         if let Some(compare) = &self.compare {
             let focused = match badges.iter().position(|badge| {
                 badge.kind == BadgeKind::Branch
@@ -125,6 +126,41 @@ impl RepoTab {
             badges.insert(0, focused);
         }
         badges
+    }
+
+    /// A pushed branch is one pill: its upstream at the same commit puts a cloud on the local
+    /// branch's pill instead of a pill of its own. A comparison's focused ref stays its own.
+    fn fold_upstreams(&self, badges: &mut Vec<Badge>) {
+        let focused = self.compare.as_ref().and_then(|c| c.target.as_deref());
+        let mut i = 0;
+        while i < badges.len() {
+            let b = &badges[i];
+            let local = b
+                .full_ref
+                .strip_prefix("refs/remotes/")
+                .filter(|_| b.kind == BadgeKind::Branch && !b.local)
+                .filter(|_| focused != Some(b.full_ref.as_str()))
+                .and_then(|upstream| {
+                    self.refs
+                        .local
+                        .iter()
+                        .filter(|l| l.upstream == upstream)
+                        .find_map(|l| {
+                            badges.iter().position(|o| {
+                                o.kind == BadgeKind::Branch && o.local && o.label == l.name
+                            })
+                        })
+                });
+            let Some(j) = local else {
+                i += 1;
+                continue;
+            };
+            let remote = badges.remove(i);
+            let j = if j > i { j - 1 } else { j };
+            badges[j].remotes.extend(remote.remotes);
+            badges[j].remotes.sort();
+            badges[j].remotes.dedup();
+        }
     }
 
     /// The graph, or during a ghost run the graph as the operation would leave it (see

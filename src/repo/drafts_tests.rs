@@ -10,6 +10,7 @@ use super::rebase::{self, Step};
 use crate::drafts::{self, RepoDrafts};
 use crate::git;
 use crate::pull_request::DiffSide;
+use crate::repo::rewrite::RewriteAct;
 
 fn restored_tab(path: PathBuf, ctx: &egui::Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred(path, ctx);
@@ -164,7 +165,7 @@ fn a_rebase_list_cancelled_is_not_kept() {
     ));
     save(&tab);
     assert!(on_disk(&dir).rebase.is_some());
-    tab.apply(super::Action::CloseRebase, &ctx);
+    tab.apply(super::Action::Rewrite(RewriteAct::CloseRebase), &ctx);
     save(&tab);
     let left = on_disk(&dir);
     let _ = std::fs::remove_dir_all(&dir);

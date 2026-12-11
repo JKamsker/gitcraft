@@ -1,6 +1,7 @@
 //! Change-wide moved blocks. All inputs are raw, bounded Git patches; no converters or keys.
 use super::*;
 use crate::git::{Area, StatusFile};
+use crate::repo::diff::DiffAct;
 use crate::repo::diff::{self, DiffData, DiffLine, Kind, moved, moved_view};
 use std::{
     path::Path,
@@ -388,10 +389,10 @@ pub(super) fn view(
                 .clicked()
             {
                 acts.push(Action::OpenDiff(l.key.clone()));
-                acts.push(Action::DiffGoToLine {
+                acts.push(Action::Diff(DiffAct::GoToLine {
                     old: (side == 0).then_some(l.line),
                     new: (side == 1).then_some(l.line),
-                });
+                }));
             }
         }
     });

@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 use super::{Act, BULKS, Change, LIMITS, Model, RANGES, State, TOPS, act, label, percent};
 use crate::insights::coupling::{self, Coupling, LeftOut};
 use crate::repo::file_view::FileTab;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::insights::common::{self, Mark};
 use crate::repo::insights::graph;
 use crate::repo::{Action, DiffKey, short};
@@ -288,11 +289,11 @@ pub(super) fn unit_details(ui: &mut Ui, model: &Model, u: usize, acts: &mut Vec<
         &format!("{}: changed in {} commits", unit.name, unit.changes),
     );
     if c.options.depth.is_none() && ui.button("History of the file").clicked() {
-        acts.push(Action::FileView {
+        acts.push(Action::FileView(FileViewAct::Open {
             path: unit.name.clone(),
             rev: Some(model.history.tip.clone()),
             tab: FileTab::History,
-        });
+        }));
     }
     let widths = [320.0, 80.0, 90.0];
     common::table_row(

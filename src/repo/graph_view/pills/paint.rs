@@ -27,6 +27,8 @@ pub(super) struct Marks {
     pub(super) pr: bool,
     /// The build status of its tip.
     pub(super) ci: Option<CheckState>,
+    /// The branch is checked out in another worktree.
+    pub(super) worktree: bool,
 }
 
 /// A ghost run's marks on a pill: a dashed outline where it would go, a line through one it
@@ -90,7 +92,7 @@ pub(super) fn ref_pill(
     let t = Tokens::get(ui.ctx());
     let white = Color32::WHITE;
     let fill = pill_fill(&t, badge, lane);
-    let (mut lead, mut trail) = pill_icons(badge, marks.pr);
+    let (mut lead, mut trail) = pill_icons(badge, marks);
     let font = if badge.head {
         theme::semibold(11.0)
     } else {
@@ -159,8 +161,8 @@ pub(super) fn ref_pill(
     r
 }
 
-/// The icons before and after a pill's label; `pr`: the branch has a pull request.
-pub(super) fn pill_icons(badge: &Badge, pr: bool) -> (Vec<&'static str>, Vec<&'static str>) {
+/// The icons before and after a pill's label, with its `marks`.
+pub(super) fn pill_icons(badge: &Badge, marks: Marks) -> (Vec<&'static str>, Vec<&'static str>) {
     let mut lead = Vec::new();
     let mut trail = Vec::new();
     match badge.kind {
@@ -178,7 +180,10 @@ pub(super) fn pill_icons(badge: &Badge, pr: bool) -> (Vec<&'static str>, Vec<&'s
             if !badge.remotes.is_empty() {
                 trail.push("cloud");
             }
-            if pr {
+            if marks.worktree {
+                trail.push("folder-tree");
+            }
+            if marks.pr {
                 trail.push("git-pull-request");
             }
         }

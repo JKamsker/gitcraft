@@ -257,8 +257,11 @@ impl RepoTab {
         let (plan, done) = (run.plan.clone(), run.done.clone());
         let hosting = run.hosting.clone();
         let repo = self.path.clone();
-        self.then(
+        // A check lost before it ran stops the release with its error, which lets the slot go.
+        self.then_or(
             ctx,
+            false,
+            Some,
             move || {
                 still_there(&repo, &plan, &done)
                     .or_else(|| release::preflight(&repo, &plan, hosting.as_ref()).err())

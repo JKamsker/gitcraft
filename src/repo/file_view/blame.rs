@@ -6,6 +6,7 @@ use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use super::error;
 use crate::git::{self, BlameLine};
+use crate::repo::file_view::FileViewAct;
 use crate::repo::find::{self, Layout, Seen, Source, SourceKey};
 use crate::repo::highlight::{self, Spans};
 use crate::repo::{Action, RepoTab, file_text};
@@ -209,7 +210,7 @@ impl RepoTab {
                         ],
                     ));
                     if gutter_resp.clicked() {
-                        acts.push(Action::CloseFileView);
+                        acts.push(Action::FileView(FileViewAct::Close));
                         acts.push(Action::SelectHash(line.hash.clone()));
                     }
                 }

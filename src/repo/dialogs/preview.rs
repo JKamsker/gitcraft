@@ -71,7 +71,11 @@ impl RepoTab {
             } else {
                 self.worktree_root.clone()
             };
-            dialog.suggest_path();
+            dialog.suggest_path(&super::worktree_branch::Branches::new(
+                &self.refs,
+                &self.worktrees,
+                &self.remotes,
+            ));
         }
         if let Dialog::Confirm { preview, .. } = &mut dialog {
             self.read_preview(preview, ctx);

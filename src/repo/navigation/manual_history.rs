@@ -1,5 +1,6 @@
 //! Manual navigation setup is passive even when first-file details are already ready.
 use super::*;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::{Msg, messages};
 use std::sync::Arc;
 
@@ -98,11 +99,11 @@ fn manual_case(saved: bool, same_row: bool, first: &str, readiness: Readiness) {
         assert_eq!(tab.current_view(), Some(diff_at(key.clone(), Some(&head))));
         act(
             &mut tab,
-            Action::FileView {
+            Action::FileView(FileViewAct::Open {
                 path: FILE.into(),
                 rev: Some(head.clone()),
                 tab: FileTab::History,
-            },
+            }),
             &ctx,
         );
         if matches!(readiness, Readiness::AfterFile) {

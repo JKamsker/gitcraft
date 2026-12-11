@@ -169,7 +169,9 @@ impl RepoTab {
         };
         view.algorithm = opts.algorithm;
         let dark = Tokens::get(ctx).dark();
-        spawn(&self.tx, ctx, move || {
+        // A read lost before it ran answers as a failed one: the diff says so, not waits.
+        let failed = move |error| Msg::Diff(request, Err(error));
+        crate::repo::messages::spawn_or(&self.tx, ctx, failed, move || {
             let _scope = crate::timing::scope(format!("diff#{request}"));
             crate::timing::step("waited for a worker", asked);
             let started = std::time::Instant::now();

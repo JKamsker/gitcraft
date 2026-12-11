@@ -18,6 +18,21 @@ impl RepoTab {
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
+        self.then_or_on(None, ctx, mutation, failed, work, then);
+    }
+
+    /// [`Self::then_or`] on `tx` when it is given (the forge's sender, say), else on the
+    /// tab's own channel.
+    pub(in crate::repo) fn then_or_on<T: Send + 'static>(
+        &self,
+        tx: Option<JobSender>,
+        ctx: &egui::Context,
+        mutation: bool,
+        failed: impl FnOnce(String) -> T + Send + 'static,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        let tx = tx.unwrap_or_else(|| self.tx.clone());
         let then = std::sync::Arc::new(std::sync::Mutex::new(Some(then)));
         let failure_then = std::sync::Arc::clone(&then);
         let failure = move |error| {
@@ -45,13 +60,15 @@ impl RepoTab {
             }))
         };
         if mutation {
-            spawn_mutation(&self.tx, ctx, failure, job);
+            spawn_mutation(&tx, ctx, failure, job);
         } else {
-            spawn_or(&self.tx, ctx, failure, job);
+            spawn_or(&tx, ctx, failure, job);
         }
     }
 
-    /// Runs `work` in the background, then `then` with what it gave, on the UI thread.
+    /// Runs `work` in the background, then `then` with what it gave, on the UI thread. A job
+    /// lost before it answered only says so on the status line, and `then` never runs: work
+    /// whose `then` lets go of a flag goes through [`Self::then_or`].
     pub(in crate::repo) fn then<T: Send + 'static>(
         &self,
         ctx: &egui::Context,

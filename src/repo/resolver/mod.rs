@@ -124,6 +124,8 @@ pub(crate) struct ResolverState {
     reading_parked: bool,
     /// The list changed (or was asked for) while it was read: that read is stale.
     read_parked_again: bool,
+    /// The incomplete put-aside reservations last reported (see `parking/incomplete.rs`).
+    incomplete_reported: Vec<String>,
     /// The row to select and scroll to once the graph has it: the merge just put aside, or
     /// the changes of the one just brought back. Given up on after [`REVEAL_WITHIN`].
     reveal: Option<(Reveal, Instant)>,
@@ -276,8 +278,11 @@ impl RepoTab {
         if put_aside {
             self.busy_op = Some(PUTTING_ASIDE.to_owned());
         }
-        self.then(
+        // Lost before it ran, it failed: the card says so, and the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || prepare(&repo, &files, engine, &for_id, put_aside),
             move |tab, prepared, ctx| {
                 tab.resolver_prepared(&id, prepared, ctx);

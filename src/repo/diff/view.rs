@@ -18,6 +18,7 @@ use crate::forge::links::Target;
 use crate::git::{Area, StatusFile};
 use crate::icons;
 use crate::pull_request::DiffSide;
+use crate::repo::diff::DiffAct;
 use crate::repo::find;
 use crate::repo::popout::{self, Panel};
 use crate::repo::pr_review::{self, PrDraft};
@@ -57,7 +58,7 @@ impl RepoTab {
             // The choice for its file type changed elsewhere (another tab, the settings).
             let algorithm = super::algorithm_for(&settings, view.key.path());
             if view.algorithm != algorithm {
-                acts.push(Action::SetDiffAlgorithm(algorithm));
+                acts.push(Action::Diff(DiffAct::Algorithm(algorithm)));
             }
         }
         let Some(view) = &self.diff else { return };
@@ -131,7 +132,7 @@ impl RepoTab {
                 _ => None,
             };
             if folding::folded_diff(ui, &path, data, reason) {
-                acts.push(Action::UnfoldDiff);
+                acts.push(Action::Diff(DiffAct::ShowFolded));
             }
             return;
         }
@@ -172,7 +173,7 @@ impl RepoTab {
                 super::context::unfold_to(ctx, line, old, 3).map(|f| (f, (old, line)))
             });
             if let Some(((gap, how), mark)) = folded {
-                acts.push(Action::DiffUnfold { gap, how });
+                acts.push(Action::Diff(DiffAct::Unfold { gap, how }));
                 auto_opened = Some(mark);
             }
         }
@@ -245,7 +246,7 @@ mod ready;
 use ready::{line_comment_panel, ready_data};
 
 mod controls;
-use controls::{change_steps, lines_chip, sides, view_options, wrap_control};
+use controls::{change_steps, lines_chip, sides, syntax_control, view_options, wrap_control};
 
 mod header;
 

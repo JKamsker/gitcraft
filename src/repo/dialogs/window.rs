@@ -50,7 +50,7 @@ impl RepoTab {
         let local = &self.refs.local;
         let work = &self.work;
         let staged_support = &self.stash_picks.staged;
-        let worktrees = &self.worktrees;
+        let (refs, worktrees, remotes) = (&self.refs, &self.worktrees, &self.remotes);
         let idle = self.busy_op.is_none();
         // What a new branch's undo checks out again.
         let previous = self
@@ -169,23 +169,20 @@ impl RepoTab {
                     base_label,
                     focus,
                     ..
-                } => {
-                    let free = worktree::free_branches(local, worktrees);
-                    worktree::add_worktree(
-                        ui,
-                        repo,
-                        root,
-                        enter,
-                        &free,
-                        path,
-                        path_edited,
-                        new_branch,
-                        branch,
-                        new_name,
-                        (base, base_label),
-                        focus,
-                    )
-                }
+                } => worktree::add_worktree(
+                    ui,
+                    repo,
+                    root,
+                    enter,
+                    &worktree_branch::Branches::new(refs, worktrees, remotes),
+                    path,
+                    path_edited,
+                    new_branch,
+                    branch,
+                    new_name,
+                    (base, base_label),
+                    focus,
+                ),
                 Dialog::Stash(d) => stash::stash(ui, d, work, staged_support),
                 Dialog::Tag {
                     at,

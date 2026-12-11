@@ -26,11 +26,17 @@ impl RepoTab {
             return;
         };
         let repo = prepared.path.clone();
-        self.here_or_later(
-            ctx,
-            move || git::save_patch_for(&repo, &patch),
-            move |tab, saved, ctx| tab.picked_prepared(prepared, saved, ctx),
-        );
+        let save = move || git::save_patch_for(&repo, &patch);
+        let then = move |tab: &mut RepoTab, saved, ctx: &egui::Context| {
+            tab.picked_prepared(prepared, saved, ctx);
+        };
+        if crate::remote::is_remote(&self.path) {
+            // A save lost before it ran fails, which lets the slot go.
+            self.then_or(ctx, false, Err, save, then);
+        } else {
+            let saved = save();
+            then(self, saved, ctx);
+        }
     }
 
     /// Capture the displayed patch and its ownership before starting any asynchronous write.

@@ -1,6 +1,8 @@
 //! Specialized diff presentations keep their loading/error/search behavior together.
 use super::*;
+use crate::repo::diff::DiffAct;
 use crate::repo::diff::encrypted;
+use crate::repo::file_view::FileViewAct;
 
 impl RepoTab {
     /// Structural errors explain the fallback, then allow ordinary diff rows below.
@@ -129,11 +131,11 @@ impl RepoTab {
         )
         .and_then(pick)
         {
-            acts.push(Action::LineHistory {
+            acts.push(Action::FileView(FileViewAct::LineHistory {
                 path: p.path,
                 at: p.at,
                 range: p.range,
-            });
+            }));
         }
     }
 
@@ -208,11 +210,11 @@ impl RepoTab {
                         }
                     });
                 if encoding != view.encrypted.json_encoding {
-                    acts.push(Action::DiffDecryptedEncoding(encoding));
+                    acts.push(Action::Diff(DiffAct::DecryptedEncoding(encoding)));
                 }
                 if view.encrypted.enabled {
                     if ui.button(crate::i18n::text("repo-core-2347")).clicked() {
-                        acts.push(Action::DiffDecrypted(false));
+                        acts.push(Action::Diff(DiffAct::Decrypted(false)));
                     }
                 } else if ui
                     .add_enabled(
@@ -222,7 +224,7 @@ impl RepoTab {
                     .on_hover_text(crate::i18n::text("repo-core-2349"))
                     .clicked()
                 {
-                    acts.push(Action::DiffDecrypted(true));
+                    acts.push(Action::Diff(DiffAct::Decrypted(true)));
                 }
             });
         }
