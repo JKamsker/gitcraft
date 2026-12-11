@@ -129,9 +129,14 @@ const BATCH: usize = 150;
 /// which changes nothing, must go through (git refuses it, as it refuses `-D`, for a branch
 /// checked out, rebased or bisected in any worktree); and every remote's push must go through
 /// as a dry run (each remote branch where it was last fetched). Then the remote branches go,
-/// one atomic push per remote, then the branches here with `-D`: the chosen ones may be
-/// squash-merged or stale, which `-d` refuses. Undo pushes the remote ones back, makes the
-/// branches again and has them track what they tracked.
+/// one atomic push per batch of at most `BATCH` branches of a remote, then the branches here
+/// with `-D`: the chosen ones may be squash-merged or stale, which `-d` refuses. Undo pushes
+/// the remote ones back, makes the branches again and has them track what they tracked.
+///
+/// Every dry run is checked before the first real push, but the batches are not atomic
+/// together: a later push can still fail (a branch moved after its dry run, or a network
+/// error) after an earlier batch was deleted on the remote. The failed operation then has no
+/// undo; the branches here still exist, since `-D` runs last, and can be pushed back by hand.
 pub(in crate::repo) fn delete_many(
     chosen: &[&Candidate],
     on_remote: bool,
