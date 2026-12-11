@@ -94,6 +94,8 @@ pub(crate) enum Action {
     LocalCi(super::local_ci::Act),
     Email(super::email::Act),
     Devcontainer(super::devcontainer::Act),
+    /// Something asked of a branch's task context (its next step, commands and pins).
+    TaskContext(super::worktree_tab::TaskAct),
     /// Something done in the reflog view (opening it on a reflog, or on the lost commits).
     Reflog(reflog::ReflogAct),
     CloseReflog,

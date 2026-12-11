@@ -141,6 +141,7 @@ impl RepoTab {
             local_ci: Default::default(),
             email: Default::default(),
             devcontainer: Default::default(),
+            task_context: Default::default(),
             reflog: None,
             versions: Default::default(),
             doctor: None,

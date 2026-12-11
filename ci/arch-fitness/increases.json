@@ -479,5 +479,21 @@
     "reason": "Merging dev into #274 combines independent increments: dev's #173 item 8 (diff coverage, insights 337 -> 340) and #203/#173 coordinator references (repo-core 614 -> 617) with #173 item 9's deploy_markers::State field (+1 each). Both original declarations are kept unchanged; this records the combined budgets.",
     "owner": "@JKamsker",
     "remediation": "As in 173-graph-deployment-markers-state and 173-graph-deployment-markers-field: hold feature tab state behind one coordinator interface and ratchet the budgets."
+  },
+  "173-task-context-state": {
+    "changes": [
+      "budget/worktrees/exported=72"
+    ],
+    "reason": "Issue #173 item 12 adds a branch's task context to the worktrees domain (repo::worktree_tab::task_context). Three items cross its boundary because other domains need them: the RepoTab field type (worktree_tab::TaskContext), its typed action (TaskAct, nested in the root Action like #275), and the switcher's Pick, which tells the tab strip (app) whether a worktree or the task context was picked. Its store, freshness check, view and the rest stay private to the feature.",
+    "owner": "@JKamsker",
+    "remediation": "Hold feature tab state and actions behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budget."
+  },
+  "173-task-context-coordinator": {
+    "changes": [
+      "budget/repo-core/symbols=620"
+    ],
+    "reason": "Issue #173 item 12 adds two coordinator references: the RepoTab field type worktree_tab::TaskContext and the root Action variant's TaskAct (one route in the dispatcher). No new domain edge or cross-feature RepoTab mutation is introduced; the sidebar's branch menu reaches the feature through a RepoTab method.",
+    "owner": "@JKamsker",
+    "remediation": "Reduce coordinator symbol dependencies as RepoTab composition is decomposed and ratchet the budget."
   }
 }

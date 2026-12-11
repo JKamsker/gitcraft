@@ -153,5 +153,10 @@ impl App {
         if actions.close_worktree {
             self.close_worktree = true;
         }
+        if actions.task_context
+            && let Some(Tab::Repo(r)) = self.tabs.get_mut(self.active)
+        {
+            r.ask_task_context();
+        }
     }
 }

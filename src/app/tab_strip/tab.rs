@@ -283,13 +283,19 @@ fn active_chip(
         .style(theme::menu_style)
         .width(worktree_tab::SWITCHER_W)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    popup.show(|ui| {
-        let picked = worktree_tab::switcher(ui, r, env.switcher_query, env.switcher_focus);
-        if picked.is_some() {
-            env.actions.switch_to = picked;
-            ui.close();
-        }
-    });
+    popup.show(
+        |ui| match worktree_tab::switcher(ui, r, env.switcher_query, env.switcher_focus) {
+            Some(worktree_tab::Pick::Worktree(path)) => {
+                env.actions.switch_to = Some(path);
+                ui.close();
+            }
+            Some(worktree_tab::Pick::TaskContext) => {
+                env.actions.task_context = true;
+                ui.close();
+            }
+            None => {}
+        },
+    );
     c.on_hover_text(crate::i18n::message(
         "interaction-tabs-switch-tip",
         &[("worktree", chip.full_name.as_str().into())],
