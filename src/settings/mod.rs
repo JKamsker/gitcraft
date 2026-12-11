@@ -492,4 +492,8 @@ fn indented_note(ui: &mut Ui, text: impl Into<String>) {
 }
 
 #[cfg(test)]
+mod defaults_tests;
+#[cfg(test)]
+mod persistence_tests;
+#[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ use eframe::Storage as _;
 use std::collections::HashMap;
 
 #[derive(Default)]
-struct Memory(HashMap<String, String>);
+pub(super) struct Memory(HashMap<String, String>);
 
 impl eframe::Storage for Memory {
     fn get_string(&self, key: &str) -> Option<String> {
