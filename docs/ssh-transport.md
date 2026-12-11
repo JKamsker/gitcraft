@@ -87,12 +87,15 @@ with connection fallback in
 Unit tests cover private permissions/instance isolation, context invalidation, Included
 configuration, relative identities, implicit certificates, explicit user settings, final-pass
 settings, passwd-home compatibility, conservative fallbacks, socket length and startup-gate
-concurrency/failure release. They use `ssh -G` to compare real OpenSSH configuration results
-without making network connections.
+concurrency/failure release. They need no OpenSSH installed. The tests that use `ssh -G` to
+compare real OpenSSH configuration results (without making network connections), and the
+profile-SSH and signing tests that need real `ssh` or `ssh-keygen`, are ignored in the ordinary
+suite; unit tests check gitcraft's own command lines against stand-in programs instead.
 
-`ci/test-ssh-transport.py` starts a disposable real `sshd` with ephemeral Ed25519 host/client
-keys, a pinned isolated known-hosts file and `MaxSessions 10`; it never modifies `~/.ssh`.
-The opt-in integration test verifies:
+`ci/test-ssh-transport.py` first runs those real-OpenSSH client tests (its `CLIENT_TESTS`) and
+fails unless all of them pass. It then starts a disposable real `sshd` with ephemeral Ed25519
+host/client keys, a pinned isolated known-hosts file and `MaxSessions 10`; it never modifies
+`~/.ssh`. The opt-in integration test verifies:
 
 - Six simultaneous pooled shells and streaming commands report the same `SSH_CONNECTION`.
 - Independent commands execute concurrently.

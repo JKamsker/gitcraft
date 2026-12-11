@@ -114,7 +114,7 @@ pub(super) fn ssh_command(key: &str) -> Command {
 }
 
 pub(super) fn ssh_command_with_control_path(key: &str, control_path: &str) -> Command {
-    let mut cmd = Command::new("ssh");
+    let mut cmd = Command::new(ssh_program());
     crate::shell_path::apply(&mut cmd);
     // First-value policy is fixed before user config/operands. No other account's
     // authenticated master, agent, certificate or password can replace this key.
@@ -141,6 +141,33 @@ pub(super) fn ssh_command_with_control_path(key: &str, control_path: &str) -> Co
         key,
     ]);
     cmd
+}
+
+/// The OpenSSH client: `ssh` from the PATH, or a test's stand-in on this thread.
+fn ssh_program() -> std::ffi::OsString {
+    #[cfg(test)]
+    if let Some(fake) = FAKE_SSH.with(|f| f.borrow().clone()) {
+        return fake.into_os_string();
+    }
+    "ssh".into()
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAKE_SSH: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// Runs `body` with `program` started in place of `ssh` on this thread.
+#[cfg(test)]
+pub(super) fn with_fake_ssh<T>(program: &Path, body: impl FnOnce() -> T) -> T {
+    struct Restore(Option<PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            FAKE_SSH.with(|f| f.replace(self.0.take()));
+        }
+    }
+    let _restore = Restore(FAKE_SSH.with(|f| f.replace(Some(program.to_owned()))));
+    body()
 }
 
 pub fn ssh_helper() -> Option<i32> {

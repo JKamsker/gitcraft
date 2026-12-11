@@ -47,13 +47,29 @@ fn ssh_key_and_host_helpers_round_trip_through_git_config() -> Result<(), String
     Ok(())
 }
 
+/// Git's own command line only: what OpenSSH makes of it is checked by the next test.
 #[cfg(unix)]
 #[test]
 fn selected_openssh_profile_overrides_inherited_putty_variant_and_keeps_nondefault_port()
 -> Result<(), String> {
+    profile_variant_round_trip(false)
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs real OpenSSH: ci/test-ssh-transport.py runs it"]
+fn real_openssh_reads_the_selected_profiles_nondefault_port() -> Result<(), String> {
+    profile_variant_round_trip(true)
+}
+
+/// Git, with the profile's config, runs a recording transport for each inherited Plink-like
+/// variant; with `openssh`, the transport also asks real OpenSSH (`ssh -G`, which never
+/// connects) what Git's arguments mean.
+#[cfg(unix)]
+fn profile_variant_round_trip(openssh: bool) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join(format!(
-        "gitcraft-profile-ssh-variant-{}",
+        "gitcraft-profile-ssh-variant-{}-{openssh}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -72,13 +88,20 @@ fn selected_openssh_profile_overrides_inherited_putty_variant_and_keeps_nondefau
     let recorder = dir.join("record-ssh");
     let args_file = dir.join("args");
     let effective = dir.join("effective");
-    // This transport only records Git's arguments and asks real OpenSSH to parse them.
-    // -G never connects, and stdout is kept away from Git's protocol parser.
+    // This transport records Git's arguments and, with `openssh`, asks real OpenSSH to parse
+    // them. -G never connects, and stdout is kept away from Git's protocol parser.
+    let parse = if openssh {
+        format!(
+            "ssh -F /dev/null -G -o IdentitiesOnly=yes -i {} \"$@\" > {} 2>/dev/null\n",
+            crate::connections::shell_quote(&key.to_string_lossy()),
+            crate::connections::shell_quote(&effective.to_string_lossy())
+        )
+    } else {
+        String::new()
+    };
     let script = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\nssh -F /dev/null -G -o IdentitiesOnly=yes -i {} \"$@\" > {} 2>/dev/null\ncase \" $* \" in *' -G '*) exit 0;; esac\nexit 1\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n{parse}case \" $* \" in *' -G '*) exit 0;; esac\nexit 1\n",
         crate::connections::shell_quote(&args_file.to_string_lossy()),
-        crate::connections::shell_quote(&key.to_string_lossy()),
-        crate::connections::shell_quote(&effective.to_string_lossy())
     );
     std::fs::write(&recorder, script).map_err(|e| e.to_string())?;
     std::fs::set_permissions(&recorder, std::fs::Permissions::from_mode(0o755))
@@ -119,11 +142,13 @@ fn selected_openssh_profile_overrides_inherited_putty_variant_and_keeps_nondefau
             "{variant}: {args}"
         );
         assert!(!args.lines().any(|arg| arg == "-P"), "{variant}: {args}");
-        let parsed = std::fs::read_to_string(&effective).map_err(|e| e.to_string())?;
-        assert!(
-            parsed.lines().any(|line| line == "port 2222"),
-            "{variant}: {parsed}"
-        );
+        if openssh {
+            let parsed = std::fs::read_to_string(&effective).map_err(|e| e.to_string())?;
+            assert!(
+                parsed.lines().any(|line| line == "port 2222"),
+                "{variant}: {parsed}"
+            );
+        }
     }
     // A local command alone must retain Git's Plink basename detection; requiring
     // users to add a second local ssh.variant setting would break existing repos.

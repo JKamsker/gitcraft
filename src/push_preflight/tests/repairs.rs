@@ -85,24 +85,18 @@ fn unsigned_repair_uses_only_a_fixture_signing_key_and_then_passes_the_presence_
     let f = Fixture::new()?;
     f.commit("next", "next", "Next")?;
     let key = f.root.join("fixture-key");
-    let out = std::process::Command::new("ssh-keygen")
-        .args([
-            "-q",
-            "-t",
-            "ed25519",
-            "-N",
-            "",
-            "-f",
-            &key.to_string_lossy(),
-        ])
-        .env_remove("SSH_AUTH_SOCK")
-        .output()
-        .map_err(|e| e.to_string())?;
-    assert!(out.status.success());
+    std::fs::write(&key, "fixture key, never read\n").map_err(|e| e.to_string())?;
+    // Git signs through `gpg.ssh.program -Y sign -n git -f <key> <file>` and reads
+    // `<file>.sig`: this signer records its arguments and writes a stand-in signature, so
+    // no ssh-keygen (or agent) is needed for the presence check.
+    let calls = f.root.join("signer-calls");
     let wrapper = f.root.join("fixture-signer");
     std::fs::write(
         &wrapper,
-        "#!/bin/sh\nunset SSH_AUTH_SOCK\nexec ssh-keygen \"$@\"\n",
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> {}\nfor file; do :; done\nprintf -- '-----BEGIN SSH SIGNATURE-----\\nZml4dHVyZQ==\\n-----END SSH SIGNATURE-----\\n' > \"$file.sig\"\n",
+            crate::connections::shell_quote(&calls.to_string_lossy())
+        ),
     )
     .map_err(|e| e.to_string())?;
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700))
@@ -119,5 +113,10 @@ fn unsigned_repair_uses_only_a_fixture_signing_key_and_then_passes_the_presence_
     let after = f.plan(profile)?;
     assert!(after.commits.iter().all(|c| c.signed));
     assert!(!after.findings.iter().any(|i| i.kind == Kind::Signature));
+    let calls = std::fs::read_to_string(&calls).map_err(|e| e.to_string())?;
+    let key = key.to_string_lossy();
+    let signed = calls.matches("-Y\nsign\n").count();
+    assert!(signed > 0, "{calls}");
+    assert_eq!(calls.matches(&format!("\n-f\n{key}\n")).count(), signed, "{calls}");
     Ok(())
 }
