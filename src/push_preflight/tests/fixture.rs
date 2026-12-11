@@ -32,13 +32,17 @@ impl Fixture {
         git::run(
             None,
             &["init", "--bare", "-q", &f.receiver.to_string_lossy()],
-        )?;
+        )
+        .map_err(|e| format!("git init --bare: {e}"))?;
         f.git(&["remote", "add", "origin", &f.receiver.to_string_lossy()])?;
         f.git(&["push", "-qu", "origin", "main"])?;
         Ok(f)
     }
+    /// A failure names the command, so a test's error says which step went wrong.
     pub(crate) fn git(&self, args: &[&str]) -> Result<String, String> {
-        git::run(Some(&self.repo), args).map(|s| s.trim_end().to_owned())
+        git::run(Some(&self.repo), args)
+            .map(|s| s.trim_end().to_owned())
+            .map_err(|e| format!("git {args:?}: {e}"))
     }
     pub(crate) fn commit(&self, path: &str, text: &str, message: &str) -> Result<String, String> {
         std::fs::write(self.repo.join(path), text).map_err(|e| e.to_string())?;
