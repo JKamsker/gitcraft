@@ -12,7 +12,13 @@ macro_rules! assert_every_field_differs {
     ($changed:expr, $fresh:expr; $($f:ident),* $(,)?) => {{
         let Settings { $($f),* } = $changed;
         let fresh = $fresh;
-        $( assert_ne!($f, fresh.$f, stringify!($f)); )*
+        let differs = [$((stringify!($f), $f != fresh.$f)),*];
+        let unchanged: Vec<&str> = differs
+            .iter()
+            .filter(|(_, differs)| !differs)
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(unchanged.is_empty(), "left at their defaults: {unchanged:?}");
     }};
 }
 

@@ -10,7 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 macro_rules! assert_fields {
     ($value:expr; $($f:ident: $expected:expr),* $(,)?) => {{
         let Settings { $($f),* } = $value;
-        $( assert_eq!($f, $expected, stringify!($f)); )*
+        let checked = [$((stringify!($f), $f == $expected, format!("{:?}", $f))),*];
+        let changed: Vec<(&str, &String)> = checked
+            .iter()
+            .filter(|(_, same, _)| !same)
+            .map(|(name, _, value)| (*name, value))
+            .collect();
+        assert!(changed.is_empty(), "defaults changed: {changed:?}");
     }};
 }
 
@@ -116,7 +122,7 @@ fn missing_fields_take_their_defaults() -> Result<(), ron::error::SpannedError> 
 /// A file as an older version wrote it: identities under `profiles`, no profiles of today's
 /// kind, legacy column-drag fields, a custom refs width, and a field since removed.
 #[test]
-fn a_file_of_an_older_version_loads_as_it_did() {
+fn a_file_of_an_older_version_loads_as_it_did() -> Result<(), String> {
     let mut storage = Memory::default();
     storage.set_string(
         "app",
@@ -126,9 +132,7 @@ fn a_file_of_an_older_version_loads_as_it_did() {
             .to_owned(),
     );
     let back: Option<Settings> = eframe::get_value(&storage, "app");
-    let Some(mut back) = back else {
-        panic!("an older settings file no longer loads");
-    };
+    let mut back = back.ok_or("an older settings file no longer loads")?;
     back.ensure_profile();
     let expected = Settings {
         ui_scale: 1.1,
@@ -147,4 +151,5 @@ fn a_file_of_an_older_version_loads_as_it_did() {
     // The custom width is kept rather than fitted to the visible refs.
     assert!(!back.fit_visible_refs());
     assert_eq!(back.profile(), UserProfile::default());
+    Ok(())
 }
