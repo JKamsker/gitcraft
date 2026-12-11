@@ -3,6 +3,7 @@
 //! (and the development one, if used), deletes it and pushes it all, as one step shown before it
 //! runs and undone with Ctrl+Z.
 
+mod palette;
 pub(crate) mod plan;
 #[cfg(test)]
 mod tests;

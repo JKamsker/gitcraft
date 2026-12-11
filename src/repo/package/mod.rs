@@ -2,6 +2,7 @@
 //! `npm pack --dry-run` would ship for a package of the repository, those of the project left
 //! out, those that look shipped by accident, and how they differ from the version published.
 
+pub(super) mod palette;
 #[cfg(test)]
 mod tests;
 mod view;
