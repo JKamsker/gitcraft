@@ -247,8 +247,13 @@ hand-written helpers write. `check_plan.py` runs these tests with bare `rustc`.
 Producers convert domain by domain, and the builder only gains the step kinds a
 converted producer builds. Branch deletion is the first domain
 (`src/repo/sidebar/branch_delete/plans.rs`): one branch, one with its remote
-branch, many from cleanup, and their undo and redo. `plans_argv_tests.rs` pins
-the argv those producers saved before they were converted.
+branch, many from cleanup, and their undo and redo. The branch and tag dialogs
+are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and
+switching to it), creating a tag (annotated or not, pushed or not), renaming a
+branch with the stacks based on it, and their undo and redo. The stack's config
+steps (`git::stack::reparent_ops`) pass through `encoded`. In each domain,
+`plans_argv_tests.rs` pins the argv its producers saved before they were
+converted.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their

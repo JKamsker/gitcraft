@@ -1,7 +1,8 @@
 //! What creating or renaming a branch, or creating a tag, runs, and how it is undone and redone.
+//! The steps are typed (`OperationPlan`), and saved as the argv they encode to.
 
 use crate::repo::Undo;
-use crate::repo::operations::expect_ref_at;
+use crate::repo::operations::OperationPlan;
 
 /// What a dialog runs, and how it is undone and redone.
 #[derive(Debug, PartialEq, Eq)]
@@ -12,16 +13,16 @@ pub(super) struct Planned {
 
 /// Creating the branch `name` at `at`, and with `checkout` switching to it from `previous`.
 pub(super) fn create_branch(name: &str, at: &str, checkout: bool, previous: &str) -> Planned {
-    let args: Vec<String> = if checkout {
-        vec!["switch".into(), "-c".into(), name.to_owned(), at.to_owned()]
+    let create = if checkout {
+        OperationPlan::default().git(&["switch", "-c", name, at])
     } else {
-        vec!["branch".into(), name.to_owned(), at.to_owned()]
+        OperationPlan::default().git(&["branch", name, at])
     };
     Planned {
-        ops: vec![args.clone()],
+        ops: create.encode(),
         undo: Undo::Custom {
             undo: create_branch_undo(name, at, checkout, previous),
-            redo: vec![args],
+            redo: create.encode(),
         },
     }
 }
@@ -37,48 +38,37 @@ pub(in crate::repo) fn create_branch_undo(
     previous: &str,
 ) -> Vec<Vec<String>> {
     // Checked first, so that a refused undo hasn't switched the checkout already.
-    let mut undo = vec![expect_ref_at(&format!("refs/heads/{name}"), at)];
+    let mut undo = OperationPlan::default().expect_ref_at(&format!("refs/heads/{name}"), at);
     if checkout && !previous.is_empty() {
         // `--`: `previous` is a branch or a commit, never a file of that name to check out.
-        undo.push(vec![
-            "checkout".to_owned(),
-            previous.to_owned(),
-            "--".to_owned(),
-        ]);
+        undo = undo.git(&["checkout", previous, "--"]);
     }
     // `branch -D` rather than deleting the ref: its upstream and other settings go too (a
     // branch pushed meanwhile would otherwise track that again once made anew under the name),
     // and git refuses while a worktree has it checked out. The check above keeps its commits.
-    undo.push(vec![
-        "branch".to_owned(),
-        "-D".to_owned(),
-        "--".to_owned(),
-        name.to_owned(),
-    ]);
-    undo
+    undo.git(&["branch", "-D", "--", name]).encode()
 }
 
 /// Creating the tag `name` at `at`, annotated with `message` when it has one (trimmed), and
 /// pushed to `push_to` when given.
 pub(super) fn tag(name: &str, at: &str, message: &str, push_to: Option<&str>) -> Planned {
-    let mut create = vec!["tag".to_owned()];
-    if !message.trim().is_empty() {
-        create.extend(["-a".to_owned(), "-m".to_owned(), message.trim().to_owned()]);
-    }
-    create.extend([name.to_owned(), at.to_owned()]);
-    let mut steps = vec![create.clone()];
+    let message = message.trim();
+    let annotate: &[&str] = if message.is_empty() {
+        &[]
+    } else {
+        &["-a", "-m", message]
+    };
+    let create = OperationPlan::default().git(&[&["tag"][..], annotate, &[name, at]].concat());
+    let mut steps = create.clone();
     if let Some(remote) = push_to {
-        steps.push(vec![
-            "push".to_owned(),
-            remote.to_owned(),
-            format!("refs/tags/{name}"),
-        ]);
+        steps = steps.git(&["push", remote, &format!("refs/tags/{name}")]);
     }
+    // Undo and redo leave the remote alone: a pushed tag stays there.
     Planned {
-        ops: steps,
+        ops: steps.encode(),
         undo: Undo::Custom {
-            undo: vec![vec!["tag".to_owned(), "-d".to_owned(), name.to_owned()]],
-            redo: vec![create],
+            undo: OperationPlan::default().git(&["tag", "-d", name]).encode(),
+            redo: create.encode(),
         },
     }
 }
@@ -86,16 +76,17 @@ pub(super) fn tag(name: &str, at: &str, message: &str, push_to: Option<&str>) ->
 /// Renaming the branch `old` to `new`. `children`: the layers of stacks based on it, which
 /// follow it to its new name (and back on undo).
 pub(super) fn rename_branch(old: &str, new: &str, children: &[String]) -> Planned {
+    // The stack's config steps are not built typed yet: kept as they encode them.
     let rename = |from: &str, to: &str| {
-        let mut steps = vec![vec!["branch".into(), "-m".into(), from.into(), to.into()]];
-        steps.extend(crate::git::stack::reparent_ops(children, to));
-        steps
+        OperationPlan::default()
+            .git(&["branch", "-m", from, to])
+            .encoded(crate::git::stack::reparent_ops(children, to))
     };
     Planned {
-        ops: rename(old, new),
+        ops: rename(old, new).encode(),
         undo: Undo::Custom {
-            undo: rename(new, old),
-            redo: rename(old, new),
+            undo: rename(new, old).encode(),
+            redo: rename(old, new).encode(),
         },
     }
 }

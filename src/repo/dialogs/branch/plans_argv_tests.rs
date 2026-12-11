@@ -157,3 +157,40 @@ fn renaming_a_branch_with_stacked_children_saves_the_same_argv() {
         }
     );
 }
+
+/// The step lists of `plan`: what it runs, and its undo and redo.
+fn step_lists(plan: Planned) -> Vec<Vec<Vec<String>>> {
+    match plan.undo {
+        Undo::Custom { undo, redo } => vec![plan.ops, undo, redo],
+        _ => vec![plan.ops],
+    }
+}
+
+/// Every step these plans save reads back as the step it was built as: the guard as the
+/// expectation of the new branch at its commit, every other step as Git, also with operands
+/// that look like markers or options.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::{expected_ref, is_expectation};
+    let children = ["a".to_owned()];
+    let plans = [
+        create_branch("-x", "c1", true, EXPECT),
+        create_branch("feat", "c1", false, "main"),
+        tag("v1", "c1", EXPECT, Some("origin")),
+        tag("-v", "c1", "", None),
+        rename_branch("old", EXPECT, &children),
+    ];
+    let mut guards = Vec::new();
+    for steps in plans.into_iter().flat_map(step_lists) {
+        for step in &steps {
+            match expected_ref(step) {
+                Some(guard) => guards.push(guard.0.to_owned() + "@" + guard.1),
+                None => {
+                    let git = step.first().is_some_and(|word| !word.starts_with('\0'));
+                    assert!(git && !is_expectation(step), "{step:?}");
+                }
+            }
+        }
+    }
+    assert_eq!(guards, ["refs/heads/-x@c1", "refs/heads/feat@c1"]);
+}
