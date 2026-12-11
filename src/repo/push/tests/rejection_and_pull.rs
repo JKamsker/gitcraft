@@ -118,10 +118,7 @@ fn pull_then_push_joins_the_two() -> Result<(), String> {
         run(&w.theirs, &["push", "-q"])?;
         commit(&w.mine, "mine")?;
         let r = push_and_check(&w)?;
-        let steps = [
-            pull_from(mode, &r.target),
-            ops(&[&["push", "--porcelain"]]).remove(0),
-        ];
+        let steps = [pull_from(mode, &r.target), tracked_push_ops()].concat();
         let (result, _) = run_steps(&w.mine, &steps, OpKind::plain(), None);
         assert!(result.is_ok(), "{mode:?}: {result:?}");
         let remote = remote_main(&w);
@@ -141,10 +138,7 @@ fn a_conflicting_pull_pushes_nothing() -> Result<(), String> {
     run(&w.theirs, &["push", "-q"])?;
     commit_file(&w.mine, "mine\n")?;
     let before = remote_main(&w);
-    let steps = [
-        pull_from(PullMode::Merge, &origin("main")),
-        ops(&[&["push", "--porcelain"]]).remove(0),
-    ];
+    let steps = [pull_from(PullMode::Merge, &origin("main")), tracked_push_ops()].concat();
     let (result, _) = run_steps(&w.mine, &steps, OpKind::plain(), None);
     let error = result.err().ok_or("the pull must conflict")?;
     assert!(error.contains("CONFLICT"), "{error}");

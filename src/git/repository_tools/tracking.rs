@@ -130,20 +130,19 @@ pub(crate) fn read(repo: &Path, branch: &str) -> Result<View, String> {
         choices,
     })
 }
-fn step(request: Request) -> Result<Vec<Vec<String>>, String> {
-    Ok(vec![vec![
-        APPLY.into(),
-        serde_json::to_string(&request).map_err(|e| e.to_string())?,
-    ]])
+fn json(request: Request) -> Result<String, String> {
+    serde_json::to_string(&request).map_err(|e| e.to_string())
 }
-#[derive(PartialEq, Eq)]
-pub(crate) struct Plan {
-    pub ops: Vec<Vec<String>>,
-    pub undo: Vec<Vec<String>>,
-    pub redo: Vec<Vec<String>>,
+/// The tracking change a picked upstream makes, and its undo and redo: each the JSON request
+/// [`execute`] applies, which the operation's `[APPLY, json]` step carries (the repo builds it).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Requests {
+    pub apply: String,
+    pub undo: String,
+    pub redo: String,
 }
 impl View {
-    pub fn plan(&self, selected: Option<&str>) -> Result<Plan, String> {
+    pub fn requests(&self, selected: Option<&str>) -> Result<Requests, String> {
         if let Some(why) = &self.saving_blocked {
             return Err(why.clone());
         }
@@ -173,24 +172,20 @@ impl View {
             catalog: config.as_ref().map(|_: &String| self.catalog.clone()),
             config,
         };
-        let apply = step(make(
+        let apply = json(make(
             self.prior.clone(),
             desired.clone(),
             selected.map(str::to_owned),
             Some(self.config.clone()),
         ))?;
-        let undo = step(make(desired.clone(), self.prior.clone(), None, None))?;
-        let redo = step(make(
+        let undo = json(make(desired.clone(), self.prior.clone(), None, None))?;
+        let redo = json(make(
             self.prior.clone(),
             desired,
             selected.map(str::to_owned),
             None,
         ))?;
-        Ok(Plan {
-            ops: apply,
-            undo,
-            redo,
-        })
+        Ok(Requests { apply, undo, redo })
     }
 }
 mod apply;

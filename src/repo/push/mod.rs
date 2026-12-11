@@ -15,7 +15,7 @@ mod porcelain;
 mod tests;
 
 use super::messages::{Msg, spawn_or};
-use super::operations::expect_ref_at;
+use super::operations::OperationPlan;
 use super::pull::PullMode;
 use super::{Dialog, OpKind, Refresh, RepoTab, Undo};
 use crate::git;
@@ -153,8 +153,7 @@ impl RepoTab {
             self.push_flow.banner = Some(Banner::Detached);
             return;
         };
-        if let Some(mut args) = super::forks::plan::renamed_push(self.forks.setup(), &current) {
-            args.insert(1, "--porcelain".to_owned());
+        if let Some(args) = super::forks::plan::renamed_push(self.forks.setup(), &current) {
             let attempt = Attempt {
                 label: label.to_owned(),
                 branch: current,
@@ -163,7 +162,7 @@ impl RepoTab {
                 publish: false,
                 done,
             };
-            self.start_push(attempt, vec![args], ctx);
+            self.start_push(attempt, renamed_push_ops(args), ctx);
             return;
         }
         if self.tracks(&current) {
@@ -175,7 +174,7 @@ impl RepoTab {
                 publish: false,
                 done,
             };
-            self.start_push(attempt, super::ops(&[&["push", "--porcelain"]]), ctx);
+            self.start_push(attempt, tracked_push_ops(), ctx);
             return;
         }
         // A first push: publish it and track the remote one, on the one remote there is, or the
@@ -235,8 +234,7 @@ impl RepoTab {
             publish: true,
             done,
         };
-        let steps = vec![publish_args(branch, remote)];
-        self.start_push(attempt, steps, ctx);
+        self.start_push(attempt, publish_ops(branch, remote), ctx);
     }
 
     fn start_push(&mut self, attempt: Attempt, steps: Vec<Vec<String>>, ctx: &egui::Context) {
@@ -328,7 +326,7 @@ impl RepoTab {
             publish: false,
             done: Some(format!("Sync: {current} pulled and pushed")),
         };
-        self.pull_then(SYNC_PULL, super::ops(&[mode.args()]), push, ctx);
+        self.pull_then(SYNC_PULL, mode.steps(), push, ctx);
     }
 
     /// Pulls (undoably) as `label`, then runs `push`.
@@ -387,7 +385,7 @@ impl RepoTab {
                 if let Some(Banner::Rejected(r)) = self.push_flow.banner.take() {
                     let mode = Settings::get(ctx).pull_mode;
                     let label = format!("Pull {}", r.target.label());
-                    self.pull_steps(&label, vec![pull_from(mode, &r.target)], ctx);
+                    self.pull_steps(&label, pull_from(mode, &r.target), ctx);
                 }
             }
             PushAct::PullThenPush(mode) => {
@@ -400,7 +398,7 @@ impl RepoTab {
                         r.target.label()
                     ));
                     let label = format!("Pull {}", r.target.label());
-                    self.pull_then(&label, vec![pull_from(mode, &r.target)], push, ctx);
+                    self.pull_then(&label, pull_from(mode, &r.target), push, ctx);
                 }
             }
             PushAct::ConfirmForce => {

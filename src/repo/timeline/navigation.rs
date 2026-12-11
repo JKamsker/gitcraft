@@ -193,13 +193,10 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let name = self.free_branch_name(&format!("{branch}-was-{}", crate::repo::short(commit)));
-        let undo = Undo::Custom {
-            undo: crate::repo::ops(&[&["branch", "-D", &name]]),
-            redo: crate::repo::ops(&[&["branch", &name, commit]]),
-        };
+        let (steps, undo) = super::super::plans::branch_at(&name, commit);
         self.run_undoable(
             &format!("Create branch {name}"),
-            crate::repo::ops(&[&["branch", &name, commit]]),
+            steps,
             Refresh::All,
             undo,
             ctx,
