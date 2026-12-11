@@ -198,9 +198,13 @@ impl RepoTab {
                 }
                 self.conflict_saved(path, saved, ctx)
             }
-            Msg::Identity(identity) => {
-                self.identity = identity;
-                self.saved_views.dirty = true;
+            // Older than the identity shown (a later read, or a reload started since, came in
+            // first).
+            Msg::Identity(request, identity) => {
+                if Self::newer(request, &mut self.identity_read) {
+                    self.identity = identity;
+                    self.saved_views.dirty = true;
+                }
             }
             // One asked for before the tab was suspended (or watched again) sends to a channel
             // no longer read: dropped, not kept.
@@ -232,10 +236,13 @@ impl RepoTab {
             Msg::Detail(hash, result) => self.detail_arrived(hash, result),
             Msg::DetailPrefetched(result) => self.detail_prefetched(result),
             Msg::FilesPrefetched(asked, result) => self.files_prefetched(asked, result, ctx),
+            // For an editor asked for before the last one: neither opened nor reported.
+            Msg::RebaseCommits { request, .. } if request != self.rebase_commits_request => {}
             Msg::RebaseCommits {
                 onto,
                 label,
                 result,
+                ..
             } => self.open_rebase(onto, label, result),
             Msg::RewordCommits {
                 hash,

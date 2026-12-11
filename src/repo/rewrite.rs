@@ -166,7 +166,10 @@ impl RepoTab {
     }
 
     /// Reads the commits after `onto`, for the interactive rebase editor.
+    /// Only the last read asked for opens the editor (see `Msg::RebaseCommits`).
     pub(super) fn interactive_rebase(&mut self, onto: String, label: String, ctx: &egui::Context) {
+        self.rebase_commits_request = self.rebase_commits_request.wrapping_add(1);
+        let request = self.rebase_commits_request;
         let path = self.path.clone();
         spawn(&self.tx, ctx, move || {
             // Pinned to the commit it is now: should `onto` (a branch) move while the editor is
@@ -176,6 +179,7 @@ impl RepoTab {
                 Ok(commit) => commit,
                 Err(e) => {
                     return Msg::RebaseCommits {
+                        request,
                         onto,
                         label,
                         result: Err(e),
@@ -184,6 +188,7 @@ impl RepoTab {
             };
             let result = git::rebase_commits(&path, &onto);
             Msg::RebaseCommits {
+                request,
                 onto,
                 label,
                 result,
@@ -426,3 +431,7 @@ fn moved_refs_undo(
 #[cfg(test)]
 #[path = "direct_tests/rewrite_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "direct_tests/rebase_read_tests.rs"]
+mod read_tests;

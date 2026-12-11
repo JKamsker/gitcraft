@@ -27,6 +27,8 @@ impl RepoTab {
         self.load_started = Some(Instant::now());
         self.last_load_started = self.load_started;
         let read = self.next_read();
+        // The identity read here is newer than those asked for so far (see `take_loaded`).
+        let identity_asked = self.identity_requests;
         let forge_generation = self.forge_generation;
         let path = self.path.clone();
         // Keep the pages already loaded.
@@ -104,7 +106,7 @@ impl RepoTab {
                 };
                 let identity = {
                     let path = path.clone();
-                    crate::tasks::read(move || git::identity(&path))?
+                    crate::tasks::read(move || (identity_asked, git::identity(&path)))?
                 };
                 let worktree_root = git::read_worktree_root(&path).map_err(|e| {
                     crate::i18n::message("repo-core-2893", &[("e", e.to_string().into())])
@@ -333,14 +335,18 @@ impl RepoTab {
         }
     }
 
-    /// Re-reads the submodules: the commits they should be at are in the index, which can
-    /// change without any ref moving (`git add` of a submodule, `git submodule add`).
     /// Reads again who commits are made as: the profile's author changed.
     pub fn reload_identity(&mut self, ctx: &egui::Context) {
+        self.identity_requests += 1;
+        let request = self.identity_requests;
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || Msg::Identity(git::identity(&path)));
+        spawn(&self.tx, ctx, move || {
+            Msg::Identity(request, git::identity(&path))
+        });
     }
 
+    /// Re-reads the submodules: the commits they should be at are in the index, which can
+    /// change without any ref moving (`git add` of a submodule, `git submodule add`).
     pub(in crate::repo) fn reload_submodules(&mut self, ctx: &egui::Context) {
         let read = self.next_read();
         let path = self.path.clone();

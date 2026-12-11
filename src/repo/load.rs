@@ -40,7 +40,9 @@ pub(super) struct Loaded {
     /// It keeps files in Git LFS, and git-lfs is installed.
     pub(super) lfs: bool,
     pub(super) practice: Option<crate::practice::Session>,
-    pub(super) identity: Identity,
+    /// Who commits are made as, with how many identity reads were asked for before this
+    /// reload started (see `RepoTab::identity_requests`).
+    pub(super) identity: (u64, Identity),
     /// How many commits were asked for (more exist when that many came back).
     pub(super) requested: usize,
     /// What `history` was logged from.
@@ -208,7 +210,13 @@ impl RepoTab {
             .map(|s| s.hash.clone());
         self.stashes = loaded.stashes;
         self.stash_view = viewed.and_then(|h| self.stashes.iter().position(|s| s.hash == h));
-        self.identity = loaded.identity;
+        // Newer than the identity reads asked for before this reload started, older than
+        // those asked for since.
+        let (asked, identity) = loaded.identity;
+        if asked >= self.identity_read {
+            self.identity_read = asked;
+            self.identity = identity;
+        }
         if Self::newer(loaded.read, &mut self.submodules_read) {
             self.submodules = loaded.submodules;
         }
@@ -337,3 +345,7 @@ impl RepoTab {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests/identity_read_tests.rs"]
+mod identity_read_tests;
