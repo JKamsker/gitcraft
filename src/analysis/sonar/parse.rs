@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use super::super::Failure;
+use super::super::findings::Class;
 use super::super::gate::{Analysis, ServerGate};
 
 /// `major.minor` of `api/server/version` (plain text, e.g. `10.4.1.88267` or `2025.1.0.1`).
@@ -165,4 +166,141 @@ pub(super) fn tasks(body: &str) -> Result<Vec<Task>, Failure> {
         all.push(task(current, true));
     }
     Ok(all)
+}
+
+/// `api/measures/component`: each reported metric with its number. New-code metrics carry
+/// their value in `period.value` (8.1+) or `periods[0].value` (before); others in `value`.
+/// Metrics without a numeric value (none yet, or a JSON-valued one) are left out.
+pub(super) fn measures(body: &str) -> Result<Vec<(String, f64)>, Failure> {
+    let v = json(body)?;
+    let component = v.get("component").ok_or(Failure::Malformed)?;
+    let Some(rows) = component.get("measures").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let value = text(row, "value")
+                .or_else(|| row.get("period").and_then(|p| text(p, "value")))
+                .or_else(|| {
+                    row.get("periods")
+                        .and_then(Value::as_array)
+                        .and_then(|p| p.first())
+                        .and_then(|p| text(p, "value"))
+                })?;
+            let number = value.parse::<f64>().ok().filter(|n| n.is_finite())?;
+            Some((text(row, "metric")?.to_owned(), number))
+        })
+        .collect())
+}
+
+/// One issue of `api/issues/search`, before it is linked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Issue {
+    pub key: String,
+    pub rule: String,
+    pub message: String,
+    pub path: Option<String>,
+    pub line: Option<u32>,
+    pub class: Class,
+    pub status: Option<String>,
+    /// `branch` / `pullRequest` as the server labels the issue (absent for the main branch).
+    pub branch: Option<String>,
+    pub pull_request: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct IssuePage {
+    /// All matching issues the server counted, not just this page.
+    pub total: usize,
+    pub issues: Vec<Issue>,
+}
+
+/// The longest message kept; Sonar's are one sentence.
+const MESSAGE_MAX: usize = 500;
+
+/// `api/issues/search`: one page. `paging.total` since 6.x; top-level `total` before (and
+/// still sent, deprecated). File paths come from the `components` list, falling back to the
+/// component key without the `project:` prefix.
+pub(super) fn issues(body: &str, project: &str) -> Result<IssuePage, Failure> {
+    let v = json(body)?;
+    let total = v
+        .get("paging")
+        .and_then(|p| p.get("total"))
+        .or_else(|| v.get("total"))
+        .and_then(Value::as_u64)
+        .ok_or(Failure::Malformed)?;
+    let paths: std::collections::HashMap<&str, &str> = v
+        .get("components")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|c| Some((text(c, "key")?, text(c, "path")?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let prefix = format!("{project}:");
+    let issues = rows(&v, "issues")?
+        .iter()
+        .map(|row| {
+            let component = text(row, "component");
+            let path = component.and_then(|c| {
+                paths
+                    .get(c)
+                    .copied()
+                    .or_else(|| c.strip_prefix(&prefix))
+                    .map(str::to_owned)
+            });
+            Ok(Issue {
+                key: text(row, "key").ok_or(Failure::Malformed)?.to_owned(),
+                rule: text(row, "rule").unwrap_or_default().to_owned(),
+                message: clean(text(row, "message").unwrap_or_default()),
+                path,
+                line: line(row),
+                class: class(row),
+                status: text(row, "issueStatus")
+                    .or_else(|| text(row, "status"))
+                    .filter(|s| {
+                        s.len() <= 32 && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
+                    })
+                    .map(str::to_owned),
+                branch: text(row, "branch").map(str::to_owned),
+                pull_request: text(row, "pullRequest").map(str::to_owned),
+            })
+        })
+        .collect::<Result<_, Failure>>()?;
+    Ok(IssuePage {
+        total: usize::try_from(total).unwrap_or(usize::MAX),
+        issues,
+    })
+}
+
+fn line(row: &Value) -> Option<u32> {
+    row.get("line")
+        .or_else(|| row.get("textRange").and_then(|r| r.get("startLine")))
+        .and_then(Value::as_u64)
+        .and_then(|l| u32::try_from(l).ok())
+        .filter(|l| *l > 0)
+}
+
+fn class(row: &Value) -> Class {
+    let impacts: Vec<(&str, &str)> = row
+        .get("impacts")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|i| Some((text(i, "softwareQuality")?, text(i, "severity")?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    Class::of(&impacts, text(row, "severity"), text(row, "type"))
+}
+
+/// One line of plain text: control characters become spaces, the length is bounded.
+fn clean(message: &str) -> String {
+    message
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MESSAGE_MAX)
+        .collect()
 }

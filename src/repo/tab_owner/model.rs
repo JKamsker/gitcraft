@@ -23,6 +23,11 @@ pub struct RepoTab {
     pub(in crate::repo) keyboard: std::cell::RefCell<keyboard::State>,
     /// The read the submodules shown come from.
     pub(in crate::repo) submodules_read: u64,
+    /// Numbers the identity reads (`reload_identity`); a reload carries the number reached
+    /// when it started, being newer than those and older than any asked for after.
+    pub(in crate::repo) identity_requests: u64,
+    /// The identity read the identity shown is as new as (see `identity_requests`).
+    pub(in crate::repo) identity_read: u64,
     /// The watcher came while the first read ran, which may have missed changes made before
     /// the watcher was there: check again once it is in.
     pub(in crate::repo) recheck_after_load: bool,
@@ -220,6 +225,9 @@ pub struct RepoTab {
     /// refused push.
     pub(in crate::repo) push_flow: push::PushFlow,
     pub(in crate::repo) plain_rebase_request: u64,
+    /// The last read of commits for the interactive rebase editor: an answer to an earlier
+    /// read opens nothing (see `Msg::RebaseCommits`).
+    pub(in crate::repo) rebase_commits_request: u64,
     pub(in crate::repo) preflight_pending: Option<PendingOp>,
     pub(in crate::repo) preflight_selection: Option<git::repository_tools::routes::PreparedPush>,
     pub(in crate::repo) preflight_after: Option<(String, PendingOp)>,

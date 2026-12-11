@@ -107,8 +107,9 @@ pub(super) enum Msg {
     Loaded(Result<Box<Loaded>, String>),
     /// The submodules, from the read numbered so (see `RepoTab::reads`).
     Submodules(u64, Vec<git::Submodule>),
-    /// Who commits are made as, read again (the profile's author changed).
-    Identity(git::Identity),
+    /// Who commits are made as, read again (the profile's author changed), by the identity
+    /// read numbered so (see `RepoTab::identity_requests`).
+    Identity(u64, git::Identity),
     /// The refs as they are now, to compare with those read (see `RepoTab::recheck`).
     RefsCheck(Result<git::Refs, String>),
     /// What to do on the UI thread with what a background job found (see `RepoTab::then`).
@@ -175,7 +176,10 @@ pub(super) enum Msg {
     FileText(u64, String, Option<String>, Result<FileText, String>),
     /// Every file in the tree of a commit.
     TreeFiles(String, Result<Vec<String>, String>),
+    /// The commits after `onto`, for the interactive rebase editor `request` asked for (see
+    /// `RepoTab::rebase_commits_request`).
     RebaseCommits {
+        request: u64,
         onto: String,
         label: String,
         result: Result<Vec<git::RebaseCommit>, String>,

@@ -53,7 +53,7 @@ stateDiagram-v2
 | Working-tree status | `load_requests::RepoTab::reload_status`, which sends `Msg::Status(read, …)` through `spawn_or` | `RepoTab::work_read: u64` (last applied) and `work_pending: u64` (last asked), from `RepoTab::reads` | Any newer read: a reload, another status read, or a submodule read (all share `reads`) | `handle` drops `Status(read, _)` when `read <= work_read`. `load::RepoTab::status_arrived` applies `Ok` and sets `work_read`. An `Err` only sets `status`. A rejected or panicking read answers with `Err`. | `status_arrived` (for `Ok` and `Err`) and `take_loaded` clear `work_pending` when `read >= work_pending`. | Discard only |
 | Submodules | `load_requests::RepoTab::reload_submodules`, which sends `Msg::Submodules(read, list)` | `RepoTab::submodules_read: u64` | A newer read | `handle` applies the list only when `newer(read, &mut submodules_read)`. | No busy flag | Discard only |
 | Refs check | `load_requests::RepoTab::recheck`, which sends `Msg::RefsCheck` | None | — | `handle` reloads when the refs differ from `RepoTab::refs`. Lateness only causes an extra reload. | — | — |
-| Identity | `load_requests::RepoTab::reload_identity`, which sends `Msg::Identity`; `take_loaded` also sets `identity` | None | — | The last reply to arrive wins, whether it came from `Identity` or `Loaded`. **Uncertain:** whether an out-of-order reply can show an outdated identity in practice. | — | — |
+| Identity | `load_requests::RepoTab::reload_identity`, which sends `Msg::Identity(request, …)`; `take_loaded` also sets `identity` | `RepoTab::identity_read: u64` (last applied), against `RepoTab::identity_requests: u64`, which `reload_identity` advances. A reload carries the number reached when it started (`Loaded::identity`). | A newer `reload_identity`, or a reload started after it | `load_requests::RepoTab::identity_arrived` applies `Identity(request, _)` only when `request > identity_read`. `take_loaded` applies the reload's identity only when its number is `>= identity_read`: the reload started after those reads, and before any later one. | No busy flag | Discard only |
 | Worktree counts | `load_requests::RepoTab::count_worktrees`, which sends `Msg::WorktreeCounts` | Single flight: `RepoTab::counting_worktrees`, with `recount_worktrees` for a follow-up | — | `worktrees_counted` applies counts by path. | `worktrees_counted` clears `counting_worktrees`. The failure continuation sends empty counts. | Discard only |
 | History pages | `load_requests::RepoTab::load_more`, which sends `Msg::More(generation, excluded, page)` | `RepoTab::history_gen: u64`, advanced by `take_loaded`. `log_stream` is keyed by the same generation. | A reload (`take_loaded`). Suspend clears `log_stream`. | `handle` drops a reply whose `generation != history_gen`. A reply whose excluded namespaces no longer match only clears `loading_more` and `log_stream`. `load::RepoTab::more_loaded` skips hashes it already has. | `more_loaded` (current generation) and `take_loaded` clear `loading_more`. | Discard only. The `git log` stream is dropped. |
 | Navigation to a commit not loaded yet | `navigate::target::RepoTab::goto_target` keeps `RepoTab::pending_goto: Option<PendingGoto>` while it pages | The `PendingGoto` value | `retire_navigation_restore`, on a direct selection and on other destination actions; `suspend` | A page that arrives after the user picked something else finds `pending_goto == None` and does not select anything. | — | — |
@@ -72,7 +72,7 @@ stateDiagram-v2
 | Conflict editor (remote) | `diff_navigation::RepoTab::open_diff_of_lines`, which sends `Msg::ConflictOpened(generation, …)` | `RepoTab::conflict_generation: u64`, plus the open diff's path | Another diff opening | `conflict_opened` and `conflict_changed` require the generation, the path and an open conflicted diff. | `ConflictSaved` clears `saving` by path. | Discard only |
 | File history, blame and text | `core_seams::file_navigation` loads through `then_or`; the replies are re-dispatched as `Msg::FileHistory`, `Msg::Blame` and `Msg::FileText` | `FileView::generation` and `blame_generation` (from `file_view::next_generation`), the `FileView::pending` slot tokens, and the probe's `ProbeState::active` and `input_check` | `invalidate_mutable_file_view` (a reload, or a status change seen by the probe), `retire_reads` (suspend), opening another file | `file_view::loading::RepoTab::finish_file_load` requires the slot token and the generation. `handle` then re-checks the generation, path and revision. `finish_file_probe` requires `probe.active == check`. | `finish_file_load` frees the slot and schedules a retry on `tasks::BUSY`. | Discard only |
 | Comparison | `navigate::RepoTab::reload_compare` and `pr_view::select`, which send `Msg::Compare(request, …)` | `Compare::request`, from `RepoTab::compare_requests: u64`, and `RepoTab::pr_selection_request: Option<u64>` | A new comparison. A file-system reload does not replace a pending PR selection. | `handle` applies the reply only when `c.request == request`. | `pr_selection_arrived` clears `pr_selection_request` only for the matching request; a rejected or panicking PR selection answers with `Err` (`forge_then_or`). Suspend clears it, and the reload after resuming reads the comparison again. | Discard only |
-| Interactive rebase editor | `rewrite::RepoTab::interactive_rebase`, which sends `Msg::RebaseCommits` | None | — | For a non-empty `Ok`, `rewrite::RepoTab::open_rebase` closes `diff`, `conflict` and `file_view` and replaces `rebase` (see [Gaps](#gaps)). Running the rebase is guarded separately by `rebase_ready` (the editor id, the branch guard, and `HEAD` unchanged). | — | — |
+| Interactive rebase editor | `rewrite::RepoTab::interactive_rebase`, which sends `Msg::RebaseCommits { request, … }` | `RepoTab::rebase_commits_request: u64`, which `interactive_rebase` advances | A newer `interactive_rebase` | `rewrite::RepoTab::open_rebase` drops a reply (`Ok` or `Err`) whose `request` is not the last asked for. For the current one, a non-empty `Ok` makes it close `diff`, `conflict` and `file_view` and replace `rebase`; an empty list or an `Err` sets `status`. Running the rebase is guarded separately by `rebase_ready` (the editor id, the branch guard, and `HEAD` unchanged). | No busy flag | Discard only |
 
 ## Forge views
 
@@ -103,7 +103,7 @@ stateDiagram-v2
 
 | Flow | Owner | Witness | Invalidated by | Late or stale reply | Busy and error cleared by | Stops work? |
 | --- | --- | --- | --- | --- | --- | --- |
-| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true | Lost. `loaded` takes `resuming` and calls `reopen_after_resume` whether the reload succeeded or failed. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
+| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true | Lost. `loaded` clears `resuming` and, after a reload that succeeded, calls `reopen_after_resume`. After a failed one, `resume_select` and `resume_diff` wait for the next reload that succeeds, and a suspend meanwhile keeps them. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
 | Tab close | Dropping `RepoTab` (it has no `Drop` impl of its own) | Scope and channel | `app::tabs::close_tab` | Lost. Late sends fail silently. Parked views drop with the tab. `Terminal::drop` kills its PTY child. | — | Yes, including running mutations, whose `OpControl` is a child of `tx.cancel` (built by `running::RepoTab::follow_op`) |
 | Worktree park and show | `RepoTab::parked: Vec<Box<RepoTab>>`, polled by `worktree_tab::RepoTab::poll_parked`, which calls `poll_parked_view` (`shown = false`) | Each parked view keeps its own `tx`, `rx` and `_jobs` | Parking calls `invalidate_repository_context` and drops the remote `poller`. Showing calls it again, then rewatches a remote view and reloads. | Replies reach the parked view's own `rx`, so they apply only to that view. File-change reloads, fetch and CI are skipped while parked. | Each view clears its own state. | Reads and mutations keep running. A view evicted by `parked_to_drop` is dropped, which cancels its work. |
 | Folder watcher | `watch::RepoTab::watch`, which sends `Msg::Watcher(watch, …)` | `RepoTab::watches: u64` | A new `watch`, suspend | `handle` accepts a watcher only when `watch == watches` and the tab is not sleeping. Otherwise it is dropped, which stops the OS watch. | — | **Uncertain:** whether `start_watcher` observes cancellation while it walks the tree |
@@ -255,18 +255,29 @@ These were found while writing this page. They are not fixed here.
    reads the comparison again), and calls `IssueWork::answers_lost`, which clears
    `refreshing` and gives a picker still waiting for its list an error to retry from
    (`a_suspend_lets_go_of_the_reads_whose_answers_it_lost`).
-9. **The interactive rebase read has no witness.** `Msg::RebaseCommits` carries no request
-   id. `rewrite::RepoTab::open_rebase` closes the diff, the conflict editor and the file view,
-   and replaces `rebase`, whenever a non-empty `Ok` reply arrives. An empty list or an `Err`
-   only sets `status`. Two `interactive_rebase` requests that
-   complete out of order leave the older editor open. Running the rebase is still guarded:
-   `run_rebase` and `rebase_ready` check the editor id, `same_branch` and `HEAD`.
-10. **The identity has no witness.** Both `Msg::Identity` and `take_loaded` overwrite
-    `RepoTab::identity`, so the last reply to arrive wins. **Uncertain:** whether an
-    outdated identity can be shown in practice.
-11. **A failed resume reload loses the place.** `loaded` calls `reopen_after_resume` after an
-    `Err` too. `index` is empty at that point, so `resume_select` is used up without being
-    restored, while `resume_diff` is reopened.
+9. **Fixed: the interactive rebase read had no witness.** `Msg::RebaseCommits` carried no
+   request id, so two `interactive_rebase` requests that completed out of order left the
+   older editor open (`open_rebase` closes the diff, the conflict editor and the file view,
+   and replaces `rebase`, for any non-empty `Ok`). `interactive_rebase` now advances
+   `RepoTab::rebase_commits_request` and the reply carries it; `open_rebase` drops a reply for an
+   earlier request, whether it would have opened the editor or set `status` (an empty list
+   or an `Err`). Running the rebase is still guarded on its own: `run_rebase` and
+   `rebase_ready` check the editor id, `same_branch` and `HEAD`
+   (`direct_tests/rebase_read_tests.rs`). The read sets no busy flag, so a suspend, which
+   loses the reply with the old channel, has nothing to release.
+10. **Fixed: the identity had no witness.** Both `Msg::Identity` and `take_loaded` overwrote
+    `RepoTab::identity`, so the last reply to arrive won: a reload that started before a
+    profile change and answered after its `reload_identity` put the old author back.
+    `reload_identity` now numbers its reads (`RepoTab::identity_requests`) and a reload
+    carries the number reached when it started. `RepoTab::identity_read` keeps the number
+    the identity shown is as new as: an identity read applies only when it is newer, and a
+    reload's identity only when no identity read was asked for after it started
+    (`direct_tests/identity_read_tests.rs`).
+11. **Fixed: a failed resume reload lost the place.** `loaded` called `reopen_after_resume`
+    after an `Err` too. `index` was empty at that point, so `resume_select` was used up
+    without being restored, while `resume_diff` was reopened. `loaded` now calls it only
+    after a reload that succeeded, so after a failed one the selection and the diff wait for
+    the next reload that does, and a suspend in between keeps them (`a_failed_read_after_resuming_keeps_the_place_for_the_next_read`).
 
 ### Missing or unrun tests
 
@@ -291,7 +302,10 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   starts), `repo::ci_view::act_tests`, `repo::pr_review::settling_tests` and
   `repo::issue_work::tests::lost_answers`, which also covers a suspend.
 - Lifecycle: `repo::lifecycle::tests` (`direct_tests/lifecycle_tests.rs`: suspension of
-  prefetch, file-view slots and private readers, resume, `a_watcher_from_before_is_dropped`).
+  prefetch, file-view slots and private readers, resume, `a_watcher_from_before_is_dropped`)
+  and `repo::lifecycle::resume_failure_tests` (a failed reload after resuming).
+- Identity: `repo::load::identity_read_tests` (`an_older_identity_read_answering_last_does_not_replace_a_newer_one`,
+  `a_reload_and_an_identity_read_show_whichever_was_asked_for_last`).
 - Diffs: `repo::diff::structural::tests` (`stale_answers_cannot_replace_a_newer_diff_or_read`,
   `closing_tab_cancels_preparation_and_tool_and_prevents_later_effects`) and
   `repo::diff::encrypted::tests` (`close_reload_drop_and_late_answers_discard_private_results`).
@@ -300,8 +314,9 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   `repo::detail::extras::tests` (`answers_for_another_commit_are_dropped`),
   `repo::keyboard::tests::focus_and_targets` (`stale_status_path_diff_and_conflict_targets_never_execute`).
 - File view: `repo::file_view::{tests, tests_probes, tests_reload}`.
-- Conflicts and rewrites: `repo::conflict::tests` (`results_for_an_earlier_editor_are_not_taken`) and
-  `repo::rewrite::tests` (`direct_tests/rewrite_tests.rs`).
+- Conflicts and rewrites: `repo::conflict::tests` (`results_for_an_earlier_editor_are_not_taken`),
+  `repo::rewrite::tests` (`direct_tests/rewrite_tests.rs`) and `repo::rewrite::read_tests`
+  (`direct_tests/rebase_read_tests.rs`: `an_older_read_answering_last_does_not_replace_the_newer_editor`).
 - Forge: `repo::load::tests` (`an_older_list_of_pull_requests_answering_last_is_dropped`),
   `repo::forge_selection::tests` (`forge_selection_tests.rs`), `repo::ci_status` (`statuses_asked_of_the_project_before_are_dropped`,
   `a_ci_read_lost_to_a_suspend_is_asked_again_after_resuming`),

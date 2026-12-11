@@ -387,6 +387,14 @@
     "owner": "@JKamsker",
     "remediation": "Put one facade in front of the analysis gate types when the findings slices of #203 settle, and ratchet the budget."
   },
+  "203-sonar-new-code-findings-api": {
+    "changes": [
+      "budget/forge/exported=244"
+    ],
+    "reason": "Issue #203 slice 2 adds the provider-independent new-code results (gitcraft::analysis::findings) that the quality-gate popup (review) renders. Exactly the 7 items review uses are exported: Severity, Quality, Finding, Metric, Report, Filter and verified (the stale-identity rule). The classifier (Class), the Sonar request sequence, parsers and metric-key mapping stay pub(in crate::analysis) or private. No new domain edge.",
+    "owner": "@JKamsker",
+    "remediation": "Put one facade in front of the analysis gate and findings types when the overlay slice of #203 settles, and ratchet the budget."
+  },
   "203-sonar-quality-gate-composition": {
     "changes": [
       "budget/repo-core/symbols=615",

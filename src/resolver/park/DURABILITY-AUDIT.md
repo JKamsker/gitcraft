@@ -44,7 +44,7 @@ not flushed. It becomes durable through the `sync_dir` calls that follow it.
 | P5 | `keep`: `trees`, `commit-tree`, `update-ref refs/gitcraft/parked/<id>` | loose objects, ref, a temporary index | Git's choice: by default **not** loose objects, **not** refs | Git's choice |
 | P6 | `keep`: raw files, state files | `raw/<path>`, `MERGE_HEAD`… (+ evidence each) | each file and its evidence; `raw/` subdirectories not yet | evidence only |
 | P7 | `keep`: manifest | `parked.json`, with `atomic_write` (since slice 3; before: `std::fs::write` in place) | the temp file, then its directory | `parked.pending` → `parked.json` |
-| P8 | `unchanged`, `in_the_way` (reads only). On error: `forget_locked` | — | — | — |
+| P8 | `unchanged`, `in_the_way` (reads only). On error: `forget_locked` (see [Forget](#forget-parkforget_locked)) | — | — | — |
 | P9 | `sync_tree(dir)`, `sync_ancestors(dir)` | — | every unproven file (`parked.json` again), every archive directory, all ancestors | — |
 | P10 | `record(Archived)`, `unchanged`, `record(Clearing)` | receipts 1, 2 | as P3 | as P3 |
 | P11 | `git reset --hard -q HEAD` | live worktree, index, removes `MERGE_HEAD`… | Git does not flush worktree files. Index only with `core.fsync=index` | Git's choice |
@@ -177,14 +177,50 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
 
 ## Forget (`park::forget_locked`)
 
-This runs after a park that failed with an error. It deletes the ref first, then calls
-`std::fs::remove_dir_all(parked/<id>)`, with no flush and no fixed order. **[gap G5]** A
-crash during the recursive removal can leave `parked.json` without `journal-v1/`.
-`latest == None` then lists it as a parked merge while the worktree was never cleared,
-and its ref is already gone. Bring back is refused by the live operation state. Drop to
-branch would point a branch at a snapshot whose objects may still exist but are no longer
-pinned. Renaming the archive aside before the recursive delete would close this.
-**[code; not exercised]**
+This runs after a park that failed with an error once its folder was reserved, and on the
+user's request for an incomplete reservation (`forget`). Until #205's G5 fix it deleted the
+ref first, then called `std::fs::remove_dir_all(parked/<id>)`, with no flush and no fixed
+order. **[G5, fixed]** A crash during that recursive removal could leave `parked.json`
+without `journal-v1/`: `latest == None` then listed it as a parked merge while the worktree
+was never cleared, its ref already gone, so Drop to branch would have pointed a branch at a
+snapshot no longer pinned against garbage collection. Now (`park/forgetting.rs`):
+
+| # | Step | Written | Flushed | Renamed |
+|---|---|---|---|---|
+| F0 | a tombstone of the same id left by an earlier forget is removed | — | no | no |
+| F1 | `rename(parked/<id>, parked/.forgetting-<id>)` (retried 5 times over about 0.2 s on Windows access denial: a file in it held without delete sharing), boundary `forget-tombstoned` | — | — | the folder, within `parked/` |
+| F2 | `sync_dir(parked/)`, boundary `forget-tombstone-durable` | — | `parked/` | — |
+| F3 | `update-ref -d refs/gitcraft/parked/<id>`, only while no folder `parked/<id>` exists | ref | Git's choice | — |
+| F4 | `remove_dir_all(<tombstone>/journal-v1)`, boundary `forget-journal-removed`; `remove_dir_all(<tombstone>)`, boundary `forget-removed` | — | no | — |
+
+`discovery::archives` (and so `identities`, `listing` and `Fixture::proof`) skips every entry
+of `parked/` named `.forgetting-*`, whatever it holds; `locking::acquire` refuses an id with
+that prefix, so no archive can be named like one. `discovery::listing` first calls
+`forgetting::sweep`: for each tombstone, under its id's lease, F3 then F4 again. A sweep that
+fails or finds the lease busy is noted and retried by the next listing; it never fails the
+listing, since a tombstone is never listed.
+
+- **Stop before F1, or F1 refused:** nothing changed; the folder and ref are as the failed
+  park left them (an incomplete reservation, or a listed archive whose merge is still in
+  progress: see P4–P10). **[code; real kill, `checks/kill_forget.rs`]**
+- **Stop after F1, before F2 (process kill):** the rename is done; a tombstone and the ref.
+  Never listed; the next listing deletes the ref and the tombstone. **[code; real kill]**
+- **Stop after F1, before F2 (power loss):** **[believed]** on journaling filesystems the
+  rename is one logged operation: after recovery the folder is whole under one of its two
+  names, and the ref was not yet touched. Either is consistent. FAT and exFAT do not journal
+  renames.
+- **Stop after F2, before or after F3:** a tombstone, with or without the ref. The order
+  (rename durable before the ref is deleted) means a folder never outlives its ref: a ref
+  left behind is never listed and is deleted by the sweep. Git does not flush the ref
+  deletion (G7); if power loss brings the ref back, the tombstone is still there to delete
+  it. **[code; real kills]**
+- **Stop during F4:** part of a tombstone (after `forget-journal-removed`: `parked.json`
+  without `journal-v1/`, exactly the state G5 listed). Never listed; the sweep removes the
+  rest. The removal is not flushed: power loss may bring parts of the tombstone back, under
+  its name, and the sweep removes them. **[code; real kills]**
+- **A tombstone whose id was put aside again** (ids are random per run, `resolver::run_id`,
+  so only by hand): the sweep leaves the new reservation's ref alone (F3 is skipped while
+  `parked/<id>` exists) and removes only the tombstone. **[code; unit test]**
 
 ## Agent run record (`record/persistence.rs::keep_record`)
 
@@ -295,6 +331,16 @@ byte under the fixture. **[observed: Windows 11 26200 NTFS, local runs; CI runs 
 | R4 `git read-tree` (no plan yet), R6a `index-lock-synced` | Bring back refused with the archive's path (`Interrupted recovery at …`); drop to branch keeps it |
 | C1 recovery ref, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch ref, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept and the original ref is gone |
 
+`checks/kill_forget.rs` kills a refused park (the user's file is where the merge's branch
+has one, so `in_the_way` refuses it after the manifest is written) at each forget step:
+after its last Git call before forgetting, F1 `forget-tombstoned`, F2
+`forget-tombstone-durable`, F3 the ref deletion, F4 `forget-journal-removed` and
+`forget-removed`. Killed before F1, the archive is listed, bring back is refused (merge still
+in progress) and drop to branch keeps it. Killed at any later step, nothing in `parked/` but
+the tombstone is left, `identities` is empty, and the first `list_all` returns nothing and
+leaves no tombstone and no ref; a second listing and `forget` change no byte. The live
+worktree, the user's file and the untracked file stay byte-exact throughout.
+
 `checks/kill_cases.rs` adds two cases after a kill. A foreign file placed where the archive
 would move (C1–C2) makes `list` (after a restore), bring back and drop refuse with
 `Recovery archive collision: <path>`, leaving both the foreign file and the archive
@@ -311,7 +357,7 @@ recovery completes.
 - Real process termination anywhere but at an effect boundary. Since slice 3, `checks/kill.rs`
   aborts an owned child process (`std::process::abort`: no unwinding, no destructors, no
   explicit unlock) at one boundary of every transition above (31 boundaries: P2–P12,
-  R1–R8, C1–C5, D1–D2) and restarts through production entry points **[observed: Windows 11
+  R1–R8, C1–C5, D1–D2, and 6 more around F1–F4 in `checks/kill_forget.rs`) and restarts through production entry points **[observed: Windows 11
   26200 NTFS; CI runs it on Linux and Windows]**. A kill inside a syscall (a half-done `write` or `rename`) is not
   produced, and Git is the recording fake, so a kill inside a real `git reset` or
   `read-tree` is not either. A process kill also keeps everything already handed to the OS;

@@ -22,6 +22,8 @@
 mod discovery;
 #[path = "park/effects.rs"]
 mod effects;
+#[path = "park/forgetting.rs"]
+mod forgetting;
 #[path = "park/locking.rs"]
 mod locking;
 pub use discovery::recovery_location;
@@ -325,20 +327,18 @@ pub fn park(repo: &Path, id: &str, files: &[String]) -> Result<Parked, String> {
     Ok(parked)
 }
 
-/// Removes what is kept of `id`: its ref and its folder.
+/// Removes what is kept of `id`: its folder and its ref, safely at every crash point (see
+/// `forgetting`).
 #[allow(dead_code)] // Explicit recovery API, also exercised by the recording harness.
-pub fn forget(repo: &Path, id: &str) {
-    let Ok(_lease) = locking::acquire(repo, id) else {
-        return;
-    };
-    forget_locked(repo, id);
+pub fn forget(repo: &Path, id: &str) -> Result<(), String> {
+    let _lease = locking::acquire(repo, id)?;
+    forgetting::forget_locked(repo, id)
 }
 
+/// After a put-aside failed: its own error is the one reported. A forget that stops leaves
+/// the folder and ref as they were, or a tombstone the next listing finishes.
 fn forget_locked(repo: &Path, id: &str) {
-    let _ = run(repo, &["update-ref", "-d", &format!("{REF_PREFIX}{id}")]);
-    if let Ok(dir) = folder(repo, id) {
-        let _ = std::fs::remove_dir_all(dir);
-    }
+    let _ = forgetting::forget_locked(repo, id);
 }
 
 /// Active parked merges and retained completed recovery archives for `repo`, oldest first.
@@ -445,3 +445,7 @@ mod recording_kill_cases;
 #[cfg(recovery_recording)]
 #[path = "park/checks/kill_child.rs"]
 mod recording_kill_child;
+
+#[cfg(recovery_recording)]
+#[path = "park/checks/kill_forget.rs"]
+mod recording_kill_forget;

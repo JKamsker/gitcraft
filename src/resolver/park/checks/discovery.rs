@@ -131,7 +131,7 @@ fn a_torn_manifest_while_archiving_hides_no_other_archive() {
     // Archiving again: reported again, and forget removes it and nothing else.
     journal::record(&torn, journal::Phase::Archiving).unwrap();
     assert_eq!(list_all(&f.0).unwrap().1.len(), 1);
-    forget(&f.0, "torn-id");
+    forget(&f.0, "torn-id").unwrap();
     assert!(!torn.exists());
     assert_eq!(list_all(&f.0).unwrap(), (vec![p], Vec::new()));
     f.proof();

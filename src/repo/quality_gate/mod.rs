@@ -1,9 +1,11 @@
 //! The SonarQube quality gate of the checked-out branch or its pull request (issue #203,
 //! slice 1): read in the background, re-evaluated against HEAD on every frame so that a moved
-//! HEAD turns a result stale at once. Read-only; never sends repository contents.
+//! HEAD turns a result stale at once. Read-only; never sends repository contents. Slice 2 adds
+//! the new-code metrics and findings of the same analysis, read in the same background job.
 
 mod binding;
 mod chip;
+mod new_code;
 mod schedule;
 #[cfg(test)]
 mod tab_tests;
@@ -13,6 +15,7 @@ mod tests;
 use std::time::{Duration, Instant};
 
 use super::RepoTab;
+use crate::analysis::findings::Report;
 use crate::analysis::gate::{Observation, Verdict};
 use crate::analysis::{Failure, Provider, Query};
 use binding::Binding;
@@ -32,7 +35,39 @@ struct Answer {
     /// HEAD when it was asked; a moved HEAD asks again (the badge re-evaluates at once).
     head: String,
     result: Result<Observation, Failure>,
+    /// New-code metrics and findings, read only for an analysis that was verified for `head`
+    /// when it was read; `None` when they were not read.
+    report: Option<Result<Report, Failure>>,
     at: Instant,
+}
+
+/// The gate, then (only when it is of `head`) the new-code results of the same analysis.
+fn read(
+    query: &Query,
+    head: &str,
+) -> (
+    Result<Observation, Failure>,
+    Option<Result<Report, Failure>>,
+) {
+    let observation = crate::analysis::sonar::live().and_then(|mut client| {
+        let observation = client.quality_gate(query)?;
+        Ok((observation, client))
+    });
+    let (observation, mut client) = match observation {
+        Ok(found) => found,
+        Err(failure) => return (Err(failure), None),
+    };
+    let head = Some(head).filter(|h| !h.is_empty());
+    let verified = matches!(
+        crate::analysis::gate::evaluate(&observation, head),
+        Verdict::Passed | Verdict::Failed
+    );
+    let report = match &observation.analysis {
+        // Results that could only be shown as stale are not read at all.
+        Some(analysis) if verified => client.new_code(query, analysis).transpose(),
+        _ => None,
+    };
+    (Ok(observation), report)
 }
 
 #[derive(Default)]
@@ -65,7 +100,13 @@ impl State {
             return;
         }
         self.loading = None;
-        self.schedule.answered(answer.at, &answer.result);
+        match &answer.report {
+            // A rate limit while reading findings holds off the next read like one of the gate.
+            Some(Err(limited @ Failure::RateLimited(_))) => {
+                self.schedule.answered(answer.at, &Err(limited.clone()));
+            }
+            _ => self.schedule.answered(answer.at, &answer.result),
+        }
         self.answer = Some(answer);
     }
 
@@ -168,6 +209,7 @@ impl RepoTab {
             connection: failed_connection,
             head: failed_head,
             result: Err(Failure::Busy),
+            report: None,
             at: Instant::now(),
         };
         self.then_or(
@@ -175,13 +217,13 @@ impl RepoTab {
             false,
             failed,
             move || {
-                let result =
-                    crate::analysis::sonar::live().and_then(|mut c| c.quality_gate(&query));
+                let (result, report) = read(&query, &head);
                 Answer {
                     query,
                     connection,
                     head,
                     result,
+                    report,
                     at: Instant::now(),
                 }
             },

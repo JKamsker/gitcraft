@@ -8,6 +8,7 @@ pub(super) struct Lease {
 
 pub(super) fn acquire(repo: &Path, id: &str) -> Result<Lease, String> {
     if id.is_empty()
+        || id.starts_with(super::forgetting::TOMBSTONE)
         || Path::new(id).components().count() != 1
         || !matches!(
             Path::new(id).components().next(),

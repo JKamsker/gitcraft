@@ -198,10 +198,7 @@ impl RepoTab {
                 }
                 self.conflict_saved(path, saved, ctx)
             }
-            Msg::Identity(identity) => {
-                self.identity = identity;
-                self.saved_views.dirty = true;
-            }
+            Msg::Identity(request, identity) => self.identity_arrived(request, identity),
             // One asked for before the tab was suspended (or watched again) sends to a channel
             // no longer read: dropped, not kept.
             Msg::Watcher(watch, watcher) => {
@@ -233,10 +230,11 @@ impl RepoTab {
             Msg::DetailPrefetched(result) => self.detail_prefetched(result),
             Msg::FilesPrefetched(asked, result) => self.files_prefetched(asked, result, ctx),
             Msg::RebaseCommits {
+                request,
                 onto,
                 label,
                 result,
-            } => self.open_rebase(onto, label, result),
+            } => self.open_rebase(request, onto, label, result),
             Msg::RewordCommits {
                 hash,
                 message,
