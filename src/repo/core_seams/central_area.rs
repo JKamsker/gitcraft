@@ -140,8 +140,11 @@ impl CentralPage {
     }
 }
 
+/// Closes one page (or the states laid over the big area).
+type Close = fn(&mut RepoTab);
+
 /// How each page closes, in this order.
-const CLOSING: [(Closes, fn(&mut RepoTab)); 14] = [
+const CLOSING: [(Closes, Close); 14] = [
     (Closes::CONFLICT, |tab| tab.conflict = None),
     (Closes::FILE_VIEW, |tab| tab.file_view = None),
     (Closes::CI, |tab| tab.ci_view = None),
