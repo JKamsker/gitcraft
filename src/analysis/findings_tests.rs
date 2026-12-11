@@ -155,7 +155,6 @@ fn reports_sort_by_severity_then_place_and_missing_measures_stay_unknown() {
     assert_eq!(report.measure(Metric::NewCoverage), Some(81.5));
     assert_eq!(report.measure(Metric::NewReliability), None);
     assert!(Metric::NewCoverage.percent() && !Metric::NewLines.percent());
-    assert!(Metric::NewLines.new_code() && !Metric::Coverage.new_code());
 }
 
 #[test]

@@ -128,7 +128,10 @@ fn hover_text(finding: &Finding) -> String {
         &[
             ("message", finding.message.clone().into()),
             ("rule", finding.rule.clone().into()),
-            ("status", finding.status.clone().unwrap_or_default().into()),
+            (
+                "status",
+                finding.status.clone().unwrap_or_else(|| "—".into()).into(),
+            ),
             ("place", place(finding).into()),
         ],
     )

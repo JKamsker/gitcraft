@@ -133,6 +133,7 @@ impl Class {
         }
     }
 
+    #[cfg(test)]
     pub(in crate::analysis) fn qualities(&self) -> impl Iterator<Item = Quality> + '_ {
         self.qualities.iter().flatten().copied()
     }
@@ -202,10 +203,6 @@ impl Metric {
             self,
             Self::NewCoverage | Self::NewDuplications | Self::Coverage | Self::Duplications
         )
-    }
-
-    pub(crate) fn new_code(self) -> bool {
-        !matches!(self, Self::Coverage | Self::Duplications)
     }
 }
 
