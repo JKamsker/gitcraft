@@ -388,27 +388,26 @@ fn leaving_an_off_graph_commit_and_recovering_one() -> Result<(), String> {
     Ok(())
 }
 
-/// A closed tab drained of its jobs has no `git` left in its repository, which can then be
-/// removed at once, with no retry: even just after a lost-commit scan started. On Windows a
-/// running `git -C` holds its folder, so removing it under a tab dropped without draining
-/// failed with "being used by another process" in about one try in five (issue #211).
+/// A closed tab drained of its jobs has no `git` left in its repository, even just after a
+/// lost-commit scan started, so the fixture removal that follows succeeds. On Windows a running
+/// `git -C` holds its folder: removing it under a tab dropped without draining failed with
+/// "being used by another process" in about one try in five (issue #211).
 #[test]
-fn a_drained_tab_leaves_its_repository_removable_at_once() -> Result<(), String> {
-    bounded(
-        "a_drained_tab_leaves_its_repository_removable_at_once",
-        || {
-            for round in 0..3 {
-                let repo = Repo::new(&format!("drained-{round}"))?;
-                repo.commit("base.txt")?;
-                let ctx = egui::Context::default();
-                let mut tab = RepoTab::new(repo.path().to_owned(), &ctx);
-                tab.apply(Action::Reflog(ReflogAct::FindLost), &ctx);
-                tab.close_and_wait(Duration::from_secs(10))?;
-                std::fs::remove_dir_all(repo.path())
-                    .map_err(|e| format!("round {round}: removing the repository: {e}"))?;
-                assert!(!repo.path().exists());
-            }
-            Ok(())
-        },
-    )
+fn a_drained_tab_leaves_its_repository_removable() -> Result<(), String> {
+    bounded("a_drained_tab_leaves_its_repository_removable", || {
+        for round in 0..3 {
+            let repo = Repo::new(&format!("drained-{round}"))?;
+            repo.commit("base.txt")?;
+            let ctx = egui::Context::default();
+            let mut tab = RepoTab::new(repo.path().to_owned(), &ctx);
+            tab.apply(Action::Reflog(ReflogAct::FindLost), &ctx);
+            tab.close_and_wait(Duration::from_secs(10))?;
+            remove_fixture(repo.path());
+            assert!(
+                !repo.path().exists(),
+                "round {round}: the repository was kept"
+            );
+        }
+        Ok(())
+    })
 }

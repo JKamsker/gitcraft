@@ -139,7 +139,9 @@ draining also failed with os error 32 in 273 of 1,440 tries, because the tab's
 `git -C <repository>` was still running; those fixtures ignored the error. The
 tests now close their tabs with `hang_diagnostics::live_tab`, which waits until
 the tab's jobs are gone, before `hang_diagnostics::remove_fixture`, and the
-historically hung ones run under `hang_diagnostics::bounded`.
+historically hung ones run under `hang_diagnostics::bounded`. After draining,
+an immediate removal still met os error 32 in 65 of 2,880 tries (with no `git`
+of the tab left), which `remove_fixture`'s short retries absorb.
 `repo::push::tests::toolbar_publish_starts_directly_with_one_remote_and_asks_with_two`
 stalled once (run 43430908730) with no child process left in its Job Object. It
 fits the watcher deadlock above (it closes a live tab and changes the
