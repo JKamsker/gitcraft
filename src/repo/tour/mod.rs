@@ -212,5 +212,6 @@ mod fluent_tour_paint_tests {
     }
 }
 
+mod plans;
 mod view;
 use view::contents;

@@ -289,3 +289,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "menu_argv_tests.rs"]
+mod argv_tests;

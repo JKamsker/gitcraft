@@ -2,6 +2,8 @@
 //! _Create branch here_ and _Back to <branch>_; and checking out something else after
 //! committing there stops first, offering to keep those commits on a branch.
 
+#[cfg(test)]
+mod argv_tests;
 mod banner;
 #[cfg(test)]
 mod tests;

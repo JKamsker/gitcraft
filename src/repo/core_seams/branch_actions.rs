@@ -143,3 +143,7 @@ impl Action {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "branch_actions_argv_tests.rs"]
+mod argv_tests;

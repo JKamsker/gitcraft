@@ -4,11 +4,12 @@ use std::path::Path;
 
 use egui::{Align2, Rect, Response, Ui, pos2, vec2};
 
+use super::menu_plans::{delete_remote_tag, delete_tag, delete_tag_undo, push_tag};
 use super::{ROW_H, matches};
 use crate::git::{self, Branch};
 use crate::icons;
 use crate::repo::pinned_sections::{Header, Sections};
-use crate::repo::{Action, Dialog, Refresh, RepoTab, Undo, branch_tree, ops, widgets};
+use crate::repo::{Action, Dialog, Refresh, RepoTab, branch_tree, widgets};
 use crate::theme::Tokens;
 
 impl RepoTab {
@@ -96,7 +97,7 @@ impl RepoTab {
             {
                 acts.push(Action::Ops {
                     label: format!("Push tag {}", tag.name),
-                    ops: ops(&[&["push", &remote, &format!("refs/tags/{}", tag.name)]]),
+                    ops: push_tag(&remote, &tag.name),
                     refresh: Refresh::All,
                 });
             }
@@ -119,12 +120,7 @@ impl RepoTab {
                         ],
                     ),
                     crate::i18n::text("repo-core-1115"),
-                    ops(&[&[
-                        "push",
-                        &remote,
-                        "--delete",
-                        &format!("refs/tags/{}", tag.name),
-                    ]]),
+                    delete_remote_tag(&remote, &tag.name),
                     None,
                 )));
             }
@@ -172,16 +168,6 @@ impl RepoTab {
     }
 }
 
-/// Deleting the tag `name`, only while it still points at `object` (what the menu saw): one
-/// replaced since (by a fetch, while the dialog is open) is not the one asked about, nor what
-/// undoing would bring back.
-fn delete_tag(name: &str, object: Option<&str>) -> Vec<Vec<String>> {
-    match object {
-        Some(object) => ops(&[&["update-ref", "-d", &format!("refs/tags/{name}"), object]]),
-        None => ops(&[&["tag", "-d", "--", name]]),
-    }
-}
-
 /// What the tag `name` itself points at: for an annotated tag, its tag object (the message,
 /// tagger and signature), not the commit a `Branch`'s `target` is.
 fn tag_object(repo: &Path, name: &str) -> Option<String> {
@@ -192,18 +178,6 @@ fn tag_object(repo: &Path, name: &str) -> Option<String> {
     .ok()
     .map(|s| s.trim().to_owned())
     .filter(|s| !s.is_empty())
-}
-
-/// How deleting the tag `name` that points at `object` is undone: the tag made again pointing at
-/// that same object. For an annotated tag, that is its tag object, still there once the tag is
-/// gone: made at the commit instead, it would come back a lightweight tag, message lost.
-fn delete_tag_undo(name: &str, object: &str) -> Undo {
-    Undo::Custom {
-        // `--no-sign`: with tag.gpgSign set, git would make a new signed tag (asking for a
-        // message) instead of pointing the name at the object that was there.
-        undo: ops(&[&["tag", "--no-sign", "--", name, object]]),
-        redo: ops(&[&["tag", "-d", "--", name]]),
-    }
 }
 
 /// An icon, a name and optional faint text after it; known by `key` (see
@@ -248,6 +222,7 @@ fn plain_row(ui: &mut Ui, key: impl egui::AsIdSalt, icon: &str, name: &str, sub:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::repo::Undo;
 
     /// Deleting an annotated tag and undoing that brings back the annotated tag, message and all,
     /// not a lightweight one at its commit.

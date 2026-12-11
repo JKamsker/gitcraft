@@ -3,12 +3,13 @@
 use crate::repo::terminals::TerminalAct;
 use egui::{Align2, Rect, Response, Ui, pos2, vec2};
 
+use super::menu_plans::{prune_worktrees, remove_worktree, toggle_worktree_lock};
 use crate::a11y::labels;
 use crate::git::Worktree;
 use crate::icons;
 use crate::menu_item::MenuItem;
 use crate::repo::pinned_sections::{Button, Header, Sections};
-use crate::repo::{Action, Dialog, Refresh, RepoTab, ops, widgets, worktree_tab};
+use crate::repo::{Action, Dialog, Refresh, RepoTab, widgets, worktree_tab};
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
 
@@ -309,11 +310,8 @@ fn worktree_menu_items(
     }
     if !wt.main {
         ui.separator();
-        let (label, args) = if wt.locked.is_some() {
-            ("Unlock", vec!["worktree", "unlock", path.as_str()])
-        } else {
-            ("Lock", vec!["worktree", "lock", path.as_str()])
-        };
+        let locked = wt.locked.is_some();
+        let label = if locked { "Unlock" } else { "Lock" };
         if crate::menu_item::MenuItem::new(crate::repo::messages::display_operation(label))
             .icon("command")
             .enabled(idle)
@@ -322,7 +320,7 @@ fn worktree_menu_items(
         {
             acts.push(Action::Ops {
                 label: format!("{label} worktree {}", wt.name()),
-                ops: ops(&[&args]),
+                ops: toggle_worktree_lock(&path, locked),
                 refresh: Refresh::All,
             });
         }
@@ -337,10 +335,10 @@ fn worktree_menu_items(
                 "Remove worktree",
                 crate::i18n::message("repo-core-3598", &[("path", path.to_string().into())]),
                 crate::i18n::text("repo-core-0305"),
-                ops(&[&["worktree", "remove", &path]]),
+                remove_worktree(&path, false),
                 Some((
                     crate::i18n::text("repo-core-3599").to_owned(),
-                    ops(&[&["worktree", "remove", "--force", "--force", &path]]),
+                    remove_worktree(&path, true),
                 )),
             )));
         }
@@ -355,7 +353,7 @@ fn worktree_menu_items(
         {
             acts.push(Action::Ops {
                 label: "Prune worktrees".into(),
-                ops: ops(&[&["worktree", "prune"]]),
+                ops: prune_worktrees(),
                 refresh: Refresh::All,
             });
         }
