@@ -3,6 +3,7 @@
 //! listing the tasks with their uncommitted changes. The logic is in [`crate::agent`].
 
 mod handoff;
+pub(super) mod palette;
 mod panel;
 mod recipe_editor;
 mod start;

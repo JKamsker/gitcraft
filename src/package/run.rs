@@ -44,13 +44,7 @@ pub(super) fn run_witnessed(
             out.code == 127,
         );
     }
-    // npm is a batch file on Windows.
-    let exe = if cfg!(windows) && program == "npm" {
-        "npm.cmd"
-    } else {
-        program
-    };
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = std::process::Command::new(executable(dir, program));
     cmd.args(args)
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
@@ -104,6 +98,23 @@ pub(super) fn run_witnessed(
     let out = stdout.join().unwrap_or_default();
     let err = stderr.join().unwrap_or_default();
     finish_witnessed(program, status.success(), &out, &err, false)
+}
+
+/// What to start for `program` in `dir`: a test's stand-in when it put one there.
+fn executable(
+    #[cfg_attr(not(test), allow(unused_variables))] dir: &Path,
+    program: &str,
+) -> std::ffi::OsString {
+    #[cfg(test)]
+    if let Some(fake) = super::fake_tools::stand_in(dir, program) {
+        return fake.into_os_string();
+    }
+    // npm is a batch file on Windows.
+    if cfg!(windows) && program == "npm" {
+        "npm.cmd".into()
+    } else {
+        program.into()
+    }
 }
 
 #[cfg(test)]
