@@ -8,8 +8,8 @@ mod banner;
 #[cfg(test)]
 mod tests;
 
-use super::operations::expect_ref_at;
-use super::{Action, Dialog, Refresh, RepoTab, Undo, ops};
+use super::operations::OperationPlan;
+use super::{Action, Dialog, Refresh, RepoTab, Undo};
 use crate::git::{self, DetachedInfo, LooseCommit};
 
 /// What the tab knows about its detached HEAD.
@@ -276,13 +276,17 @@ impl RepoTab {
 /// The branch `name` made at `head`, to keep the commits there: its label, its step, and how
 /// it is undone (deleted, while it is still at `head`).
 fn keep_steps(name: &str, head: &str) -> (String, Vec<Vec<String>>, Undo) {
-    let make = ops(&[&["branch", name, head]]);
-    let mut undo = vec![expect_ref_at(&format!("refs/heads/{name}"), head)];
-    undo.extend(ops(&[&["branch", "-D", "--", name]]));
+    let make = OperationPlan::default().git(&["branch", name, head]);
+    let undo = OperationPlan::default()
+        .expect_ref_at(&format!("refs/heads/{name}"), head)
+        .git(&["branch", "-D", "--", name]);
     (
         format!("Create branch {name}"),
-        make.clone(),
-        Undo::Custom { undo, redo: make },
+        make.encode(),
+        Undo::Custom {
+            undo: undo.encode(),
+            redo: make.encode(),
+        },
     )
 }
 

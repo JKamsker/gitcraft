@@ -2,6 +2,7 @@
 //! were taken from the producers before they built typed steps, so building them typed changes
 //! no byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 fn pick(hash: &str, stash: bool) -> Pick {
     Pick {
@@ -47,4 +48,17 @@ fn applying_a_dropped_stash_saves_the_same_argv() {
             None,
         ))
     );
+}
+
+/// Every step these actions save reads back as the Git step it was built as.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    for action in [
+        cherry_pick(&pick("\0expect", false)),
+        apply_stash(&pick("-x", true)),
+    ] {
+        let steps = planned(action).map(|(_, ops, _)| read_back(&ops));
+        assert_eq!(steps, Some(vec!["git".to_owned()]));
+    }
 }

@@ -230,3 +230,33 @@ fn a_guarded_checkout_retried_any_way_saves_the_same_argv() {
         ])
     );
 }
+
+/// Every step a retry saves reads back as what it is: the guard before the checkout still as
+/// its expectation, every other step (the stash, the checkout, the carried files) as Git.
+#[test]
+fn every_retried_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let mut b = blocked(Blockers {
+        changed: vec!["a.rs".into(), "gone.rs".into()],
+        ..Default::default()
+    });
+    b.ops = ops(&[
+        &["\0expect", "refs/heads/develop", "c1"],
+        &["checkout", "--no-overwrite-ignore", "develop", "--"],
+    ]);
+    let guard = "expect-ref refs/heads/develop c1";
+    assert_eq!(read_back(&b.retry(Choice::Stash)), ["git", guard, "git"]);
+    assert_eq!(read_back(&b.retry(Choice::Force)), [guard, "git"]);
+    let carried = carry::Carried {
+        saved: vec![carry::Saved {
+            path: "\0expect".to_owned(),
+            blob: "b1".to_owned(),
+            mode: "100644".to_owned(),
+        }],
+        untrack: vec!["gone.rs".into()],
+    };
+    assert_eq!(
+        read_back(&b.carry(&carried)),
+        [guard, "git", "git", "git", "git", "git"]
+    );
+}

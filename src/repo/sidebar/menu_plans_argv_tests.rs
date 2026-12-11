@@ -2,6 +2,7 @@
 //! taken from the producers before they built typed steps, so building them typed changes no
 //! byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 /// The `EXPECT` marker, spelled out so the pins show a marker-like operand stays an operand.
 const EXPECT: &str = "\0expect";
@@ -73,4 +74,32 @@ fn remote_menu_plans_save_the_same_argv() {
         ops(&[&["fetch", "--prune", "origin"]])
     );
     assert_eq!(remove_remote(EXPECT), ops(&[&["remote", "remove", EXPECT]]));
+}
+
+/// Every step these plans save reads back as the Git step it was built as, also with names
+/// that look like options or markers.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let Undo::Custom { undo, redo } = delete_tag_undo(EXPECT, "t1") else {
+        unreachable!("deleting a tag is undone with its own steps");
+    };
+    for steps in [
+        push_tag(EXPECT, "-v"),
+        delete_remote_tag(EXPECT, "-v"),
+        delete_tag(EXPECT, Some("t1")),
+        delete_tag(EXPECT, None),
+        undo,
+        redo,
+        toggle_worktree_lock(EXPECT, true),
+        toggle_worktree_lock(EXPECT, false),
+        remove_worktree(EXPECT, true),
+        remove_worktree(EXPECT, false),
+        prune_worktrees(),
+        delete_remote_branch(EXPECT, "-x", "c1"),
+        fetch_remote(EXPECT),
+        remove_remote(EXPECT),
+    ] {
+        assert_eq!(read_back(&steps), ["git"], "{steps:?}");
+    }
 }

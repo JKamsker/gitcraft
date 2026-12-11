@@ -1,15 +1,20 @@
-//! What the tour's fixes for a repository's needs run.
+//! What the tour's fixes for a repository's needs run. The steps are typed (`OperationPlan`),
+//! and saved as the argv they encode to.
 
-use super::ops;
+use crate::repo::operations::OperationPlan;
 
 /// Installing Git LFS's hooks in this repository only.
 pub(super) fn install_lfs_hooks() -> Vec<Vec<String>> {
-    ops(&[&["lfs", "install", "--local"]])
+    OperationPlan::default()
+        .git(&["lfs", "install", "--local"])
+        .encode()
 }
 
 /// Checking out every submodule, nested ones too, at the commit the superproject records.
 pub(super) fn init_submodules() -> Vec<Vec<String>> {
-    ops(&[&["submodule", "update", "--init", "--recursive"]])
+    OperationPlan::default()
+        .git(&["submodule", "update", "--init", "--recursive"])
+        .encode()
 }
 
 #[cfg(test)]

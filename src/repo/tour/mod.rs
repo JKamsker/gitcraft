@@ -1,5 +1,5 @@
 //! Background first-day tour with actions using the repository's ordinary guarded routes.
-use super::{Action, Msg, Refresh, RepoTab, messages::spawn_or, ops};
+use super::{Action, Msg, Refresh, RepoTab, messages::spawn_or};
 use crate::repo::navigate::CentralPage;
 use crate::{
     tour::History,

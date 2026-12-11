@@ -98,3 +98,20 @@ fn aborting_what_is_in_progress_saves_the_same_argv() {
         );
     }
 }
+
+/// Every step these actions save reads back as the Git step it was built as, also with a
+/// branch or a commit named like an option or a marker.
+#[test]
+fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
+    use crate::repo::operations::read_back;
+    let ran = |action: Action| undoable(action).map(|(_, ops, _)| read_back(&ops));
+    let git = Some(vec!["git".to_owned()]);
+    assert_eq!(ran(merge_action(BranchRef::local("\0expect"), "-x")), git);
+    assert_eq!(
+        ran(fast_forward_action(BranchRef::remote("-x"), "main")),
+        git
+    );
+    assert_eq!(ran(cherry_pick_action("\0expect")), git);
+    let aborted = confirmed(abort_action(InProgress::Rebase)).map(|(ops, _)| read_back(&ops));
+    assert_eq!(aborted, git);
+}
