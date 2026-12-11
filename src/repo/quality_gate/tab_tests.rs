@@ -59,6 +59,7 @@ fn passed_answer(connection: &Context) -> Answer {
             failing: Vec::new(),
             dashboard: String::new(),
         }),
+        report: None,
         at: Instant::now(),
     }
 }
@@ -204,5 +205,60 @@ fn without_network_and_without_an_answer_the_badge_says_offline() {
             tab.quality_gate_badge(&ctx),
             Some(Badge::Failed(Failure::Offline))
         );
+    });
+}
+
+#[test]
+fn findings_show_only_while_the_gate_is_verified_for_the_open_commit() {
+    use super::new_code::{Shown, shown};
+    use crate::analysis::findings::Report;
+    let ctx = egui::Context::default();
+    let connection = connected();
+    let report = Report {
+        total: 3,
+        consistent: true,
+        ..Report::default()
+    };
+    connection.run(|| {
+        let mut tab = tab(&ctx, &connection);
+        let view = |tab: &RepoTab| -> String {
+            let badge = tab.quality_gate_badge(&ctx);
+            let answer = tab.quality_gate.answer.as_ref();
+            badge.map_or_else(String::new, |b| format!("{:?}", shown(&b, answer)))
+        };
+        tab.quality_gate.answer = Some(Answer {
+            report: Some(Ok(report.clone())),
+            ..passed_answer(&connection)
+        });
+        assert_eq!(view(&tab), format!("{:?}", Shown::Verified(&report)));
+        // A new commit: the same results are stale at once and hidden.
+        tab.refs.head = NEXT.into();
+        assert_eq!(view(&tab), format!("{:?}", Shown::Stale));
+        tab.refs.head = HEAD.into();
+        // An analysis without a recorded commit never shows findings either.
+        if let Some(Answer { result: Ok(o), .. }) = &mut tab.quality_gate.answer
+            && let Some(analysis) = &mut o.analysis
+        {
+            analysis.revision = None;
+        }
+        assert_eq!(view(&tab), format!("{:?}", Shown::Stale));
+        // Results read while another analysis landed are hidden until read again.
+        tab.quality_gate.answer = Some(Answer {
+            report: Some(Ok(Report {
+                consistent: false,
+                ..report.clone()
+            })),
+            ..passed_answer(&connection)
+        });
+        assert_eq!(view(&tab), format!("{:?}", Shown::Changed));
+        let forbidden = Failure::Forbidden;
+        tab.quality_gate.answer = Some(Answer {
+            report: Some(Err(forbidden.clone())),
+            ..passed_answer(&connection)
+        });
+        assert_eq!(view(&tab), format!("{:?}", Shown::Failed(&forbidden)));
+        // Not read (the analysis was stale when it was read): nothing to show yet.
+        tab.quality_gate.answer = Some(passed_answer(&connection));
+        assert_eq!(view(&tab), format!("{:?}", Shown::Nothing));
     });
 }

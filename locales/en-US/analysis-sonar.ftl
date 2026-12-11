@@ -84,3 +84,40 @@ analysis-binding-save = Save binding
 analysis-binding-remove = Remove binding
 analysis-binding-project-invalid = Enter the project key as SonarQube shows it (letters, digits, - _ . :).
 analysis-binding-branches-invalid = Write branch names as local=sonar, separated by commas.
+# New-code metrics and findings (issue #203, slice 2).
+analysis-new-code-title = New code
+analysis-new-code-stale = New-code metrics and findings are hidden: the analysis is not of the open commit.
+analysis-new-code-changed = A newer analysis landed while its findings were read. Refresh to read them again.
+analysis-metric-new-reliability = Reliability issues
+analysis-metric-new-security = Security issues
+analysis-metric-new-maintainability = Maintainability issues
+analysis-metric-new-hotspots = Security hotspots
+analysis-metric-new-coverage = Coverage
+analysis-metric-new-duplications = Duplicated lines
+analysis-metric-new-lines = Lines
+analysis-metric-overall = Overall code
+analysis-metric-coverage = Coverage
+analysis-metric-duplications = Duplicated lines
+analysis-metric-missing = not available
+analysis-metric-count = { NUMBER($value, maximumFractionDigits: 0) }
+analysis-metric-percent = { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }%
+analysis-severity-blocker = Blocker
+analysis-severity-high = High
+analysis-severity-medium = Medium
+analysis-severity-low = Low
+analysis-severity-info = Info
+analysis-severity-unknown = Unknown
+analysis-quality-reliability = Reliability
+analysis-quality-security = Security
+analysis-quality-maintainability = Maintainability
+analysis-filter-severity = At least:
+analysis-filter-quality = Quality:
+analysis-filter-all = All
+analysis-findings-none = No unresolved findings in the new code.
+analysis-findings-count = { $shown } of { $total } unresolved findings in the new code
+analysis-findings-capped = Only the first { $listed } are listed. Open SonarQube for the rest.
+analysis-finding-project = project
+analysis-finding-row = { $severity } · { $quality } · { $place } — { $message }
+analysis-finding-hover = { $message }
+    { $place } · { $rule } · { $status }
+    Click to open the finding in SonarQube.

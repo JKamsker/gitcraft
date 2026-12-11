@@ -1,4 +1,5 @@
-//! The toolbar's quality-gate chip and its popup: details, refresh, dashboard and binding.
+//! The toolbar's quality-gate chip and its popup: details, refresh, dashboard, new-code
+//! results (`new_code.rs`) and binding.
 
 use egui::{Color32, RichText, Ui};
 
@@ -152,6 +153,7 @@ impl RepoTab {
                 refresh = true;
             }
         });
+        self.new_code_details(ui, badge, answer.as_ref());
         refresh
     }
 
