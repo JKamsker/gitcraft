@@ -378,3 +378,5 @@ fn leaving_an_off_graph_commit_and_recovering_one() -> Result<(), String> {
     assert!(tab.reflog.is_none());
     Ok(())
 }
+
+include!("race_probe.rs");

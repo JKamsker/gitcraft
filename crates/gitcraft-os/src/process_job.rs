@@ -168,3 +168,73 @@ fn resume_owned(child: &std::process::Child, pid: u32, thread: &OwnedHandle) -> 
     }
     Ok(())
 }
+
+impl ProcessJob {
+    /// TEMPORARY DIAGNOSTIC PROBE (#211): the processes still in this job, with their image
+    /// names, read from a process snapshot. Read-only; never used to signal anything.
+    pub fn members(&self) -> String {
+        use windows::Win32::System::Diagnostics::ToolHelp::{
+            PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+        };
+        use windows::Win32::System::JobObjects::{
+            JOBOBJECT_BASIC_PROCESS_ID_LIST, JobObjectBasicProcessIdList,
+        };
+        #[repr(C)]
+        struct List {
+            head: JOBOBJECT_BASIC_PROCESS_ID_LIST,
+            more: [usize; 63],
+        }
+        let mut list = List {
+            head: JOBOBJECT_BASIC_PROCESS_ID_LIST::default(),
+            more: [0; 63],
+        };
+        // SAFETY: this retained job handle and a correctly sized, writable buffer.
+        let queried = unsafe {
+            QueryInformationJobObject(
+                Some(raw(&self.handle)),
+                JobObjectBasicProcessIdList,
+                (&mut list as *mut List).cast(),
+                std::mem::size_of::<List>() as u32,
+                None,
+            )
+        };
+        if let Err(e) = queried {
+            return format!("job query failed: {e}");
+        }
+        let count = list.head.NumberOfProcessIdsInList as usize;
+        let ids: Vec<usize> = (0..count.min(64))
+            .map(|i| if i == 0 { list.head.ProcessIdList[0] } else { list.more[i - 1] })
+            .collect();
+        let mut names = std::collections::HashMap::new();
+        // SAFETY: a process snapshot has no pointer parameters.
+        if let Ok(snapshot) = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) } {
+            let snapshot = owned(snapshot);
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: valid snapshot and initialized structure.
+            let mut more = unsafe { Process32FirstW(raw(&snapshot), &mut entry) }.is_ok();
+            while more {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+                names.insert(
+                    entry.th32ProcessID as usize,
+                    (
+                        String::from_utf16_lossy(&entry.szExeFile[..len]),
+                        entry.th32ParentProcessID,
+                    ),
+                );
+                // SAFETY: same snapshot and structure.
+                more = unsafe { Process32NextW(raw(&snapshot), &mut entry) }.is_ok();
+            }
+        }
+        let shown: Vec<String> = ids
+            .iter()
+            .map(|id| match names.get(id) {
+                Some((name, parent)) => format!("{id}:{name}(parent {parent})"),
+                None => format!("{id}:?"),
+            })
+            .collect();
+        format!("{} active: [{}]", count, shown.join(", "))
+    }
+}

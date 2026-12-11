@@ -94,6 +94,15 @@ impl OwnedChild {
         })
     }
 
+    /// TEMPORARY DIAGNOSTIC PROBE (#211): what is still in the child's job.
+    pub fn job_members(&self) -> String {
+        #[cfg(windows)]
+        if let Some(job) = self.process.as_ref().and_then(|p| p.job.as_ref()) {
+            return job.members();
+        }
+        "no job".into()
+    }
+
     /// Diagnostic only; no public operation accepts a process/group number.
     pub fn id(&self) -> u32 {
         self.process.as_ref().map_or(0, |p| p.child.id())

@@ -45,6 +45,11 @@ pub(super) async fn execute(
     if let Some(trace) = trace {
         trace.stage(trace::Stage::Spawning);
     }
+    let probe_words = format!(
+        "{:?} {:?}",
+        command.get_program(),
+        command.get_args().collect::<Vec<_>>()
+    );
     let began = Instant::now();
     let mut child = if options.native_controller {
         gitcraft_os::OwnedChild::spawn_controller(command)
@@ -115,6 +120,14 @@ pub(super) async fn execute(
                     stop_requested.get_or_insert_with(|| ("process timed out and was stopped".into(), Instant::now()));
                 } else if drain_deadline.is_some_and(|until| Instant::now() >= until) {
                     stopped = Some("process ended, but something it started kept its output open".into());
+                    eprintln!(
+                        "[drain-probe] {:?} exited {:?} ago, pipes out={} err={}; job: {}",
+                        probe_words,
+                        exited.map(|e| e.elapsed()),
+                        pipes.out.is_some(),
+                        pipes.err.is_some(),
+                        child.job_members()
+                    );
                 }
             }
         }

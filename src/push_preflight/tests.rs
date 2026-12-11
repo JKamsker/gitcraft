@@ -12,3 +12,4 @@ include!("tests/repairs.rs");
 include!("tests/lfs.rs");
 include!("tests/routing.rs");
 include!("tests/leases.rs");
+include!("tests/lfs_probe.rs");
