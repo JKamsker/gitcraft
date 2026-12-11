@@ -495,5 +495,13 @@
     "reason": "Issue #173 item 12 adds two coordinator references: the RepoTab field type worktree_tab::TaskContext and the root Action variant's TaskAct (one route in the dispatcher). No new domain edge or cross-feature RepoTab mutation is introduced; the sidebar's branch menu reaches the feature through a RepoTab method.",
     "owner": "@JKamsker",
     "remediation": "Reduce coordinator symbol dependencies as RepoTab composition is decomposed and ratchet the budget."
+  },
+  "194-central-area-transition": {
+    "changes": [
+      "budget/repo-core/exported=181"
+    ],
+    "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
+    "owner": "@JKamsker",
+    "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
   }
 }

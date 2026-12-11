@@ -1,6 +1,7 @@
 //! Selecting a commit, however it is reached, shows its details and nothing more. A diff
 //! opens only from an explicit click on one of the files it lists (`Action::OpenDiff`).
 use super::{DiffKey, RepoTab};
+use crate::repo::navigate::CentralPage;
 
 impl RepoTab {
     /// Graph rows, branch tips and commit links reveal details without opening a file diff.
@@ -9,8 +10,7 @@ impl RepoTab {
             return;
         };
         let selected_hash = commit.hash.clone();
-        self.leave_pages();
-        self.doctor = None;
+        self.take_central_area(CentralPage::Graph);
         // Only branch tips discard another commit's explicit diff; ordinary rows keep its
         // place for back/forward navigation.
         if branch_tip
@@ -35,13 +35,9 @@ impl RepoTab {
             )));
             return;
         }
-        self.leave_pages();
-        self.doctor = None;
+        self.take_central_area(CentralPage::CommitChanges);
         self.nav_jump = true;
         self.pending_goto = None;
-        self.diff = None;
-        self.file_view = None;
-        self.compare = None;
         // Works outside a filtered/bounded graph, without loading the entire history.
         self.activity_commit(hash, ctx);
         reveal_details(ctx);

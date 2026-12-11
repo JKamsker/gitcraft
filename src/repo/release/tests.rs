@@ -1,8 +1,11 @@
 //! The release dialog's steps in a tab, on a real repository with a bare remote: cut, undone
 //! and redone; and a failed push resumed.
 
+mod settle;
+
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+
+use settle::{idle, wait, wait_idle, wait_stopped};
 
 use super::{ReleaseAct, Status};
 use crate::git;
@@ -47,21 +50,13 @@ fn project(name: &str) -> (PathBuf, PathBuf) {
     (dir, bare)
 }
 
-fn wait(tab: &mut RepoTab, ctx: &egui::Context, done: impl Fn(&RepoTab) -> bool) {
-    let until = Instant::now() + Duration::from_secs(30);
-    while !done(tab) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(20));
-        tab.poll(ctx);
-    }
-}
-
 fn open(dir: &Path, ctx: &egui::Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred(dir.to_path_buf(), ctx);
     tab.reload(ctx);
-    wait(&mut tab, ctx, |t| !t.loading && t.history_gen > 0);
+    wait(&mut tab, ctx, "the first read", idle);
     let head = tab.refs.head.clone();
     tab.release_act(ReleaseAct::Open(head), ctx);
-    wait(&mut tab, ctx, |t| {
+    wait(&mut tab, ctx, "the release's draft", |t| {
         t.release.as_ref().is_some_and(|r| r.draft.is_some())
     });
     tab
@@ -85,7 +80,7 @@ fn a_release_cut_from_the_dialog_is_undone_and_redone_here() {
         .as_ref()
         .map(|r| (r.form.tag.clone(), r.form.bump, r.form.publish));
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let steps = statuses(&tab);
     let bumped = std::fs::read_to_string(dir.join("package.json")).unwrap_or_default();
     let remote_tag = git::resolve(&bare, "refs/tags/v2.3.2").is_ok();
@@ -97,11 +92,11 @@ fn a_release_cut_from_the_dialog_is_undone_and_redone_here() {
     tab.release_act(ReleaseAct::Close, &ctx);
     let closed = tab.release.is_none();
     tab.undo(&ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_idle(&mut tab, &ctx);
     let tag_gone = git::resolve(&dir, "refs/tags/v2.3.2").is_err();
     let subject = git::run(Some(&dir), &["log", "-1", "--format=%s"]).unwrap_or_default();
     tab.redo(&ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_idle(&mut tab, &ctx);
     let tag_back = git::resolve(&dir, "refs/tags/v2.3.2").is_ok();
     // Put back as the annotated tag it was, its notes with it.
     let kind = git::run(Some(&dir), &["cat-file", "-t", "refs/tags/v2.3.2"]).unwrap_or_default();
@@ -131,7 +126,7 @@ fn a_failed_push_is_resumed_and_the_undo_covers_it_all() {
     let moved = bare.with_extension("moved");
     let _ = std::fs::rename(&bare, &moved);
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let first = statuses(&tab);
     let entries = tab
         .timeline
@@ -141,7 +136,7 @@ fn a_failed_push_is_resumed_and_the_undo_covers_it_all() {
         .count();
     let _ = std::fs::rename(&moved, &bare);
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let second = statuses(&tab);
     let remote_tag = git::resolve(&bare, "refs/tags/v2.3.2").is_ok();
     let entries_after = tab
@@ -174,12 +169,12 @@ fn resume_after_an_undo_refuses_and_skip_goes_on() {
     let moved = bare.with_extension("moved");
     let _ = std::fs::rename(&bare, &moved);
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     // The tag taken back by hand meanwhile.
     run(&dir, &["tag", "-d", "v2.3.2"]);
     let _ = std::fs::rename(&moved, &bare);
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let refused = tab.status.as_deref().cloned();
     let remote_tag = git::resolve(&bare, "refs/tags/v2.3.2").is_ok();
     tab.release_act(ReleaseAct::Skip, &ctx);
@@ -208,7 +203,7 @@ fn adversarial_unrelated_catalog_edit_keeps_release_completion_and_undo() {
         tab.release.as_ref().is_some_and(|v| v.run.is_some()),
         "catalog edit discarded the active release and its undo bookkeeping"
     );
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     assert_eq!(statuses(&tab), [Status::Done, Status::Done, Status::Done]);
     assert!(
         tab.release
@@ -225,7 +220,7 @@ fn adversarial_unrelated_catalog_edit_keeps_release_completion_and_undo() {
         Some("Cut release v2.3.2")
     );
     tab.undo(&ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_idle(&mut tab, &ctx);
     assert!(git::resolve(&dir, "refs/tags/v2.3.2").is_err());
     assert!(
         std::fs::read_to_string(dir.join("package.json"))
@@ -253,7 +248,7 @@ fn adversarial_changed_primary_stops_later_publication_but_keeps_local_undo() {
         view.form.publish = false;
     }
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     // Seed a release paused after its completed local phase, before publication. This
     // isolates resumption after a primary change without requiring a live forge push.
     if let Some(run) = tab.release.as_mut().and_then(|v| v.run.as_mut()) {
@@ -279,7 +274,7 @@ fn adversarial_changed_primary_stops_later_publication_but_keeps_local_undo() {
         "publication destination was discarded or retargeted"
     );
     tab.next_release_step(&ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let steps = statuses(&tab);
     assert_eq!(&steps[..3], &[Status::Done, Status::Done, Status::Done]);
     assert!(
@@ -307,7 +302,7 @@ fn adversarial_changed_primary_stops_later_publication_but_keeps_local_undo() {
         1
     );
     tab.undo(&ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_idle(&mut tab, &ctx);
     assert!(git::resolve(&dir, "refs/tags/v2.3.2").is_err());
     assert!(
         std::fs::read_to_string(dir.join("package.json"))
@@ -359,7 +354,7 @@ fn review9_release_push_uses_selected_forge_remote_and_preserves_normal_upstream
         view.form.publish = false;
     }
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     assert_eq!(statuses(&tab), [Status::Done, Status::Done, Status::Done]);
     assert!(
         git::resolve(&fork, "refs/tags/v2.3.2").is_ok(),
@@ -424,7 +419,7 @@ fn review10_dialog_preflight_refuses_before_bump_tag_or_push() {
     let mut tab = open(&dir, &ctx);
     assert!(tab.release.as_ref().is_some_and(|v| v.form.publish));
     tab.release_act(ReleaseAct::Run, &ctx);
-    wait(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);
+    wait_stopped(&mut tab, &ctx);
     let after_head = git::head(&dir);
     let local_tag_absent = git::resolve(&dir, "refs/tags/v2.3.2").is_err();
     let remote_tag_absent = git::resolve(&receiver, "refs/tags/v2.3.2").is_err();

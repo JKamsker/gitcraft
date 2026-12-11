@@ -28,6 +28,7 @@ use ignore::IgnoreState;
 use super::{Action, Refresh, RepoTab};
 use crate::git::doctor::config::{self, Origin, Scope};
 use crate::git::doctor::flags::{self, Flag, Flagged, Sparse};
+use crate::repo::navigate::CentralPage;
 
 /// The doctor's sections, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,12 +187,7 @@ impl RepoTab {
             )));
             return;
         }
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
-        self.tour = None;
-        self.insights = None;
+        self.take_central_area(CentralPage::Doctor);
         let doctor = self.doctor.get_or_insert_with(|| {
             Box::new(DoctorView {
                 section,

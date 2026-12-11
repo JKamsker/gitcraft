@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use super::{RepoTab, diff, short};
 use crate::git::{self, PairKind, RangeDiff, Series};
+use crate::repo::navigate::CentralPage;
 
 pub(super) use pr_since::{Since, since_banner};
 
@@ -128,10 +129,7 @@ impl RepoTab {
         }
         self.versions.requests += 1;
         let request = self.versions.requests;
-        // The comparison takes the big area: a diff or file open over it is closed.
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
+        self.take_central_area(CentralPage::Versions);
         self.versions.view = Some(VersionsView {
             title,
             heading: None,

@@ -7,6 +7,14 @@ mod diff_navigation;
 #[path = "core_seams/file_navigation.rs"]
 mod file_navigation;
 
+#[path = "core_seams/central_area.rs"]
+mod central_area;
+pub(super) use central_area::CentralPage;
+
+#[cfg(test)]
+#[path = "core_seams/central_area_tests.rs"]
+mod central_area_tests;
+
 mod target;
 pub(super) use target::PendingGoto;
 

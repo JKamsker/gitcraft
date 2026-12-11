@@ -129,6 +129,38 @@ fn a_report_is_trusted_only_for_the_revision_its_sidecar_records() {
 }
 
 #[test]
+fn a_sidecar_records_a_staged_tree_only_in_full() {
+    let tree = "0123456789ABCDEF0123456789abcdef01234567";
+    let lower = tree.to_ascii_lowercase();
+    assert_eq!(
+        read_sidecar_tree(&format!("tree {tree}\n")),
+        Some(lower.clone())
+    );
+    // Beside a commit, in any order; the commit is still read from its own line.
+    let both = format!("tree {tree}\nabcdef1234\n");
+    assert_eq!(read_sidecar_tree(&both), Some(lower.clone()));
+    assert_eq!(read_sidecar(&both).as_deref(), Some("abcdef1234"));
+    assert_eq!(read_sidecar(&format!("tree {tree}\n")), None);
+    // The same tree twice is still one tree.
+    assert_eq!(
+        read_sidecar_tree(&format!("tree {tree}\n  tree {lower}  \n")),
+        Some(lower)
+    );
+    for text in [
+        "abcdef1234\n".to_owned(),
+        format!("tree {}\n", &tree[..12]),
+        format!("tree {tree} extra\n"),
+        format!("trees {tree}\n"),
+        "tree\n".to_owned(),
+        format!("tree {}\n", "g".repeat(40)),
+        format!("tree {tree}\ntree {}\n", "1".repeat(40)),
+        format!("tree {tree}\ntree nope\n"),
+    ] {
+        assert_eq!(read_sidecar_tree(&text), None, "{text}");
+    }
+}
+
+#[test]
 fn changed_lines_are_classified_only_when_the_report_is_trusted() -> Result<(), String> {
     let report = lcov::parse(LCOV)?;
     let hunk = Hunk {

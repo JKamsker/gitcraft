@@ -47,6 +47,39 @@ fn a_report_of_another_revision_gets_a_conspicuous_stale_chip() {
 }
 
 #[test]
+fn a_staged_tree_report_names_the_tree_and_says_when_it_went_stale() {
+    let tree = "fedcba9876543210fedcba9876543210fedcba98";
+    let (text, tip, warn) = banner_text(&gutter(Trust::StagedTree(tree.into())));
+    assert!(!warn);
+    assert!(
+        text.contains("lcov.info") && text.contains("fedcba98") && text.contains("staged"),
+        "{text}"
+    );
+    assert!(tip.contains("Green"), "{tip}");
+    for trust in [Trust::Restaged(tree.into()), Trust::StagedOnly(tree.into())] {
+        let (text, tip, warn) = banner_text(&gutter(trust.clone()));
+        assert!(warn, "{trust:?}");
+        assert!(
+            text.contains("fedcba98") && text.contains("not applied"),
+            "{text}"
+        );
+        assert!(
+            tip.contains("lcov.info.sha") && tip.contains("fedcba98"),
+            "{tip}"
+        );
+    }
+    let (text, _, _) = banner_text(&gutter(Trust::Restaged(tree.into())));
+    assert!(text.contains("stale"), "{text}");
+    crate::i18n::set_language("de");
+    let (german, _, _) = banner_text(&gutter(Trust::Restaged(tree.into())));
+    crate::i18n::set_language("en-US");
+    assert!(
+        german.contains("veraltet") && german.contains("fedcba98"),
+        "{german}"
+    );
+}
+
+#[test]
 fn the_stale_chip_is_said_in_every_language() {
     let g = gutter(Trust::Other("fedcba9876543210".into()));
     crate::i18n::set_language("de");
