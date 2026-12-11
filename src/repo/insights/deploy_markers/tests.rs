@@ -178,7 +178,19 @@ fn another_forge_drops_the_markers_and_reads_them_again() {
         frame(&mut tab, &ctx, true);
         let request = required(tab.deploy_markers.pending).0;
         tab.deploy_markers_arrived(request, Ok(read()));
+        let reached = Act::Reached {
+            commit: "a".repeat(40),
+            environment: "production".into(),
+        };
+        let (_, asked) = messages::record_jobs(|| tab.deploy_markers_act(reached, &ctx));
+        assert_eq!(asked.len(), 1, "asked of the markers shown");
         messages::record_jobs(|| tab.set_primary_forge(Some("fork".into()), &ctx));
+        // Answered after the switch but before a frame retired the old markers: not shown.
+        asked.into_iter().for_each(|job| tab.handle(job(), &ctx));
+        assert!(
+            tab.status.is_none(),
+            "an answer about the old forge's markers"
+        );
         assert_eq!(frame(&mut tab, &ctx, true), 1);
         assert!(
             tab.deploy_markers.markers.is_empty(),
@@ -277,6 +289,7 @@ fn reached_is_answered_by_the_repository_history() -> Result<(), String> {
         let mut production = read().markers.remove(0);
         production.deployment.sha = release.clone();
         tab.deploy_markers.markers = vec![production];
+        tab.deploy_markers.key = Some(tab.deploy_markers_key(&ctx));
         let yes = ask(&mut tab, &ctx, fix);
         assert!(yes.starts_with("Yes"), "{yes}");
         tab.deploy_markers.markers[0].deployment.sha = fix.clone();

@@ -234,6 +234,11 @@ impl RepoTab {
         else {
             return;
         };
+        // What the markers were read for (forge, account, repository) as the question is asked.
+        let key = self.deploy_markers_key(ctx);
+        if self.deploy_markers.key.as_ref() != Some(&key) {
+            return;
+        }
         let path = self.path.clone();
         let asked = deployed.clone();
         self.then(
@@ -244,15 +249,16 @@ impl RepoTab {
                 }),
                 commit,
             },
-            move |tab, answer: Answer, _| {
-                // Asked of markers since dropped (another forge, account or repository) or
-                // read again with another commit: the answer no longer fits what is shown.
+            move |tab, answer: Answer, ctx| {
+                // Asked in another forge, account or repository than now (even before the
+                // next frame retires its markers), or of markers since read again with another
+                // commit: the answer no longer fits what is shown.
                 let still = tab
                     .deploy_markers
                     .markers
                     .iter()
                     .any(|m| m.environment == environment && m.sha() == deployed);
-                if !still {
+                if !still || tab.deploy_markers_key(ctx) != key {
                     return;
                 }
                 let notice = tooltip::reached_notice(&answer, &environment, &deployed);
