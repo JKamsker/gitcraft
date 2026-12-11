@@ -28,7 +28,8 @@ assert encoder in plan, "model.rs no longer loads model_encode.rs"
 plan = plan.replace(encoder, f"#[path = {json.dumps(str(owner / 'model_encode.rs'))}]", 1)
 helpers = "\n".join(function(expectations, name) for name in
     ["expected_ref", "expected_symref", "expected_tree", "is_fork_guard", "is_expectation",
-     "expect_ref", "expect_ref_at", "try_step"])
+     "expect_ref", "expect_ref_at", "expect_symref", "expect_symref_in", "expect_tree",
+     "try_step"])
 helpers += "\n" + "\n".join(function(dispatch, name) for name in
     ["retain_unfinished", "reviewed_operands"])
 tracking = constant((repo_source.parent / "git/repository_tools/tracking.rs").read_text(), "APPLY")

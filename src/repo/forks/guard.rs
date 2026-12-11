@@ -425,3 +425,7 @@ pub(in crate::repo) fn completed_push(
         pushed.push(done);
     }
 }
+
+#[cfg(test)]
+#[path = "guard_plan_tests.rs"]
+mod plan_tests;

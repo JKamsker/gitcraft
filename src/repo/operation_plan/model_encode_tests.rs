@@ -46,6 +46,9 @@ fn samples() -> Vec<OperationPlan> {
             "b",
         ]])),
     ]
+    .into_iter()
+    .chain(super::kinds_tests::samples())
+    .collect()
 }
 
 #[test]
@@ -89,4 +92,11 @@ fn encoding_writes_the_argv_of_the_hand_written_helpers() {
 #[should_panic]
 fn a_git_step_never_starts_with_a_marker() {
     let _ = OperationPlan::default().git(&[EXPECT, "HEAD", "tip"]);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic]
+fn a_git_step_never_starts_with_the_marker_without_a_nul() {
+    let _ = OperationPlan::default().git(&[EXPECT_HTTPS_ROUTE, "{}"]);
 }
