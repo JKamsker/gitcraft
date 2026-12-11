@@ -219,3 +219,7 @@ mod decode_tests;
 #[cfg(test)]
 #[path = "model_parity_tests.rs"]
 mod parity_tests;
+
+#[cfg(test)]
+#[path = "model_encode_coverage_tests.rs"]
+mod encode_coverage_tests;

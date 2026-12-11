@@ -307,8 +307,20 @@ not converted yet exactly as those encoded them. `model_encode_tests.rs` checks
 that `Plan::decode` reads every built step back as itself, at its own index and
 with the argv `encode` wrote, in any sequence, and that `encode` writes what the
 hand-written helpers write. `check_plan.py` runs these tests with bare `rustc`.
-Producers convert domain by domain, and the builder only gains the step kinds a
-converted producer builds. Branch deletion is the first domain
+The builder has a method for every step kind `Plan::decode` reads, so converting
+a producer never changes it: `expect_symref`, `expect_symref_in`, `expect_tree`,
+`expect_https_route`, `expect_fold_safe`, `expect_fold_ignored`,
+`expect_gerrit_stack`, `expect_fork_destination`, `expect_fork_checkout`
+(`forks::guard::guard_step` writes the private fork markers), `try_git`,
+`reviewed_push`, `preflight_fix`, `gerrit_amend` and `tracking_apply`.
+`model_encode_kinds_tests.rs` builds each with empty, marker-looking and
+non-ASCII operands, and checks that each writes what its helper (`expect_symref`,
+`try_step`, ...) or its producer's hand-built argv writes.
+`model_encode_coverage_tests.rs` fails when a kind in the sentinel inventory has
+no builder method, and `forks/guard_step_tests.rs` checks the fork guards against
+`Destination::step` and `CheckoutDestination::step`. The methods no producer
+calls yet carry a `dead_code` allowance until their domains convert. Producers
+convert domain by domain. Branch deletion is the first domain
 (`src/repo/sidebar/branch_delete/plans.rs`): one branch, one with its remote
 branch, many from cleanup, and their undo and redo. The branch and tag dialogs
 are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and

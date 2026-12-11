@@ -184,8 +184,18 @@ impl Destination {
     pub fn step(&self) -> Vec<String> {
         vec![MARK.into(), serde_json::to_string(self).unwrap_or_default()]
     }
+    /// What [`Self::step`] saves after its marker (`OperationPlan::expect_fork_destination`).
+    #[cfg_attr(not(test), allow(dead_code))] // Its producers convert in their own unit (#193).
+    pub fn json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
 }
 const MARK: &str = "\0fork-destination";
+/// The fork guard step `guard_of` reads back as `(checkout, [json])`: the markers stay here.
+pub(in crate::repo) fn guard_step(checkout: bool, json: &str) -> Vec<String> {
+    let mark = if checkout { CHECKOUT_MARK } else { MARK };
+    vec![mark.to_owned(), json.to_owned()]
+}
 /// The fork guard `step` starts with, whatever follows its marker: whether it is a
 /// checkout's (`CHECKOUT_MARK`) rather than a fork action's destination (`MARK`), and the
 /// operands after the marker. A well-formed guard has one, its JSON. `None` for other steps.
@@ -246,6 +256,11 @@ impl CheckoutDestination {
             CHECKOUT_MARK.into(),
             serde_json::to_string(self).unwrap_or_default(),
         ]
+    }
+    /// What [`Self::step`] saves after its marker (`OperationPlan::expect_fork_checkout`).
+    #[cfg_attr(not(test), allow(dead_code))] // Its producers convert in their own unit (#193).
+    pub fn json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
     }
     fn hosting(&self) -> Result<Hosting, String> {
         Ok(Hosting {
@@ -425,3 +440,7 @@ pub(in crate::repo) fn completed_push(
         pushed.push(done);
     }
 }
+
+#[cfg(test)]
+#[path = "guard_step_tests.rs"]
+mod step_tests;
