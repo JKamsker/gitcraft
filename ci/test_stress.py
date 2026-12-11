@@ -140,6 +140,15 @@ class AggregateTests(unittest.TestCase):
                       "log `logs/00-run.log`; dump `01-stacks.dmp (captured)` |", text)
         self.assertIn("1 runs did not start", text)
         self.assertIn("Commit `abc`", text)
+        self.assertNotIn("more runs did not pass", text)
+
+    def test_markdown_lists_a_bounded_number_of_runs(self):
+        count = stress.MAX_LISTED + 7
+        result = stress.aggregate([STACK], self.runs(*["failed"] * count), {STACK: count})
+        result.update(repeat=count, deadline=300.0, budget=None)
+        text = stress.markdown(result, {})
+        self.assertEqual(text.count("| failed |"), stress.MAX_LISTED)
+        self.assertIn("7 more runs did not pass; `report.json` lists them all.", text)
 
 
 class RunStressTests(unittest.TestCase):

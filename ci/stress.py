@@ -38,6 +38,8 @@ MAX_TESTS = 10
 # One test normally finishes in seconds; the shards' hangs ran for 10-20 minutes.
 RUN_DEADLINE_SECONDS = 5 * 60
 HANGS = ("timeout", "stalled")
+# The job summary lists this many runs that did not pass; report.json has all of them.
+MAX_LISTED = 50
 COUNTED = ("passed", "failed", "hang", "crashed", "not-run")
 
 
@@ -176,7 +178,7 @@ def markdown(stress, metadata):
     problems = [run for run in stress["runs"] if run["outcome"] != "passed"]
     if problems:
         lines += ["", "| Run | Test | Outcome | Duration | Exit | Evidence |", "| ---: | --- | --- | ---: | ---: | --- |"]
-        for run in problems:
+        for run in problems[:MAX_LISTED]:
             evidence = [run.get("message"), run.get("test_deadline"), run.get("error"),
                         f"processes: {', '.join(run['processes'])}" if run.get("processes") else None,
                         f"log `{run['log']}`" if run.get("log") else None,
@@ -184,6 +186,8 @@ def markdown(stress, metadata):
             text = "; ".join(str(item).replace("|", "\\|").replace("\n", " ") for item in evidence if item)
             lines.append(f"| {run['run']} | `{run['test']}` | {run['watchdog_outcome']} | {seconds(run['duration'])} "
                          f"| {run['exit_code']} | {text} |")
+        if len(problems) > MAX_LISTED:
+            lines += ["", f"{len(problems) - MAX_LISTED} more runs did not pass; `report.json` lists them all."]
     if stress["totals"]["not-run"]:
         lines += ["", f"The budget ran out: {stress['totals']['not-run']} runs did not start."]
     lines += ["", "Details: `report.json` (every run's watchdog record) and `logs/` in the stress report artifact."]
