@@ -6,12 +6,25 @@ use super::*;
 use crate::gerrit::{AMEND, CHECK};
 use crate::git::repository_tools::tracking::APPLY;
 use crate::push_preflight::{APPROVED, FIX};
-use crate::repo::forks::guard::guard_step;
+use crate::repo::forks::guard::guard_of;
 
 const SOURCE: &str = "gitcraft.commandSource=ü";
 
 fn evidence(binding: &str) -> Vec<String> {
     vec!["-c".to_owned(), binding.to_owned()]
+}
+
+/// A fork guard as `forks::guard` writes it (`Destination::step`, `CheckoutDestination::step`):
+/// its markers are private there, so this checks them against its own reader, `guard_of`.
+fn fork_guard(checkout: bool, json: &str) -> Vec<String> {
+    let mark = if checkout {
+        "\0fork-checkout"
+    } else {
+        "\0fork-destination"
+    };
+    let step = vec![mark.to_owned(), json.to_owned()];
+    assert_eq!(guard_of(&step), Some((checkout, &step[1..])));
+    step
 }
 
 /// One plan per new kind of step and per edge of its operands.
@@ -40,10 +53,13 @@ pub(super) fn samples() -> Vec<OperationPlan> {
         plan().expect_gerrit_stack("base", "head"),
         plan().expect_gerrit_stack("", ""),
         plan().expect_gerrit_stack(CHECK, AMEND),
-        plan().expect_fork_destination(r#"{"name":"fork-ü","fetch":[],"push":[]}"#),
-        plan().expect_fork_destination(""),
-        plan().expect_fork_checkout(r#"{"name":"日本"}"#),
-        plan().expect_fork_checkout(guard_step(false, "x")[0].as_str()),
+        plan().expect_fork_guard(fork_guard(
+            false,
+            r#"{"name":"fork-ü","fetch":[],"push":[]}"#,
+        )),
+        plan().expect_fork_guard(fork_guard(false, "")),
+        plan().expect_fork_guard(fork_guard(true, r#"{"name":"日本"}"#)),
+        plan().expect_fork_guard(fork_guard(true, "\0fork-destination")),
         plan().try_git(&["fetch", "origin", "main"], "Couldn't fetch main"),
         plan().try_git::<&str>(&[], ""),
         plan().try_git(&["mv", "--", TRY, "ü"], EXPECT),
@@ -131,13 +147,6 @@ fn marker_steps_write_the_argv_their_producers_build() {
             plan().expect_gerrit_stack(operand, "head"),
             vec![vec![CHECK.to_owned(), json.clone(), "head".to_owned()]],
         );
-        // `forks::guard`: `Destination::step` and `CheckoutDestination::step`.
-        assert_writes(
-            plan()
-                .expect_fork_destination(operand)
-                .expect_fork_checkout(operand),
-            vec![guard_step(false, operand), guard_step(true, operand)],
-        );
         // `tracking::step`.
         assert_writes(
             plan().tracking_apply(operand),
@@ -175,12 +184,14 @@ fn a_gerrit_amendment_writes_the_commit_its_producers_mark() {
 }
 
 #[test]
-fn guard_steps_are_the_fork_guards_guard_of_reads() {
-    for (checkout, json) in [(false, "{}"), (true, ""), (true, "ü")] {
-        let step = guard_step(checkout, json);
-        let read = crate::repo::forks::guard::guard_of(&step);
-        assert_eq!(read, Some((checkout, &step[1..])));
-        assert_eq!(step[1], json);
+fn a_fork_guard_writes_the_step_forks_guard_built() {
+    for step in [
+        fork_guard(false, "{}"),
+        fork_guard(true, ""),
+        fork_guard(true, "ü"),
+    ] {
+        let built = OperationPlan::default().expect_fork_guard(step.clone());
+        assert_eq!(built.encode(), [step]);
     }
 }
 
@@ -196,4 +207,13 @@ fn a_tried_step_never_starts_with_a_marker() {
 #[should_panic]
 fn reviewed_push_evidence_is_only_a_command_source() {
     let _ = OperationPlan::default().reviewed_push("1", Some(&evidence("user.name=x")));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic]
+fn a_fork_guard_is_only_a_step_forks_guard_reads() {
+    let mut step = fork_guard(false, "{}");
+    step.push("extra".to_owned());
+    let _ = OperationPlan::default().expect_fork_guard(step);
 }

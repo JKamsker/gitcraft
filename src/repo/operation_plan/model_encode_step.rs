@@ -4,7 +4,6 @@ use super::*;
 use crate::gerrit::{AMEND, CHECK};
 use crate::git::repository_tools::tracking::APPLY;
 use crate::push_preflight::{APPROVED, FIX};
-use crate::repo::forks::guard::guard_step;
 
 /// One step a producer builds: a kind for every step `Plan::decode` reads, in the same
 /// order as `Step` and `Precondition`, and the steps of producers not converted yet.
@@ -28,10 +27,9 @@ pub(super) enum OperationStep {
     ExpectFoldIgnored(String),
     /// `[gerrit::CHECK, base, head]`.
     ExpectGerritStack { base: String, head: String },
-    /// `[forks::guard::MARK, json]`.
-    ExpectForkDestination(String),
-    /// `[forks::guard::CHECKOUT_MARK, json]`.
-    ExpectForkCheckout(String),
+    /// A fork guard as `forks::guard` builds it: `[MARK, json]` or `[CHECKOUT_MARK, json]`.
+    /// Its markers stay private there, so the step is kept as that module wrote it.
+    ExpectForkGuard(Vec<String>),
     /// `[TRY, note, args..]`.
     Try { note: String, args: Vec<String> },
     /// `[APPROVED, id]`, then its evidence `["-c", "gitcraft.commandSource=…"]` if bound.
@@ -77,8 +75,6 @@ impl OperationStep {
             Self::ExpectFoldSafe(target) => marked(EXPECT_FOLD_SAFE, &[target]),
             Self::ExpectFoldIgnored(target) => marked(EXPECT_FOLD_IGNORED, &[target]),
             Self::ExpectGerritStack { base, head } => marked(CHECK, &[base, head]),
-            Self::ExpectForkDestination(json) => guard_step(false, json),
-            Self::ExpectForkCheckout(json) => guard_step(true, json),
             Self::Try { note, args } => {
                 let mut step = marked(TRY, &[note]);
                 step.extend(args.iter().cloned());
@@ -92,7 +88,7 @@ impl OperationStep {
             Self::PreflightFix { id, fix } => marked(FIX, &[id, fix]),
             Self::GerritAmend(args) => marked(AMEND, args),
             Self::TrackingApply(json) => marked(APPLY, &[json]),
-            Self::Git(argv) | Self::Encoded(argv) => argv.clone(),
+            Self::ExpectForkGuard(argv) | Self::Git(argv) | Self::Encoded(argv) => argv.clone(),
         }
     }
 
@@ -118,8 +114,11 @@ impl OperationStep {
             Self::ExpectGerritStack { base, head } => {
                 expect(Precondition::GerritStack { base, head })
             }
-            Self::ExpectForkDestination(json) => expect(Precondition::ForkDestination(json)),
-            Self::ExpectForkCheckout(json) => expect(Precondition::ForkCheckout(json)),
+            Self::ExpectForkGuard(argv) => match crate::repo::forks::guard::guard_of(argv) {
+                Some((false, [json])) => expect(Precondition::ForkDestination(json)),
+                Some((true, [json])) => expect(Precondition::ForkCheckout(json)),
+                _ => super::super::decode::step(argv),
+            },
             Self::Try { note, args } => Step::Try { note, args },
             Self::ReviewedPush { id, evidence } => Step::ReviewedPush {
                 id,

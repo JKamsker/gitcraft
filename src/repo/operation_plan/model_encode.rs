@@ -117,16 +117,15 @@ impl OperationPlan {
         })
     }
 
-    /// A fork action's guard that its remote is still `json`: a `forks::guard::Destination`
-    /// as its `json` gives it.
-    pub fn expect_fork_destination(self, json: &str) -> Self {
-        self.with(OperationStep::ExpectForkDestination(json.to_owned()))
-    }
-
-    /// A fork checkout's guard: `json` is a `forks::guard::CheckoutDestination` as its `json`
-    /// gives it.
-    pub fn expect_fork_checkout(self, json: &str) -> Self {
-        self.with(OperationStep::ExpectForkCheckout(json.to_owned()))
+    /// A fork guard: `step` is what `forks::guard` builds (`Destination::step` for a fork
+    /// action's remote, `CheckoutDestination::step` for a checkout). Its markers stay private
+    /// there, so the step is kept exactly as that module wrote it.
+    pub fn expect_fork_guard(self, step: Vec<String>) -> Self {
+        debug_assert!(matches!(
+            crate::repo::forks::guard::guard_of(&step),
+            Some((_, [_]))
+        ));
+        self.with(OperationStep::ExpectForkGuard(step))
     }
 
     /// A step that runs Git with `args` unattended and does not stop the operation when it

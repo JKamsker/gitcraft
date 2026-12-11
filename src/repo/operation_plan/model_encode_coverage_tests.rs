@@ -5,6 +5,21 @@ use super::*;
 use crate::repo::operations::sentinel_inventory::{INVENTORY, classify_all};
 use std::collections::BTreeSet;
 
+/// A fork guard as `forks::guard` writes it; `guard_of` must read it back.
+fn fork_guard(checkout: bool, json: &str) -> Vec<String> {
+    let mark = if checkout {
+        "\0fork-checkout"
+    } else {
+        "\0fork-destination"
+    };
+    let step = vec![mark.to_owned(), json.to_owned()];
+    assert_eq!(
+        crate::repo::forks::guard::guard_of(&step),
+        Some((checkout, &step[1..]))
+    );
+    step
+}
+
 const SHA: &str = "1111111111111111111111111111111111111111";
 const HEAD: &str = "2222222222222222222222222222222222222222";
 
@@ -21,8 +36,8 @@ fn every_kind() -> OperationPlan {
         .expect_fold_safe(SHA)
         .expect_fold_ignored(SHA)
         .expect_gerrit_stack(SHA, HEAD)
-        .expect_fork_destination("{}")
-        .expect_fork_checkout("{}")
+        .expect_fork_guard(fork_guard(false, "{}"))
+        .expect_fork_guard(fork_guard(true, "{}"))
         .try_git(&["fetch"], "offline")
         .reviewed_push("1", None)
         .reviewed_push("1", Some(&source))
