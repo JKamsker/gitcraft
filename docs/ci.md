@@ -89,7 +89,9 @@ Read the failure before you edit anything:
    `deterministic-regression`, `timeout-or-hang`, `infrastructure-or-environment`,
    `possible-flaky` or `unknown`.
 2. Download the reports: `gh run download <run-id> -R JKamsker/gitcraft -p 'test-report-*'`.
-   Each `report.json`/`junit.xml` gives per-test outcomes, panic messages, SHA,
+   Each `report.json`/`junit.xml` gives per-test outcomes, panic messages (or, for a
+   test that returned `Err`, its `Error: …` line, which `--nocapture` prints without
+   the test's name and libtest's own `failures:` list then omits), SHA,
    attempt, runner image, and Git and rustc versions. On a watchdog timeout it
    also holds the running and unfinished tests and a snapshot of the owned process
    tree (command lines of stuck `git`/PowerShell children). `logs/` has each
