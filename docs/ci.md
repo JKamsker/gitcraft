@@ -157,7 +157,8 @@ job fails when any run failed, hung or crashed, or when not every run started.
 
 The `stress-report-<runner>-attempt-<n>` artifact holds `report.json` (every run's
 watchdog record, plus `stress`: per-test passed/failed/hang/crashed/not-run counts,
-passing durations, and every run's outcome and evidence), `junit.xml`, `summary.md`
+passing durations, and every run's outcome and evidence; rewritten after every
+run), `junit.xml`, `summary.md`
 (also the job summary), each run's log under `logs/`, and a thread-stack minidump
 for each hang (`NN-stacks.dmp`, numbered like the logs). Locally on Windows: `python ci/windows-test-build.py`,
 then `python ci/stress.py --test <name> --repeat 20`.

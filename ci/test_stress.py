@@ -151,6 +151,10 @@ class RunStressTests(unittest.TestCase):
 
         def runner(report, label, command, cwd, **options):
             calls.append((label, command, options))
+            # The runs before this one are already on disk, with their totals.
+            if len(calls) > 1:
+                written = json.loads((Path(folder) / "report.json").read_text(encoding="utf-8"))["stress"]
+                self.assertEqual((written["outcome"], len(written["runs"])), ("running", len(calls) - 1))
             outcome = outcomes[len(calls) - 1]
             result = {**record(outcome, name=command[2]), "label": label}
             report.add(result)

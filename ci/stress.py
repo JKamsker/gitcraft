@@ -2,8 +2,8 @@
 """Repeat exact Windows tests in fresh processes to reproduce intermittent hangs (issue #211).
 
     python ci/windows-test-build.py
-    python ci/stress.py --test repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back \
-        --repeat 50 --report-dir ci-reports/stress
+    python ci/stress.py --repeat 50 --report-dir ci-reports/stress --test
+        repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back
 
 Each repetition runs one exact test (`<name> --exact`) as its own libtest process
 under ci/libtest_watchdog.py, from the binaries ci/windows-test-build.py recorded,
@@ -14,8 +14,8 @@ budget leaves every test with a similar number of runs.
 A run that passes its deadline is a hang: the watchdog records the owned process
 tree and a thread-stack dump of the test process, then stops it. Runs go on after a
 failure or hang, so the counts show how often each outcome happens. `report.json`
-holds every run's watchdog record plus the `stress` totals; `summary.md` is the
-Markdown summary, also appended to $GITHUB_STEP_SUMMARY.
+holds every run's watchdog record plus the `stress` totals, rewritten after every
+run; `summary.md` is the Markdown summary, also appended to $GITHUB_STEP_SUMMARY.
 
 Never raise the deadline to make a hang pass: it bounds the diagnosis.
 """
@@ -206,6 +206,9 @@ def run_stress(binaries, args, inventory, runner=run_process, clock=time.monoton
         record = runner(report, f"run {round_number}: {name}", [path, "--nocapture", name, "--exact"], cwd,
                         binary=path.name, kind="stress", expected=Counter({name: 1}), deadline=args.deadline)
         runs.append(summarize_run(record, round_number, name))
+        # Keep the totals current, so a report cut short by the step timeout still has them.
+        report.data["stress"] = {**aggregate(args.tests, runs, planned), "outcome": "running"}
+        report.write()
     stress = aggregate(args.tests, runs, planned)
     stress.update(repeat=args.repeat, deadline=args.deadline, budget=args.budget)
     report.data["stress"] = stress
