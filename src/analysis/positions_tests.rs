@@ -59,10 +59,13 @@ fn line(side: Side, line: u32, changed: bool) -> Spot {
     }
 }
 
-/// Each finding's spot (`Ok((file, spot))`) or reason, in the order given.
+/// A finding's file and spot, or why it is unplaced.
+type Outcome = Result<(usize, Spot), Reason>;
+
+/// Each finding's outcome, in the order given.
 /// Every finding must be exactly one of the two, each list in the order given.
-fn outcome(placement: &Placement, count: usize) -> Vec<Result<(usize, Spot), Reason>> {
-    let mut all: Vec<(usize, Result<(usize, Spot), Reason>)> = placement
+fn outcome(placement: &Placement, count: usize) -> Vec<Outcome> {
+    let mut all: Vec<(usize, Outcome)> = placement
         .placed
         .iter()
         .map(|p| (p.finding, Ok((p.file, p.spot))))
@@ -81,12 +84,7 @@ fn outcome(placement: &Placement, count: usize) -> Vec<Result<(usize, Spot), Rea
     all.into_iter().map(|(_, outcome)| outcome).collect()
 }
 
-fn run(
-    findings: &[Finding],
-    revision: &str,
-    diff: &[FileHunks],
-    scope: Scope,
-) -> Vec<Result<(usize, Spot), Reason>> {
+fn run(findings: &[Finding], revision: &str, diff: &[FileHunks], scope: Scope) -> Vec<Outcome> {
     outcome(
         &place(findings, "proj", &of(revision), diff, DIFF, scope),
         findings.len(),
