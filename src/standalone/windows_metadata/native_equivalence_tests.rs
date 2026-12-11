@@ -7,6 +7,12 @@ const LABEL: u32 = 0x10;
 
 /// Inherited, granted, denied, low-integrity-labelled, and protected under a parent whose
 /// inheritable ACE widens access. Each with the folder a copy target should be made in.
+///
+/// Every fixture's DACL is first reset (`icacls /reset`) to its folder's inheritance and
+/// thereby marked auto-inherited, as on a typical volume. CI's temp folder is not, and for a
+/// DACL not so marked the helper's GetNamedSecurityInfo rewrites what it reads against the
+/// parent folder (unprivileged: explicit ACEs reported as inherited), where the native
+/// reader returns the descriptor as stored. `gitcraft-os`'s copy tests pin that case.
 fn fixtures(dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let wide = dir.join("wide");
     std::fs::create_dir(&wide).map_err(|e| e.to_string())?;
@@ -20,6 +26,7 @@ fn fixtures(dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     ] {
         let path = dir.join(name);
         write(&path, b"policy fixture")?;
+        icacls(&path, &["/reset"])?;
         if !args.is_empty() {
             icacls(&path, args)?;
         }
@@ -27,6 +34,7 @@ fn fixtures(dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     }
     let protected = wide.join("protected");
     write(&protected, b"policy fixture")?;
+    icacls(&protected, &["/reset"])?;
     icacls(&protected, &["/inheritance:d"])?;
     icacls(&protected, &["/remove:g", "*S-1-1-0"])?;
     files.push((protected, wide));
