@@ -7,6 +7,7 @@ use super::editor_in_the_way;
 use crate::forge::{Forge, Hosting, PullRequest};
 use crate::git::{self, Credentials, Remote};
 use crate::pull_request::{self, PrDetails};
+use crate::repo::navigate::CentralPage;
 use crate::repo::{Compare, CompareData, RepoTab};
 
 struct Selection {
@@ -31,11 +32,7 @@ impl RepoTab {
             )));
             return;
         };
-        self.leave_pages();
-        self.doctor = None;
-        self.bakeoff.view = None;
-        self.file_view = None;
-        self.diff = None;
+        self.take_central_area(CentralPage::PrComparison);
         self.nav_jump = true;
         self.pending_goto = None;
         self.focus_pr_head(&target);

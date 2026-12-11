@@ -446,5 +446,13 @@
     "reason": "Issue #193 adds one coordinator item, operations::OperationPlan: the typed builder producers use to build steps and encode them to the persisted argv. Branch deletion (sidebar) is its first producer. Its step type, decode view and the plan model stay private to repo::operations.",
     "owner": "@JKamsker",
     "remediation": "As producers convert, retire the hand-written step helpers they used (expect_ref, expect_ref_at, try_step, ...) behind OperationPlan, then ratchet the budget."
+  },
+  "194-central-area-transition": {
+    "changes": [
+      "budget/repo-core/exported=181"
+    ],
+    "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
+    "owner": "@JKamsker",
+    "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
   }
 }

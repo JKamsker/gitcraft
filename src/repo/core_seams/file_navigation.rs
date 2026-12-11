@@ -9,9 +9,7 @@ impl RepoTab {
         tab: file_view::FileTab,
         ctx: &egui::Context,
     ) {
-        self.tour = None;
-        self.diff = None;
-        self.conflict = None;
+        self.take_central_area(CentralPage::FileView);
         let view = match self.file_view.take() {
             // Not one showing the history of some lines only.
             Some(mut v) if v.path == path && v.rev == rev && v.lines.is_none() => {

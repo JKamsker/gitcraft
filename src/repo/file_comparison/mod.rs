@@ -16,6 +16,7 @@ use super::{
     messages::{spawn_mutation, spawn_or},
 };
 use crate::git::file_comparison::{self as files, Entry, MigrationSource};
+use crate::repo::navigate::CentralPage;
 use std::collections::BTreeSet;
 use std::sync::{
     Arc,
@@ -195,11 +196,7 @@ impl RepoTab {
         } else {
             (0, "HEAD~1".into(), revision)
         };
-        self.leave_pages();
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
+        self.take_central_area(CentralPage::FileComparison);
         self.file_comparison = Some(State {
             page,
             generation: Arc::new(AtomicU64::new(0)),

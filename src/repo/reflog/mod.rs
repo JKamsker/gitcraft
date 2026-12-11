@@ -15,6 +15,7 @@ use std::time::Instant;
 
 use super::RepoTab;
 use crate::git::{self, LostCommit, ReflogEntry};
+use crate::repo::navigate::CentralPage;
 
 /// Numbers the reads of every tab's view, so an answer for an older one is told apart.
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -174,10 +175,7 @@ impl RepoTab {
             self.leave_off_graph_commit(ctx);
         }
         // It sits on the graph: what covers that goes.
-        self.close_pr();
-        self.ci_view = None;
-        self.file_view = None;
-        self.diff = None;
+        self.take_central_area(CentralPage::Reflog);
         let view = self
             .reflog
             .get_or_insert_with(|| ReflogView::new(source.clone()));

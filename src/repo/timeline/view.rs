@@ -7,6 +7,7 @@ mod tree_rows;
 use egui::{Pos2, RichText, Stroke, Ui, pos2};
 
 use super::{Entry, Origin, snapshot, tree};
+use crate::repo::navigate::CentralPage;
 use crate::repo::{Action, RepoTab, short, widgets};
 use crate::theme::{self, Tokens};
 
@@ -79,13 +80,7 @@ impl RepoTab {
             )));
             return;
         }
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        if self.pr_view.is_some() {
-            self.close_pr();
-        }
-        self.tour = None;
+        self.take_central_area(CentralPage::Timeline);
         self.timeline_view = Some(TimelineView {
             selected: None,
             confirm: None,

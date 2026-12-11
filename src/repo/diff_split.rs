@@ -94,21 +94,6 @@ impl RepoTab {
     pub(super) fn set_diff_beside_graph(&mut self, on: bool, ctx: &egui::Context) {
         Settings::set_diff_beside_graph(ctx, on);
     }
-
-    /// Leaves a pull request's or a commit's builds page (or the insights) for the graph: a
-    /// diff shown over it was one of its files, and goes with it rather than staying below the
-    /// graph.
-    pub(super) fn leave_pages(&mut self) {
-        self.file_comparison = None;
-        self.tour = None;
-        self.versions.view = None;
-        self.insights = None;
-        if (self.pr_view.is_some() || self.ci_view.is_some()) && self.conflict.is_none() {
-            self.diff = None;
-        }
-        self.close_pr();
-        self.ci_view = None;
-    }
 }
 
 #[cfg(test)]
