@@ -80,6 +80,22 @@ fn deliver(tab: &mut RepoTab, msg: Msg, ctx: &egui::Context) -> Vec<Recorded> {
     recorded(|| tab.handle(msg, ctx))
 }
 
+/// Answers the runs read `request` with `runs`; returns the reads that started, not run.
+fn answer_runs(tab: &mut RepoTab, request: u64, runs: &[(u64, &str)]) -> Vec<Recorded> {
+    let ctx = egui::Context::default();
+    deliver(tab, Msg::CiRuns(request, Ok(builds(runs))), &ctx)
+}
+
+/// Answers the jobs read `request` of `run` with the job `id`, named `name`.
+fn answer_jobs(tab: &mut RepoTab, request: u64, run: u64, (id, name): (u64, &str)) {
+    let ctx = egui::Context::default();
+    deliver(
+        tab,
+        Msg::CiJobs(request, run, Ok(vec![job(id, name)])),
+        &ctx,
+    );
+}
+
 /// The request and run of the one jobs read in `reads`, as the view awaits it (not run).
 fn jobs_read(tab: &RepoTab, reads: &[Recorded]) -> Result<(u64, u64), String> {
     let v = view(tab)?;
@@ -95,18 +111,10 @@ fn shown(ctx: &egui::Context) -> Result<RepoTab, String> {
     recorded(|| tab.open_ci("abc".to_owned(), None, ctx));
     let first = view(&tab)?.request;
     assert_ne!(first, 0, "the commit's runs are read");
-    let reads = deliver(
-        &mut tab,
-        Msg::CiRuns(first, Ok(builds(&[(1, "one"), (2, "two")]))),
-        ctx,
-    );
+    let reads = answer_runs(&mut tab, first, &[(1, "one"), (2, "two")]);
     let (request, run) = jobs_read(&tab, &reads)?;
     assert_eq!((request, run), (first, 1));
-    deliver(
-        &mut tab,
-        Msg::CiJobs(first, 1, Ok(vec![job(10, "build")])),
-        ctx,
-    );
+    answer_jobs(&mut tab, first, 1, (10, "build"));
     assert!(!view(&tab)?.loading);
     Ok(tab)
 }
@@ -140,22 +148,14 @@ fn older_runs_answering_after_the_newer_ones_do_not_replace_them() -> Result<(),
     let new = view(&tab)?.request;
     assert!(new > old);
     // The older read answers first: the newer one is still awaited.
-    let reads = deliver(
-        &mut tab,
-        Msg::CiRuns(old, Ok(builds(&[(3, "older")]))),
-        &ctx,
-    );
+    let reads = answer_runs(&mut tab, old, &[(3, "older")]);
     assert!(reads.is_empty(), "an older read's runs started a jobs read");
     assert_eq!(run_names(&tab), ["one", "two"]);
     assert!(
         view(&tab)?.loading,
         "an older read ended the newer one's loading"
     );
-    let reads = deliver(
-        &mut tab,
-        Msg::CiRuns(new, Ok(builds(&[(1, "newer")]))),
-        &ctx,
-    );
+    let reads = answer_runs(&mut tab, new, &[(1, "newer")]);
     assert_eq!(jobs_read(&tab, &reads)?, (new, 1));
     assert_eq!(run_names(&tab), ["newer"]);
     // And once the newer one is here, an older answer, run or failed, changes nothing.
@@ -177,11 +177,7 @@ fn runs_asked_for_before_another_run_was_picked_are_dropped() -> Result<(), Stri
     let (picked, run) = jobs_read(&tab, &reads)?;
     assert_eq!(run, 2);
     // The reload's runs would select run 1 again, or its first run: they are too old.
-    let reads = deliver(
-        &mut tab,
-        Msg::CiRuns(reload, Ok(builds(&[(1, "one")]))),
-        &ctx,
-    );
+    let reads = answer_runs(&mut tab, reload, &[(1, "one")]);
     assert!(reads.is_empty());
     assert_eq!(
         view(&tab)?.run,
@@ -189,11 +185,7 @@ fn runs_asked_for_before_another_run_was_picked_are_dropped() -> Result<(), Stri
         "an older read moved the selection"
     );
     assert_eq!(run_names(&tab), ["one", "two"]);
-    deliver(
-        &mut tab,
-        Msg::CiJobs(picked, 2, Ok(vec![job(20, "test")])),
-        &ctx,
-    );
+    answer_jobs(&mut tab, picked, 2, (20, "test"));
     assert_eq!(job_names(&tab), Some(vec!["test".to_owned()]));
     assert!(!view(&tab)?.loading);
     Ok(())
@@ -209,22 +201,14 @@ fn jobs_of_a_run_no_longer_shown_are_dropped() -> Result<(), String> {
     let one = jobs_read(&tab, &reads)?;
     assert_eq!((two.1, one.1), (2, 1));
     // Run 2's jobs answer first, while run 1's are awaited.
-    deliver(
-        &mut tab,
-        Msg::CiJobs(two.0, 2, Ok(vec![job(20, "two")])),
-        &ctx,
-    );
+    answer_jobs(&mut tab, two.0, 2, (20, "two"));
     assert_eq!(job_names(&tab), None, "run 2's jobs were shown for run 1");
     assert!(view(&tab)?.jobs.is_none());
     assert!(
         view(&tab)?.loading,
         "an older read ended the newer one's loading"
     );
-    deliver(
-        &mut tab,
-        Msg::CiJobs(one.0, 1, Ok(vec![job(10, "one")])),
-        &ctx,
-    );
+    answer_jobs(&mut tab, one.0, 1, (10, "one"));
     assert_eq!(job_names(&tab), Some(vec!["one".to_owned()]));
     assert_eq!(view(&tab)?.job, Some(10));
     // Answering after the newer read, they change nothing either, run or failed.
@@ -244,22 +228,10 @@ fn jobs_asked_for_before_a_reload_are_dropped_even_for_the_same_run() -> Result<
     let (old, _) = jobs_read(&tab, &reads)?;
     recorded(|| tab.ci_act(CiAct::Reload, &ctx));
     let new = view(&tab)?.request;
-    let reads = deliver(
-        &mut tab,
-        Msg::CiRuns(new, Ok(builds(&[(1, "one"), (2, "two")]))),
-        &ctx,
-    );
+    let reads = answer_runs(&mut tab, new, &[(1, "one"), (2, "two")]);
     assert_eq!(jobs_read(&tab, &reads)?, (new, 2));
-    deliver(
-        &mut tab,
-        Msg::CiJobs(new, 2, Ok(vec![job(21, "newer")])),
-        &ctx,
-    );
-    deliver(
-        &mut tab,
-        Msg::CiJobs(old, 2, Ok(vec![job(20, "older")])),
-        &ctx,
-    );
+    answer_jobs(&mut tab, new, 2, (21, "newer"));
+    answer_jobs(&mut tab, old, 2, (20, "older"));
     assert_eq!(job_names(&tab), Some(vec!["newer".to_owned()]));
     assert_eq!(view(&tab)?.job, Some(21));
     Ok(())
@@ -279,14 +251,10 @@ fn a_log_asked_for_before_the_run_changed_or_it_was_hidden_is_dropped() -> Resul
     assert_ne!(first, second);
     deliver(&mut tab, Msg::CiLog(first, Ok("first".into())), &ctx);
     assert_eq!(log(&tab), Some(None), "an older log was shown");
-    // Another run is picked, and its log asked for, before the second read answers.
+    // Another run is picked before the second read answers: the log goes with run 1.
     let reads = recorded(|| tab.ci_act(CiAct::SelectRun(project(), 2), &ctx));
     let (picked, _) = jobs_read(&tab, &reads)?;
-    deliver(
-        &mut tab,
-        Msg::CiJobs(picked, 2, Ok(vec![job(20, "x")])),
-        &ctx,
-    );
+    answer_jobs(&mut tab, picked, 2, (20, "x"));
     assert_eq!(log(&tab), None, "the log went with the run");
     deliver(&mut tab, Msg::CiLog(second, Ok("second".into())), &ctx);
     assert_eq!(log(&tab), None, "run 1's log came back for run 2");
