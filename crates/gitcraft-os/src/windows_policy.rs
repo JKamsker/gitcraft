@@ -149,6 +149,8 @@ impl Attempt {
     }
 }
 
+/// One scope's copy alone, for the tests.
+#[cfg(test)]
 fn copy_in_scope(source: &Path, target: &Path, scope: u32) -> Result<(), PolicyError> {
     copy_attempt(source, target, scope).map_err(Attempt::error)
 }
