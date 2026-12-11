@@ -511,5 +511,13 @@
     "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
     "owner": "@JKamsker",
     "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
+  },
+  "205-run-record-reachable-109": {
+    "changes": [
+      "budget/conflicts/exported=109"
+    ],
+    "reason": "#205 gap G6: resolver::park::create_reachable (create a folder, then flush it and every ancestor with the parking journal's sync_ancestors) is used by the agent run record in repo::resolver::parking::record, the same conflicts domain. The two module roots share only the crate root, so pub(crate) is the narrowest visibility that reaches it; no other domain uses it. 108 -> 109.",
+    "owner": "@JKamsker",
+    "remediation": "Narrow when the conflicts domain gets a single module root (or the run record moves under resolver::park), then ratchet the budget."
   }
 }
