@@ -32,6 +32,19 @@ fn samples() -> Vec<OperationPlan> {
             &[],
         ])),
         plan().encoded(ops(&[&["\0parked:x"], &["fetch"]])),
+        // As the branch dialogs build them: undoing a branch made from a checkout named like a
+        // marker, and a rename with the stack's config steps passed through.
+        plan()
+            .expect_ref_at("refs/heads/-x", "c1")
+            .git(&["checkout", EXPECT, "--"])
+            .git(&["branch", "-D", "--", "-x"]),
+        plan().git(&["branch", "-m", "a", "b"]).encoded(ops(&[&[
+            "config",
+            "--local",
+            "--replace-all",
+            "branch.c.gitcraft-parent",
+            "b",
+        ]])),
     ]
 }
 
