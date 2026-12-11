@@ -5,6 +5,8 @@
 mod archive;
 pub(crate) mod check;
 pub(crate) mod display;
+#[cfg(test)]
+pub(crate) mod fake_tools;
 mod run;
 #[cfg(test)]
 mod tests;

@@ -2,8 +2,10 @@ use super::super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// No ssh is needed to write configurations; what OpenSSH reads in them ([`effective`]) is
+/// checked only by the real-OpenSSH tests.
 fn fixture() -> Result<Manager, Box<dyn std::error::Error>> {
-    Ok(Manager::new()?)
+    Ok(Manager::create()?)
 }
 
 pub(in crate::remote::transport::unix) fn effective(

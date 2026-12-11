@@ -78,6 +78,11 @@ impl Manager {
                 "SSH multiplexing is unavailable",
             ));
         }
+        Self::create()
+    }
+
+    /// A manager with its own private folder, without asking ssh whether it multiplexes.
+    fn create() -> std::io::Result<Self> {
         // /tmp deliberately keeps Unix socket names below sockaddr_un's short limit,
         // including on macOS where the user's TMPDIR can already consume most of it.
         let dir = Path::new("/tmp").join(format!(
