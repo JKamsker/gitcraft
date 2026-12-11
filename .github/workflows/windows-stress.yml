@@ -1,0 +1,77 @@
+# Native Windows stress lane (issue #211): repeat exact tests in fresh processes under the
+# test watchdog to reproduce the intermittent Windows hangs and collect their diagnostics.
+# Started by hand only. It is not part of CI, so it never gates `CI result` or a release.
+# It builds the test binaries with the same script and cache as windows-tests.yml.
+name: Windows stress
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Exact test names, separated by spaces or commas (at most 10)
+        required: true
+        type: string
+      repeat:
+        description: Runs of each test (1-200)
+        required: true
+        default: 50
+        type: number
+      runner:
+        description: Windows runner image
+        required: true
+        default: windows-latest
+        type: choice
+        options:
+          - windows-latest
+          - windows-2025
+          - windows-2022
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  stress:
+    name: Windows stress (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env:
+      # Same build settings as windows-tests.yml, so its dev cache applies.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-tests-lines-v1
+          save-if: false
+      - name: Check the stress arguments before building
+        env:
+          TESTS: ${{ inputs.tests }}
+          REPEAT: ${{ inputs.repeat }}
+        run: python ci/stress.py --check-args --test "$env:TESTS" --repeat "$env:REPEAT"
+      - name: Build test binaries
+        run: python ci/windows-test-build.py
+      # The budget ends before this step's timeout, so the report is written and uploaded.
+      - name: Repeat the tests
+        timeout-minutes: 280
+        env:
+          RUST_BACKTRACE: "1"
+          GITCRAFT_TEST_PROCESS_TRACE: "1"
+          TESTS: ${{ inputs.tests }}
+          REPEAT: ${{ inputs.repeat }}
+        run: python ci/stress.py --test "$env:TESTS" --repeat "$env:REPEAT" --budget 15600 --report-dir ci-reports/stress
+      - name: Upload stress report and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-report-${{ inputs.runner }}-attempt-${{ github.run_attempt }}
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 14

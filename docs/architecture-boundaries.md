@@ -245,7 +245,8 @@ Each entry needs a unique key, `changes` (the exact strings printed by the faili
 and nonempty `reason`, `owner`, and `remediation` strings. This is a review declaration,
 not external approval: reviewers approve it with the rest of the PR, without labels.
 
-Run `python3 ci/arch_baseline.py --base origin/dev --revision HEAD` after committing.
+Run `python3 ci/arch_baseline.py --base origin/dev --revision HEAD` after committing
+(`python3 ci/check.py` runs it too).
 If an increase is intentional, copy each reported identity into a new declaration,
 explain why it is needed and how to reduce it later, then commit and rerun. Keep older
 entries unchanged. Existing PRs (#224, #236, #237) can declare their legitimate budget

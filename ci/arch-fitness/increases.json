@@ -439,6 +439,14 @@
     "owner": "@JKamsker",
     "remediation": "Narrow payload types that only their own feature now names once the enums can be pub(in crate::repo), and ratchet the budgets."
   },
+  "193-typed-operation-plan-builder": {
+    "changes": [
+      "budget/repo-core/exported=180"
+    ],
+    "reason": "Issue #193 adds one coordinator item, operations::OperationPlan: the typed builder producers use to build steps and encode them to the persisted argv. Branch deletion (sidebar) is its first producer. Its step type, decode view and the plan model stay private to repo::operations.",
+    "owner": "@JKamsker",
+    "remediation": "As producers convert, retire the hand-written step helpers they used (expect_ref, expect_ref_at, try_step, ...) behind OperationPlan, then ratchet the budget."
+  },
   "173-graph-deployment-markers-state": {
     "changes": [
       "budget/insights/exported=338"

@@ -23,8 +23,12 @@ plan = plan[:plan.index("#[cfg(test)]")].replace("use super::*;", "", 1).replace
 decoder = '#[path = "model_decode.rs"]'
 assert decoder in plan, "model.rs no longer loads model_decode.rs"
 plan = plan.replace(decoder, f"#[path = {json.dumps(str(owner / 'model_decode.rs'))}]", 1)
+encoder = '#[path = "model_encode.rs"]'
+assert encoder in plan, "model.rs no longer loads model_encode.rs"
+plan = plan.replace(encoder, f"#[path = {json.dumps(str(owner / 'model_encode.rs'))}]", 1)
 helpers = "\n".join(function(expectations, name) for name in
-    ["expected_ref", "expected_symref", "expected_tree", "is_fork_guard", "is_expectation"])
+    ["expected_ref", "expected_symref", "expected_tree", "is_fork_guard", "is_expectation",
+     "expect_ref", "expect_ref_at", "try_step"])
 helpers += "\n" + "\n".join(function(dispatch, name) for name in
     ["retain_unfinished", "reviewed_operands"])
 tracking = constant((repo_source.parent / "git/repository_tools/tracking.rs").read_text(), "APPLY")
@@ -39,7 +43,7 @@ push_source = (repo_source.parent / "push_preflight.rs").read_text()
 push = "\n".join(constant(push_source, name) for name in ["APPROVED", "FIX"])
 ops = function((repo_source / "mod.rs").read_text(), "ops")
 harness = f'''
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 mod i18n {{ pub fn text(key: &'static str) -> &'static str {{ key }} }}
 mod git {{ pub mod repository_tools {{ pub mod tracking {{ {tracking} }} }} }}
 mod gerrit {{ {gerrit} }}

@@ -43,7 +43,9 @@ failure as a fixture.
 Workflow-level tests pin all of this: `ci/test_workflow_gates.py` (every job
 depends on the size gate, no softened or retargeted required commands, every CI
 job required by `CI result`) and `ci/test_workflow_policy.py` (triggers,
-concurrency evaluated for concrete events, conditional jobs, release gating).
+concurrency evaluated for concrete events, conditional jobs, release gating, and
+the [Windows stress lane](#windows-stress-lane) staying manual, read-only and
+outside `CI result`).
 
 ## Merge queue and branch protection (repository settings)
 
@@ -75,7 +77,12 @@ python3 ci/check.py --test repo::stack  # + focused tests for what you changed
 python3 ci/check.py --full              # + the whole suite
 ```
 
-These are the exact commands CI runs (`ci/test_check.py` pins them). Cargo runs at
+These are the exact commands CI runs (`ci/test_check.py` pins them), with one
+local difference: CI's architecture baseline-growth check compares the GitHub
+event's range (`arch_baseline.py --event-range`), while `check.py` compares the
+committed `HEAD` with its merge base with `dev` (`--base`). The default target is
+`dev` of the remote that points at `JKamsker/gitcraft` (`origin` or `fork`), else
+`origin/dev`; pass `--base <ref>` for another one, and fetch it first. Cargo runs at
 the lowest priority. On Windows, run the CI shards natively with
 `python ci/windows-test-build.py`, `python ci/test-shards.py --check-only` and
 `python ci/test-shards.py <shard>`.
@@ -111,12 +118,50 @@ timeout. A process with no test starting or finishing for 10 minutes is stopped.
 In both cases the shard fails with a report instead of a bare `KeyboardInterrupt`.
 These limits are bounds for diagnosis. Never raise them to make a hang pass.
 The `repo::stack`, `repo::test_lane`, `repo::reflog` and ACL hangs are still
-unexplained. They need native Windows repro runs with these diagnostics.
+unexplained. They need native Windows repro runs with these diagnostics: use the
+[stress lane](#windows-stress-lane).
 `repo::push::tests::toolbar_publish_starts_directly_with_one_remote_and_asks_with_two`
 stalled once (run 43430908730) with no child process left in its Job Object. Its
 cause is not proven. The test now closes its first tab before it changes the
 repository, as the app would, and traces its stages (`[hang-stage …]`), so a
 repeat names the step it stopped in.
+
+### Windows stress lane
+
+`.github/workflows/windows-stress.yml` repeats exact tests on a native Windows
+runner to reproduce intermittent hangs. Nothing starts it automatically, and no
+other workflow calls it, so it never gates `CI result` or a release and never
+holds a merge queue. Its token is read-only.
+
+Start it from the Actions tab (Windows stress › Run workflow) or with
+`gh workflow run windows-stress.yml -R JKamsker/gitcraft --ref <branch> -f tests='<names>' -f repeat=50`.
+GitHub offers a dispatch-only workflow once it is on the default branch; `--ref`
+selects the branch whose code and tests run. Its inputs:
+
+- `tests`: exact libtest names (`repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back`),
+  separated by spaces or commas, at most 10. Each must name exactly one test of
+  one test binary; a substring filter is rejected after the build.
+- `repeat`: runs of each test, 1-200 (checked before the build).
+- `runner`: `windows-latest`, `windows-2025` or `windows-2022`.
+
+The job builds the test binaries with `ci/windows-test-build.py` and the settings
+and dev cache of `windows-tests.yml`. `ci/stress.py` then runs each test as a fresh
+process (`<binary> --nocapture <name> --exact`) under `ci/libtest_watchdog.py`,
+one repetition of every test per round. A run gets 5 minutes; past that it is a
+hang: the watchdog records the owned process tree and a thread-stack minidump and
+stops it. A run that exits 0 without libtest reporting the test as passed
+counts as crashed. Runs continue after failures and hangs. The lane has a 260-minute budget
+and starts a run only if its whole deadline fits, so a run cut short by the budget
+is never counted as a hang; runs that did not start are reported as not run. The
+job fails when any run failed, hung or crashed, or when not every run started.
+
+The `stress-report-<runner>-attempt-<n>` artifact holds `report.json` (every run's
+watchdog record, plus `stress`: per-test passed/failed/hang/crashed/not-run counts,
+passing durations, and every run's outcome and evidence; rewritten after every
+run), `junit.xml`, `summary.md`
+(also the job summary), each run's log under `logs/`, and a thread-stack minidump
+for each hang (`NN-stacks.dmp`, numbered like the logs). Locally on Windows: `python ci/windows-test-build.py`,
+then `python ci/stress.py --test <name> --repeat 20`.
 
 ### Windows build latency
 
