@@ -1,11 +1,9 @@
 //! Commit graph preferences, column controls and history-map display modes.
 
+use super::form::{COMBO_WIDTH, SLIDER_WIDTH, indented_note, parse_localized_number};
 use super::layout::{self, Filter, section};
 use super::preview::Preview;
-use super::{
-    COMBO_WIDTH, DEFAULT_REFS_WIDTH, SLIDER_WIDTH, Settings, compact_tip, indented_note,
-    parse_localized_number,
-};
+use super::{DEFAULT_REFS_WIDTH, Settings, compact_tip};
 use egui::Ui;
 use serde::{Deserialize, Serialize};
 
@@ -102,7 +100,7 @@ pub(super) fn render(settings: &mut Settings, ui: &mut Ui, f: &Filter) {
         card.row_hint(
             "Columns",
             crate::i18n::text("interaction-settings-columns-tip"),
-            "author when date hash tests show",
+            "author when date hash tests show deployments environments",
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 18.0;
@@ -126,6 +124,11 @@ pub(super) fn render(settings: &mut Settings, ui: &mut Ui, f: &Filter) {
                         &mut settings.show_test_lane,
                         crate::i18n::text("interaction-settings-tests"),
                     );
+                    ui.checkbox(
+                        &mut settings.show_deploy_markers,
+                        crate::i18n::text("graph-deployments-toggle"),
+                    )
+                    .on_hover_text(crate::i18n::text("graph-deployments-toggle-tip"));
                 });
             },
         );

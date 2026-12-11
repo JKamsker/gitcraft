@@ -84,3 +84,40 @@ analysis-binding-save = Zuordnung speichern
 analysis-binding-remove = Zuordnung entfernen
 analysis-binding-project-invalid = Gib den Projektschlüssel so ein, wie SonarQube ihn zeigt (Buchstaben, Ziffern, - _ . :).
 analysis-binding-branches-invalid = Schreibe Branch-Namen als lokal=sonar, durch Kommas getrennt.
+# Neuer-Code-Metriken und Befunde (Issue #203, Teil 2).
+analysis-new-code-title = Neuer Code
+analysis-new-code-stale = Metriken und Befunde für neuen Code sind ausgeblendet: Die Analyse gilt nicht für den geöffneten Commit.
+analysis-new-code-changed = Während die Befunde gelesen wurden, kam eine neuere Analyse hinzu. Aktualisiere, um sie erneut zu lesen.
+analysis-metric-new-reliability = Zuverlässigkeitsprobleme
+analysis-metric-new-security = Sicherheitsprobleme
+analysis-metric-new-maintainability = Wartbarkeitsprobleme
+analysis-metric-new-hotspots = Security Hotspots
+analysis-metric-new-coverage = Abdeckung
+analysis-metric-new-duplications = Duplizierte Zeilen
+analysis-metric-new-lines = Zeilen
+analysis-metric-overall = Gesamter Code
+analysis-metric-coverage = Abdeckung
+analysis-metric-duplications = Duplizierte Zeilen
+analysis-metric-missing = nicht verfügbar
+analysis-metric-count = { NUMBER($value, maximumFractionDigits: 0) }
+analysis-metric-percent = { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) } %
+analysis-severity-blocker = Blocker
+analysis-severity-high = Hoch
+analysis-severity-medium = Mittel
+analysis-severity-low = Niedrig
+analysis-severity-info = Info
+analysis-severity-unknown = Unbekannt
+analysis-quality-reliability = Zuverlässigkeit
+analysis-quality-security = Sicherheit
+analysis-quality-maintainability = Wartbarkeit
+analysis-filter-severity = Mindestens:
+analysis-filter-quality = Qualität:
+analysis-filter-all = Alle
+analysis-findings-none = Keine offenen Befunde im neuen Code.
+analysis-findings-count = { $shown } von { $total } offenen Befunden im neuen Code
+analysis-findings-capped = Nur die ersten { $listed } werden aufgeführt. Öffne SonarQube für den Rest.
+analysis-finding-project = Projekt
+analysis-finding-row = { $severity } · { $quality } · { $place } — { $message }
+analysis-finding-hover = { $message }
+    { $place } · { $rule } · { $status }
+    Klicke, um den Befund in SonarQube zu öffnen.

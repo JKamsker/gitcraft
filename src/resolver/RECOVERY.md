@@ -54,6 +54,10 @@ ownership without PID inspection. The lock stays outside both archive locations,
 so moving the archive cannot split ownership. Internal helpers require their
 caller's lease and never reacquire it. A receipt cannot recreate a missing archive.
 Directory-only remnants cannot shadow a retained archive with `parked.json`.
+A `gitcraft/parked/.forgetting-<id>` folder is an interrupted forget: what a failed
+put-aside kept, being discarded before the worktree was cleared. It is never listed, and the
+next listing deletes `refs/gitcraft/parked/<id>` (unless `parked/<id>` exists again) and
+the folder.
 
 Required raw files, index and recorded operation metadata must all be regular
 files before any checkout, Restoring receipt or copy-plan publication. A missing
@@ -117,7 +121,10 @@ bytes of tracked, untracked and ignored files, index and merge metadata (live, o
 discoverable archive), that an index lock left by the child is never adopted or removed,
 that replaying recovery changes no byte under the fixture, that a foreign recovery
 destination is refused with both copies kept, and that a damaged journal keeps the archive
-discoverable with an error naming the receipt. Git is still the recording fake and the
+discoverable with an error naming the receipt. `checks/kill_forget.rs` kills a refused
+park at each step of forgetting what it kept (folder renamed to a `.forgetting-<id>`
+tombstone, `parked/` flushed, ref deleted, tombstone removed): restart lists the archive
+whole, or nothing, and its first listing finishes the forget. Git is still the recording fake and the
 kill lands only at effect boundaries, never inside a syscall; this is process-kill
 evidence, not power-loss evidence.
 Directory flushes run on Unix (`fsync` of a read-only descriptor) and on Windows

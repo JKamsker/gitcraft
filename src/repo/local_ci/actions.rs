@@ -29,10 +29,6 @@ impl RepoTab {
     pub(in crate::repo) fn local_ci_act(&mut self, act: Act, ctx: &egui::Context) {
         if matches!(act, Act::Open) {
             self.open_ci(self.refs.head.clone(), None, ctx);
-            if self.ci_view.is_some() {
-                self.doctor = None;
-                self.bakeoff.view = None;
-            }
             return;
         }
         if matches!(act, Act::Cancel) {

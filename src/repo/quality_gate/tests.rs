@@ -117,6 +117,7 @@ fn answer(name: &str, result: Result<Observation, Failure>) -> Answer {
         connection: "c".into(),
         head: String::new(),
         result,
+        report: None,
         at: Instant::now(),
     }
 }
@@ -227,4 +228,33 @@ fn an_answer_schedules_its_state() {
     let at = a.at;
     state.arrived(1, a);
     assert_eq!(state.schedule.not_before, Some(at + BACKOFF_BASE));
+}
+
+#[test]
+fn a_rate_limit_while_reading_findings_holds_off_the_next_read() {
+    let now = Instant::now();
+    let mut state = State {
+        loading: Some((1, now)),
+        ..State::default()
+    };
+    let mut limited = answer("main", Ok(observation(false)));
+    limited.report = Some(Err(Failure::RateLimited(Some(600))));
+    limited.at = now;
+    state.arrived(1, limited);
+    assert!(
+        state
+            .schedule
+            .not_before
+            .is_some_and(|t| t - now >= std::time::Duration::from_secs(600))
+    );
+    assert!(!state.schedule.due(now, false, true));
+    // Any other failure of the findings leaves the gate's schedule alone.
+    let mut state = State {
+        loading: Some((1, now)),
+        ..State::default()
+    };
+    let mut forbidden = answer("main", Ok(observation(false)));
+    forbidden.report = Some(Err(Failure::Forbidden));
+    state.arrived(1, forbidden);
+    assert!(state.schedule.not_before.is_none());
 }

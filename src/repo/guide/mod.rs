@@ -17,6 +17,7 @@ use std::time::Instant;
 
 use super::branch_visibility::{Change, Visibility, local_ref};
 use super::{RepoTab, WIP_HASH};
+use crate::repo::navigate::CentralPage;
 use crate::settings::Settings;
 use first_steps::{Facts, FirstSteps};
 pub(crate) use hints::Hint;
@@ -128,9 +129,7 @@ impl RepoTab {
             )));
             return;
         };
-        self.close_pr();
-        self.ci_view = None;
-        self.compare = None;
+        self.take_central_area(CentralPage::Changes);
         self.select(row, ctx);
         self.scroll_to = Some(row);
         let mut settings = Settings::get(ctx);

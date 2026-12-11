@@ -123,6 +123,7 @@ impl RepoTab {
                 {
                     acts.push(Action::Dialog(Dialog::rename_branch(&b.name)));
                 }
+                self.task_context_menu_item(ui, acts, &b.name);
             },
         );
         crate::menu_item::group_named(

@@ -30,7 +30,7 @@ impl RepoTab {
             );
             return;
         }
-        self.tour = None;
+        self.take_central_area(CentralPage::Diff);
         if self
             .diff
             .as_ref()

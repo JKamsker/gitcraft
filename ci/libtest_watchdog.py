@@ -48,6 +48,12 @@ CARGO_RUN = re.compile(r"^\s+Running (?:\S+ )?(?P<source>\S+) \((?P<path>[^)]+)\
 DOCTESTS = re.compile(r"^\s+Doc-tests (?P<name>\S+)$")
 PANIC = re.compile(r"^thread '(?P<name>[^']+)' panicked at (?P<rest>.*?):?$")
 OLD_PANIC = re.compile(r"^'(?P<message>.*)', (?P<location>\S+:\d+:\d+)$")
+# A test returning Err prints `Error: {err:?}` (std's Termination) on its own thread's stderr.
+# Under --nocapture that line names no test, so it is paired with the next failure that has
+# no panic: test threads print it right before reporting, so libtest prints results in order.
+RETURNED_ERROR = re.compile(r"^Error: .+$")
+ERROR_WINDOW_SECONDS = 30
+MESSAGE_CAP = 2000
 
 
 def redact(text):
@@ -74,6 +80,7 @@ class LibtestParser:
         self.long_running = {}
         self.messages = {}
         self.panic = None
+        self.errors = deque()
 
     def key(self, name):
         return (self.binary, name)
@@ -81,7 +88,8 @@ class LibtestParser:
     def feed(self, line, at):
         """Returns True when the line shows progress (a test started or finished)."""
         line = line.rstrip("\r\n")
-        if self.panic is not None:
+        message = self.panic is not None
+        if message:
             name, location = self.panic
             self.panic = None
             if line.strip():
@@ -100,12 +108,7 @@ class LibtestParser:
             return False
         match = PANIC.match(line)
         if match:
-            rest = match.group("rest")
-            old = OLD_PANIC.match(rest)
-            if old:
-                self._failure(match.group("name"), old.group("location"), old.group("message"))
-            else:
-                self.panic = (match.group("name"), rest)
+            self._panic(match)
             return False
         match = START.search(line)
         if match:
@@ -115,9 +118,18 @@ class LibtestParser:
             elif match.start() == 0:
                 self.tests.setdefault(self.key(name), {"outcome": "running"})["started_at"] = at
                 self.pending = name
+                # Serially, the test's own output continues the "test name ... " line.
+                panic = PANIC.match(rest)
+                if panic:
+                    self._panic(panic)
+                elif RETURNED_ERROR.match(rest):
+                    self.errors.append((at, rest))
             else:
                 return False
             return True
+        if not message and RETURNED_ERROR.match(line):
+            self.errors.append((at, line))
+            return False
         match = OUTCOME.match(line.strip())
         if match and self.pending is not None:
             self._finish(self.pending, match.group("result"), at)
@@ -128,14 +140,36 @@ class LibtestParser:
         entry = self.tests.setdefault(self.key(name), {})
         entry["outcome"] = outcome_of(result)
         entry["finished_at"] = at
+        if result == "FAILED" and self.key(name) not in self.messages:
+            self._returned_error(name, at)
         if "started_at" in entry:
             entry["duration"] = round(at - entry["started_at"], 3)
         if self.pending == name:
             self.pending = None
 
+    def _panic(self, match):
+        rest = match.group("rest")
+        old = OLD_PANIC.match(rest)
+        if old:
+            self._failure(match.group("name"), old.group("location"), old.group("message"))
+        else:
+            self.panic = (match.group("name"), rest)
+
     def _failure(self, name, location, message):
         # Threads a test spawns have other names; only test-named threads are attributed.
-        self.messages.setdefault(self.key(name), (location, redact(message)[:500]))
+        self.messages.setdefault(self.key(name), (location, redact(message)[:MESSAGE_CAP]))
+
+    def _returned_error(self, name, at):
+        """Attribute the oldest recent unclaimed `Error:` line to a failure without a panic."""
+        while self.errors and at - self.errors[0][0] > ERROR_WINDOW_SECONDS:
+            self.errors.popleft()
+        if not self.errors:
+            return
+        message = self.errors.popleft()[1]
+        if self.errors:
+            message += (f" [{len(self.errors)} other unattributed `Error:` line(s) printed nearby; "
+                        "concurrent failures can swap]")
+        self._failure(name, None, message)
 
     def finished(self):
         return {key for key, entry in self.tests.items() if entry.get("outcome") in ("passed", "failed", "ignored")}
@@ -199,8 +233,8 @@ def junit(data):
             body = ""
             if test["outcome"] == "failed":
                 failures += 1
-                body = (f"<failure message={quoteattr(test.get('message', 'test failed'))}>"
-                        f"{escape(test.get('location', ''))}</failure>")
+                body = (f"<failure message={quoteattr(test.get('message') or 'test failed')}>"
+                        f"{escape(test.get('location') or '')}</failure>")
             elif test["outcome"] in ("timeout", "not-finished"):
                 errors += 1
                 body = f"<error message={quoteattr(test['outcome'] + ': ' + process['outcome'])}/>"
@@ -412,18 +446,30 @@ def beat(label, parser, expected, elapsed, idle, deadline):
             "total": total, "running": [name for _, name in parser.running()], "at": utc(time.time())}
 
 
+def workflow_command(kind, title, message):
+    """A GitHub workflow command; `::` in a test path must not end the title early."""
+    def data(text):
+        return str(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    title = data(title).replace(":", "%3A").replace(",", "%2C")
+    return f"::{kind} title={title}::{data(message)}"
+
+
 def announce(record):
     """GitHub annotations for every failing test and stopped process."""
     for test in record["tests"]:
         if test["outcome"] in ("failed", "timeout", "not-finished"):
             detail = test.get("message") or test.get("location") or record["outcome"]
-            print(f"::error title={test['outcome']}: {test['name']}::{record['label']}: {detail}", flush=True)
+            location = f" at {test['location']}" if test.get("message") and test.get("location") else ""
+            print(workflow_command("error", f"{test['outcome']}: {test['name']}",
+                                   f"{record['label']}: {detail}{location}"), flush=True)
     for warning in record["warnings"]:
-        print(f"::warning title=watchdog::{record['label']}: {warning}", flush=True)
+        print(workflow_command("warning", "watchdog", f"{record['label']}: {warning}"), flush=True)
     if record["outcome"] not in ("passed", "failed"):
         running = ", ".join(record.get("running_at_timeout", [])) or "none reported"
-        print(f"::error title=watchdog: {record['outcome']}::{record['label']} after {record['duration']:.0f}s; "
-              f"exit {record['exit_code']}; running: {running}; {record.get('killed', '')}", flush=True)
+        print(workflow_command("error", f"watchdog: {record['outcome']}",
+                               f"{record['label']} after {record['duration']:.0f}s; exit {record['exit_code']}; "
+                               f"running: {running}; {record.get('killed', '')}"), flush=True)
 
 
 def main(argv=None):

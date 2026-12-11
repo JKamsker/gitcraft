@@ -75,13 +75,23 @@ pub(crate) fn paint_chip(ui: &Ui, rect: Rect, chip: &Chip, active: bool, hovered
     );
 }
 
-/// The switcher's contents: a search field and the worktrees. Returns the one picked.
+/// What was picked in the switcher.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Pick {
+    /// The worktree at this folder, to switch to.
+    Worktree(PathBuf),
+    /// The task context of the branch checked out.
+    TaskContext,
+}
+
+/// The switcher's contents: a search field, the worktrees and the task context of the branch
+/// checked out. Returns what was picked.
 pub(crate) fn switcher(
     ui: &mut Ui,
     tab: &RepoTab,
     query: &mut String,
     wants_focus: &mut bool,
-) -> Option<PathBuf> {
+) -> Option<Pick> {
     let t = Tokens::get(ui.ctx());
     let mut picked = None;
     let field = egui::Frame::new()
@@ -102,7 +112,9 @@ pub(crate) fn switcher(
     let background = tab.background_work();
     let entries = picker_entries(&tab.worktrees, background, query);
     if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        picked = entries.iter().find(|w| !w.current).map(|w| w.path.clone());
+        picked = (entries.iter())
+            .find(|w| !w.current)
+            .map(|w| Pick::Worktree(w.path.clone()));
     }
     if entries.is_empty() {
         egui::Frame::new()
@@ -112,7 +124,7 @@ pub(crate) fn switcher(
                     egui::RichText::new(crate::i18n::text("repo-core-3781")).color(t.text_dim),
                 );
             });
-        return picked;
+        return picked.or_else(|| task_row(ui, tab));
     }
     egui::ScrollArea::vertical()
         .id_salt("worktree-switcher")
@@ -125,12 +137,46 @@ pub(crate) fn switcher(
                     .iter()
                     .find(|(path, _)| *path == wt.path)
                     .map(|(_, work)| *work);
-                if switcher_row(ui, wt, work).clicked() && !wt.current {
-                    picked = Some(wt.path.clone());
+                let next = wt.branch.as_deref().and_then(|b| tab.task_next_step(b));
+                if switcher_row(ui, wt, work, next).clicked() && !wt.current {
+                    picked = Some(Pick::Worktree(wt.path.clone()));
                 }
             }
         });
-    picked
+    picked.or_else(|| task_row(ui, tab))
+}
+
+/// The row that opens the task context of the branch checked out, when there is one.
+fn task_row(ui: &mut Ui, tab: &RepoTab) -> Option<Pick> {
+    if !tab.task_context_offered() {
+        return None;
+    }
+    ui.separator();
+    let t = Tokens::get(ui.ctx());
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), SWITCHER_ROW_H), Sense::click());
+    let label = crate::i18n::text("task-context-switcher");
+    crate::repo::widgets::a11y(&resp, egui::WidgetType::Button, label);
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, 0.0, t.hover);
+    }
+    let y = rect.center().y;
+    icons::paint(
+        ui,
+        Rect::from_center_size(pos2(rect.left() + 18.0, y), vec2(14.0, 14.0)),
+        "book-open",
+        13.0,
+        t.text_faint,
+    );
+    ui.painter().text(
+        pos2(rect.left() + 32.0, y),
+        Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(12.5),
+        t.text,
+    );
+    let resp = resp.on_hover_text(crate::i18n::text("task-context-switcher-tip"));
+    resp.clicked().then_some(Pick::TaskContext)
 }
 
 /// How many files with uncommitted changes `wt` has, when it has any and isn't the worktree shown,
@@ -152,7 +198,7 @@ pub(in crate::repo) fn changes_line(wt: &Worktree) -> Option<String> {
     }
 }
 
-fn switcher_row(ui: &mut Ui, wt: &Worktree, work: Option<&str>) -> Response {
+fn switcher_row(ui: &mut Ui, wt: &Worktree, work: Option<&str>, next: Option<&str>) -> Response {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) =
         ui.allocate_exact_size(vec2(ui.available_width(), SWITCHER_ROW_H), Sense::click());
@@ -204,6 +250,11 @@ fn switcher_row(ui: &mut Ui, wt: &Worktree, work: Option<&str>) -> Response {
             right -= 6.0;
         }
     }
+    if next.is_some() {
+        let at = Rect::from_center_size(pos2(right - 7.0, y), vec2(12.0, 12.0));
+        icons::paint(ui, at, "book-open", 11.0, t.text_faint);
+        right -= 18.0;
+    }
     let name = wt
         .branch
         .clone()
@@ -222,6 +273,17 @@ fn switcher_row(ui: &mut Ui, wt: &Worktree, work: Option<&str>) -> Response {
     );
     let mut tip = wt.path.display().to_string();
     if let Some(line) = changes_line(wt) {
+        tip.push_str(&format!("\n{line}"));
+    }
+    if let Some(next) = next {
+        let line = if next.is_empty() {
+            crate::i18n::text("task-context-switcher-saved").to_owned()
+        } else {
+            crate::i18n::message(
+                "task-context-menu-next",
+                &[("step", next.to_owned().into())],
+            )
+        };
         tip.push_str(&format!("\n{line}"));
     }
     resp.on_hover_text(tip)

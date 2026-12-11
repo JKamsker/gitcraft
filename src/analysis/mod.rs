@@ -3,8 +3,11 @@
 //! Deliberately separate from forges (`crate::forge`) and issue trackers (`crate::trackers`):
 //! a provider never receives repository contents and never writes. A provider answers one
 //! question per [`Query`] with an [`gate::Observation`]; whether that observation may be shown
-//! as current is decided by [`gate::evaluate`], independently of the provider.
+//! as current is decided by [`gate::evaluate`], independently of the provider. New-code
+//! metrics and findings ([`findings::Report`]) are shown only for an analysis that verdict
+//! verified ([`findings::verified`]).
 
+pub(crate) mod findings;
 pub(crate) mod gate;
 pub(crate) mod sonar;
 
@@ -120,4 +123,14 @@ impl Failure {
 pub(crate) trait Provider {
     /// The quality gate of the newest analysis of `query`, with the identity of that analysis.
     fn quality_gate(&mut self, query: &Query) -> Result<gate::Observation, Failure>;
+
+    /// The new-code metrics and unresolved new-code findings of `query`, read for `analysis`
+    /// (the one [`Provider::quality_gate`] observed). `Ok(None)`: the branch or pull request
+    /// is not (or no longer) analyzed. A report whose reads saw another analysis, or findings
+    /// of another branch or pull request, is not [`findings::Report::consistent`].
+    fn new_code(
+        &mut self,
+        query: &Query,
+        analysis: &gate::Analysis,
+    ) -> Result<Option<findings::Report>, Failure>;
 }

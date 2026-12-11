@@ -4,6 +4,9 @@ use super::*;
 
 #[path = "model_decode.rs"]
 mod decode;
+#[path = "model_encode.rs"]
+mod encode;
+pub(in crate::repo) use encode::OperationPlan;
 
 /// What one saved step is. Every internal marker decodes to its own variant with its parsed
 /// operands; only a step that starts with a Git word is `Git`. The view is read-only: it never

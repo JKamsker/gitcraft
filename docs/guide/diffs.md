@@ -211,6 +211,30 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   the repository show as they are on each side of the change; any other image is a link, so a
   file can't make gitcraft contact a server.
 
+## Test coverage
+
+- With _Test coverage in diffs_ on (Settings › Git › Diffs, the flask in the diff header, or
+  the palette), each added line gets a bar at the edge of its line number: filled green when a
+  coverage report says it ran (the tooltip gives how often), filled red when it didn't, and
+  hollow when it is unknown. Unknown means there is no current evidence for the line; it never
+  stands for uncovered. A changed line the report doesn't instrument gets no bar. The report is
+  the first of `lcov.info`, `coverage/lcov.info`, `coverage.xml`, `cobertura.xml`,
+  `coverage/cobertura-coverage.xml` and `*.lcov` (at the top and in `coverage/`).
+- A report is applied only when `<report>.sha` beside it (`lcov.info.sha`) shows which revision
+  it was measured on. A commit's diff needs the commit's id there. The working tree's changes
+  need HEAD's id and no changed file newer than the report. The staged changes take either:
+  - a line `tree <id>` with the full id of the staged tree tested. The report applies while the
+    index holds exactly that tree, whatever HEAD and the working tree hold. Once anything else is
+    staged it is stale, and staging the tested content again makes it current again;
+  - HEAD's id, as for the working tree, when the staged file is what the working tree holds.
+- Otherwise every changed line shows unknown, under a chip that says why (another revision,
+  files changed after it was measured, the index staged again, no `.sha`).
+- To measure exactly what is staged, let the command of
+  [Test staged changes](committing.md#test-staged-changes) write the report and the tree it
+  tests outside its disposable snapshot, for example
+  `cargo llvm-cov --lcov --output-path /path/to/repo/lcov.info && printf 'tree %s\n' "$(git rev-parse 'HEAD^{tree}')" > /path/to/repo/lcov.info.sha`.
+  In the snapshot, `HEAD^{tree}` is the staged tree, the one the panel shows.
+
 ## Weakened checks and code colours
 
 - _weakens checks_: a file of a commit, a comparison or the changes (staged, unstaged and untracked

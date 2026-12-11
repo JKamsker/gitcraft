@@ -1,10 +1,26 @@
 //! General preferences, desktop behavior and update controls.
 
 use super::file_menus::file_menu_rows;
+use super::form::COMBO_WIDTH;
 use super::layout::{self, Card, Filter, section};
-use super::{COMBO_WIDTH, Settings, SettingsView, UpdateCheck};
+use super::{Settings, SettingsView};
 use crate::theme::Tokens;
 use egui::{RichText, Ui};
+
+/// Where the look for a newer version stands, as the settings page shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UpdateCheck {
+    /// Not looked yet (looking on start is off).
+    #[default]
+    NotYet,
+    Checking,
+    UpToDate,
+    /// This version is out.
+    Found(String),
+    Failed(String),
+    /// Gone back to this version: no update is offered until it is unpinned.
+    Pinned(String),
+}
 
 pub(super) fn render(settings: &mut Settings, ui: &mut Ui, f: &Filter, view: &mut SettingsView) {
     let t = Tokens::get(ui.ctx());

@@ -12,6 +12,7 @@ use egui_commonmark::CommonMarkCache;
 
 use super::{DiffKey, Msg, RepoTab};
 use crate::pull_request::{self as pr, Block, PrDetails, PrFiles};
+use crate::repo::navigate::CentralPage;
 
 pub(super) use text::{blocks, only_web_links};
 
@@ -101,12 +102,7 @@ impl RepoTab {
             self.status = Some(crate::repo::Notice::plain((why.to_owned(), true)));
             return;
         }
-        self.tour = None;
-        self.leave_pr();
-        self.diff = None;
-        self.file_view = None;
-        self.compare = None;
-        self.versions.view = None;
+        self.take_central_area(CentralPage::Pr);
         self.pr_view = Some(PrView {
             number,
             storyboard: Default::default(),

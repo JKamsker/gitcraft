@@ -26,6 +26,7 @@ use super::{
     spawn,
 };
 use crate::git;
+use crate::repo::navigate::CentralPage;
 use crate::settings::Settings;
 
 impl RepoTab {
@@ -64,17 +65,15 @@ impl RepoTab {
             Action::ActivityCommit(hash) => self.activity_commit(hash, ctx),
             Action::OpenCommitChanges(hash) => self.open_commit_changes(hash, ctx),
             Action::SelectHash(hash) => {
-                self.leave_pages();
+                self.take_central_area(CentralPage::Graph);
                 // Following a link is a step of its own, back and forward.
                 self.nav_jump = true;
-                self.doctor = None;
                 self.goto(&hash, ctx);
             }
             Action::SelectBranch(hash) => self.select_branch(hash, ctx),
             Action::SelectPr(number) => self.select_pr(number, ctx),
             Action::SelectStash(i) => {
-                self.leave_pages();
-                self.doctor = None;
+                self.take_central_area(CentralPage::Graph);
                 self.select_stash(i, ctx);
             }
             Action::OpenDiff(key) => {
@@ -86,16 +85,7 @@ impl RepoTab {
             }
             Action::Custom(act) => self.custom_act(act, ctx),
             Action::OpenLinkedPr { .. } => unreachable!("linked PR normalized above"),
-            Action::OpenPr(number) => {
-                // It refuses while an editor takes the big area: the builds shown stay then.
-                let requests = self.pr_requests;
-                self.open_pr(number, ctx);
-                if self.pr_requests != requests {
-                    self.ci_view = None;
-                    self.doctor = None;
-                    self.bakeoff.view = None;
-                }
-            }
+            Action::OpenPr(number) => self.open_pr(number, ctx),
             Action::OpenPrWorktree {
                 number,
                 branch,
@@ -110,12 +100,9 @@ impl RepoTab {
             Action::Versions(act) => self.versions_act(act, ctx),
             Action::Insights(act) => self.insights_act(act, ctx),
             Action::OpenCi { sha, run } => {
+                // Closed even when an editor in the way refuses the builds.
                 self.bakeoff.view = None;
                 self.open_ci(sha, run, ctx);
-                // Over the doctor, which then closes: the toolbar's wrench says what shows.
-                if self.ci_view.is_some() {
-                    self.doctor = None;
-                }
             }
             Action::CloseCi => self.ci_view = None,
             Action::Ci(act) => self.ci_act(act, ctx),
@@ -142,6 +129,7 @@ impl RepoTab {
             Action::LocalCi(act) => self.local_ci_act(act, ctx),
             Action::Email(act) => self.email_act(act, ctx),
             Action::Devcontainer(act) => self.devcontainer_act(act, ctx),
+            Action::TaskContext(act) => self.task_context_act(act, ctx),
             Action::Reflog(act) => self.reflog_act(act, ctx),
             Action::CloseReflog => self.close_reflog(ctx),
             Action::Issue(act) => self.issue_act(act, ctx),

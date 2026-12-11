@@ -1,5 +1,6 @@
 //! Background first-day tour with actions using the repository's ordinary guarded routes.
 use super::{Action, Msg, Refresh, RepoTab, messages::spawn_or, ops};
+use crate::repo::navigate::CentralPage;
 use crate::{
     tour::History,
     tour::{self, Tour},
@@ -40,10 +41,7 @@ impl RepoTab {
         } else {
             self.tour.as_ref().and_then(TourView::history)
         };
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
+        self.take_central_area(CentralPage::Tour);
         let generation = REQUESTS.fetch_add(1, Ordering::Relaxed) + 1;
         let token = Arc::new(AtomicU64::new(generation));
         let alive = Arc::downgrade(&token);
@@ -152,7 +150,7 @@ mod tests {
             tab.current_view().is_none(),
             "the tour must not be recorded as the graph"
         );
-        tab.leave_pages();
+        tab.take_central_area(CentralPage::Graph);
         assert!(
             cancelled.is_cancelled(),
             "leaving the tour releases its work"

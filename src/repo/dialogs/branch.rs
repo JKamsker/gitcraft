@@ -2,11 +2,13 @@
 
 use egui::Ui;
 
-use crate::repo::operations::expect_ref_at;
-use crate::repo::{Action, Refresh, Undo};
+use crate::repo::{Action, Refresh};
 use crate::theme::Tokens;
 
 use super::{Outcome, buttons, dash_spaces, field, title, usable};
+
+mod plans;
+pub(in crate::repo) use plans::create_branch_undo;
 
 /// A new branch at `at`, checked out or not. `previous` is what its undo checks out again.
 #[allow(clippy::too_many_arguments)]
@@ -42,54 +44,15 @@ pub(super) fn create_branch(
         enter,
         || {
             let name = name.trim().to_owned();
-            let args: Vec<String> = if *checkout {
-                vec!["switch".into(), "-c".into(), name.clone(), at.to_owned()]
-            } else {
-                vec!["branch".into(), name.clone(), at.to_owned()]
-            };
+            let plan = plans::create_branch(&name, at, *checkout, previous);
             Action::UndoableOps {
                 label: format!("Create branch {name}"),
-                ops: vec![args.clone()],
+                ops: plan.ops,
                 refresh: Refresh::All,
-                undo: Undo::Custom {
-                    undo: create_branch_undo(&name, at, *checkout, previous),
-                    redo: vec![args],
-                },
+                undo: plan.undo,
             }
         },
     )
-}
-
-/// How creating the branch `name` at the commit `at` (and checking it out, from `previous`) is
-/// undone: back to `previous`, and the branch deleted while it is still at `at`. Commits made on
-/// it since (in the terminal: undoing one made here comes first) are on no other branch, and
-/// `branch -D` would throw them away.
-pub(in crate::repo) fn create_branch_undo(
-    name: &str,
-    at: &str,
-    checkout: bool,
-    previous: &str,
-) -> Vec<Vec<String>> {
-    // Checked first, so that a refused undo hasn't switched the checkout already.
-    let mut undo = vec![expect_ref_at(&format!("refs/heads/{name}"), at)];
-    if checkout && !previous.is_empty() {
-        // `--`: `previous` is a branch or a commit, never a file of that name to check out.
-        undo.push(vec![
-            "checkout".to_owned(),
-            previous.to_owned(),
-            "--".to_owned(),
-        ]);
-    }
-    // `branch -D` rather than deleting the ref: its upstream and other settings go too (a
-    // branch pushed meanwhile would otherwise track that again once made anew under the name),
-    // and git refuses while a worktree has it checked out. The check above keeps its commits.
-    undo.push(vec![
-        "branch".to_owned(),
-        "-D".to_owned(),
-        "--".to_owned(),
-        name.to_owned(),
-    ]);
-    undo
 }
 
 /// A tag at `at`, annotated when it has a message, and pushed to `remote` when asked.
@@ -142,31 +105,17 @@ pub(super) fn tag(
         enter,
         || {
             let name = name.trim().to_owned();
-            let mut create = vec!["tag".to_owned()];
-            if !message.trim().is_empty() {
-                create.extend(["-a".to_owned(), "-m".to_owned(), message.trim().to_owned()]);
-            }
-            create.extend([name.clone(), at.to_owned()]);
-            let mut steps = vec![create.clone()];
-            if *push && let Some(remote) = remote {
-                steps.push(vec![
-                    "push".to_owned(),
-                    remote.clone(),
-                    format!("refs/tags/{name}"),
-                ]);
-            }
+            let push_to = remote.as_deref().filter(|_| *push);
+            let plan = plans::tag(&name, at, message, push_to);
             Action::UndoableOps {
                 label: if *release {
                     format!("Create release tag {name}")
                 } else {
                     format!("Create tag {name}")
                 },
-                ops: steps,
+                ops: plan.ops,
                 refresh: Refresh::All,
-                undo: Undo::Custom {
-                    undo: vec![vec!["tag".to_owned(), "-d".to_owned(), name.clone()]],
-                    redo: vec![create],
-                },
+                undo: plan.undo,
             }
         },
     )
@@ -198,21 +147,13 @@ pub(super) fn rename_branch(
         valid,
         enter,
         || {
-            let new = new.trim().to_owned();
-            let old = old.to_owned();
-            let rename = |from: &str, to: &str| {
-                let mut steps = vec![vec!["branch".into(), "-m".into(), from.into(), to.into()]];
-                steps.extend(crate::git::stack::reparent_ops(children, to));
-                steps
-            };
+            let new = new.trim();
+            let plan = plans::rename_branch(old, new, children);
             Action::UndoableOps {
                 label: format!("Rename {old} to {new}"),
-                ops: rename(&old, &new),
+                ops: plan.ops,
                 refresh: Refresh::All,
-                undo: Undo::Custom {
-                    undo: rename(&new, &old),
-                    redo: rename(&old, &new),
-                },
+                undo: plan.undo,
             }
         },
     )

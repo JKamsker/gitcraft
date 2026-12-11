@@ -1,8 +1,9 @@
 //! Default shell and terminal font preferences.
 
+use super::Settings;
+use super::form::{COMBO_WIDTH, SLIDER_WIDTH, parse_localized_number};
 use super::layout::{self, Filter, section};
 use super::preview::Preview;
-use super::{COMBO_WIDTH, SLIDER_WIDTH, Settings, parse_localized_number};
 use egui::Ui;
 
 pub(super) fn render(settings: &mut Settings, ui: &mut Ui, f: &Filter) {

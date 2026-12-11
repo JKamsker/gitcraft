@@ -15,8 +15,10 @@ use crate::git::fixture::Repo;
 use crate::repo::{Action, RepoTab};
 use crate::settings::Settings;
 
+mod bring_back;
 mod diagnostics;
 mod stand_in;
+use bring_back::apply_retained_run;
 pub(super) use stand_in::command_for;
 use stand_in::register;
 
@@ -79,16 +81,24 @@ fn harness(path: PathBuf) -> H<'static> {
         )
 }
 
-/// Steps the tab until `until` holds of it (or 60 s pass): whether it did.
+/// Steps the tab until `until` holds of it (or 60 s pass): whether it did. It is looked at
+/// once per frame, never in the middle of one: `until` must describe a state the tab settles
+/// in, not one it passes through (a frame can take in several answers at once).
 fn wait(h: &mut H<'_>, until: impl Fn(&RepoTab) -> bool) -> bool {
     let start = Instant::now();
+    let mut frames = 0_u32;
     while start.elapsed() < Duration::from_secs(60) {
         h.step();
+        frames += 1;
         if h.state().as_ref().is_some_and(&until) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    eprintln!(
+        "resolver wait: not met after {frames} frames in {:?}",
+        start.elapsed()
+    );
     diagnostics::report(h.state().as_ref());
     false
 }
@@ -188,7 +198,7 @@ fn a_merge_put_aside_is_resolved_brought_back_and_applied() -> Result<(), String
         "the run comes back in the next session"
     );
 
-    apply_retained_run(&mut h, &repo, &dir, &id)?;
+    apply_retained_run(&mut h, &repo, &dir, &recovery)?;
     // Closing removes the agent workspace; byte-exact recovery remains discoverable.
     act(&mut h, ResolverAct::Dismiss);
     assert!(wait(&mut h, |t| t.resolver.run.is_none()));
@@ -440,51 +450,5 @@ fn insights_action_closes_only_the_read_only_resolver_review() -> Result<(), Str
         &ws
     ));
     assert!(ws.dir().is_dir());
-    Ok(())
-}
-
-fn apply_retained_run(h: &mut H<'_>, repo: &Repo, dir: &Path, id: &str) -> Result<(), String> {
-    // Bring it back: its branch, its merge as it was, and the review opened.
-    act(h, ResolverAct::BringBack(id.to_owned()));
-    assert!(
-        wait(h, |t| t.resolver.reviewing()
-            && t.resolver.parked.is_empty()),
-        "brought back and shown"
-    );
-    // The panel on the right shows its changes again (conflicted and staged files), not the
-    // commit looked at meanwhile.
-    assert!(
-        wait(h, |t| t
-            .selected
-            .and_then(|i| t.commits.get(i))
-            .is_some_and(|c| c.hash == crate::repo::WIP_HASH)),
-        "its changes selected"
-    );
-    assert!(merging(dir));
-    assert_eq!(
-        repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim(),
-        "main"
-    );
-    assert!(
-        repo.git(&["ls-files", "-u"])?.contains("a.txt"),
-        "the conflict is back"
-    );
-
-    // Apply: the agent's file, marked resolved.
-    act(h, ResolverAct::Apply);
-    assert!(
-        wait(h, |t| phase(t) == Some(Phase::Applied)
-            && t.busy_op.is_none()),
-        "applied"
-    );
-    assert!(
-        wait(h, |_| repo
-            .git(&["ls-files", "-u"])
-            .is_ok_and(|u| u.is_empty())),
-        "marked resolved"
-    );
-    let a = std::fs::read_to_string(dir.join("a.txt")).map_err(|e| e.to_string())?;
-    assert_eq!(a.trim_end(), RESOLVED);
-    assert!(merging(dir), "the merge goes on, to be committed");
     Ok(())
 }

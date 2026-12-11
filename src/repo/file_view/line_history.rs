@@ -6,6 +6,7 @@ use egui::{Stroke, Ui};
 use super::{FileTab, FileView};
 use crate::git::{self, LineRange, LinesAt};
 use crate::icons;
+use crate::repo::navigate::CentralPage;
 use crate::repo::{Action, RepoTab, short, widgets};
 use crate::theme::{self, Tokens};
 
@@ -26,10 +27,8 @@ impl RepoTab {
         range: LineRange,
         ctx: &egui::Context,
     ) {
-        self.tour = None;
+        self.take_central_area(CentralPage::FileView);
         let range = (range.0.min(range.1), range.0.max(range.1));
-        self.diff = None;
-        self.conflict = None;
         let rev = match &at {
             LinesAt::Rev(rev) => Some(rev.clone()),
             LinesAt::Index | LinesAt::WorkTree => None,

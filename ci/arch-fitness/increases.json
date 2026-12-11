@@ -395,6 +395,14 @@
     "owner": "@JKamsker",
     "remediation": "Put one facade in front of the analysis gate types when the findings slices of #203 settle, and ratchet the budget."
   },
+  "203-sonar-new-code-findings-api": {
+    "changes": [
+      "budget/forge/exported=244"
+    ],
+    "reason": "Issue #203 slice 2 adds the provider-independent new-code results (gitcraft::analysis::findings) that the quality-gate popup (review) renders. Exactly the 7 items review uses are exported: Severity, Quality, Finding, Metric, Report, Filter and verified (the stale-identity rule). The classifier (Class), the Sonar request sequence, parsers and metric-key mapping stay pub(in crate::analysis) or private. No new domain edge.",
+    "owner": "@JKamsker",
+    "remediation": "Put one facade in front of the analysis gate and findings types when the overlay slice of #203 settles, and ratchet the budget."
+  },
   "203-sonar-quality-gate-composition": {
     "changes": [
       "budget/repo-core/symbols=615",
@@ -446,5 +454,62 @@
     "reason": "Issue #194 moves 62 root Action variants into six feature-owned enums, like TerminalAct (#179). The root Action names each enum, so each is exported once: changes gains DraftAct, diff gains DiffAct, ComparisonAct and FileViewAct, rewrite gains RewriteAct and SurgeryAct. Their payload types were already exported; the coordinator's symbol count is unchanged (six enums in, six payload types out) and no domain edge or RepoTab mutation pair is added.",
     "owner": "@JKamsker",
     "remediation": "Narrow payload types that only their own feature now names once the enums can be pub(in crate::repo), and ratchet the budgets."
+  },
+  "193-typed-operation-plan-builder": {
+    "changes": [
+      "budget/repo-core/exported=180"
+    ],
+    "reason": "Issue #193 adds one coordinator item, operations::OperationPlan: the typed builder producers use to build steps and encode them to the persisted argv. Branch deletion (sidebar) is its first producer. Its step type, decode view and the plan model stay private to repo::operations.",
+    "owner": "@JKamsker",
+    "remediation": "As producers convert, retire the hand-written step helpers they used (expect_ref, expect_ref_at, try_step, ...) behind OperationPlan, then ratchet the budget."
+  },
+  "173-graph-deployment-markers-state": {
+    "changes": [
+      "budget/insights/exported=338"
+    ],
+    "reason": "Issue #173 item 9 keeps each tab's deployment markers (forge records, read state) in one insights-owned RepoTab field, deploy_markers: insights::deploy_markers::State, as review_purpose does. Its model, drawing and Act stay private to repo::insights::deploy_markers; the graph reaches them through RepoTab methods, so no graph -> insights edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Hold feature tab state behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budget."
+  },
+  "173-graph-deployment-markers-field": {
+    "changes": [
+      "budget/repo-core/symbols=615"
+    ],
+    "reason": "Issue #173 item 9 adds one coordinator reference: the RepoTab field type insights::deploy_markers::State. Actions route through the existing InsightsAct (the Action enum does not grow), and no new domain edge or RepoTab mutation is introduced.",
+    "owner": "@JKamsker",
+    "remediation": "Reduce coordinator symbol dependencies as RepoTab composition is decomposed and ratchet the budget."
+  },
+  "173-graph-deployment-markers-merge-dev": {
+    "changes": [
+      "budget/insights/exported=341",
+      "budget/repo-core/symbols=618"
+    ],
+    "reason": "Merging dev into #274 combines independent increments: dev's #173 item 8 (diff coverage, insights 337 -> 340) and #203/#173 coordinator references (repo-core 614 -> 617) with #173 item 9's deploy_markers::State field (+1 each). Both original declarations are kept unchanged; this records the combined budgets.",
+    "owner": "@JKamsker",
+    "remediation": "As in 173-graph-deployment-markers-state and 173-graph-deployment-markers-field: hold feature tab state behind one coordinator interface and ratchet the budgets."
+  },
+  "173-task-context-state": {
+    "changes": [
+      "budget/worktrees/exported=72"
+    ],
+    "reason": "Issue #173 item 12 adds a branch's task context to the worktrees domain (repo::worktree_tab::task_context). Three items cross its boundary because other domains need them: the RepoTab field type (worktree_tab::TaskContext), its typed action (TaskAct, nested in the root Action like #275), and the switcher's Pick, which tells the tab strip (app) whether a worktree or the task context was picked. Its store, freshness check, view and the rest stay private to the feature.",
+    "owner": "@JKamsker",
+    "remediation": "Hold feature tab state and actions behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budget."
+  },
+  "173-task-context-coordinator": {
+    "changes": [
+      "budget/repo-core/symbols=620"
+    ],
+    "reason": "Issue #173 item 12 adds two coordinator references: the RepoTab field type worktree_tab::TaskContext and the root Action variant's TaskAct (one route in the dispatcher). No new domain edge or cross-feature RepoTab mutation is introduced; the sidebar's branch menu reaches the feature through a RepoTab method.",
+    "owner": "@JKamsker",
+    "remediation": "Reduce coordinator symbol dependencies as RepoTab composition is decomposed and ratchet the budget."
+  },
+  "194-central-area-transition": {
+    "changes": [
+      "budget/repo-core/exported=181"
+    ],
+    "reason": "Issue #194 adds one coordinator item, navigate::CentralPage: the page that takes the big area, passed by features to RepoTab::take_central_area instead of clearing each other's RepoTab fields. It removes 43 cross-feature RepoTab mutation pairs from the baseline (251 to 208). Its closing table (Closes) stays private to the seam.",
+    "owner": "@JKamsker",
+    "remediation": "When the remaining hand-written closings (reflog selection, forge selection, the surgery editors) move to the seam, retire any coordinator items they replace and ratchet the budget."
   }
 }

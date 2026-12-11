@@ -110,6 +110,7 @@ fn root(action: &Action) -> String {
         Action::LocalCi(_) => "LocalCi(..)".into(),
         Action::Email(_) => "Email(..)".into(),
         Action::Devcontainer(_) => "Devcontainer(..)".into(),
+        Action::TaskContext(_) => "TaskContext(..)".into(),
         Action::Stash(_) => "Stash(..)".into(),
         Action::Timeline(_) => "Timeline(..)".into(),
         Action::Compare { base, target, .. } => format!("Compare({base:?}, {target:?})"),

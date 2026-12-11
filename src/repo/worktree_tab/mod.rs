@@ -3,6 +3,7 @@
 //! running, operations finish, a half-written commit message stays.
 
 mod switcher;
+mod task_context;
 #[cfg(test)]
 mod tests;
 
@@ -11,8 +12,9 @@ use std::path::{Path, PathBuf};
 use super::RepoTab;
 use crate::git::Worktree;
 
-pub(crate) use switcher::{CHIP_CLOSE_W, Chip, SWITCHER_W, chip_for, paint_chip, switcher};
+pub(crate) use switcher::{CHIP_CLOSE_W, Chip, Pick, SWITCHER_W, chip_for, paint_chip, switcher};
 pub(super) use switcher::{changes_elsewhere, changes_line, paint_dirty};
+pub(super) use task_context::{State as TaskContext, TaskAct};
 
 /// Idle worktrees kept for coming back to. Those with unfinished work are always kept.
 const KEEP_IDLE: usize = 3;

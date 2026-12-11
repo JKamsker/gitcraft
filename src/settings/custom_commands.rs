@@ -3,8 +3,9 @@
 
 use egui::{RichText, Ui};
 
+use super::Settings;
+use super::form::COMBO_WIDTH;
 use super::layout::{self, Card, Filter, section};
-use super::{COMBO_WIDTH, Settings};
 use crate::custom_commands::{self, CustomCommand, OutputTo, Placement, Prompt, PromptKind};
 use crate::theme::Tokens;
 

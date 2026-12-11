@@ -193,3 +193,24 @@ fn a_commit_is_included_once_a_deployed_descendant_exists() -> Result<(), String
     assert_eq!(contains(repo.path(), &fix, "--all"), None);
     Ok(())
 }
+
+#[test]
+fn a_shallow_history_answers_yes_but_never_no() -> Result<(), String> {
+    let repo = crate::git::fixture::Repo::new("deploy-shallow")?;
+    let base = repo.commit("base", &[("a.txt", Some("1"))])?;
+    let later = repo.commit("later", &[("a.txt", Some("2"))])?;
+    assert_eq!(contains(repo.path(), &base, &later), Some(true));
+    // Cut the history at `later`, as a depth-one clone has it: `base` is still here.
+    std::fs::write(
+        repo.path().join(".git").join("shallow"),
+        format!("{later}\n"),
+    )
+    .map_err(|e| e.to_string())?;
+    assert_eq!(contains(repo.path(), &later, &later), Some(true));
+    assert_eq!(
+        contains(repo.path(), &base, &later),
+        None,
+        "a cut history can't tell \"not contained\" from \"cut off\""
+    );
+    Ok(())
+}

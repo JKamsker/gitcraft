@@ -76,13 +76,26 @@ From the repository root, with Python 3.10+ and Git:
 python3 -m unittest discover -s ci -p test_architecture.py
 python3 ci/architecture.py --revision 760c79bb69ffc3af5401612bd9c48dcd254eca54 \
   --commits 207 --output /tmp/architecture-before.json
-python3 ci/architecture.py --revision HEAD --commits 207 \
-  --output /tmp/architecture-after.json --compare /tmp/architecture-before.json
+REV=$(git rev-parse HEAD)
+cargo run --locked --release --manifest-path ci/arch-fitness/Cargo.toml -- \
+  report --revision "$REV" --json /tmp/fitness.json
+python3 ci/architecture.py --revision "$REV" --commits 207 \
+  --fitness-report /tmp/fitness.json --output /tmp/architecture-after.json \
+  --results docs/architecture-results.json --compare docs/architecture-results.json
 ```
+
+The history needs the full first-parent window: in a shallow clone, run
+`git fetch --unshallow` first. `--results` writes the compact
+[results](architecture-results.json); `--compare` takes an earlier full report or
+results file (including the schema-1 results' `after`), prints each metric's
+`before`, `after` and `delta`, and records them in the results as `compare`. It
+reads the earlier file first, so both options can name the same file. Metrics an
+earlier file lacks have a `null` delta.
 
 The full [baseline](architecture-baseline.json) binds the source and Git history
 to a commit and tree. Running at that revision reproduces the JSON, with no
-timestamps or machine paths. It includes all tracked Rust under `src/` and
+timestamps or machine paths, except that the current script (schema 2) adds the
+`central_declarations`, `change_amplification` and `fitness` sections to it. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -119,6 +132,56 @@ this window. These replace the issue's older source baseline, not its historical
 Oct 27–Nov 8 analysis. Measure central state/constructor/dispatcher edits in each
 new isolated feature PR as well as file sizes.
 
+### Change amplification
+
+File churn cannot follow `RepoTab` since PR #200 moved its struct to
+`src/repo/tab_owner/model.rs` and its constructor to `construction.rs`: from then
+on, `repo/mod.rs` churn no longer measures it. The survey therefore finds the
+four central declarations of #178 by name, not by path: the `RepoTab` struct
+(its fields), `new_deferred` and `apply` declared directly in an inherent
+`impl RepoTab` block (constructor and dispatcher), and the root `Action` enum, the
+`enum Action` nearest to `RepoTab` in the directory tree (the tray's and Git
+backend's `Action` enums are farther away). A missing or ambiguous declaration
+fails the run. `central_declarations` records where each is.
+
+`change_amplification` follows each declaration backwards through the surveyed
+first-parent commits. A commit touches it when a changed line of its first-parent
+diff (`-U0`, the same pinned diff options, no rename detection) lies within the
+declaration's span before or after the commit; changes elsewhere in the same file
+do not count. When the declaration is not in the same file before the commit, it
+moved: the changed file nearest to it that lost such a declaration in the commit
+is followed (a move touches the declaration on both sides). Equally near sources
+fail the run. With no source, the commit created it and earlier commits do not
+count. `locations` lists the files each one
+lived in, newest first, and the results' `history_window.central_files` gives
+their churn. `overall` counts the commits touching each declaration and `any` of
+them, with their share of the window; `windows` splits the survey into equal
+consecutive windows (`--windows`, default 3; the oldest remainder is dropped),
+newest first. Compare shares only across equal window sizes. A touch says a
+commit edited a central declaration, not that it had to: refactors, renames and
+moves count like feature work. Doc comments and attributes above a declaration
+are outside its span. `touching_commits` in the full report lists each commit's
+touches for audit. On `dev`, these counts agree commit for commit with
+`git log -L` over the same declaration ranges, followed across the move by hand.
+
+`fitness` reports the [architecture fitness gate](architecture-boundaries.md)'s
+cross-feature `RepoTab` mutations: `baseline_cross_feature_mutations` is the
+number of (domain, field) pairs its committed `ci/arch-fitness/baseline.json`
+allows at the revision. With `--fitness-report` (the gate's `report --json` for
+the same revision; another revision is refused) it adds the measured pairs, their
+mutation sites, the number of mutating domains and the gate's `RepoTab` field
+count. These are resolved by the gate's parser, not by this lexical survey.
+
+The [results](architecture-results.json) at `c4e010ac`, over 207 commits back to
+`d433890f`: 248 `RepoTab` fields, 270 constructor lines, 341 dispatcher lines and
+171 root action variants. 89 commits (43%) touched a central declaration: fields
+71, constructor 71, `Action` 64, dispatcher 70. By window, oldest first, the
+share touching any of them was 49%, 59% and 20%; the newest window starts at the
+PR #200 merge. The gate measures 251 cross-feature mutation pairs (its baseline
+allows 251) at 775 sites from 16 domains. The same survey at `760c79bb` finds
+fields touched in 82 and the constructor in 63 of its 207 commits, close to the
+issue's separate Oct 27–Nov 8 analysis (81 and 62).
+
 ## Owners and lifetimes
 
 The baseline's `repo_tab_field_references` inventories **every** top-level field
@@ -133,12 +196,12 @@ are a migration map, not new nested public bags of fields.
 | Tab identity and jobs / tab | `path`, `name`, `tx`, `_jobs`, `rx`; `mod`, `messages`, `lifecycle` | Mutation key and cancellation scope; suspend replaces sender/receiver so old results disconnect |
 | Loading / live interval | `opened`, `life`, `reads`, `work_read`, `submodules_read`, `recheck_after_load`, `shown`, `loading`, `load_started`, `load_times`, `reload_again`, `load_error`; `load`, `lifecycle` | Read ordering, watcher setup race, doctor timing; resume reads again |
 | Repository and graph / reload | `refs`, `history`, `history_index`, `pr_graph_head`, `has_more`, `loading_more`, `log_from`, `log_order`, `history_gen`, `log_stream`, `work`, `commits`, `graph`, `graph_labels`, `graph_messages`, `graph_badge_index`, `index`; `load`, `graph_view` | Operational history remains unfiltered; paging uses history generation; suspend drops caches/stream |
-| Repository metadata / reload | `worktrees`, `worktree_root`, `stashes`, `stash_picks`, `remotes`, `submodules`, `lfs`, `lfs_locks`, `lfs_storage`, `unity`, `identity` | Linked worktrees share refs but not checkout/index; partial stash selection and locks have separate owners |
+| Repository metadata / reload | `worktrees`, `worktree_root`, `stashes`, `stash_picks`, `remotes`, `submodules`, `lfs`, `lfs_locks`, `lfs_storage`, `unity`, `identity`, `identity_requests`, `identity_read` | Linked worktrees share refs but not checkout/index; partial stash selection and locks have separate owners |
 | Forge/review / selection | `hosting`, `forge_selection`, `forge_remotes`, `forge_generation`, `forge_repository_generation`, `gerrit`, `prs`, `pr_error`, `prs_loaded`, `ci`, `weakened`, `dco`, `collisions`, `issue_work`, `owners`, `fence`, `drift`, `forks`, `authorship`, `history_filter`; feature modules, `forge_selection`, `load` | Selection invalidates reads; same-repository outstanding mutations can settle; never replay continuations on another forge |
 | Selection/detail / view | `selected`, `stash_view`, `scroll_to`, `detail_hash`, `detail`, `detail_error`, `extras`, `all_files`; `navigate`, `detail`, `load` | Reload resolves selection by hash; detail replies must still match |
 | Central pages / view | `diff`, `structural_running`, `structural_pending`, `compare`, `pr_view`, `ci_view`, `reflog`, `versions`, `doctor`, `pr_requests`, `pr_drafts`, `compare_requests`, `pr_selection_request`, `file_view` | PR/CI/diff mutually exclusive transitions; per-view request checks; PR drafts survive view changes |
 | Navigation / tab | `nav`, `nav_jump`, `pending_goto`; `navigation`, `navigate` | History records places after frame actions; gone changes are skipped; paging can resolve pending selection |
-| Editors/workflows / open editor | `rebase`, `drop_menu`, `split`, `absorb`, `stacks`, `release`, `hotfix`, `package`, `reword` | Blocking editors prevent view changes; push/undo continuations retain exact plans |
+| Editors/workflows / open editor | `rebase`, `rebase_commits_request`, `drop_menu`, `split`, `absorb`, `stacks`, `release`, `hotfix`, `package`, `reword` | Blocking editors prevent view changes; push/undo continuations retain exact plans |
 | Conflict/test workflows / operation | `conflict`, `conflict_generation`, `conflict_checks`, `target_watch`, `keep_both`, `bisect`, `parallel`, `rerere`, `decisions_pending`, `test_lane`, `rehearsing`, `interactions` | Conflict generation rejects old editor answers; running tests/operations prevent suspension |
 | Commit editor / persisted draft | `drafts_loaded`, `commit_summary`, `commit_body`, `compose`, `amend`, `ai`, `skip_hooks`, `detached`, `dialog`, `guide` | Lazy tabs must not overwrite drafts; commit success clears composed message; one-shot hook bypass |
 | Search/diff preferences / view or tab | `search`, `find`, `diff_ignore_ws`, `diff_as_file`, `diff_rendered`, `folding`, `diff_rich`, `diff_rich_for`, `fold` | Query/debounce/current view and diff request identity; folding/render caches are independent |
@@ -235,6 +298,25 @@ stay as they are. The executor runs `Malformed` exactly as it ran these steps
 when they decoded as `Git`. `model_parity_tests.rs` checks every marker with up
 to five operands, and every fixture step, against the earlier decode: each
 must still take the same executor branch.
+
+Producers build plans with `OperationPlan` (`model_encode.rs`, re-exported from
+`repo::operations`). They add typed steps (`expect_ref_at`, `expect_ref`, `git`)
+and `encode` them to the same `Vec<Vec<String>>` argv they wrote by hand, so
+saved plans and their format do not change. `encoded` keeps steps of producers
+not converted yet exactly as those encoded them. `model_encode_tests.rs` checks
+that `Plan::decode` reads every built step back as itself, at its own index and
+with the argv `encode` wrote, in any sequence, and that `encode` writes what the
+hand-written helpers write. `check_plan.py` runs these tests with bare `rustc`.
+Producers convert domain by domain, and the builder only gains the step kinds a
+converted producer builds. Branch deletion is the first domain
+(`src/repo/sidebar/branch_delete/plans.rs`): one branch, one with its remote
+branch, many from cleanup, and their undo and redo. The branch and tag dialogs
+are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and
+switching to it), creating a tag (annotated or not, pushed or not), renaming a
+branch with the stacks based on it, and their undo and redo. The stack's config
+steps (`git::stack::reparent_ops`) pass through `encoded`. In each domain,
+`plans_argv_tests.rs` pins the argv its producers saved before they were
+converted.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their
@@ -334,8 +416,21 @@ to 171 variants and the dispatcher from 463 to 341 lines; a new action of one of
 these families edits only its feature. A snapshot of the composed command palette
 (`core_seams/palette_snapshot.txt`) pins that the move changed no entry.
 
-The [results](architecture-results.json) and [validation evidence](validation/architecture-178.md)
-record the actual before/after metrics, source equivalence, local checks, timing
-smoke results and limitations. The owning boundary reduces four central state
+Issue #194 also gives "a page takes the big area" one transition. A feature that opens a
+page calls `RepoTab::take_central_area(CentralPage::…)` (`core_seams/central_area.rs`)
+instead of clearing the other pages' fields itself. `CentralPage` names the page that opens.
+A private table lists what each page closes, with the old exceptions: going back to the
+graph keeps a conflicted file's diff, and the file view closes only the tour, a diff and a
+conflict. `diff_split::leave_pages` became `CentralPage::Graph`. Before the change,
+`central_area_tests.rs` pinned what each opener closes over a tab with every page open, and
+the pin did not change. The move removed 43 cross-feature `RepoTab` mutation pairs from the
+fitness baseline (251 to 208). Still written by hand: selecting a reflog entry, the forge
+selection's invalidation, the surgery editors, and the lenses that `prepare_repo_action`
+closes before some actions.
+
+The [validation evidence](validation/architecture-178.md) records that phase's
+before/after metrics, source equivalence, local checks, timing smoke results and
+limitations; the [results](architecture-results.json) now hold the latest survey
+(see [change amplification](#change-amplification)). The owning boundary reduces four central state
 fields to one and four root variants to one; it does not eliminate the remaining
 `RepoTab`, settings, operation or async hotspots. Continue those as bounded phases.

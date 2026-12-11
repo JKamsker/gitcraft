@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use super::messages::spawn_or;
 use super::{Msg, RepoTab};
 use crate::ci::{self, CheckState, Job, Project, Run};
+use crate::repo::navigate::CentralPage;
 
 /// How often a run that's still going is read again.
 const POLL: Duration = Duration::from_secs(10);
@@ -135,9 +136,7 @@ impl RepoTab {
             )));
             return;
         }
-        self.diff = None;
-        self.file_view = None;
-        self.tour = None;
+        self.take_central_area(CentralPage::Ci);
         self.ci_view = Some(CiView {
             sha,
             request: 0,

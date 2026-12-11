@@ -23,6 +23,7 @@ use crate::agent::bakeoff::build::{self, Built};
 use crate::agent::bakeoff::hunks::Hunk;
 use crate::agent::bakeoff::{self as logic, Attempt, Comparison};
 use crate::repo::RepoTab;
+use crate::repo::navigate::CentralPage;
 
 pub(super) use picker::Picker;
 
@@ -171,10 +172,7 @@ impl RepoTab {
                     .as_ref()
                     .map(|v| v.build_command.clone())
                     .unwrap_or_default();
-                self.close_pr();
-                self.ci_view = None;
-                self.diff = None;
-                self.file_view = None;
+                self.take_central_area(CentralPage::Bakeoff);
                 self.bakeoff.view = Some(Box::new(Bakeoff::new(attempts, command)));
                 self.load_bakeoff(ctx);
             }

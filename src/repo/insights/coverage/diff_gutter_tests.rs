@@ -17,6 +17,7 @@ fn found(recorded: Option<&str>, evidence: Evidence, stale: bool) -> Found {
         per_test: false,
         files: 1,
         recorded: recorded.map(str::to_owned),
+        tree: None,
         freshness: Freshness {
             evidence,
             said: String::new(),
@@ -32,6 +33,7 @@ fn lines(found: Option<Found>, in_report: bool, lines: &[(u32, LineCov)]) -> Lin
         sha: SHA.into(),
         in_report,
         index_differs: false,
+        staged: None,
         lines: lines.to_vec(),
     }
 }
@@ -100,6 +102,42 @@ fn an_untrusted_report_says_why_and_marks_only_unknown() -> Result<(), String> {
     );
     staged.index_differs = true;
     assert_eq!(trust_of(&staged), Some(Trust::IndexDiffers));
+    Ok(())
+}
+
+#[test]
+fn a_report_of_a_staged_tree_is_trusted_only_while_the_index_holds_it() -> Result<(), String> {
+    let tree = "fedcba9876543210fedcba9876543210fedcba98";
+    let of_tree = |evidence, stale| {
+        let mut f = found(None, evidence, stale);
+        f.tree = Some(tree.into());
+        f
+    };
+    let mut current = lines(
+        Some(of_tree(Evidence::Observed, false)),
+        true,
+        &[(1, LineCov::Covered(2)), (2, LineCov::Uncovered)],
+    );
+    current.staged = Some(true);
+    let g = gutter_of(&current).ok_or("no report")?;
+    assert_eq!(g.trust, Trust::StagedTree(tree.into()));
+    assert_eq!(g.marks.get(&1), Some(&Mark::Covered(2)));
+    assert_eq!(g.marks.get(&2), Some(&Mark::Uncovered));
+
+    let unknown = [(1, LineCov::Unknown)];
+    let mut restaged = lines(Some(of_tree(Evidence::Unknown, true)), true, &unknown);
+    restaged.staged = Some(false);
+    let g = gutter_of(&restaged).ok_or("no report")?;
+    assert_eq!(g.trust, Trust::Restaged(tree.into()));
+    assert_eq!(g.marks.get(&1), Some(&Mark::Unknown));
+    // Not the index's lines: a report of a staged tree alone says nothing of them.
+    let other = lines(Some(of_tree(Evidence::Unknown, false)), true, &unknown);
+    assert_eq!(trust_of(&other), Some(Trust::StagedOnly(tree.into())));
+    // Of a commit as well as a tree: the commit's diffs are judged by the commit, as before.
+    let mut both = found(Some(SHA), Evidence::Observed, false);
+    both.tree = Some(tree.into());
+    let both = lines(Some(both), true, &unknown);
+    assert_eq!(trust_of(&both), Some(Trust::Current));
     Ok(())
 }
 

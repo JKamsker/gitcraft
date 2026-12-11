@@ -20,6 +20,10 @@ pub(super) fn archives(repo: &Path) -> Result<Vec<PathBuf>, String> {
             Ok(entries) => {
                 for entry in entries {
                     let entry = entry.map_err(|e| e.to_string())?;
+                    // A folder being forgotten is no archive, whatever is left in it.
+                    if !nested && forgetting::is_tombstone(&entry.file_name()) {
+                        continue;
+                    }
                     paths.push(if nested {
                         entry.path().join("parked")
                     } else {
@@ -76,6 +80,8 @@ pub(super) struct Listing {
 /// incomplete reservations for `repo`.
 pub(super) fn listing(repo: &Path) -> Result<Listing, String> {
     let top = trimmed(run(repo, &["rev-parse", "--show-toplevel"])?);
+    // Forgets a crash stopped are finished first; never listed either way.
+    forgetting::sweep(repo);
     let ids = identities(repo)?;
     // A snapshot can name a source which is retired before its lock is acquired.
     // Resolve and read under the same stable lease used by foreground operations.

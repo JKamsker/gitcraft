@@ -21,6 +21,7 @@ mod constellation;
 mod coupling;
 mod coverage;
 mod deploy;
+pub(in crate::repo) mod deploy_markers;
 mod evolution;
 mod impact;
 pub(super) mod purpose;
@@ -31,6 +32,7 @@ mod transform;
 use std::collections::HashSet;
 
 use super::RepoTab;
+use crate::repo::navigate::CentralPage;
 
 /// The views, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -212,6 +214,8 @@ pub(crate) enum InsightsAct {
     ReviewHeat(review_heat::Act),
     Transform(transform::Act),
     Deploy(deploy::Act),
+    /// The deployment markers on the graph (#173 item 9).
+    DeployMarkers(deploy_markers::Act),
     Ribbons(ribbons::Act),
     Coverage(coverage::Act),
     Churn(churn::Act),
@@ -254,6 +258,7 @@ impl RepoTab {
             InsightsAct::ReviewHeat(act) => self.review_heat_act(act, ctx),
             InsightsAct::Transform(act) => self.transform_act(act, ctx),
             InsightsAct::Deploy(act) => self.deploy_act(act, ctx),
+            InsightsAct::DeployMarkers(act) => self.deploy_markers_act(act, ctx),
             InsightsAct::Ribbons(act) => self.ribbons_act(act, ctx),
             InsightsAct::Coverage(act) => self.coverage_act(act, ctx),
             InsightsAct::Churn(act) => self.churn_act(act, ctx),
@@ -286,19 +291,7 @@ impl RepoTab {
         self.resolver_act(super::resolver::ResolverAct::CloseReview, ctx);
         let pr = self.pr_view.as_ref().map(|v| v.number);
         // The page takes the big area: what was open over it closes.
-        self.file_comparison = None;
-        self.tour = None;
-        self.symbols.close();
-        self.dossier.close();
-        self.review_document.open = false;
-        self.diff = None;
-        self.file_view = None;
-        self.ci_view = None;
-        self.close_pr();
-        self.versions.view = None;
-        self.timeline_view = None;
-        self.doctor = None;
-        self.bakeoff.view = None;
+        self.take_central_area(CentralPage::Insights);
         let view = self
             .insights
             .get_or_insert_with(|| Box::new(InsightsView::new(kind)));
