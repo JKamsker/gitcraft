@@ -3,8 +3,9 @@
 
 use egui::{RichText, Ui};
 
+use super::Settings;
+use super::form::indented_note;
 use super::layout::{Card, Filter, section};
-use super::{Settings, indented_note};
 use crate::portable::{self, Mode};
 use crate::theme::Tokens;
 

@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use egui::{RichText, Ui};
 use serde::{Deserialize, Serialize};
 
+use super::Settings;
+use super::form::{FIELD_WIDTH, parse_localized_number};
 use super::layout::{self, Card};
-use super::{FIELD_WIDTH, Settings, parse_localized_number};
 use crate::git::worktree_cleanup::archive::{Listed, Store};
 
 /// How the archives are kept.

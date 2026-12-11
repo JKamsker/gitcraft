@@ -3,8 +3,9 @@
 
 use egui::Ui;
 
+use super::Settings;
+use super::form::{COMBO_WIDTH, FIELD_WIDTH};
 use super::layout::{self, Card};
-use super::{COMBO_WIDTH, FIELD_WIDTH, Settings};
 use crate::git::external_tool::{Kind, Preset, ToolChoice};
 
 /// What the section says under its title.

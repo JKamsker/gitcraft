@@ -178,7 +178,7 @@ pub(super) fn fields_rows(card: &mut Card, edit: &mut Signing, salt: &str) -> bo
             .find(|(value, _)| *value == edit.format())
             .map_or(edit.format(), |(_, label)| label);
         egui::ComboBox::from_id_salt((salt, "format"))
-            .width(layout::fit(ui, super::COMBO_WIDTH))
+            .width(layout::fit(ui, super::form::COMBO_WIDTH))
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 for (value, label) in FORMATS {
@@ -210,7 +210,7 @@ pub(super) fn fields_rows(card: &mut Card, edit: &mut Signing, salt: &str) -> bo
                     layout::field(&mut edit.key)
                         .id_salt((salt, "key"))
                         .hint_text(key_hint)
-                        .desired_width(layout::fit(ui, super::FIELD_WIDTH)),
+                        .desired_width(layout::fit(ui, super::form::FIELD_WIDTH)),
                 )
                 .on_hover_text(crate::i18n::text("interaction-tools-key-help"));
             commit |= key.lost_focus();
@@ -227,7 +227,7 @@ pub(super) fn fields_rows(card: &mut Card, edit: &mut Signing, salt: &str) -> bo
                     layout::field(&mut edit.program)
                         .id_salt((salt, "program"))
                         .hint_text(program_hint)
-                        .desired_width(layout::fit(ui, super::FIELD_WIDTH)),
+                        .desired_width(layout::fit(ui, super::form::FIELD_WIDTH)),
                 )
                 .on_hover_text(crate::i18n::message(
                     "interaction-tools-program",

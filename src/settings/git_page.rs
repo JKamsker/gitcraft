@@ -1,10 +1,9 @@
 //! Git workflow preferences and external tool integration.
 
+use super::form::{COMBO_WIDTH, FIELD_WIDTH, indented_note, parse_localized_number};
 use super::layout::{self, Card, Filter, section};
 use super::preview::Preview;
-use super::{
-    COMBO_WIDTH, FIELD_WIDTH, Settings, external_tools, indented_note, parse_localized_number,
-};
+use super::{Settings, external_tools};
 use crate::theme::Tokens;
 use egui::{RichText, Ui};
 
