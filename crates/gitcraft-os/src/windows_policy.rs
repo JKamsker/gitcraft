@@ -11,10 +11,16 @@
 //!
 //! Scope: what a copy writes and verifies, OWNER|GROUP|DACL|SACL|LABEL, with
 //! SeSecurityPrivilege enabled on this thread while a handle is opened for the SACL, when the
-//! token holds it (as GetNamedSecurityInfo did). Any failure in that scope narrows it to OWNER|GROUP|DACL|LABEL
-//! (so elevation never makes a read or copy fail that would work unprivileged); only
-//! ERROR_PRIVILEGE_NOT_HELD narrows that further to OWNER|GROUP|DACL. A snapshot is the
-//! canonical descriptor bound to the scope captured.
+//! token holds it (as GetNamedSecurityInfo did). Any failure in that scope narrows it to
+//! OWNER|GROUP|DACL|LABEL (so elevation never makes a read or copy fail that would work
+//! unprivileged); only ERROR_PRIVILEGE_NOT_HELD narrows that further to OWNER|GROUP|DACL. A
+//! snapshot is the canonical descriptor bound to the scope captured.
+//!
+//! The file system still applies the kernel's own auto-inheritance rule: where the target's
+//! DACL is auto-inherited, an explicit ACE that is identical to one of its inherited ACEs is
+//! kept as the inherited one (elevated CI, after writing a SACL had converted such a DACL).
+//! A source whose unprotected DACL holds explicit copies of ACEs the target inherits is then
+//! not reproduced, and its copy fails verification rather than reporting success.
 //!
 //! Resource attribute, scoped policy ID, process trust label and access filter ACEs are
 //! outside the protocol: system components and file classification set them, a handle
@@ -248,29 +254,19 @@ impl Descriptor {
         security_descriptor::snapshot_bytes(self.info, self.bytes()?).map_err(descriptor_error)
     }
     /// Set every part of `info` on `target` as this descriptor stores it, protection and
-    /// ACE inheritance flags included; nothing is merged from the target's folder. The SACL
-    /// and label go first, owner, group and DACL in a call of their own: set together with
-    /// the label alone, the DACL was not stored as given (elevated CI: explicit ACEs came
-    /// back marked inherited).
+    /// ACE inheritance flags included; nothing is merged from the target's folder.
     fn apply(&self, target: &File) -> Result<(), PolicyError> {
         let mut words = security_descriptor::to_set(self.bytes()?).map_err(descriptor_error)?;
-        let parts = [
-            self.info & (SACL_INFORMATION | LABEL_INFORMATION),
-            self.info & BASIC_POLICY,
-        ];
-        for info in parts.into_iter().filter(|&info| info != 0) {
-            // SAFETY: the live handle of `target` and a well-formed self-relative descriptor
-            // in `words`, aligned and alive for the call, which only reads it.
-            unsafe {
-                SetKernelObjectSecurity(
-                    HANDLE(target.as_raw_handle()),
-                    OBJECT_SECURITY_INFORMATION(info),
-                    PSECURITY_DESCRIPTOR(words.as_mut_ptr().cast()),
-                )
-            }
-            .map_err(|e| PolicyError::Native(win32(&e)))?;
+        // SAFETY: the live handle of `target` and a well-formed self-relative descriptor in
+        // `words`, aligned and alive for the call, which only reads it.
+        unsafe {
+            SetKernelObjectSecurity(
+                HANDLE(target.as_raw_handle()),
+                OBJECT_SECURITY_INFORMATION(self.info),
+                PSECURITY_DESCRIPTOR(words.as_mut_ptr().cast()),
+            )
         }
-        Ok(())
+        .map_err(|e| PolicyError::Native(win32(&e)))
     }
 }
 

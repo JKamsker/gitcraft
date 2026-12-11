@@ -92,6 +92,13 @@ fn an_unprotected_dacl_is_copied_as_stored_never_merged_with_the_target_folder()
     assert_ne!(file_policy_snapshot(&target), Ok(expected.clone()));
     assert_eq!(copy_file_policy(&source, &target), Ok(()));
     assert_eq!(file_policy_snapshot(&target), Ok(expected));
+    // A narrower retry of the same copy after a wider one.
+    for scope in [LABEL_POLICY, BASIC_POLICY] {
+        let before = hex(&target, scope);
+        let copied = copy_in_scope(&source, &target, scope);
+        let context = compare(&source, &target, scope, &before);
+        assert_eq!(copied, Ok(()), "{context}");
+    }
     Ok(())
 }
 
@@ -117,6 +124,13 @@ fn a_label_is_copied_and_a_missing_label_is_copied_as_missing() -> Result<(), St
 fn every_scope_copies_on_its_own_and_after_a_wider_one() -> Result<(), String> {
     let dir = temp("scopes").map_err(|e| e.to_string())?;
     let [source, plain, target] = files(&dir.0, ["source", "plain", "target"])?;
+    // One protected DACL on every file, so neither the kernel's auto-inheritance nor CI's
+    // temp folder decides it. (There, writing the SACL converted the source's explicit ACEs
+    // into inherited ones, which NTFS then kept over the equal explicit ACEs of another file
+    // whose DACL a narrower copy set: see the module documentation.)
+    for path in [&source, &plain, &target] {
+        set(path, DACL, "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)")?;
+    }
     let held = privilege::SecurityPrivilege::enable().is_some();
     let scopes: &[u32] = if held {
         // An audit ACE as well as the label, both copied in the SACL scope.
