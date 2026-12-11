@@ -2,15 +2,16 @@
 //! deadline): staging snapshots and copies policy while it holds `index.lock`, and a file
 //! system that stalls a call (a hung network share) must not keep that lock.
 //!
-//! The work runs on a thread of its own. Past the deadline, no write may start any more
+//! The work runs on a thread of its own. Past the deadline, no write is admitted any more
 //! (`Writes`), and that thread's pending synchronous I/O is cancelled (`CancelSynchronousIo`,
 //! repeated through a short grace period, since it cancels only what is pending at that
 //! moment), so a stalled call fails. The caller gets `ERROR_TIMEOUT` either way and releases
-//! its lock. A thread the cancellation cannot stop is left to end on its own, and whatever
-//! it reaches later, it writes nothing. Only a write admitted before the deadline (in flight,
-//! or between admission and the call, which no user-mode check can tell apart) can still
-//! complete, as a killed helper's in-kernel write could. Hence `copy_file_policy`'s
-//! contract: its target is a file the caller owns and discards on any error.
+//! its lock. A thread the cancellation cannot stop is left to end on its own; a write it
+//! reaches later is refused. A write admitted before the deadline can still start or
+//! complete after it: admitted but not yet in the kernel looks, from user mode, the same as
+//! in flight, and waiting it out would be unbounded again (a killed helper's in-kernel write
+//! could complete as well). Hence `copy_file_policy`'s contract: its target is a file the
+//! caller owns and never publishes after an error.
 use super::{PolicyError, native};
 use std::os::windows::io::AsRawHandle;
 use std::sync::Arc;
@@ -57,7 +58,7 @@ impl Writes {
 }
 
 /// `work`'s result if it finishes within `deadline`, else `Native(ERROR_TIMEOUT)`, after
-/// its writes are stopped and its pending I/O is cancelled.
+/// no further write is admitted and its pending I/O is cancelled.
 pub(super) fn bounded<T: Send + 'static>(
     deadline: Duration,
     work: impl FnOnce(&Writes) -> Result<T, PolicyError> + Send + 'static,
@@ -117,7 +118,7 @@ mod tests {
     }
 
     #[test]
-    fn no_write_starts_after_the_deadline_where_cancelling_cannot_stop_the_work() {
+    fn no_write_is_admitted_after_the_deadline_where_cancelling_cannot_stop_the_work() {
         let wrote = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (ended, end) = sync_channel(1);
         let flag = wrote.clone();
@@ -131,6 +132,26 @@ mod tests {
         let started = end.recv_timeout(Duration::from_secs(10));
         assert_eq!(started, Ok(Err(PolicyError::Native(TIMEOUT))));
         assert!(!wrote.load(SeqCst), "the late write never ran");
+    }
+
+    #[test]
+    fn a_write_admitted_before_the_deadline_still_reports_the_timeout_to_the_caller() {
+        let (ended, end) = sync_channel(1);
+        let started = std::time::Instant::now();
+        let result = bounded(Duration::from_millis(100), move |writes| {
+            // Admitted in time, then paused past the deadline and grace before writing.
+            let late = writes.start(|| std::thread::sleep(GRACE + Duration::from_secs(4)));
+            let _ = ended.send(late);
+            Ok(())
+        });
+        // The caller is not held by the admitted write and is told the copy failed, so it
+        // never publishes the target the write may still change.
+        assert_eq!(result, Err(PolicyError::Native(TIMEOUT)));
+        assert!(
+            started.elapsed() < GRACE + Duration::from_millis(2500),
+            "not held"
+        );
+        assert_eq!(end.recv_timeout(Duration::from_secs(10)), Ok(Ok(())));
     }
 
     #[test]

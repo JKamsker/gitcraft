@@ -120,8 +120,9 @@ fn snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
 /// Apply the policy of `source` to `target`, then verify both through their handles.
 ///
 /// `target` must be a file the caller owns and discards on any error (staging's index
-/// candidate, a save's replacement): after `ERROR_TIMEOUT` a write admitted before the
-/// deadline may still complete (see `deadline`).
+/// candidate, a save's replacement), and never publishes after an error: after
+/// `ERROR_TIMEOUT` a write admitted before the deadline may still start or complete (see
+/// `deadline`). That write is the source's own policy, the one the copy was to give it.
 pub fn copy_file_policy(source: &Path, target: &Path) -> Result<(), PolicyError> {
     let (source, target) = (source.to_path_buf(), target.to_path_buf());
     deadline::bounded(deadline::DEADLINE, move |writes| {
@@ -174,8 +175,8 @@ fn copy_attempt(
     let descriptor = Descriptor::read(&source, scope)?;
     let before = descriptor.snapshot()?;
     let target = open(target, read_access(scope) | WRITE_DAC | WRITE_OWNER)?;
-    // One SetKernelObjectSecurity call: when it fails, nothing was written. None starts
-    // past the deadline.
+    // One SetKernelObjectSecurity call: when it fails, nothing was written. None is admitted
+    // past the deadline (one admitted before it may still run after it).
     writes.start(|| descriptor.apply(&target))??;
     let verify = || {
         if Descriptor::read(&target, scope)?.snapshot()? != before {
