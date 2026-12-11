@@ -184,7 +184,10 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         name: "rebase editor",
         conflict: true,
-        entry: |tab, _| tab.open_rebase("o".into(), "l".into(), Ok(vec![rebase_commit()])),
+        entry: |tab, _| {
+            let request = tab.rebase_commits_request;
+            tab.open_rebase(request, "o".into(), "l".into(), Ok(vec![rebase_commit()]));
+        },
         closes: &["diff conflict file_view"],
     },
     Row {
