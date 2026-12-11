@@ -1,6 +1,7 @@
 //! File pane presentation and tab actions.
 
 use super::*;
+use crate::repo::file_view::FileViewAct;
 
 impl RepoTab {
     pub(in crate::repo) fn file_view(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
@@ -50,18 +51,18 @@ impl RepoTab {
                             widgets::active_underline(ui, b.rect, t.accent);
                         }
                         if b.clicked() && !on {
-                            acts.push(Action::FileView {
+                            acts.push(Action::FileView(FileViewAct::Open {
                                 path: view.path.clone(),
                                 rev: view.rev.clone(),
                                 tab,
-                            });
+                            }));
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if icons::small_button(ui, "x", crate::i18n::text("repo-core-0711"))
                             .clicked()
                         {
-                            acts.push(Action::CloseFileView);
+                            acts.push(Action::FileView(FileViewAct::Close));
                         }
                     });
                 });
@@ -138,11 +139,11 @@ impl RepoTab {
                         .rev
                         .clone()
                         .map_or(git::LinesAt::WorkTree, git::LinesAt::Rev);
-                    acts.push(Action::LineHistory {
+                    acts.push(Action::FileView(FileViewAct::LineHistory {
                         path: view.path.clone(),
                         at,
                         range,
-                    });
+                    }));
                 }
             }
         }

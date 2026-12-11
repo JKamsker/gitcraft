@@ -273,5 +273,56 @@ fn only_the_tracked_remote_pill_of_the_checked_out_branch_pulls() {
     );
 }
 
+#[test]
+fn a_branch_checked_out_in_another_worktree_opens_it_and_is_marked() {
+    let topic = Branch {
+        name: "topic".to_owned(),
+        target: "b".to_owned(),
+        is_head: false,
+        upstream: String::new(),
+        track: String::new(),
+    };
+    let mut tab = tab(Refs {
+        local: vec![topic],
+        current: Some("main".to_owned()),
+        head: "a".to_owned(),
+        ..Refs::default()
+    });
+    tab.worktrees = vec![
+        crate::git::Worktree {
+            path: "/code/main".into(),
+            branch: Some("main".to_owned()),
+            current: true,
+            ..Default::default()
+        },
+        crate::git::Worktree {
+            path: "/code/topic".into(),
+            branch: Some("topic".to_owned()),
+            ..Default::default()
+        },
+    ];
+    let local = Badge {
+        full_ref: "refs/heads/topic".to_owned(),
+        local: true,
+        remotes: Vec::new(),
+        ..remote_pill("topic", "origin")
+    };
+    let opens = |badge: &Badge| matches!(tab.pill_checkout(badge), Some(Action::OpenWorktree(path)) if path == std::path::Path::new("/code/topic"));
+    assert!(opens(&local));
+    // Only on the remote: checking it out would switch to the local branch, in the other one.
+    assert!(opens(&remote_pill("topic", "origin")));
+    assert!(!tab.marks(&remote_pill("topic", "origin"), "b").worktree);
+    assert!(tab.marks(&local, "b").worktree);
+    assert!(
+        pill_icons(&local, tab.marks(&local, "b"))
+            .1
+            .contains(&"folder-tree")
+    );
+    // Its own worktree's branch is not elsewhere.
+    tab.worktrees[1].current = true;
+    tab.worktrees[0].current = false;
+    assert!(!tab.marks(&local, "b").worktree);
+}
+
 #[path = "pills_review_tests.rs"]
 mod review_tests;

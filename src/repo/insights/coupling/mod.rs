@@ -18,6 +18,7 @@ use crate::insights::coupling::{self, Coupling, LeftOut, Options};
 use crate::insights::history::{self, History};
 use crate::insights::{Evidence, Provenance};
 use crate::repo::file_view::FileTab;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::{Action, RepoTab, short};
 use crate::theme::Tokens;
 use parts::{controls, left_out_list, legend, pair_commits, pairs_table, summary, unit_details};
@@ -385,11 +386,11 @@ impl RepoTab {
                     let unit = model.nodes[i];
                     acts.push(act(Act::Unit(Some(unit))));
                     if c.options.depth.is_none() {
-                        acts.push(Action::FileView {
+                        acts.push(Action::FileView(FileViewAct::Open {
                             path: c.units[unit].name.clone(),
                             rev: Some(model.history.tip.clone()),
                             tab: FileTab::History,
-                        });
+                        }));
                     }
                 }
                 None => {}

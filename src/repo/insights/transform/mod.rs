@@ -10,6 +10,7 @@ use super::InsightsAct;
 use super::common::{self, Slot, SlotState};
 use super::heat_grid::{self, Cell, Layout};
 use crate::insights::transform::{self, Ask, SELECTED, Shape, Transform};
+use crate::repo::file_view::FileViewAct;
 use crate::repo::{Action, DiffKey, RepoTab};
 use crate::theme::Tokens;
 use parts::{cell_details, controls, legend, patterns_table, summary};
@@ -81,7 +82,7 @@ pub(super) fn open(t: &Transform, edits: &[usize]) -> Option<Action> {
     let first = t.edits.get(*edits.first()?)?;
     let path = t.files.get(first.file)?.clone();
     Some(match &t.subject.commit {
-        Some(hash) => Action::OpenDiffOfLines {
+        Some(hash) => Action::FileView(FileViewAct::DiffOfLines {
             hash: hash.clone(),
             path,
             lines: edits
@@ -89,7 +90,7 @@ pub(super) fn open(t: &Transform, edits: &[usize]) -> Option<Action> {
                 .filter_map(|&e| t.edits.get(e))
                 .map(|e| e.lines())
                 .collect(),
-        },
+        }),
         None => Action::OpenDiff(DiffKey::Range {
             from: t.subject.base.clone(),
             to: Some(t.subject.head.clone()),

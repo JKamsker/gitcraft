@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::diff::DiffAct;
 
 /// Unstaging everything in the middle of a merge leaves the merge going on.
 #[test]
@@ -158,7 +159,7 @@ fn ctrl_click_picks_a_file_to_stash() {
     let acts = frame(&tab, click(plain).to_vec(), plain);
     assert!(matches!(
         acts.as_slice(),
-        [Action::OpenDiff(_), Action::UnfoldDiff]
+        [Action::OpenDiff(_), Action::Diff(DiffAct::ShowFolded)]
     ));
 }
 

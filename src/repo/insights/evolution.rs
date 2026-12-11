@@ -19,6 +19,7 @@ use crate::insights::Provenance;
 use crate::insights::evolution::{self as core, Axis, Matrix, Measure, Open, Options, Tally};
 use crate::insights::history::{self, History};
 use crate::repo::file_view::FileTab;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::{Action, DiffKey, RepoTab};
 use crate::theme::Tokens;
 
@@ -243,11 +244,11 @@ impl RepoTab {
         let built = state.built.ready().cloned()?;
         let r = built.matrix.rows.get(row)?;
         if !r.folder {
-            return Some(Action::FileView {
+            return Some(Action::FileView(FileViewAct::Open {
                 path: r.name.clone(),
                 rev: Some(built.history.tip.clone()),
                 tab: FileTab::History,
-            });
+            }));
         }
         let depth = built.options.group.unwrap_or(1);
         state.options.filter = if r.name.is_empty() {

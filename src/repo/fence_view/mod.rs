@@ -269,8 +269,11 @@ impl RepoTab {
         )));
         let repo = self.path.clone();
         let display_tip = tip.clone();
-        self.then(
+        // A check lost before it ran fails like one that could not read: the slot is let go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || {
                 let patterns = fence::parse_list(&fence::read(&repo)?);
                 if patterns.is_empty() {

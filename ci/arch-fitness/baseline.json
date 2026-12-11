@@ -3821,7 +3821,7 @@
     },
     "changes": {
       "domains": 14,
-      "exported": 100
+      "exported": 101
     },
     "conflicts": {
       "domains": 11,
@@ -3833,7 +3833,7 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 132
+      "exported": 140
     },
     "doctor": {
       "domains": 8,
@@ -3841,7 +3841,7 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 222
+      "exported": 237
     },
     "git": {
       "domains": 12,
@@ -3857,7 +3857,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 338
+      "exported": 341
     },
     "os": {
       "domains": 4,
@@ -3873,16 +3873,16 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 615,
+      "symbols": 618,
       "exported": 179
     },
     "review": {
       "domains": 15,
-      "exported": 112
+      "exported": 113
     },
     "rewrite": {
       "domains": 14,
-      "exported": 119
+      "exported": 121
     },
     "runtime": {
       "domains": 5,
@@ -3890,7 +3890,7 @@
     },
     "settings": {
       "domains": 15,
-      "symbols": 181,
+      "symbols": 182,
       "exported": 63
     },
     "sidebar": {

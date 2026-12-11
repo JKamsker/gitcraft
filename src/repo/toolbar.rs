@@ -7,6 +7,7 @@ mod operation_progress;
 #[path = "core_seams/repository_toolbar.rs"]
 mod repository_toolbar;
 
+use crate::repo::file_comparison::ComparisonAct;
 use crate::repo::terminals::TerminalAct;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -108,7 +109,7 @@ impl RepoTab {
                     ),
                 ] {
                     if ui.button(label).clicked() {
-                        acts.push(Action::OpenFileComparison(page));
+                        acts.push(Action::Comparison(ComparisonAct::Open(page)));
                         ui.close();
                     }
                 }
@@ -116,6 +117,7 @@ impl RepoTab {
             self.head_label(ui, idle, acts);
             self.target_conflict_badge(ui);
             self.network_chip(ui, acts);
+            self.quality_gate_chip(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.fresh_rewrite_button(ui, acts);
                 self.op_status(ui, acts);

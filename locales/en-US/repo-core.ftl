@@ -1326,7 +1326,6 @@ repo-core-1545 = Folders inside a checkout are automatically ignored locally.
 repo-core-1546 = Worktree folder
 repo-core-1547 = Use branch folder
 repo-core-1549 = Starting at { $base }
-repo-core-1551 = Choose a branch
 repo-core-1552 = Every branch is checked out somewhere
 repo-core-1553 = Type a path on that machine
 repo-core-1554 = Algorithm
@@ -3326,3 +3325,20 @@ publish-edit = Change destination
 publish-checklist = Continue to the push checklist. Tracking changes only after the reviewed push succeeds. Gerrit review submission remains a separate action.
 publish-no-remotes = Add a remote before publishing a branch.
 publish-tracking-blocked = This branch has multiple tracking values. Use Change upstream to select a single upstream before publishing.
+worktree-branch-search = Search local and remote branches
+worktree-branch-remote = remote
+worktree-branch-no-match = No branch matches
+worktree-branch-tracks = Creates the local branch { $local }, tracking { $remote }
+worktree-branch-busy = { $branch } is already checked out in a worktree
+worktree-branch-unknown = No branch named { $name }
+pill-open-worktree = double-click to open its worktree
+diff-syntax-read-only = Syntax is read only. Turn it off to change the file.
+cleanup-filter = Filter branches by name
+cleanup-group-merged = Merged ({ $count })
+cleanup-group-gone = Deleted on the remote ({ $count })
+cleanup-group-stale = No recent commits ({ $count })
+cleanup-no-match = No branch matches the filter.
+repo-core-incomplete-parked-archive = { $count ->
+        [one] A put-aside was interrupted before its archive was complete. The merge was never cleared from the worktree, so nothing is lost. Its leftovers can be removed: the folder { $path } and the ref { $ref }.
+       *[other] { $count } put-asides were interrupted before their archives were complete. Their merges were never cleared from the worktree, so nothing is lost. Their leftovers can be removed, the first being the folder { $path } and the ref { $ref }.
+    }

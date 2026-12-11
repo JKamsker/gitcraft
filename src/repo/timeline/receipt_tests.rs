@@ -10,6 +10,7 @@ use super::store;
 use crate::git;
 use crate::repo::actions::{BranchRef, rebase_action};
 use crate::repo::hang_diagnostics as diag;
+use crate::repo::rewrite::RewriteAct;
 use crate::repo::{Action, Refresh, RepoTab, Undo, ops};
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -133,7 +134,7 @@ fn receipt_of(dir: &Path, action: Action) -> (Option<Receipt>, String) {
     }));
     assert!(wait("initial settle", &mut tab, &ctx, settled));
     let review = match &action {
-        Action::AskRebase { onto, .. } => Some((
+        Action::Rewrite(RewriteAct::AskRebase { onto, .. }) => Some((
             tab.refs
                 .current
                 .clone()

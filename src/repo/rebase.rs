@@ -20,6 +20,7 @@ use super::widgets;
 use super::{Action, RepoTab};
 use crate::git::RebaseCommit;
 use crate::icons;
+use crate::repo::rewrite::RewriteAct;
 use crate::theme::{self, Tokens};
 
 /// A rebase's command, and the branches it moves along: (their commit now, the ref).
@@ -405,7 +406,7 @@ impl RepoTab {
                         if icons::small_button(ui, "x", crate::i18n::text("repo-core-3237"))
                             .clicked()
                         {
-                            acts.push(Action::CloseRebase);
+                            acts.push(Action::Rewrite(RewriteAct::CloseRebase));
                         }
                         if icons::small_button(
                             ui,
@@ -449,10 +450,10 @@ impl RepoTab {
                     )
                     .clicked()
                     {
-                        acts.push(Action::RunRebase);
+                        acts.push(Action::Rewrite(RewriteAct::RunRebase));
                     }
                     if ui.button(crate::i18n::text("repo-core-0443")).clicked() {
-                        acts.push(Action::CloseRebase);
+                        acts.push(Action::Rewrite(RewriteAct::CloseRebase));
                     }
                     if editor.starting {
                         ui.add(crate::spinner::Spinner::new());

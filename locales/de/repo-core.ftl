@@ -1326,7 +1326,6 @@ repo-core-1545 = Ordner innerhalb eines Checkouts werden automatisch lokal ignor
 repo-core-1546 = Worktree-Ordner
 repo-core-1547 = Branch-Ordner verwenden
 repo-core-1549 = Ausgehend von { $base }
-repo-core-1551 = Branch wählen
 repo-core-1552 = Jeder Branch ist bereits irgendwo ausgecheckt
 repo-core-1553 = Pfad auf diesem Rechner eingeben
 repo-core-1554 = Algorithmus
@@ -3329,3 +3328,20 @@ publish-edit = Ziel ändern
 publish-checklist = Weiter zur Push-Prüfliste. Der Upstream wird erst nach erfolgreichem Push geändert. Gerrit-Reviews bleiben eine separate Aktion.
 publish-no-remotes = Vor der Veröffentlichung ein Remote hinzufügen.
 publish-tracking-blocked = Dieser Branch hat mehrere Upstream-Werte. Zuerst über Upstream ändern einen einzelnen Upstream auswählen.
+worktree-branch-search = Lokale und Remote-Branches durchsuchen
+worktree-branch-remote = Remote
+worktree-branch-no-match = Kein Branch passt
+worktree-branch-tracks = Erstellt den lokalen Branch { $local }, der { $remote } folgt
+worktree-branch-busy = { $branch } ist bereits in einem Worktree ausgecheckt
+worktree-branch-unknown = Kein Branch namens { $name }
+pill-open-worktree = zum Öffnen seines Worktrees doppelklicken
+diff-syntax-read-only = Syntax ist schreibgeschützt. Zum Ändern der Datei ausschalten.
+cleanup-filter = Branches nach Namen filtern
+cleanup-group-merged = Gemergt ({ $count })
+cleanup-group-gone = Auf dem Remote gelöscht ({ $count })
+cleanup-group-stale = Keine neuen Commits ({ $count })
+cleanup-no-match = Kein Branch passt zum Filter.
+repo-core-incomplete-parked-archive = { $count ->
+        [one] Ein Beiseitelegen wurde unterbrochen, bevor sein Archiv vollständig war. Der Merge wurde nie aus dem Arbeitsverzeichnis entfernt, es geht also nichts verloren. Die Reste können entfernt werden: der Ordner { $path } und die Ref { $ref }.
+       *[other] { $count } Beiseitelegen wurden unterbrochen, bevor ihre Archive vollständig waren. Ihre Merges wurden nie aus dem Arbeitsverzeichnis entfernt, es geht also nichts verloren. Die Reste können entfernt werden, zuerst der Ordner { $path } und die Ref { $ref }.
+    }

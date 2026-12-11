@@ -8,6 +8,7 @@ mod migration;
 use migration::*;
 
 use super::*;
+use crate::repo::file_comparison::ComparisonAct;
 use crate::theme::Tokens;
 use egui::{RichText, Sense, Stroke, vec2};
 
@@ -43,7 +44,7 @@ impl RepoTab {
                 ))
                 .clicked()
             {
-                acts.push(Action::RefreshFileComparison);
+                acts.push(Action::Comparison(ComparisonAct::Refresh));
             }
             if state.loading
                 && ui
@@ -63,7 +64,7 @@ impl RepoTab {
                 ))
                 .clicked()
             {
-                acts.push(Action::CloseFileComparison);
+                acts.push(Action::Comparison(ComparisonAct::Close));
             }
         });
         ui.label(
@@ -131,7 +132,7 @@ impl RepoTab {
                         ))
                         .clicked()
                     {
-                        acts.push(Action::RefreshFileComparison);
+                        acts.push(Action::Comparison(ComparisonAct::Refresh));
                     }
                 });
                 ui.label(crate::i18n::text(
@@ -187,7 +188,7 @@ impl RepoTab {
                         ))
                         .clicked()
                     {
-                        acts.push(Action::RefreshFileComparison);
+                        acts.push(Action::Comparison(ComparisonAct::Refresh));
                     }
                 });
                 ui.label(crate::i18n::text(
@@ -211,7 +212,7 @@ impl RepoTab {
                         ))
                         .clicked()
                     {
-                        acts.push(Action::RefreshFileComparison);
+                        acts.push(Action::Comparison(ComparisonAct::Refresh));
                     }
                     if ui
                         .button(crate::i18n::text(
@@ -219,7 +220,7 @@ impl RepoTab {
                         ))
                         .clicked()
                     {
-                        acts.push(Action::ComparisonNormalPatch);
+                        acts.push(Action::Comparison(ComparisonAct::NormalPatch));
                     }
                 });
                 ui.label(crate::i18n::text(
@@ -247,7 +248,7 @@ impl RepoTab {
                         )
                         .clicked()
                     {
-                        acts.push(Action::RefreshFileComparison);
+                        acts.push(Action::Comparison(ComparisonAct::Refresh));
                     }
                 });
                 egui::CollapsingHeader::new(crate::i18n::message(

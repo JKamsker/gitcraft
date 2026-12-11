@@ -1,4 +1,6 @@
 use super::*;
+use crate::repo::diff::DiffAct;
+use crate::repo::file_view::FileViewAct;
 
 impl RepoTab {
     pub(in crate::repo) fn prepare_repo_action(
@@ -18,9 +20,9 @@ impl RepoTab {
                     | Action::OpenCommitChanges(_)
                     | Action::OpenDiff(_)
                     | Action::CloseDiff
-                    | Action::DiffBesideGraph(_)
-                    | Action::FileView { .. }
-                    | Action::CloseFileView
+                    | Action::Diff(DiffAct::BesideGraph(_))
+                    | Action::FileView(FileViewAct::Open { .. })
+                    | Action::FileView(FileViewAct::Close)
                     | Action::Reload
             )
         {
@@ -42,7 +44,7 @@ impl RepoTab {
             &action,
             Action::OpenDiff(_)
                 | Action::OpenCommitChanges(_)
-                | Action::FileView { .. }
+                | Action::FileView(FileViewAct::Open { .. })
                 | Action::ShowActivity(_)
                 | Action::OpenPr(_)
                 | Action::OpenCi { .. }
@@ -78,14 +80,14 @@ impl RepoTab {
                 | Action::OpenCommitChanges(_)
                 | Action::OpenPr(_)
                 | Action::OpenCi { .. }
-                | Action::FileView { .. }
+                | Action::FileView(FileViewAct::Open { .. })
         ) {
             self.file_comparison = None;
         }
         if matches!(
             &action,
             Action::OpenDiff(_)
-                | Action::FileView { .. }
+                | Action::FileView(FileViewAct::Open { .. })
                 | Action::OpenPr(_)
                 | Action::Select(_)
                 | Action::SelectBranchTip(_)

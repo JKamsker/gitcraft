@@ -20,6 +20,7 @@ use super::branch_tree;
 use super::widgets::{self, RowExtra};
 use super::{Action, DiffKey, DiffView, RepoTab, folding};
 use crate::git::ChangedFile;
+use crate::repo::diff::DiffAct;
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
 
@@ -121,7 +122,7 @@ impl RepoTab {
             if r.row.clicked() {
                 self.keyboard_select_file(keyboard_scope, key(&f.path));
                 acts.push(Action::OpenDiff(key(&f.path)));
-                acts.push(Action::UnfoldDiff);
+                acts.push(Action::Diff(DiffAct::ShowFolded));
             }
         };
         // Rows are known by their path within the list of this commit (or range): a menu left

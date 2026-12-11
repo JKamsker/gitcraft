@@ -1,6 +1,7 @@
 //! Commit message layout, author identity and text measurement.
 
 use super::*;
+use crate::repo::rewrite::RewriteAct;
 
 pub(super) fn message_section(
     ui: &mut Ui,
@@ -21,10 +22,10 @@ pub(super) fn message_section(
             if let Some(save) = reword_editor(ui, r) {
                 let message = r.message();
                 if save && message != detail.message.trim() {
-                    acts.push(Action::Reword {
+                    acts.push(Action::Rewrite(RewriteAct::Reword {
                         hash: detail.hash.clone(),
                         message,
-                    });
+                    }));
                 }
                 close = true;
             }

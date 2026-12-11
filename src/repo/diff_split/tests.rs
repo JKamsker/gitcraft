@@ -1,6 +1,7 @@
 //! Header clicks switch the diff between below the graph and in its place.
 use super::*;
 use crate::repo::DiffView;
+use crate::repo::diff::DiffAct;
 use egui_kittest::{Harness, kittest::Queryable};
 
 fn harness(width: f32, saved: bool, snapshot: bool, ready: bool) -> Harness<'static, RepoTab> {
@@ -143,7 +144,7 @@ fn row_selection_and_explicit_layout_choices_do_not_reapply_the_profile() {
         let (_, applied) = crate::connections::record_set_attempts(|| {
             crate::repo::messages::record_jobs(|| {
                 tab.apply(Action::Select(0), &ctx);
-                tab.apply(Action::DiffBesideGraph(true), &ctx);
+                tab.apply(Action::Diff(DiffAct::BesideGraph(true)), &ctx);
             });
         });
         assert_eq!(

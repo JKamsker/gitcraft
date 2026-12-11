@@ -2,6 +2,7 @@
 
 use super::deps::{self, DepChange, Ecosystem, Pkg, version_cmp};
 use super::*;
+use crate::repo::diff::DiffAct;
 
 fn sides(old: &str, new: &str) -> Sides {
     Sides {
@@ -284,10 +285,10 @@ fn dependency_changes_from_a_repository_and_the_view() -> Result<(), String> {
     harness.run();
     assert!(acts.borrow().iter().any(|a| matches!(
         a,
-        Action::DiffGoToLine {
+        Action::Diff(DiffAct::GoToLine {
             old: None,
             new: Some(3)
-        }
+        })
     )));
     Ok(())
 }

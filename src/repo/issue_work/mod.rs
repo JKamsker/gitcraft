@@ -11,6 +11,7 @@ pub(crate) mod naming;
 pub(crate) use naming::branch_name as issue_branch;
 pub(crate) use naming::tracker_branch;
 mod picker;
+mod refresh;
 #[cfg(test)]
 mod tests;
 
@@ -36,8 +37,10 @@ pub(crate) struct IssueWork {
     /// Counts the lists asked for: one that comes after the picker was closed or asked again
     /// is dropped.
     requests: u64,
-    /// The branch whose issue is being read again.
-    refreshing: Option<String>,
+    /// The branch whose issue is being read again, and that read's request.
+    refreshing: Option<(String, u64)>,
+    /// Counts the reads of a branch's issue: only the one in `refreshing` ends it.
+    refreshes: u64,
 }
 
 /// What each read of the repository reads of the issues, beside the rest (see `load.rs`).
@@ -127,23 +130,18 @@ pub(super) struct Plan {
 
 impl RepoTab {
     /// Independent tracker accounts use their Context/request checks; Git forge reads also
-    /// carry the selected forge generation through the existing sender.
+    /// carry the selected forge generation through the existing sender. A job lost before it
+    /// answered gives what `failed` makes of the error, so the picker or the card waits no more.
     fn issue_then<T: Send + 'static>(
         &self,
         independent: bool,
         ctx: &egui::Context,
+        failed: impl FnOnce(String) -> T + Send + 'static,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        let sender = if independent {
-            self.tx.clone()
-        } else {
-            self.forge_sender()
-        };
-        super::spawn(&sender, ctx, move || {
-            let result = work();
-            super::Msg::Then(Box::new(move |tab, ctx| then(tab, result, ctx)))
-        });
+        let forge = (!independent).then(|| self.forge_sender());
+        self.then_or_on(forge, ctx, false, failed, work, then);
     }
     pub(super) fn forge_issues_changed(&mut self) {
         self.issue_work.requests += 1;
@@ -236,6 +234,7 @@ impl RepoTab {
         self.issue_then(
             source.is_some(),
             ctx,
+            Err,
             move || match source {
                 Some(kind) => crate::trackers::assigned(kind),
                 None => hosting
@@ -300,83 +299,6 @@ impl RepoTab {
             self.open_when_done = Some((label.clone(), path));
         }
         self.run_ops(&label, ops, Refresh::All, OpKind::plain(), ctx);
-    }
-
-    /// Reads the issue of `branch` again, in the background, and writes what is kept of it
-    /// over what was.
-    fn refresh_issue(&mut self, branch: String, ctx: &egui::Context) {
-        let hosting = self.hosting.clone();
-        let Some(link) = self.issue_work.links.get(&branch).cloned() else {
-            return;
-        };
-        if link.tracker.is_none() && !self.issue_matches_forge(&link) {
-            self.status = Some(crate::repo::Notice::plain((
-                "This issue belongs to another forge repository; open its saved URL to view it"
-                    .into(),
-                true,
-            )));
-            return;
-        }
-        let independent = link.tracker.is_some();
-        let previous = link.clone();
-        let connection = crate::connections::current();
-        if self.issue_work.refreshing.is_some() {
-            return;
-        }
-        self.issue_work.refreshing = Some(branch.clone());
-        let path = self.path.clone();
-        #[cfg(test)]
-        let recorded = hosting
-            .as_ref()
-            .filter(|_| !independent)
-            .and_then(|hosting| tests::record_refresh(hosting, link.number));
-        self.issue_then(
-            independent,
-            ctx,
-            move || match &link.tracker {
-                Some(identity) => crate::trackers::one(identity),
-                None => {
-                    let hosting = hosting.ok_or_else(|| {
-                        crate::i18n::text("repo-workflows-issue_work-refresh-issue-0c6fd7a6")
-                            .to_owned()
-                    })?;
-                    #[cfg(test)]
-                    if let Some(issue) = recorded {
-                        return Ok(issue);
-                    }
-                    hosting.forge.provider().issue(&path, &hosting, link.number)
-                }
-            },
-            move |tab, result, ctx| {
-                tab.issue_work.refreshing = None;
-                if connection != crate::connections::current()
-                    || tab.issue_work.links.get(&branch) != Some(&previous)
-                {
-                    return;
-                }
-                let label = format!("Read {} again", previous.key());
-                match result {
-                    Ok(issue) => match &tab.busy_op {
-                        Some(busy) => {
-                            tab.status = Some(crate::repo::Notice::plain((
-                                format!("{label}: wait for {busy}"),
-                                true,
-                            )));
-                        }
-                        None => {
-                            let ops = link::write_ops(&branch, &IssueLink::of(&issue));
-                            tab.run_ops(&label, ops, Refresh::All, OpKind::plain(), ctx);
-                        }
-                    },
-                    Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
-                            format!("{label} failed: {e}"),
-                            true,
-                        )))
-                    }
-                }
-            },
-        );
     }
 
     /// Forgets the issue of `branch`: the card goes at once, the config is written in the

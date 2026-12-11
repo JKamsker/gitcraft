@@ -18,6 +18,7 @@ use crate::forge::links::Target;
 use crate::git::{Area, StatusFile};
 use crate::icons;
 use crate::pull_request::DiffSide;
+use crate::repo::diff::DiffAct;
 use crate::repo::find;
 use crate::repo::popout::{self, Panel};
 use crate::repo::pr_review::{self, PrDraft};
@@ -53,10 +54,11 @@ impl RepoTab {
                 view.scroll_to = Some(super::offset_of_place(data, split, place));
                 view.restore = None;
             }
+            view.coverage.sync(settings.diff_coverage);
             // The choice for its file type changed elsewhere (another tab, the settings).
             let algorithm = super::algorithm_for(&settings, view.key.path());
             if view.algorithm != algorithm {
-                acts.push(Action::SetDiffAlgorithm(algorithm));
+                acts.push(Action::Diff(DiffAct::Algorithm(algorithm)));
             }
         }
         let Some(view) = &self.diff else { return };
@@ -130,7 +132,7 @@ impl RepoTab {
                 _ => None,
             };
             if folding::folded_diff(ui, &path, data, reason) {
-                acts.push(Action::UnfoldDiff);
+                acts.push(Action::Diff(DiffAct::ShowFolded));
             }
             return;
         }
@@ -171,10 +173,12 @@ impl RepoTab {
                 super::context::unfold_to(ctx, line, old, 3).map(|f| (f, (old, line)))
             });
             if let Some(((gap, how), mark)) = folded {
-                acts.push(Action::DiffUnfold { gap, how });
+                acts.push(Action::Diff(DiffAct::Unfold { gap, how }));
                 auto_opened = Some(mark);
             }
         }
+        super::coverage::request(view, settings.diff_coverage, acts);
+        super::coverage::banner(ui, &view.coverage, settings.diff_coverage);
         if let Some(open) = &view.moved {
             super::moved_view::panel(ui, &t, data, open, acts);
         }
@@ -199,6 +203,7 @@ impl RepoTab {
         let mut rows = Rows::new(ui, view, data, review.as_ref(), pickable, split)
             .with_find(&self.find, reveal);
         rows.links = links.as_ref();
+        rows.coverage = settings.diff_coverage.then_some(&view.coverage);
         let sel = rows.show(ui, &path, acts);
         let text_started = rows.text_started;
         let (clicked, offset, jumped, seen) = (rows.clicked, rows.offset, rows.jumped, rows.seen);
@@ -241,7 +246,7 @@ mod ready;
 use ready::{line_comment_panel, ready_data};
 
 mod controls;
-use controls::{change_steps, lines_chip, sides, view_options, wrap_control};
+use controls::{change_steps, lines_chip, sides, syntax_control, view_options, wrap_control};
 
 mod header;
 

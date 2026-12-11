@@ -1,5 +1,6 @@
 //! Presentation responsibilities for storyboard.
 use super::*;
+use crate::repo::file_view::FileViewAct;
 
 pub(super) fn display_phase(phase: &str) -> &str {
     match phase {
@@ -165,10 +166,10 @@ pub(super) fn open(acts: &mut Vec<Action>, commit: &str, path: &str, line: u64) 
             line,
         }));
     } else {
-        acts.push(Action::FileView {
+        acts.push(Action::FileView(FileViewAct::Open {
             path: path.into(),
             rev: Some(commit.into()),
             tab: FileTab::File,
-        });
+        }));
     }
 }

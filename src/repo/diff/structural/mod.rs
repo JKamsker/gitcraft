@@ -10,7 +10,7 @@ mod view;
 pub(in crate::repo) use model::Structural;
 pub(super) use view::show;
 
-use crate::repo::{Action, Msg, RepoTab};
+use crate::repo::{Msg, RepoTab};
 
 #[derive(Default)]
 pub(in crate::repo) struct State {
@@ -113,17 +113,6 @@ impl RepoTab {
                 Msg::DiffStructural(ids, Box::new(result))
             },
         );
-    }
-}
-
-/// A reading-mode control, separate from staging and the patch's presentation options.
-pub(super) fn toggle(ui: &mut egui::Ui, on: bool, acts: &mut Vec<Action>) {
-    if ui
-        .selectable_label(on, crate::i18n::text("repo-core-4046"))
-        .on_hover_text(crate::i18n::text("repo-core-4047"))
-        .clicked()
-    {
-        acts.push(Action::DiffStructural(!on));
     }
 }
 

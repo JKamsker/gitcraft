@@ -18,8 +18,8 @@ fn inactive_missing_and_nested_include_targets_are_dependencies() -> Result<(), 
         "missing nested includes need watches"
     );
     assert!(contains(&parents(&files), outside.path()));
-    assert!(changed(&files, &outside.path().join("absent")));
-    assert!(!changed(&files, &outside.path().join("unrelated")));
+    assert!(changed(&files, &outside.path().join("absent"), true));
+    assert!(!changed(&files, &outside.path().join("unrelated"), true));
     std::fs::create_dir(missing.parent().ok_or("missing parent")?).map_err(|e| e.to_string())?;
     assert!(contains(
         &parents(&paths(repo.path())),
@@ -45,7 +45,7 @@ fn rediscovery_follows_new_includes_and_condition_activation() -> Result<(), Str
     assert!(contains(&paths(repo.path()), &second));
     repo.git(&["checkout", "-b", "future"])?;
     assert!(contains(&paths(repo.path()), &second));
-    assert!(changed(&paths(repo.path()), &second));
+    assert!(changed(&paths(repo.path()), &second, false));
     Ok(())
 }
 
@@ -73,13 +73,13 @@ fn symlinked_config_and_nested_missing_parents_keep_consistent_keys() -> Result<
     assert!(contains(&files, &link), "keep link replacement events");
     assert!(contains(&files, &target), "watch actual config contents");
     assert!(contains(&parents(&files), &real));
-    assert!(changed(&files, &target));
+    assert!(changed(&files, &target, false));
     let missing = alias.join("absent/nested/config");
     assert_eq!(key(&missing), key(&real.join("absent/nested/config")));
-    assert!(changed(&files, &real.join("absent")));
+    assert!(changed(&files, &real.join("absent"), true));
     assert!(covers(&missing, &real));
     std::fs::create_dir(real.join("absent")).map_err(|e| e.to_string())?;
-    assert!(changed(&files, &real.join("absent")));
+    assert!(changed(&files, &real.join("absent"), true));
     assert_eq!(key(&missing), key(&real.join("absent/nested/config")));
     Ok(())
 }

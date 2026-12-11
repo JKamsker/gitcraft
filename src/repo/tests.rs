@@ -9,6 +9,7 @@ use super::toolbar::headline;
 use super::watch::{FsChange, Reread, fs_change, linked_git_dirs};
 use super::{DiffKey, DiffView, OpKind, Undo, ops};
 use crate::git;
+use crate::repo::rewrite::RewriteAct;
 
 /// A repository with one commit, in a fresh folder named after `name`.
 fn repo(name: &str) -> PathBuf {
@@ -335,7 +336,9 @@ fn merging_and_rebasing_onto_a_branch_ignores_a_tag_of_the_same_name() -> Result
     }
     let before_rebase = rev("HEAD")?;
     let action = rebase_action(BranchRef::remote("origin/x"), "work");
-    assert!(matches!(&action, Action::AskRebase { onto, .. } if onto == "refs/remotes/origin/x"));
+    assert!(
+        matches!(&action, Action::Rewrite(RewriteAct::AskRebase { onto, .. }) if onto == "refs/remotes/origin/x")
+    );
     tab.apply(action, &ctx);
     let accepted =
         tab.accept_rebase_for_test(&ctx, "work", &before_rebase, &branch_tip.clone()?)?;
@@ -411,6 +414,9 @@ mod authentication_integration;
 
 #[path = "direct_tests/request_lifetimes.rs"]
 mod request_lifetimes;
+
+#[path = "direct_tests/lost_jobs.rs"]
+mod lost_jobs;
 
 #[path = "direct_tests/startup_and_mutations.rs"]
 mod startup_and_mutations;

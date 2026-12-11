@@ -17,6 +17,7 @@ use egui::{RichText, Ui};
 use super::quick_edit::first_parents;
 use super::{Action, Dialog, OpKind, Refresh, RepoTab, abort_action, short};
 use crate::git::{self, Commit, InProgress};
+use crate::repo::rewrite::RewriteAct;
 use crate::theme::Tokens;
 pub(crate) use plan::Plan;
 pub(super) use plan::Stopped;
@@ -82,8 +83,11 @@ impl RepoTab {
         // no guard step can see) would take the fixup commit as its own.
         self.busy_op = Some(plan.label());
         let path = self.path.clone();
-        self.then(
+        // A check lost before it ran fails, which lets the slot go.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || git::in_progress(&path),
             move |tab, state, ctx| {
                 tab.busy_op = None;
@@ -372,7 +376,7 @@ impl RepoTab {
     /// changes staged again.
     pub(super) fn abort_for(&self, state: InProgress) -> Action {
         match &self.fold.stopped {
-            Some(_) if state == InProgress::Rebase => Action::AbortFold,
+            Some(_) if state == InProgress::Rebase => Action::Rewrite(RewriteAct::AbortFold),
             _ => abort_action(state),
         }
     }

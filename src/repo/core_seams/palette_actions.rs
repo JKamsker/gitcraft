@@ -13,6 +13,13 @@ impl RepoTab {
             Action::DvcPull,
         )];
         items.extend(crate::repo::file_comparison::palette::items());
+        items.push((
+            crate::i18n::text("diff-coverage-toggle").to_owned(),
+            "coverage lcov cobertura gutter tests".to_owned(),
+            Action::Diff(diff::DiffAct::Coverage(
+                crate::repo::diff::coverage::CoverageAct::Toggle,
+            )),
+        ));
         items.extend(crate::repo::push::palette::items(
             ctx,
             self.gerrit.is_some(),
@@ -43,7 +50,7 @@ impl RepoTab {
         items.push((
             "Distribute staged fixes…".into(),
             "absorb".into(),
-            Action::OpenAbsorb,
+            Action::Surgery(crate::repo::surgery::SurgeryAct::OpenAbsorb),
         ));
         items.extend(crate::repo::timeline::palette::items(ctx));
         items.extend(crate::repo::partial_stash::palette::stash(ctx));
@@ -284,3 +291,6 @@ mod palette_contracts;
 #[cfg(test)]
 #[path = "palette_shortcuts.rs"]
 mod palette_shortcuts;
+#[cfg(test)]
+#[path = "palette_snapshot.rs"]
+mod palette_snapshot;

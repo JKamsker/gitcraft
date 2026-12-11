@@ -1,4 +1,8 @@
 //! A commit target owns its browsing/restoration intent through graph paging.
+use crate::repo::file_comparison::ComparisonAct;
+use crate::repo::file_view::FileViewAct;
+use crate::repo::rewrite::RewriteAct;
+use crate::repo::surgery::SurgeryAct;
 use crate::repo::{
     Action, MAX_HISTORY, RepoTab,
     bakeoff::BakeAct,
@@ -59,11 +63,11 @@ impl RepoTab {
                     | Action::ActivityCommit(_)
                     | Action::OpenCommitChanges(_)
                     | Action::OpenDiff(_)
-                    | Action::OpenDiffOfLines { .. }
+                    | Action::FileView(FileViewAct::DiffOfLines { .. })
                     | Action::CloseDiff
-                    | Action::FileView { .. }
-                    | Action::LineHistory { .. }
-                    | Action::BlameAt { .. }
+                    | Action::FileView(FileViewAct::Open { .. })
+                    | Action::FileView(FileViewAct::LineHistory { .. })
+                    | Action::FileView(FileViewAct::BlameAt { .. })
                     | Action::OpenPinnedFileLine(_)
                     | Action::OpenLineDossier(_)
                     | Action::OpenSymbolBiography(_)
@@ -72,14 +76,14 @@ impl RepoTab {
                     | Action::Insights(InsightsAct::Open(_))
                     | Action::OpenDoctor(_)
                     | Action::OpenTour
-                    | Action::OpenFileComparison(_)
+                    | Action::Comparison(ComparisonAct::Open(_))
                     | Action::Compare { .. }
                     | Action::Story(StoryAct::OpenCode { .. })
                     | Action::Review(ReviewAct::Open(_))
-                    | Action::OpenSplit(_)
-                    | Action::OpenMove(_)
-                    | Action::OpenAbsorb
-                    | Action::InteractiveRebase { .. }
+                    | Action::Surgery(SurgeryAct::OpenSplit(_))
+                    | Action::Surgery(SurgeryAct::OpenMove(_))
+                    | Action::Surgery(SurgeryAct::OpenAbsorb)
+                    | Action::Rewrite(RewriteAct::InteractiveRebase { .. })
                     | Action::Versions(
                         VersionsAct::Rewrite(_)
                             | VersionsAct::Branches { .. }
@@ -91,7 +95,7 @@ impl RepoTab {
                     | Action::Reflog(
                         ReflogAct::Show(_) | ReflogAct::FindLost | ReflogAct::Select(_)
                     )
-                    | Action::ComparisonNormalPatch
+                    | Action::Comparison(ComparisonAct::NormalPatch)
                     | Action::Navigate(_)
             )
         {

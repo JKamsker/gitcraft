@@ -2,6 +2,7 @@
 
 use super::api::{self, ApiChange, Severity};
 use super::*;
+use crate::repo::diff::DiffAct;
 
 fn sides(old: &str, new: &str) -> Sides {
     Sides {
@@ -253,10 +254,10 @@ fn the_api_view_opens_the_place_of_a_change() -> Result<(), String> {
     harness.run();
     assert!(acts.borrow().iter().any(|a| matches!(
         a,
-        Action::DiffGoToLine {
+        Action::Diff(DiffAct::GoToLine {
             old: Some(29),
             new: None
-        }
+        })
     )));
     Ok(())
 }

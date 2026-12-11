@@ -3,6 +3,7 @@
 use super::config::{self, Change, Entry};
 use super::tree::{Node, Ty};
 use super::*;
+use crate::repo::diff::DiffAct;
 
 #[test]
 fn bulk_removals_keep_source_order_and_duplicate_anchors() -> Result<(), String> {
@@ -372,10 +373,10 @@ fn the_config_view_goes_to_the_line_of_a_key() -> Result<(), String> {
     harness.run();
     assert!(acts.borrow().iter().any(|a| matches!(
         a,
-        Action::DiffGoToLine {
+        Action::Diff(DiffAct::GoToLine {
             old: None,
             new: Some(2)
-        }
+        })
     )));
     Ok(())
 }

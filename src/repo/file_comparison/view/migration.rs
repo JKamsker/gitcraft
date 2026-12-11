@@ -1,6 +1,7 @@
 //! Migration ribbon presentation.
 
 use super::*;
+use crate::repo::file_comparison::ComparisonAct;
 
 pub(super) fn migration(
     ui: &mut egui::Ui,
@@ -139,10 +140,10 @@ pub(super) fn migration(
                 let clicked = response.clicked();
                 response.on_hover_text(&label);
                 if clicked {
-                    acts.push(Action::ComparisonMove {
+                    acts.push(Action::Comparison(ComparisonAct::Move {
                         request: state.data_request,
                         index: i,
-                    });
+                    }));
                 }
             }
         });

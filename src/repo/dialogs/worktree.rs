@@ -2,15 +2,18 @@
 
 use egui::{RichText, Ui};
 
-use crate::git::{self, Branch, Worktree};
+use crate::git;
+use crate::repo::commands::remote_start;
 use crate::repo::{Action, Refresh};
 use crate::theme::Tokens;
 
+use super::branch_search::branch_search;
+use super::worktree_branch::{Branches, Checkout};
 use super::{Dialog, Outcome, buttons, dash_spaces, field, title, usable};
 
 impl Dialog {
     /// A folder under this repository's root, retaining the branch's namespace.
-    pub(super) fn suggest_path(&mut self) {
+    pub(in crate::repo) fn suggest_path(&mut self, branches: &Branches) {
         if let Dialog::AddWorktree {
             repo,
             root,
@@ -22,38 +25,30 @@ impl Dialog {
             ..
         } = self
         {
-            let name = if *new_branch {
-                new_name.as_str()
-            } else {
-                branch.as_str()
-            };
-            *path = suggested_folder(repo, root, name);
+            let name = folder_name(branches, *new_branch, branch, new_name);
+            *path = suggested_folder(repo, root, &name);
         }
     }
 }
 
-/// Branches that aren't checked out in any worktree yet.
-pub(super) fn free_branches<'a>(local: &'a [Branch], worktrees: &[Worktree]) -> Vec<&'a str> {
-    let busy: Vec<&str> = worktrees
-        .iter()
-        .filter_map(|w| w.branch.as_deref())
-        .collect();
-    local
-        .iter()
-        .map(|b| b.name.as_str())
-        .filter(|n| !busy.contains(n))
-        .collect()
+/// The branch a worktree's folder is named after: the new one, or the local one checked out.
+fn folder_name(branches: &Branches, new_branch: bool, branch: &str, new_name: &str) -> String {
+    if new_branch {
+        new_name.to_owned()
+    } else {
+        branches.local_name(branch)
+    }
 }
 
-/// A worktree on an existing branch out of `free`, or on a new one from `base` (the commit, and
-/// how to show it).
+/// A worktree on an existing branch out of `branches` (a remote-tracking one checked out as a
+/// new local branch tracking it), or on a new one from `base` (the commit, and how to show it).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn add_worktree(
     ui: &mut Ui,
     repo: &std::path::Path,
     root: &mut String,
     enter: bool,
-    free: &[&str],
+    branches: &Branches,
     path: &mut String,
     path_edited: &mut bool,
     new_branch: &mut bool,
@@ -79,10 +74,14 @@ pub(super) fn add_worktree(
             .changed();
     });
     ui.add_space(4.0);
+    let mut enter = enter;
     if *new_branch {
         changed |= new_branch_field(ui, new_name, base_label, focus);
     } else {
-        changed |= branch_choice(ui, branch, free);
+        let picked = branch_search(ui, branch, &branches.choices(), enter, focus);
+        changed |= picked.changed;
+        enter &= !picked.took_enter;
+        checkout_note(ui, &branches.resolve(branch), branch);
     }
     ui.add_space(8.0);
     let mut root_edited = false;
@@ -132,12 +131,8 @@ pub(super) fn add_worktree(
         *path_edited = false;
     }
     if (changed || root_edited) && !*path_edited {
-        let name = if *new_branch {
-            new_name.as_str()
-        } else {
-            branch.as_str()
-        };
-        *path = suggested_folder(repo, root, name);
+        let name = folder_name(branches, *new_branch, branch, new_name);
+        *path = suggested_folder(repo, root, &name);
     }
     ui.add_space(8.0);
     ui.label(
@@ -158,12 +153,8 @@ pub(super) fn add_worktree(
             .clicked()
     {
         *path_edited = false;
-        let name = if *new_branch {
-            new_name.as_str()
-        } else {
-            branch.as_str()
-        };
-        *path = suggested_folder(repo, root, name);
+        let name = folder_name(branches, *new_branch, branch, new_name);
+        *path = suggested_folder(repo, root, &name);
     }
     // As git of the repository's machine takes it (a path there, for one elsewhere).
     let folder = git::resolve_worktree_root(repo, path).map(|p| crate::remote::git_path(&p));
@@ -171,10 +162,15 @@ pub(super) fn add_worktree(
         ui.colored_label(t.danger, why);
     }
     ui.add_space(12.0);
+    let checkout = branches.resolve(branch);
     let name_ok = if *new_branch {
         usable(new_name)
     } else {
-        usable(branch)
+        match &checkout {
+            Checkout::Local(name) => usable(name),
+            Checkout::Track { local, remote } => usable(local) && usable(remote),
+            Checkout::Busy(_) | Checkout::Unknown => false,
+        }
     };
     let valid = name_ok && usable(path) && folder.is_ok() && resolved_root.is_ok();
     buttons(
@@ -184,8 +180,8 @@ pub(super) fn add_worktree(
         enter,
         || {
             let path = folder.clone().unwrap_or_default();
-            let args: Vec<String> = if *new_branch {
-                vec![
+            let args: Vec<String> = match (*new_branch, &checkout) {
+                (true, _) => vec![
                     "worktree".into(),
                     "add".into(),
                     "-b".into(),
@@ -193,15 +189,25 @@ pub(super) fn add_worktree(
                     "--".into(),
                     path.clone(),
                     base.to_owned(),
-                ]
-            } else {
-                vec![
+                ],
+                // Named here, as checking it out here would name it, whatever git makes of it.
+                (false, Checkout::Track { local, remote }) => vec![
+                    "worktree".into(),
+                    "add".into(),
+                    "--track".into(),
+                    "-b".into(),
+                    local.clone(),
+                    "--".into(),
+                    path.clone(),
+                    remote_start(remote),
+                ],
+                (false, _) => vec![
                     "worktree".into(),
                     "add".into(),
                     "--".into(),
                     path.clone(),
-                    branch.clone(),
-                ]
+                    branches.local_name(branch),
+                ],
             };
             Action::Ops {
                 label: "Add worktree".to_owned(),
@@ -244,29 +250,40 @@ fn new_branch_field(ui: &mut Ui, new_name: &mut String, base: &str, focus: &mut 
     edit.changed()
 }
 
-/// The branch to check out, out of `free`. Whether another one was chosen.
-fn branch_choice(ui: &mut Ui, branch: &mut String, free: &[&str]) -> bool {
+/// What adding the worktree on the typed `branch` does, when it is more than checking out a
+/// local branch: making one tracking a remote branch, or nothing, for a branch that is checked
+/// out already or isn't one.
+fn checkout_note(ui: &mut Ui, checkout: &Checkout, branch: &str) {
     let t = Tokens::get(ui.ctx());
-    let mut changed = false;
-    egui::ComboBox::from_id_salt("worktree-branch")
-        .width(ui.available_width())
-        .selected_text(if branch.is_empty() {
-            crate::i18n::text("repo-core-1551")
-        } else {
-            branch.as_str()
-        })
-        .show_ui(ui, |ui| {
-            for name in free {
-                if ui.selectable_label(branch == name, *name).clicked() {
-                    *branch = (*name).to_owned();
-                    changed = true;
-                }
-            }
-            if free.is_empty() {
-                ui.label(RichText::new(crate::i18n::text("repo-core-1552")).color(t.text_faint));
-            }
-        });
-    changed
+    let (text, color) = match checkout {
+        Checkout::Local(_) => return,
+        Checkout::Track { local, remote } => (
+            crate::i18n::message(
+                "worktree-branch-tracks",
+                &[
+                    ("local", local.to_string().into()),
+                    ("remote", remote.to_string().into()),
+                ],
+            ),
+            t.text_faint,
+        ),
+        Checkout::Busy(name) => (
+            crate::i18n::message(
+                "worktree-branch-busy",
+                &[("branch", name.to_string().into())],
+            ),
+            t.danger,
+        ),
+        Checkout::Unknown if branch.trim().is_empty() => return,
+        Checkout::Unknown => (
+            crate::i18n::message(
+                "worktree-branch-unknown",
+                &[("name", branch.trim().to_string().into())],
+            ),
+            t.danger,
+        ),
+    };
+    ui.label(RichText::new(text).color(color).small());
 }
 
 /// Where the worktree goes, typed or picked (picked only where this machine can see the
@@ -310,3 +327,7 @@ fn folder_field(
         }
     });
 }
+
+#[cfg(test)]
+#[path = "worktree_remote_tests.rs"]
+mod remote_tests;

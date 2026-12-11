@@ -102,8 +102,15 @@ fn start_watcher(
         if matches!(event.kind, notify::EventKind::Access(_)) {
             return;
         }
+        let structural = matches!(
+            event.kind,
+            notify::EventKind::Any
+                | notify::EventKind::Create(_)
+                | notify::EventKind::Remove(_)
+                | notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
+        );
         for path in &event.paths {
-            let change = if config::changed(&configurations, path) {
+            let change = if config::changed(&configurations, path, structural) {
                 Some(FsChange::Git)
             } else if config::covers(path, &root)
                 || git_dirs.iter().any(|d| config::covers(path, d))

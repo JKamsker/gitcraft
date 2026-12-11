@@ -8,6 +8,7 @@ use egui::{Align2, Id, Rect, Sense, Ui, pos2, vec2};
 use super::{FoldReason, Folding, Rules, rules::thousands};
 use crate::icons;
 use crate::repo::Action;
+use crate::repo::diff::DiffAct;
 use crate::repo::widgets::ROW_H;
 use crate::theme::{self, Tokens};
 
@@ -54,7 +55,7 @@ pub(in crate::repo) fn split<'a, T>(
         None => {
             let unknown = folding.unknown(files.iter().map(&path));
             if !unknown.is_empty() {
-                acts.push(Action::FoldAttributes(unknown));
+                acts.push(Action::Diff(DiffAct::FoldAttributes(unknown)));
             }
             let folded: Arc<Vec<(usize, FoldReason)>> = Arc::new(
                 files

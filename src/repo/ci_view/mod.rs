@@ -9,7 +9,8 @@ mod steps;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{Msg, RepoTab, spawn};
+use super::messages::spawn_or;
+use super::{Msg, RepoTab};
 use crate::ci::{self, CheckState, Job, Project, Run};
 
 /// How often a run that's still going is read again.
@@ -177,7 +178,8 @@ impl RepoTab {
         view.request = next_request();
         view.loading = true;
         let (request, path, sha) = (view.request, self.path.clone(), view.sha.clone());
-        spawn(&self.forge_sender(), ctx, move || {
+        let failed = move |error| Msg::CiRuns(request, Err(error));
+        spawn_or(&self.forge_sender(), ctx, failed, move || {
             Msg::CiRuns(
                 request,
                 read_builds(projects, |project| ci::runs(&path, project, &sha)),
@@ -203,7 +205,8 @@ impl RepoTab {
         };
         view.loading = true;
         let (request, path) = (view.request, self.path.clone());
-        spawn(&self.forge_sender(), ctx, move || {
+        let failed = move |error| Msg::CiJobs(request, run, Err(error));
+        spawn_or(&self.forge_sender(), ctx, failed, move || {
             Msg::CiJobs(request, run, ci::jobs(&path, &project, run))
         });
     }
@@ -348,25 +351,23 @@ impl RepoTab {
                 view.acting = Some(request);
                 let rerun = matches!(act, CiAct::RerunFailed);
                 let path = self.path.clone();
-                spawn(&self.forge_sender(), ctx, move || {
-                    let what = format!("{} #{}", run.name, run.number);
-                    let (label, result) = if rerun {
-                        let result = ci::rerun_failed(&path, &project, run.id);
-                        (
-                            crate::i18n::message(
-                                "repo-workflows-ci_view-ci-act-da60943b",
-                                &[("what", (what).clone().into())],
-                            ),
-                            result,
-                        )
+                let what = format!("{} #{}", run.name, run.number);
+                let label = crate::i18n::message(
+                    if rerun {
+                        "repo-workflows-ci_view-ci-act-da60943b"
                     } else {
-                        (
-                            crate::i18n::message(
-                                "repo-workflows-ci_view-ci-act-07fe25a7",
-                                &[("what", (what).clone().into())],
-                            ),
-                            ci::cancel(&path, &project, run.id),
-                        )
+                        "repo-workflows-ci_view-ci-act-07fe25a7"
+                    },
+                    &[("what", what.into())],
+                );
+                // Lost before it ran, it failed: the buttons are let go of, and it says why.
+                let lost = label.clone();
+                let failed = move |error| Msg::CiActed(request, lost, Err(error));
+                spawn_or(&self.forge_sender(), ctx, failed, move || {
+                    let result = if rerun {
+                        ci::rerun_failed(&path, &project, run.id)
+                    } else {
+                        ci::cancel(&path, &project, run.id)
                     };
                     Msg::CiActed(request, label, result)
                 });
@@ -385,7 +386,8 @@ impl RepoTab {
                 view.log = Some(None);
                 view.log_request = next_request();
                 let (request, path) = (view.log_request, self.path.clone());
-                spawn(&self.forge_sender(), ctx, move || {
+                let failed = move |error| Msg::CiLog(request, Err(error));
+                spawn_or(&self.forge_sender(), ctx, failed, move || {
                     Msg::CiLog(request, ci::failed_log(&path, &project, run, &jobs))
                 });
             }

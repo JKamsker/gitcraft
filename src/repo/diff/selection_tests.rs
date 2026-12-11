@@ -1,5 +1,6 @@
 //! Real pointer events against the diff's code and Git-action hit zones.
 use super::*;
+use crate::repo::file_view::FileViewAct;
 use crate::repo::pr_review::PrAct;
 use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
@@ -250,7 +251,7 @@ fn history_shortcut_uses_the_caret_line_on_each_side() {
         let line = if prefix == "context" { 1 } else { 2 };
         assert!(
             h.state().acts.iter().any(|a| matches!(a,
-                Action::LineHistory { at: crate::git::LinesAt::Rev(at), range, .. }
+                Action::FileView(FileViewAct::LineHistory { at: crate::git::LinesAt::Rev(at), range, .. })
                     if at == rev && *range == (line, line)
             )),
             "caret history mismatch for {prefix}: {:?}",

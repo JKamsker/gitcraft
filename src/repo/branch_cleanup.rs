@@ -30,6 +30,11 @@ impl Candidate {
     pub fn preselected(&self) -> bool {
         self.reasons.iter().any(Reason::is_merged)
     }
+
+    /// The branch it tracks was deleted on the remote.
+    pub fn upstream_gone(&self) -> bool {
+        self.reasons.contains(&Reason::UpstreamGone)
+    }
 }
 
 impl RepoTab {
