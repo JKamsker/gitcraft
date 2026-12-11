@@ -44,8 +44,10 @@ fn deliver(tab: &mut RepoTab, ctx: &egui::Context, msg: Msg) {
     record_jobs(|| tab.handle(msg, ctx));
 }
 
-/// Runs a reload's job, as it would have read the repository at that moment.
-fn reloaded(job: Job) -> Result<Msg, String> {
+/// Runs the read of a reload's jobs (the first it submits; the others are dropped), as it
+/// would have read the repository at that moment.
+fn reloaded(jobs: Vec<Job>) -> Result<Msg, String> {
+    let job = jobs.into_iter().next().ok_or("nothing read")?;
     match job() {
         Msg::Loaded(Ok(loaded)) => Ok(Msg::Loaded(Ok(loaded))),
         Msg::Loaded(Err(e)) => Err(e),
@@ -76,7 +78,7 @@ fn a_reload_and_an_identity_read_show_whichever_was_asked_for_last() -> Result<(
     let mut tab = tab(dir.path(), &ctx);
     // A reload is reading when the profile's author changes: its identity is the older.
     let (_, jobs) = record_jobs(|| tab.reload(&ctx));
-    let reload = reloaded(one(jobs)?)?;
+    let reload = reloaded(jobs)?;
     named(dir.path(), "second")?;
     let (_, jobs) = record_jobs(|| tab.reload_identity(&ctx));
     let identity = one(jobs)?();
@@ -89,7 +91,7 @@ fn a_reload_and_an_identity_read_show_whichever_was_asked_for_last() -> Result<(
     let identity = one(jobs)?();
     named(dir.path(), "third")?;
     let (_, jobs) = record_jobs(|| tab.reload(&ctx));
-    let reload = reloaded(one(jobs)?)?;
+    let reload = reloaded(jobs)?;
     deliver(&mut tab, &ctx, reload);
     deliver(&mut tab, &ctx, identity);
     assert_eq!(
