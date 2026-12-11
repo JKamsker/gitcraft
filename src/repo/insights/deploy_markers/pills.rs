@@ -6,9 +6,9 @@ use egui::{Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::super::InsightsAct;
 use super::model::{Marker, Standing};
-use super::tooltip::{heading, tooltip};
+use super::tooltip::{details, footer, heading};
 use crate::i18n::{message, text};
-use crate::menu_item::MenuItem;
+use crate::menu_item::{MenuItem, bounded_menu, group_named};
 use crate::repo::{Action, RepoTab, WIP_HASH};
 use crate::theme::{self, Tokens};
 
@@ -55,17 +55,20 @@ impl RepoTab {
             if resp.clicked() {
                 acts.push(Action::SelectHash(hash.to_owned()));
             }
+            // Bounded: one compare entry per other environment can run long.
             crate::menu_item::context(&resp)
                 .style(theme::menu_style)
-                .show(|ui| match pill {
-                    Pill::One(m) => self.deploy_marker_menu(ui, m, acts),
-                    Pill::Many(list) => {
-                        for m in list {
-                            ui.menu_button(&m.environment, |ui| {
-                                self.deploy_marker_menu(ui, m, acts);
-                            });
+                .show(|ui| {
+                    bounded_menu(ui, ("deploy-marker-menu", hash, n), |ui| match pill {
+                        Pill::One(m) => self.deploy_marker_menu(ui, m, acts),
+                        Pill::Many(list) => {
+                            for m in list {
+                                group_named(ui, &m.environment, &m.environment, |ui| {
+                                    self.deploy_marker_menu(ui, m, acts);
+                                });
+                            }
                         }
-                    }
+                    })
                 });
         }
         x - left
@@ -81,37 +84,42 @@ impl RepoTab {
     ) -> Response {
         let state = &self.deploy_markers;
         let stale = state.read_stale(now);
-        let (label, standing) = match pill {
-            Pill::One(m) => (
-                pill_label(m, m.standing(now, stale)),
-                m.standing(now, stale),
-            ),
-            Pill::Many(list) => (
-                collapsed_label(list),
-                // The group is as trustworthy as its least trustworthy marker.
-                list.iter()
-                    .map(|m| m.standing(now, stale))
-                    .max_by_key(|s| rank(*s))
-                    .unwrap_or(Standing::Unknown),
-            ),
+        let markers: &[&Marker] = match pill {
+            Pill::One(m) => std::slice::from_ref(m),
+            Pill::Many(list) => list,
+        };
+        // A group is as trustworthy as its least trustworthy marker.
+        let standing = markers
+            .iter()
+            .map(|m| m.standing(now, stale))
+            .max_by_key(|s| rank(*s))
+            .unwrap_or(Standing::Unknown);
+        let label = match pill {
+            Pill::One(m) => pill_label(m, standing),
+            Pill::Many(list) => unknown_mark(collapsed_label(list), standing),
         };
         let t = Tokens::get(ui.ctx());
         let rect = paint(ui, &t, left_center, &label, standing);
         let id = ui.id().with(("deploy-marker", hash, n));
         let resp = ui.interact(rect, id, Sense::click());
-        let spoken = label.clone();
+        // Read out with each environment's standing, which otherwise only the paint shows.
+        let headings: Vec<String> = markers
+            .iter()
+            .map(|m| heading(m, m.standing(now, stale)))
+            .collect();
+        let spoken = format!("{label}: {}", headings.join("; "));
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
-        resp.on_hover_ui(|ui| match pill {
-            Pill::One(m) => {
-                for line in tooltip(m, m.standing(now, stale), state, now) {
+        resp.on_hover_ui(|ui| {
+            for (i, m) in markers.iter().enumerate() {
+                if i > 0 {
+                    ui.separator();
+                }
+                for line in details(m, m.standing(now, stale), state, now) {
                     ui.label(line);
                 }
             }
-            Pill::Many(list) => {
-                for m in list {
-                    ui.label(heading(m, m.standing(now, stale)));
-                }
-                ui.label(text("graph-deployments-evidence"));
+            for line in footer() {
+                ui.label(line);
             }
         })
     }
@@ -225,10 +233,15 @@ pub(super) fn pill_label(m: &Marker, standing: Standing) -> String {
     if m.environment.chars().count() > MAX_LABEL {
         name.push('…');
     }
+    unknown_mark(name, standing)
+}
+
+/// `label`, with a question mark when its standing is unknown.
+pub(super) fn unknown_mark(mut label: String, standing: Standing) -> String {
     if standing == Standing::Unknown {
-        name.push_str(" ?");
+        label.push_str(" ?");
     }
-    name
+    label
 }
 
 fn collapsed_label(list: &[&Marker]) -> String {

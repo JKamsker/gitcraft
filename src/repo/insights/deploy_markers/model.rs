@@ -173,13 +173,19 @@ pub(crate) fn read(repo: &Path, project: &Project) -> Result<Read, String> {
                 cut = true;
                 continue;
             }
-            let found = deployments::artifacts(repo, project, run)
-                .map(|list| {
-                    list.into_iter()
-                        .filter_map(|a| Some((a.name, a.digest?)))
-                        .collect()
-                })
-                .unwrap_or_default();
+            // A failed lookup is told apart from a run that uploaded no digest.
+            let found = match deployments::artifacts(repo, project, run) {
+                Ok(list) => list
+                    .into_iter()
+                    .filter_map(|a| Some((a.name, a.digest?)))
+                    .collect(),
+                Err(error) => {
+                    out.partial.push(format!(
+                        "the artifacts of run {run} were not read ({error})"
+                    ));
+                    Vec::new()
+                }
+            };
             digests.insert(run, found);
         }
         marker.digests = digests.get(&run).cloned().unwrap_or_default();

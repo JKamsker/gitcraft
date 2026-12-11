@@ -284,6 +284,18 @@ fn reached_is_answered_by_the_repository_history() -> Result<(), String> {
         assert!(no.starts_with("No"), "{no}");
         let unknown = ask(&mut tab, &ctx, &"e".repeat(40));
         assert!(unknown.starts_with("Can't tell"), "{unknown}");
+        // Markers dropped before the answer came (another forge): it is dropped too.
+        let act = Act::Reached {
+            commit: release.clone(),
+            environment: "production".into(),
+        };
+        let (_, jobs) = messages::record_jobs(|| tab.deploy_markers_act(act, &ctx));
+        (tab.status, tab.deploy_markers.markers) = (None, Vec::new());
+        jobs.into_iter().for_each(|job| tab.handle(job(), &ctx));
+        assert!(
+            tab.status.is_none(),
+            "an answer for markers no longer shown"
+        );
         let _ = std::fs::remove_dir_all(&path);
         Ok(())
     })

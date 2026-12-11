@@ -133,3 +133,30 @@ fn reported_falls_back_to_creation() {
     };
     assert_eq!(m.reported(), Some(42));
 }
+
+#[test]
+fn an_unknown_standing_says_whether_success_or_only_a_time_is_missing() {
+    use super::super::pills::unknown_mark;
+    use super::super::tooltip::heading;
+    let undated = Marker {
+        environment: "production".into(),
+        succeeded: true,
+        ..Marker::default()
+    };
+    let standing = undated.standing(NOW, false);
+    assert_eq!(standing, Standing::Unknown);
+    let says = heading(&undated, standing);
+    assert!(says.contains("no time"), "{says}");
+    let unsure = Marker {
+        succeeded: false,
+        ..undated
+    };
+    let says = heading(&unsure, Standing::Unknown);
+    assert!(says.contains("no successful deployment"), "{says}");
+    // A collapsed pill shows its unknown standing as a named one does.
+    assert_eq!(unknown_mark("2 previews".into(), standing), "2 previews ?");
+    assert_eq!(
+        unknown_mark("2 previews".into(), Standing::Stale),
+        "2 previews"
+    );
+}

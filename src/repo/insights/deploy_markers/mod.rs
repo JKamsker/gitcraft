@@ -245,6 +245,16 @@ impl RepoTab {
                 commit,
             },
             move |tab, answer: Answer, _| {
+                // Asked of markers since dropped (another forge, account or repository) or
+                // read again with another commit: the answer no longer fits what is shown.
+                let still = tab
+                    .deploy_markers
+                    .markers
+                    .iter()
+                    .any(|m| m.environment == environment && m.sha() == deployed);
+                if !still {
+                    return;
+                }
                 let notice = tooltip::reached_notice(&answer, &environment, &deployed);
                 tab.status = Some(crate::repo::Notice::plain((notice, false)));
             },

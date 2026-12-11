@@ -13,6 +13,8 @@ pub(super) fn heading(m: &Marker, standing: Standing) -> String {
     let id = match standing {
         Standing::Current => "graph-deployments-standing-current",
         Standing::Stale => "graph-deployments-standing-stale",
+        // A successful deployment is unknown only for want of a time.
+        Standing::Unknown if m.succeeded => "graph-deployments-standing-undated",
         Standing::Unknown => "graph-deployments-standing-unknown",
     };
     format!(
@@ -42,8 +44,17 @@ fn ago(at: i64, now: i64) -> crate::i18n::Value<'static> {
     crate::git::relative_time(at, now).into()
 }
 
-/// What a pill's tooltip says, line by line.
-pub(super) fn tooltip(m: &Marker, standing: Standing, state: &State, now: i64) -> Vec<String> {
+/// What every pill's tooltip ends with: once, even for a pill of several environments.
+pub(super) fn footer() -> [String; 2] {
+    [
+        text("graph-deployments-evidence").to_owned(),
+        text("graph-deployments-click").to_owned(),
+    ]
+}
+
+/// A pill's tooltip for one marker, line by line: its heading, times, commit, digests, source
+/// and read. [`footer`] follows.
+pub(super) fn details(m: &Marker, standing: Standing, state: &State, now: i64) -> Vec<String> {
     let d = &m.deployment;
     let mut lines = vec![heading(m, standing)];
     lines.push(match d.created {
@@ -88,8 +99,6 @@ pub(super) fn tooltip(m: &Marker, standing: Standing, state: &State, now: i64) -
         .to_owned(),
     );
     lines.extend(read_lines(m, state, now));
-    lines.push(text("graph-deployments-evidence").to_owned());
-    lines.push(text("graph-deployments-click").to_owned());
     lines
 }
 
