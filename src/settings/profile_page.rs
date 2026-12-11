@@ -5,10 +5,11 @@ use std::time::Instant;
 
 use egui::{Align2, Color32, RichText, Ui, vec2};
 
+use super::Settings;
+use super::form::FIELD_WIDTH;
 use super::layout::{self, Filter, section};
 use super::profiles::{self, UserProfile};
 use super::signing::{self, RECHECK};
-use super::{FIELD_WIDTH, Settings};
 use crate::theme::{self, ThemeId, Tokens};
 
 /// What the profile page asks the app for: profiles switch with the tabs, which are the app's.

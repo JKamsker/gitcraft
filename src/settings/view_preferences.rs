@@ -5,13 +5,13 @@ impl Settings {
     pub(crate) fn set_show_detail(ctx: &egui::Context, on: bool) {
         let mut settings = Self::get(ctx);
         settings.show_detail = on;
-        ctx.data_mut(|data| data.insert_temp(super::id(), settings));
+        ctx.data_mut(|data| data.insert_temp(super::store::id(), settings));
     }
 
     pub(crate) fn set_diff_beside_graph(ctx: &egui::Context, on: bool) {
         let mut settings = Self::get(ctx);
         settings.diff_beside_graph = on;
-        ctx.data_mut(|data| data.insert_temp(super::id(), settings));
+        ctx.data_mut(|data| data.insert_temp(super::store::id(), settings));
     }
 }
 

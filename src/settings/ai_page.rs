@@ -67,7 +67,7 @@ impl Settings {
             |card| {
                 card.row("Tool", "ai claude codex copilot gh llm off", |ui| {
                     egui::ComboBox::from_id_salt("settings-ai-tool")
-                        .width(layout::fit(ui, super::COMBO_WIDTH + 40.0))
+                        .width(layout::fit(ui, super::form::COMBO_WIDTH + 40.0))
                         .selected_text(self.ai.tool.label())
                         .show_ui(ui, |ui| {
                             ui.selectable_value(
@@ -121,7 +121,7 @@ impl Settings {
                             ui.add(
                                 layout::field(&mut self.ai.custom_command)
                                     .hint_text("ollama run llama3")
-                                    .desired_width(layout::fit(ui, super::FIELD_WIDTH)),
+                                    .desired_width(layout::fit(ui, super::form::FIELD_WIDTH)),
                             )
                             .on_hover_text(crate::i18n::text("interaction-tools-custom-help"));
                             if self.ai.custom_command.trim().is_empty() {
@@ -139,7 +139,7 @@ impl Settings {
                             egui::DragValue::new(&mut self.ai.max_diff_kb)
                                 .range(MAX_DIFF_KB_RANGE)
                                 .custom_formatter(|value, _| crate::i18n::number(value))
-                                .custom_parser(super::parse_localized_number)
+                                .custom_parser(super::form::parse_localized_number)
                                 .suffix(" KB"),
                         );
                     },
@@ -171,7 +171,7 @@ fn prompt_field(ui: &mut Ui, text: &mut String, default: &str) {
     ui.add(
         egui::TextEdit::multiline(text)
             .desired_rows(PROMPT_ROWS)
-            .desired_width(layout::fit(ui, super::FIELD_WIDTH + 140.0))
+            .desired_width(layout::fit(ui, super::form::FIELD_WIDTH + 140.0))
             .font(egui::TextStyle::Monospace),
     );
     let t = Tokens::get(ui.ctx());

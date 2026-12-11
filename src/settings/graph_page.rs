@@ -1,11 +1,9 @@
 //! Commit graph preferences, column controls and history-map display modes.
 
+use super::form::{COMBO_WIDTH, SLIDER_WIDTH, indented_note, parse_localized_number};
 use super::layout::{self, Filter, section};
 use super::preview::Preview;
-use super::{
-    COMBO_WIDTH, DEFAULT_REFS_WIDTH, SLIDER_WIDTH, Settings, compact_tip, indented_note,
-    parse_localized_number,
-};
+use super::{DEFAULT_REFS_WIDTH, Settings, compact_tip};
 use egui::Ui;
 use serde::{Deserialize, Serialize};
 
