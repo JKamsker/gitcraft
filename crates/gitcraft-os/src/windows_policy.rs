@@ -248,19 +248,29 @@ impl Descriptor {
         security_descriptor::snapshot_bytes(self.info, self.bytes()?).map_err(descriptor_error)
     }
     /// Set every part of `info` on `target` as this descriptor stores it, protection and
-    /// ACE inheritance flags included; nothing is merged from the target's folder.
+    /// ACE inheritance flags included; nothing is merged from the target's folder. The SACL
+    /// and label go first, owner, group and DACL in a call of their own: set together with
+    /// the label alone, the DACL was not stored as given (elevated CI: explicit ACEs came
+    /// back marked inherited).
     fn apply(&self, target: &File) -> Result<(), PolicyError> {
         let mut words = security_descriptor::to_set(self.bytes()?).map_err(descriptor_error)?;
-        // SAFETY: the live handle of `target` and a well-formed self-relative descriptor in
-        // `words`, aligned and alive for the call, which only reads it.
-        unsafe {
-            SetKernelObjectSecurity(
-                HANDLE(target.as_raw_handle()),
-                OBJECT_SECURITY_INFORMATION(self.info),
-                PSECURITY_DESCRIPTOR(words.as_mut_ptr().cast()),
-            )
+        let parts = [
+            self.info & (SACL_INFORMATION | LABEL_INFORMATION),
+            self.info & BASIC_POLICY,
+        ];
+        for info in parts.into_iter().filter(|&info| info != 0) {
+            // SAFETY: the live handle of `target` and a well-formed self-relative descriptor
+            // in `words`, aligned and alive for the call, which only reads it.
+            unsafe {
+                SetKernelObjectSecurity(
+                    HANDLE(target.as_raw_handle()),
+                    OBJECT_SECURITY_INFORMATION(info),
+                    PSECURITY_DESCRIPTOR(words.as_mut_ptr().cast()),
+                )
+            }
+            .map_err(|e| PolicyError::Native(win32(&e)))?;
         }
-        .map_err(|e| PolicyError::Native(win32(&e)))
+        Ok(())
     }
 }
 
