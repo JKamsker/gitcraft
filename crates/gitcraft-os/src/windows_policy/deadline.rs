@@ -7,8 +7,10 @@
 //! repeated through a short grace period, since it cancels only what is pending at that
 //! moment), so a stalled call fails. The caller gets `ERROR_TIMEOUT` either way and releases
 //! its lock. A thread the cancellation cannot stop is left to end on its own, and whatever
-//! it reaches later, it writes nothing: only a write already in flight at the deadline, one
-//! call the file system did not cancel, can still complete (as a killed helper's could).
+//! it reaches later, it writes nothing. Only a write admitted before the deadline (in flight,
+//! or between admission and the call, which no user-mode check can tell apart) can still
+//! complete, as a killed helper's in-kernel write could. Hence `copy_file_policy`'s
+//! contract: its target is a file the caller owns and discards on any error.
 use super::{PolicyError, native};
 use std::os::windows::io::AsRawHandle;
 use std::sync::Arc;

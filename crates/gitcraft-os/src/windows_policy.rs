@@ -118,6 +118,10 @@ fn snapshot_in_scope(path: &Path, scope: u32) -> Result<Vec<u8>, PolicyError> {
 }
 
 /// Apply the policy of `source` to `target`, then verify both through their handles.
+///
+/// `target` must be a file the caller owns and discards on any error (staging's index
+/// candidate, a save's replacement): after `ERROR_TIMEOUT` a write admitted before the
+/// deadline may still complete (see `deadline`).
 pub fn copy_file_policy(source: &Path, target: &Path) -> Result<(), PolicyError> {
     let (source, target) = (source.to_path_buf(), target.to_path_buf());
     deadline::bounded(deadline::DEADLINE, move |writes| {
