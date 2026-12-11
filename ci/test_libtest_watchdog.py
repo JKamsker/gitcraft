@@ -5,6 +5,7 @@ only start children of this test and stop them through their owned container.
 """
 
 from collections import Counter
+import contextlib
 import importlib.util
 import io
 import json
@@ -98,6 +99,45 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(parser.messages[("lib.exe", "a::old_style")], ("src/b.rs:3:9", "boom"))
         self.assertNotIn(("lib.exe", "<unnamed>"), parser.tests)
 
+    def test_returned_errors_are_attributed_to_the_failure_they_precede(self):
+        # std prints `Error: {err:?}` for a test returning Err; under --nocapture it names no test.
+        parser = feed(watchdog.LibtestParser("lib.exe"), """
+            thread 'a::panics' panicked at src/a.rs:1:1:
+            Error: a panic message, not a returned error
+            Error: "first"
+            test a::panics ... FAILED
+            Error: "second"
+            test a::other ... ok
+            test a::first ... FAILED
+            test a::second ... FAILED
+            test a::serial ... Error: "serial"
+            FAILED
+            test a::serial_panic ... thread 'a::serial_panic' panicked at src/s.rs:2:3:
+            boom
+            FAILED
+        """)
+        messages = {name: value for (_, name), value in parser.messages.items()}
+        self.assertEqual(messages["a::panics"], ("src/a.rs:1:1", "Error: a panic message, not a returned error"))
+        self.assertEqual(messages["a::first"][0], None)
+        self.assertTrue(messages["a::first"][1].startswith('Error: "first" [1 other unattributed'))
+        self.assertEqual(messages["a::second"], (None, 'Error: "second"'))
+        self.assertEqual(messages["a::serial"], (None, 'Error: "serial"'))
+        self.assertEqual(messages["a::serial_panic"], ("src/s.rs:2:3", "boom"))
+        self.assertNotIn(("lib.exe", "a::other"), parser.messages)
+        tests = {test["name"]: test for test in watchdog.tests_of(parser, None, None, 101)}
+        self.assertEqual(tests["a::second"]["message"], 'Error: "second"')
+        self.assertIsNone(tests["a::second"]["location"])
+
+    def test_a_stale_error_line_is_not_attributed_to_a_later_failure(self):
+        parser = watchdog.LibtestParser("lib.exe")
+        parser.feed("Error: printed by something else", 0.0)
+        parser.feed("test a::late ... FAILED", watchdog.ERROR_WINDOW_SECONDS + 1.0)
+        self.assertEqual(parser.messages, {})
+
+    def test_annotations_keep_test_paths_and_multiline_messages_intact(self):
+        command = watchdog.workflow_command("error", "failed: a::b, c", "core: 50% done\nnext")
+        self.assertEqual(command, "::error title=failed%3A a%3A%3Ab%2C c::core: 50%25 done%0Anext")
+
     def test_cargo_binaries_doctests_and_long_running_notices(self):
         parser = feed(watchdog.LibtestParser(), """
                  Running unittests src/lib.rs (target/debug/deps/gitcraft-0123abcd)
@@ -170,6 +210,10 @@ FAKE = textwrap.dedent('''
         print("grandchild", child.pid, flush=True)
     print("test a::two ... ok", flush=True)
     print("token ghp_" + "b" * 30, flush=True)
+    if mode == "err":
+        print('Error: "it went wrong"', flush=True)
+        print("test a::three ... FAILED", flush=True)
+        sys.exit(101)
     if mode == "fail":
         print("thread 'a::three' panicked at src/x.rs:1:2:", flush=True)
         print("it broke", flush=True)
@@ -222,6 +266,16 @@ class RealProcessTests(unittest.TestCase):
         self.assertEqual([(test["name"], test["message"]) for test in failed], [("a::three", "it broke")])
         suite = ElementTree.fromstring(watchdog.junit(self.report.data))[0]
         self.assertEqual(suite.get("failures"), "1")
+
+    def test_a_returned_error_reaches_the_report_junit_and_annotation(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            record, _ = self.run_fake("err", deadline=60)
+        failed = [test for test in record["tests"] if test["outcome"] == "failed"]
+        self.assertEqual([(test["name"], test["message"]) for test in failed], [("a::three", 'Error: "it went wrong"')])
+        failure = ElementTree.fromstring(watchdog.junit(self.report.data))[0].find("testcase/failure")
+        self.assertEqual(failure.get("message"), 'Error: "it went wrong"')
+        self.assertIn('::error title=failed%3A a%3A%3Athree::fake err: Error: "it went wrong"', stdout.getvalue())
 
     def test_a_deadline_records_and_stops_the_whole_owned_tree(self):
         started = time.monotonic()

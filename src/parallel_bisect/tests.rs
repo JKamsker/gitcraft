@@ -157,16 +157,21 @@ fn a_test_past_its_limit_is_stopped_and_skipped() -> Result<(), String> {
         timeout: Duration::from_secs(3),
         ..repo.setup(&command(&dir.join("trees")), 4)
     };
+    // Only the slow commit runs: it blocks until stopped, so it always times out. Every other
+    // answer comes from the cache, so no quick test can also pass the limit on a busy machine.
+    let cache = repo.answered_except(&setup, 7, &|i| i > 7)?;
     let started = Instant::now();
-    let (outcome, events) = bisect(setup);
+    let (outcome, events) = bisect_with(setup, &cache, &mut |_, _| {});
     assert_eq!(
         outcome,
-        Outcome::OneOf(vec![repo.commits[8].clone(), repo.commits[7].clone()])
+        Outcome::OneOf(vec![repo.commits[8].clone(), repo.commits[7].clone()]),
+        "{events:?}"
     );
     assert!(events.iter().any(|e| matches!(
         e,
-        Event::Tested { verdict: Verdict::TimedOut, hash, .. } if *hash == repo.commits[7]
+        Event::Tested { verdict: Verdict::TimedOut, hash, cached: false, .. } if *hash == repo.commits[7]
     )));
+    assert_eq!(tests_run(&events), 1, "{events:?}");
     assert!(started.elapsed() < Duration::from_secs(120));
     #[cfg(unix)]
     assert!(

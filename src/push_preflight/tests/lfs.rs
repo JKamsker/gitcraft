@@ -34,26 +34,47 @@ fn local_lfs_repair_rewrites_pointers_attributes_and_keeps_source_index_consiste
 #[test]
 fn repaired_lfs_objects_are_uploaded_with_the_confirmed_push_even_without_a_hook()
 -> Result<(), String> {
-    let f = Fixture::new()?;
+    let f = Fixture::new().map_err(|e| format!("fixture: {e}"))?;
     std::fs::write(f.repo.join("asset.bin"), vec![b'x'; 6 * 1024 * 1024])
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("writing the asset: {e}"))?;
     f.git(&["add", "asset.bin"])?;
     f.git(&["commit", "-qm", "Asset"])?;
-    let plan = f.plan(f.profile())?;
-    fix(&f.repo, &plan, "lfs")?;
-    let plan = f.plan(f.profile())?;
+    let plan = f
+        .plan(f.profile())
+        .map_err(|e| format!("scan before the repair: {e}"))?;
+    fix(&f.repo, &plan, "lfs").map_err(|e| format!("LFS repair: {e}"))?;
+    let plan = f
+        .plan(f.profile())
+        .map_err(|e| format!("scan after the repair: {e}"))?;
     assert_eq!(plan.lfs_objects.len(), 1);
-    execute(&f.repo, &plan, None)?;
     let oid = plan.lfs_objects.first().ok_or("No LFS object")?;
-    let stored = f
-        .receiver
-        .join("lfs/objects")
-        .join(&oid[..2])
-        .join(&oid[2..4])
-        .join(oid);
+    let stored = lfs_object(&f, oid);
+    execute(&f.repo, &plan, None)
+        .map_err(|e| format!("reviewed push: {e}; {}", push_evidence(&f, &plan.head, &stored)))?;
     assert!(stored.is_file(), "{}", stored.display());
     assert_eq!(f.receiver_head()?, plan.head);
     Ok(())
+}
+
+/// Where the receiver keeps the LFS object `oid`.
+fn lfs_object(f: &Fixture, oid: &str) -> PathBuf {
+    f.receiver
+        .join("lfs/objects")
+        .join(&oid[..2])
+        .join(&oid[2..4])
+        .join(oid)
+}
+
+/// What a failed push left behind, and the tools it ran: whether the push itself got through.
+fn push_evidence(f: &Fixture, head: &str, stored: &Path) -> String {
+    format!(
+        "afterwards the receiver's main is {:?} (pushed {head}), its LFS object stored: {}; \
+         {:?}; {:?}",
+        f.receiver_head(),
+        stored.is_file(),
+        git::run(None, &["version"]),
+        git::run(None, &["lfs", "version"]),
+    )
 }
 
 #[test]
@@ -118,12 +139,7 @@ fn rejecting_pre_push_hook_preserves_receiver_refs_and_lfs_objects() -> Result<(
     let plan = f.plan(f.profile())?;
     let before = f.receiver_head()?;
     let oid = plan.lfs_objects.iter().next().ok_or("No LFS object")?;
-    let stored = f
-        .receiver
-        .join("lfs/objects")
-        .join(&oid[..2])
-        .join(&oid[2..4])
-        .join(oid);
+    let stored = lfs_object(&f, oid);
     assert!(
         !stored.exists(),
         "The receiver starts without this LFS object"
