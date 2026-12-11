@@ -9,7 +9,7 @@ use windows::core::PCWSTR;
 const DACL: u32 = 0x0000_0004;
 
 /// Set the parts `info` of the descriptor `sddl` on `path` as given (nothing merged).
-fn set(path: &Path, info: u32, sddl: &str) -> Result<(), String> {
+pub(super) fn set(path: &Path, info: u32, sddl: &str) -> Result<(), String> {
     let text: Vec<u16> = sddl.encode_utf16().chain([0]).collect();
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // SAFETY: a NUL-terminated string alive for the call and a live out pointer; the

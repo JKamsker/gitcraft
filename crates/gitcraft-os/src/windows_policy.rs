@@ -283,4 +283,6 @@ impl Drop for Descriptor {
 #[cfg(test)]
 mod copy_tests;
 #[cfg(test)]
+mod diag_tests;
+#[cfg(test)]
 mod tests;
