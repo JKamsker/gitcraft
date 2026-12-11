@@ -180,6 +180,20 @@ fn with_pr(tab: &mut RepoTab) {
     });
 }
 
+/// A stash, at place 0 of the stash list.
+fn with_stash(tab: &mut RepoTab) {
+    tab.stashes.push(git::Stash {
+        name: "stash@{0}".into(),
+        hash: "5".repeat(40),
+        base: "d".repeat(40),
+        message: "saved".into(),
+        author: String::new(),
+        email: String::new(),
+        time: 0,
+        date: String::new(),
+    });
+}
+
 fn rebase_commit() -> git::RebaseCommit {
     git::RebaseCommit {
         hash: "f".repeat(40),

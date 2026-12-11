@@ -190,6 +190,7 @@ pub(super) const ROWS: &[Row] = &[
         },
         closes: &["diff conflict file_view"],
     },
+    // No stash at place 3: only the way back to the graph, before `select_stash` finds none.
     Row {
         name: "stash",
         conflict: false,
@@ -204,6 +205,24 @@ pub(super) const ROWS: &[Row] = &[
             "file_comparison tour versions insights pr ci doctor",
             "review_document",
         ],
+    },
+    Row {
+        name: "stash selected",
+        conflict: false,
+        entry: |tab, ctx| {
+            with_stash(tab);
+            tab.apply(Action::SelectStash(0), ctx);
+        },
+        closes: &[GRAPH, "review_document file_view compare"],
+    },
+    Row {
+        name: "stash selected over a conflict",
+        conflict: true,
+        entry: |tab, ctx| {
+            with_stash(tab);
+            tab.apply(Action::SelectStash(0), ctx);
+        },
+        closes: &[GRAPH, "review_document file_view compare conflict"],
     },
     Row {
         name: "commit link",
