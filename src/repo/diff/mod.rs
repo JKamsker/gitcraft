@@ -29,6 +29,7 @@ mod moved_tests;
 pub(super) mod moved_view;
 mod notebook;
 mod paint;
+pub(super) mod palette;
 mod parse;
 mod patch;
 mod place;

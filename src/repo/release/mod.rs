@@ -2,6 +2,7 @@
 //! and what each step will do), the steps run one after another in the background with how
 //! each went, _Resume_ from the one that failed, and the undo of what was done here.
 
+pub(super) mod palette;
 mod planning;
 pub(crate) use planning::undo;
 use planning::{plan_of, still_there};

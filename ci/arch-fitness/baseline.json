@@ -3508,7 +3508,7 @@
   "budgets": {
     "agents": {
       "domains": 18,
-      "exported": 244
+      "exported": 247
     },
     "app": {
       "domains": 17,
@@ -3520,11 +3520,11 @@
     },
     "changes": {
       "domains": 14,
-      "exported": 101
+      "exported": 106
     },
     "conflicts": {
       "domains": 11,
-      "exported": 108
+      "exported": 109
     },
     "dev": {
       "domains": 0,
@@ -3532,11 +3532,11 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 140
+      "exported": 142
     },
     "doctor": {
       "domains": 8,
-      "exported": 42
+      "exported": 45
     },
     "forge": {
       "domains": 5,
@@ -3564,7 +3564,7 @@
     },
     "release": {
       "domains": 9,
-      "exported": 71
+      "exported": 73
     },
     "remote": {
       "domains": 6,
@@ -3572,16 +3572,16 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 620,
+      "symbols": 640,
       "exported": 181
     },
     "review": {
       "domains": 15,
-      "exported": 113
+      "exported": 116
     },
     "rewrite": {
       "domains": 14,
-      "exported": 121
+      "exported": 123
     },
     "runtime": {
       "domains": 5,

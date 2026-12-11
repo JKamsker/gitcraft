@@ -1,0 +1,22 @@
+//! Command-palette contributions owned by this feature, composed by `RepoTab::additional_palette_items`.
+use crate::repo::Action;
+use crate::repo::actions::PaletteContribution;
+use crate::repo::diff::{DiffAct, coverage::CoverageAct};
+
+/// Downloading DVC-tracked data, whose pointer files the diff renders.
+pub(in crate::repo) fn dvc() -> [PaletteContribution; 1] {
+    [(
+        "DVC: Pull".into(),
+        "data download remote".into(),
+        Action::DvcPull,
+    )]
+}
+
+/// Showing or hiding test coverage in the diff gutter.
+pub(in crate::repo) fn coverage() -> [PaletteContribution; 1] {
+    [(
+        crate::i18n::text("diff-coverage-toggle").to_owned(),
+        "coverage lcov cobertura gutter tests".to_owned(),
+        Action::Diff(DiffAct::Coverage(CoverageAct::Toggle)),
+    )]
+}

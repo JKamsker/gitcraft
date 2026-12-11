@@ -15,6 +15,7 @@ mod hooks_section;
 mod ignore;
 mod ignore_section;
 mod page;
+pub(super) mod palette;
 
 use std::collections::HashSet;
 use std::path::PathBuf;

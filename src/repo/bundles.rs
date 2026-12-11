@@ -1,4 +1,6 @@
 //! File selection is local; Git/temporary transfers and all data work stay off the UI thread.
+pub(super) mod palette;
+
 use super::messages::spawn_or;
 use super::{Dialog, Msg, Refresh, RepoTab};
 use crate::git;
