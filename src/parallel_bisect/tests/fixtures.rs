@@ -78,6 +78,23 @@ impl Repo {
         }
     }
 
+    /// A cache that already knows every commit's answer for `setup` but commit `left`'s:
+    /// bad where `bad(i)`, good elsewhere.
+    fn answered_except(
+        &self,
+        setup: &Setup,
+        left: usize,
+        bad: &dyn Fn(usize) -> bool,
+    ) -> Result<TreeCache, String> {
+        let cache = TreeCache::default();
+        for (i, hash) in self.commits.iter().enumerate().filter(|(i, _)| *i != left) {
+            let tree = git::run(Some(&self.dir), &["rev-parse", &format!("{hash}^{{tree}}")])?;
+            let verdict = if bad(i) { Verdict::Bad } else { Verdict::Good };
+            cache.put(&setup.machine.label(), &setup.command, tree.trim(), verdict);
+        }
+        Ok(cache)
+    }
+
     /// Nothing of a bisect is left: no worktree but the repository's own, no folder, no ref.
     fn assert_clean(&self) -> Result<(), String> {
         assert_clean(&self.dir)
