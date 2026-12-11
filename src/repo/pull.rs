@@ -37,6 +37,11 @@ impl PullMode {
         }
     }
 
+    /// The steps a pull the way `self` says runs.
+    pub(in crate::repo) fn steps(self) -> Vec<Vec<String>> {
+        ops(&[self.args()])
+    }
+
     /// What the toolbar's Pull says it does.
     pub fn tip(self, ctx: &egui::Context) -> String {
         let what = match self {
@@ -64,7 +69,7 @@ impl RepoTab {
     pub(super) fn pull(&mut self, mode: PullMode, ctx: &egui::Context) {
         self.run_undoable(
             mode.label(),
-            ops(&[mode.args()]),
+            mode.steps(),
             Refresh::All,
             Undo::HeadMove { mode: "--keep" },
             ctx,

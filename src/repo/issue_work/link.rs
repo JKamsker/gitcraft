@@ -422,3 +422,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "link_argv_tests.rs"]
+mod argv_tests;

@@ -18,19 +18,33 @@ pub(in crate::repo) fn refused_target(asked: Option<Target>, to: &str) -> Option
 /// not be what is pushed), no `:dst` (which would bypass `remote.<name>.push`, Gerrit's
 /// refs/for/*), and `simple` (with push.default=upstream, a source alone goes to the branch it
 /// tracks).
-pub(in crate::repo) fn publish_args(branch: &str, remote: &str) -> Vec<String> {
-    [
-        "-c",
-        "push.default=simple",
-        "push",
-        "--porcelain",
-        "-u",
-        "--",
-        remote,
-        &format!("refs/heads/{branch}"),
+pub(in crate::repo) fn publish_ops(branch: &str, remote: &str) -> Vec<Vec<String>> {
+    vec![
+        [
+            "-c",
+            "push.default=simple",
+            "push",
+            "--porcelain",
+            "-u",
+            "--",
+            remote,
+            &format!("refs/heads/{branch}"),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
     ]
-    .map(str::to_owned)
-    .to_vec()
+}
+
+/// A push of the branch checked out to where it is tracked, its outcome read from `--porcelain`.
+pub(super) fn tracked_push_ops() -> Vec<Vec<String>> {
+    super::super::ops(&[&["push", "--porcelain"]])
+}
+
+/// The push `args` of a fork's branch under the name it has there (`forks::plan::renamed_push`),
+/// its outcome read from `--porcelain`.
+pub(super) fn renamed_push_ops(mut args: Vec<String>) -> Vec<Vec<String>> {
+    args.insert(1, "--porcelain".to_owned());
+    vec![args]
 }
 
 /// A push of `branch` to `target`, named in full; `-u` for a first one.
@@ -59,15 +73,17 @@ pub(super) fn explicit_push(
 }
 
 /// A pull of the remote branch `target` (which need not be the upstream), the way `mode` pulls.
-pub(in crate::repo) fn pull_from(mode: PullMode, target: &Target) -> Vec<String> {
-    mode.args()
-        .iter()
-        .map(|a| (*a).to_owned())
-        .chain([
-            target.remote.clone(),
-            format!("refs/heads/{}", target.branch),
-        ])
-        .collect()
+pub(in crate::repo) fn pull_from(mode: PullMode, target: &Target) -> Vec<Vec<String>> {
+    vec![
+        mode.args()
+            .iter()
+            .map(|a| (*a).to_owned())
+            .chain([
+                target.remote.clone(),
+                format!("refs/heads/{}", target.branch),
+            ])
+            .collect(),
+    ]
 }
 
 /// A force push of what was checked: the branch's commit then (refused if the branch has
@@ -127,3 +143,7 @@ pub(super) fn force_dialog(r: &Rejection) -> (Attempt, Dialog) {
     );
     (attempt, dialog)
 }
+
+#[cfg(test)]
+#[path = "commands_argv_tests.rs"]
+mod argv_tests;

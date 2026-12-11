@@ -5,8 +5,7 @@
 use super::remove::{self, Outcome, Plan};
 use crate::git;
 use crate::repo::messages::{Msg, spawn_or};
-use crate::repo::operations::expect_ref_at;
-use crate::repo::{OpKind, Refresh, RepoTab, UndoEntry, ops, short};
+use crate::repo::{OpKind, Refresh, RepoTab, UndoEntry, short};
 
 /// Where the removal of an entry is, in the timeline view.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,15 +154,13 @@ impl RepoTab {
         self.op_started = None;
         let (undo, state, status) = match result {
             Ok(Outcome::Done { branch, tip }) => {
+                let (undo, redo) = super::plans::replayed_branch_undo(&branch, &tip);
                 let undo = UndoEntry {
                     agent: None,
                     id: 0,
                     label: label.to_owned(),
-                    undo: [expect_ref_at(&format!("refs/heads/{branch}"), &tip)]
-                        .into_iter()
-                        .chain(ops(&[&["branch", "-D", "--", &branch]]))
-                        .collect(),
-                    redo: ops(&[&["branch", "--", &branch, &tip]]),
+                    undo,
+                    redo,
                     heads: None,
                 };
                 let status = crate::i18n::message(
