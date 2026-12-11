@@ -13,6 +13,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).parent))
 import await_ci  # noqa: E402
 import check  # noqa: E402
+import stress  # noqa: E402
 from test_workflow_gates import dependencies, mapping, nested  # noqa: E402
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
@@ -206,6 +207,92 @@ class CiJobTests(unittest.TestCase):
         self.assertIn("if: always()", upload)
         self.assertEqual(linux.count("python ci/libtest_watchdog.py"), 3)
         self.assertIn("attempt-${{ github.run_attempt }}", upload)
+
+
+def steps_of(fields):
+    """A job's steps as mappings, in order."""
+    blocks = re.split(r"(?m)^      - ", fields["steps"][1])
+    return [mapping("        " + block, 8) for block in blocks[1:]]
+
+
+class StressLaneTests(unittest.TestCase):
+    """The native Windows stress lane is by hand only, read-only and outside `CI result`."""
+
+    def setUp(self):
+        self.text = read("windows-stress.yml")
+        self.top = mapping(self.text, 0)
+        self.job = jobs_of(self.text)["stress"]
+        self.steps = steps_of(self.job)
+
+    def step(self, run_prefix):
+        matches = [step for step in self.steps if scalar(step, "run").startswith(run_prefix)]
+        self.assertEqual(len(matches), 1, run_prefix)
+        return matches[0]
+
+    def test_it_runs_only_when_dispatched_by_hand(self):
+        triggers = nested(self.top, "on", 2)
+        self.assertEqual(set(triggers), {"workflow_dispatch"})
+        inputs = nested(nested(triggers, "workflow_dispatch", 4), "inputs", 6)
+        self.assertEqual(set(inputs), {"tests", "repeat", "runner"})
+        self.assertIn(f"(1-{stress.MAX_REPEAT})", scalar(nested(inputs, "repeat", 8), "description"))
+        runner = nested(inputs, "runner", 8)
+        self.assertEqual(scalar(runner, "type"), "choice")
+        options = re.findall(r"^\s+- (\S+)$", runner["options"][1], re.M)
+        self.assertTrue(options and all(option.startswith("windows-") for option in options), options)
+
+    def test_it_has_read_only_permissions(self):
+        self.assertEqual(nested(self.top, "permissions", 2), {"contents": ("read", "")})
+        for name, fields in jobs_of(self.text).items():
+            with self.subTest(job=name):
+                self.assertNotIn("permissions", fields)
+        self.assertNotIn("secrets.", self.text)
+        self.assertNotIn(": write", self.text)
+
+    def test_it_stays_outside_ci_and_release(self):
+        for name in ("ci.yml", "release.yml", "windows-tests.yml"):
+            with self.subTest(workflow=name):
+                self.assertNotIn("windows-stress", read(name))
+                self.assertNotIn("ci/stress.py", read(name))
+        self.assertNotIn("stress", dependencies(jobs_of(read("ci.yml"))["ci-result"]))
+
+    def test_it_builds_like_the_windows_shards_and_runs_the_stress_script(self):
+        self.assertEqual(scalar(self.job, "runs-on"), "${{ inputs.runner }}")
+        shards = jobs_of(read("windows-tests.yml"))["windows-build"]
+        self.assertEqual(nested(self.job, "env", 6), nested(shards, "env", 6))
+        self.step("python ci/windows-test-build.py")
+        def cache(steps):
+            return nested(next(step for step in steps if scalar(step, "uses") == "Swatinem/rust-cache@v2"), "with", 10)
+        options = cache(self.steps)
+        self.assertEqual(options["shared-key"], cache(steps_of(shards))["shared-key"])
+        self.assertEqual(scalar(options, "save-if"), "false")
+        check_args = self.step("python ci/stress.py --check-args ")
+        repeat = self.step("python ci/stress.py --test ")
+        self.assertLess(self.steps.index(check_args), self.steps.index(self.step("python ci/windows-test-build.py")))
+        budget = int(re.search(r"--budget (\d+)", scalar(repeat, "run")).group(1))
+        step_minutes = int(scalar(repeat, "timeout-minutes"))
+        # The budget leaves room for the last run's deadline and for writing the report.
+        self.assertLessEqual(budget + stress.RUN_DEADLINE_SECONDS + 5 * 60, step_minutes * 60)
+        self.assertLess(step_minutes + 60, int(scalar(self.job, "timeout-minutes")))
+        self.assertLessEqual(int(scalar(self.job, "timeout-minutes")), 360)
+
+    def test_inputs_reach_the_scripts_through_the_environment_only(self):
+        for step in self.steps:
+            run = scalar(step, "run") + step.get("run", ("", ""))[1]
+            with self.subTest(run=run):
+                self.assertNotIn("${{", run)
+        for prefix in ("python ci/stress.py --check-args ", "python ci/stress.py --test "):
+            variables = nested(self.step(prefix), "env", 10)
+            self.assertEqual(variables["TESTS"], ("${{ inputs.tests }}", ""))
+            self.assertEqual(variables["REPEAT"], ("${{ inputs.repeat }}", ""))
+
+    def test_reports_upload_even_when_runs_fail_or_hang(self):
+        upload = next(step for step in self.steps if scalar(step, "uses") == "actions/upload-artifact@v4")
+        self.assertEqual(scalar(upload, "if"), "always()")
+        options = nested(upload, "with", 10)
+        self.assertEqual(scalar(options, "path"), "ci-reports/")
+        # Not a test-report-* name: ci/ci_summary.py and CI's report downloads never pick it up.
+        self.assertTrue(scalar(options, "name").startswith("stress-report-"))
+        self.assertIn("--report-dir ci-reports/stress", scalar(self.step("python ci/stress.py --test "), "run"))
 
 
 class ReleaseGateTests(unittest.TestCase):
