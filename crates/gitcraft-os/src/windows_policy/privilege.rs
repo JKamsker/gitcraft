@@ -2,7 +2,7 @@
 //!
 //! Opening a handle with ACCESS_SYSTEM_SECURITY needs the privilege *enabled*; an elevated
 //! token holds it disabled. The access check happens at open: the handle keeps its granted
-//! access, so later GetSecurityInfo/SetKernelObjectSecurity calls on it need no privilege.
+//! access, so later Get/SetKernelObjectSecurity calls on it need no privilege.
 //! Rather than change the process token, this thread impersonates an enabled duplicate of it
 //! for the guard's lifetime and then reverts to self. A token that does not hold the privilege
 //! (ERROR_NOT_ALL_ASSIGNED) yields no guard, and the caller's scope narrows as before. A thread

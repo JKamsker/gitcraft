@@ -16,11 +16,15 @@
 //! unprivileged); only ERROR_PRIVILEGE_NOT_HELD narrows that further to OWNER|GROUP|DACL. A
 //! snapshot is the canonical descriptor bound to the scope captured.
 //!
-//! The file system still applies the kernel's own auto-inheritance rule: where the target's
-//! DACL is auto-inherited, an explicit ACE that is identical to one of its inherited ACEs is
-//! kept as the inherited one (elevated CI, after writing a SACL had converted such a DACL).
-//! A source whose unprotected DACL holds explicit copies of ACEs the target inherits is then
-//! not reproduced, and its copy fails verification rather than reporting success.
+//! Reads are as raw as the write: `GetKernelObjectSecurity` returns the descriptor as the
+//! file system stores it. `GetSecurityInfo` does not. For a DACL not marked auto-inherited
+//! (no `SE_DACL_AUTO_INHERITED`: CI's temp folder and everything created below it) it
+//! rewrites the descriptor against the parent folder's inheritable ACEs, marking matching
+//! ACEs inherited and the DACL protected when the parent's ACEs are missing, and whether it
+//! does depends on the information requested and the stored SACL bits (elevated CI: one
+//! unchanged file read `0x8014` with the SACL requested, `0x9014` with only the label). A
+//! snapshot through it was therefore not the policy, scopes disagreed, and a copy of such a
+//! read wrote the rewrite (the protection) into the target.
 //!
 //! Resource attribute, scoped policy ID, process trust label and access filter ACEs are
 //! outside the protocol: system components and file classification set them, a handle
@@ -35,11 +39,10 @@ use std::fs::File;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
-use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree, WIN32_ERROR};
-use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
+use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE, WIN32_ERROR};
 use windows::Win32::Security::{
-    GetSecurityDescriptorLength, OBJECT_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-    SetKernelObjectSecurity,
+    GetKernelObjectSecurity, GetSecurityDescriptorLength, OBJECT_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, SetKernelObjectSecurity,
 };
 
 mod privilege;
@@ -207,48 +210,53 @@ fn win32(error: &windows::core::Error) -> u32 {
     WIN32_ERROR::from_error(error).map_or(error.code().0 as u32, |c| c.0)
 }
 
-/// A self-relative descriptor returned by `GetSecurityInfo` for `info`, freed on drop.
+/// A self-relative descriptor for `info`, as `GetKernelObjectSecurity` returns it (the
+/// file system's own, never rewritten), in aligned words.
 struct Descriptor {
     info: u32,
-    descriptor: PSECURITY_DESCRIPTOR,
+    words: Vec<u64>,
 }
 
 impl Descriptor {
     fn read(file: &File, info: u32) -> Result<Self, PolicyError> {
-        let mut read = Self {
-            info,
-            descriptor: PSECURITY_DESCRIPTOR::default(),
-        };
-        // SAFETY: the live handle of `file`; the out pointer refers to a field of `read`,
-        // whose drop frees the returned descriptor. No part pointers are requested.
-        let error = unsafe {
-            GetSecurityInfo(
-                HANDLE(file.as_raw_handle()),
-                SE_FILE_OBJECT,
-                OBJECT_SECURITY_INFORMATION(info),
-                None,
-                None,
-                None,
-                None,
-                Some(&raw mut read.descriptor),
-            )
-        };
-        if error.0 != 0 {
-            return Err(PolicyError::Native(error.0));
+        let handle = HANDLE(file.as_raw_handle());
+        let mut words: Vec<u64> = Vec::new();
+        // Twice at most: the size, then the descriptor; once more if it grew in between.
+        for _ in 0..3 {
+            let capacity = u32::try_from(words.len() * 8).map_err(|_| PolicyError::TooLarge)?;
+            let buffer =
+                (!words.is_empty()).then(|| PSECURITY_DESCRIPTOR(words.as_mut_ptr().cast()));
+            let mut needed = 0u32;
+            // SAFETY: the live handle of `file`; `buffer` is None with a zero length, or
+            // `words`, `capacity` writable bytes alive for the call; a live out pointer.
+            match unsafe {
+                GetKernelObjectSecurity(handle, info, buffer, capacity, &raw mut needed)
+            } {
+                Ok(()) => return Ok(Self { info, words }),
+                Err(e) if WIN32_ERROR::from_error(&e) == Some(ERROR_INSUFFICIENT_BUFFER) => {
+                    let needed = needed as usize;
+                    if needed == 0 || needed > security_descriptor::DESCRIPTOR_LIMIT {
+                        return Err(PolicyError::TooLarge);
+                    }
+                    words = vec![0; needed.div_ceil(8)];
+                }
+                Err(e) => return Err(PolicyError::Native(win32(&e))),
+            }
         }
-        Ok(read)
+        Err(PolicyError::Native(ERROR_INSUFFICIENT_BUFFER.0))
     }
     fn bytes(&self) -> Result<&[u8], PolicyError> {
-        if self.descriptor.0.is_null() {
+        if self.words.is_empty() {
             return Err(PolicyError::Malformed);
         }
-        // SAFETY: a valid self-relative descriptor returned by GetSecurityInfo.
-        let len = unsafe { GetSecurityDescriptorLength(self.descriptor) } as usize;
-        if len == 0 || len > security_descriptor::DESCRIPTOR_LIMIT {
-            return Err(PolicyError::TooLarge);
+        let pointer = PSECURITY_DESCRIPTOR(self.words.as_ptr().cast_mut().cast());
+        // SAFETY: a self-relative descriptor GetKernelObjectSecurity wrote into `words`.
+        let len = unsafe { GetSecurityDescriptorLength(pointer) } as usize;
+        if len == 0 || len > self.words.len() * 8 {
+            return Err(PolicyError::Malformed);
         }
-        // SAFETY: the descriptor is `len` contiguous bytes, alive as long as `self`.
-        Ok(unsafe { std::slice::from_raw_parts(self.descriptor.0.cast::<u8>(), len) })
+        // SAFETY: `len` bytes within `words`, alive as long as `self`.
+        Ok(unsafe { std::slice::from_raw_parts(self.words.as_ptr().cast::<u8>(), len) })
     }
     fn snapshot(&self) -> Result<Vec<u8>, PolicyError> {
         security_descriptor::snapshot_bytes(self.info, self.bytes()?).map_err(descriptor_error)
@@ -270,19 +278,7 @@ impl Descriptor {
     }
 }
 
-impl Drop for Descriptor {
-    fn drop(&mut self) {
-        if !self.descriptor.0.is_null() {
-            // SAFETY: allocated by GetSecurityInfo and freed exactly once; a failed free
-            // cannot be retried from a destructor.
-            let _ = unsafe { LocalFree(Some(HLOCAL(self.descriptor.0))) };
-        }
-    }
-}
-
 #[cfg(test)]
 mod copy_tests;
-#[cfg(test)]
-mod diag_tests;
 #[cfg(test)]
 mod tests;
