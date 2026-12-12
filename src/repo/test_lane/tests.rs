@@ -44,14 +44,12 @@ fn branch_repo(
     Ok((repo, commits))
 }
 
-/// Opens and settles a visible lane, tracing tab teardown if its initial load fails.
+/// Opens and settles a visible lane. Dropping it closes the tab and waits for its jobs, so
+/// the repository is never removed under a running `git` or watcher setup.
 fn open(repo: &Repo, ctx: &egui::Context) -> Result<diag::Owned<RepoTab>, String> {
-    let mut tab = diag::owned(
-        "drop tab and watcher",
-        diag::run(format_args!("construct tab"), || {
-            RepoTab::new(repo.path().to_path_buf(), ctx)
-        }),
-    );
+    let mut tab = diag::live_tab(diag::run(format_args!("construct tab"), || {
+        RepoTab::new(repo.path().to_path_buf(), ctx)
+    }));
     tab.test_lane.visible = true;
     if let Err(error) = diag::run(format_args!("settle opening tab"), || settle(&mut tab, ctx)) {
         diag::run(format_args!("drop unsettled tab and watcher"), || drop(tab));

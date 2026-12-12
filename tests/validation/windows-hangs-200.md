@@ -138,3 +138,19 @@ labelled and protected (under a widening parent) files, equal copies, a kept lab
 refusal of named streams and junctions. File symbolic links are checked only where they
 can be created unprivileged; FAT/exFAT volumes need administrator rights to mount and are
 not covered. The 20-second bounds are unchanged.
+## Root cause (#211, unit 211-4)
+
+Isolated stress runs on `dev` d9db287f (runs 48863685143 and 48863689390) passed
+every test 50 of 50 times. A probe that drops a live tab and removes its
+repository, four at a time (run 48874739480), hung once in 12 runs. Its
+thread-stack dump, symbolized with the run's PDB, shows the removing thread in
+`std::fs::remove_dir_all` → `fill_dir_buff` and the `notify-rs windows loop`
+thread inside `ReadDirectoryChangesW`, called from `handle_event` re-arming a
+stopped watch. notify 8.2.1 closed the watched directory's handle before a
+queued successful completion ran; that completion re-armed the read on the
+reused handle value, now `remove_dir_all`'s synchronous directory handle, and
+each thread waited for the other. notify 8.2.2 waits for the completion before
+closing the handle; `Cargo.toml` requires it. The probe also showed that a
+removal under a tab dropped without draining failed with os error 32 in 273 of
+1,440 tries (its `git -C` still running). See `docs/ci.md` (Windows hang
+diagnostics) for the test changes.
