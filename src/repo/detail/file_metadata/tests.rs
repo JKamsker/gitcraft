@@ -9,6 +9,7 @@ use crate::git::{Area, StatusFile};
 use crate::repo::operations::run_steps;
 use crate::repo::{Action, OpKind, Refresh, Undo};
 
+mod argv;
 mod rollback;
 
 type State = (FileMetaForm, bool, Option<Action>);

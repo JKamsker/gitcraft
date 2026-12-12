@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use egui::Ui;
 
-use super::operations::expect_ref_at;
+use super::operations::OperationPlan;
 use super::rebase::{RebaseEditor, Step};
 use super::{Action, Dialog, Msg, Refresh, RepoTab, Undo, short, spawn};
 use crate::git::{self, Commit, RebaseCommit};
@@ -391,8 +391,15 @@ impl RepoTab {
     }
 }
 
+/// The rebase `command` of a quick edit, run only while the branch the edit was asked on is
+/// still checked out (`branch`: the guard `same_branch` encoded, kept as it is) and HEAD is still
+/// at `head`, where the commits replayed were read.
 fn guarded_commands(branch: Vec<String>, head: &str, command: Vec<String>) -> Vec<Vec<String>> {
-    vec![branch, expect_ref_at("HEAD", head), command]
+    OperationPlan::default()
+        .encoded([branch])
+        .expect_ref_at("HEAD", head)
+        .git(&command)
+        .encode()
 }
 
 #[cfg(test)]

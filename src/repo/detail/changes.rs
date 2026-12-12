@@ -20,7 +20,7 @@ use crate::repo::partial_stash::row_problem;
 use crate::repo::surgery::SurgeryAct;
 use crate::repo::widgets::{self, RowExtra};
 use crate::repo::working_drafts::DraftAct;
-use crate::repo::{Action, Dialog, DiffKey, Refresh, RepoTab, branch_tree, folding, ops};
+use crate::repo::{Action, Dialog, DiffKey, Refresh, RepoTab, branch_tree, folding};
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
 

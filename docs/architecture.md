@@ -327,9 +327,19 @@ branch, many from cleanup, and their undo and redo. The branch and tag dialogs
 are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and
 switching to it), creating a tag (annotated or not, pushed or not), renaming a
 branch with the stacks based on it, and their undo and redo. The stack's config
-steps (`git::stack::reparent_ops`) pass through `encoded`. In each domain,
-`plans_argv_tests.rs` pins the argv its producers saved before they were
-converted.
+steps (`git::stack::reparent_ops`) pass through `encoded`. Commits and history
+are the third: cherry-pick, revert and every reset mode (`commit_actions.rs`),
+the empty first commit (`guide/empty_commit.rs`), and a quick edit's guarded
+rebase (`quick_edit.rs`; the branch guard `rewrite`'s `same_branch` encodes
+passes through `encoded`). The working-tree edits beside them convert with
+them: undoing a reverted piece (`revert_piece.rs`), applying a patch file
+(`patches.rs`), untracking an ignored path (`core_seams/working_tree_edits.rs`),
+staging, unstaging and discarding from the changes list
+(`detail/changes/actions.rs`) and the diff header (`diff::whole_file_steps`),
+and the two-step rename with its tried move (`detail/file_metadata/flow.rs`).
+In each domain, tests next to the producers (`plans_argv_tests.rs`,
+`argv_tests.rs`) pin the argv they saved before they were converted, and check
+that every saved step reads back as the step it was built as.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their

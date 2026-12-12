@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use super::messages::spawn_or;
-use super::{DiffKey, DiffView, Msg, OpKind, Refresh, RepoTab, Undo, diff, ops, short};
+use super::operations::OperationPlan;
+use super::{DiffKey, DiffView, Msg, OpKind, Refresh, RepoTab, Undo, diff, short};
 use crate::git::{self, Reverted};
 
 impl RepoTab {
@@ -138,12 +139,7 @@ impl RepoTab {
         let ok = matches!(&outcome, Ok((_, Reverted::Clean | Reverted::Merged)));
         self.status = Some(crate::repo::Notice::plain(match outcome {
             Ok((file, Reverted::Clean)) => {
-                // Applying the same patch forward brings the changes back.
-                // Whatever `apply.whitespace` says: the revert itself ignored it too.
-                let undo = Undo::Custom {
-                    undo: ops(&[&["apply", "--whitespace=nowarn", &file]]),
-                    redo: ops(&[&["apply", "--reverse", "--whitespace=nowarn", &file]]),
-                };
+                let undo = clean_revert_undo(&file);
                 self.record_undo(label, OpKind::Normal(undo, self.refs.head.clone()), ctx);
                 (
                     crate::i18n::message(
@@ -205,3 +201,17 @@ impl RepoTab {
         self.busy_op_released(ok, ctx);
     }
 }
+
+/// How a piece reverted cleanly from the patch at `file` is undone and redone. Applying the
+/// same patch forward brings the changes back. Whatever `apply.whitespace` says: the revert
+/// itself ignored it too.
+fn clean_revert_undo(file: &str) -> Undo {
+    let apply = |args: &[&str]| OperationPlan::default().git(args).encode();
+    Undo::Custom {
+        undo: apply(&["apply", "--whitespace=nowarn", file]),
+        redo: apply(&["apply", "--reverse", "--whitespace=nowarn", file]),
+    }
+}
+
+#[cfg(test)]
+mod argv_tests;

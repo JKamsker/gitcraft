@@ -59,15 +59,7 @@ impl RepoTab {
                                 ("path", path.to_string().into()),
                             ],
                         ),
-                        ops(&[&[
-                            "--literal-pathspecs",
-                            "rm",
-                            "-r",
-                            "--cached",
-                            "--quiet",
-                            "--",
-                            path,
-                        ]]),
+                        untrack_steps(path),
                         Refresh::Status,
                         OpKind::plain(),
                         ctx,
@@ -91,6 +83,27 @@ impl RepoTab {
         }
     }
 }
+
+/// Stops tracking `path` (a file or a folder) and leaves it on disk: `git rm --cached`, the
+/// path taken literally.
+fn untrack_steps(path: &str) -> Vec<Vec<String>> {
+    let untrack = [
+        "--literal-pathspecs",
+        "rm",
+        "-r",
+        "--cached",
+        "--quiet",
+        "--",
+        path,
+    ];
+    crate::repo::operations::OperationPlan::default()
+        .git(&untrack)
+        .encode()
+}
+
+#[cfg(test)]
+#[path = "working_tree_edits_argv_tests.rs"]
+mod argv_tests;
 
 /// Runs the user's editor command with `path` (through `cmd` on Windows, where editors are
 /// usually `.cmd` scripts).
