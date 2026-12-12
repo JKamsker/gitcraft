@@ -37,75 +37,64 @@ REPO_Q_R = [f"repo::{letter}" for letter in "qr"]
 REPO_S = ["repo::s"]
 REPO_A_S = REPO_A_C + REPO_D_F + REPO_G_M + REPO_N_P + REPO_Q_R + REPO_S
 
-# These tests run in their own libtest process: some race with concurrent Git
-# subprocesses, while the palette performance test has a strict wall-clock budget
-# that can be exceeded when other libtest threads contend for the Windows runner.
-ISOLATED = {
-    # This rewrite test can race with concurrent Git-heavy test processes on Windows.
-    # Run it separately from the main repo-d-f libtest harness.
-    "repo-d-f": [
-        "repo::drag_drop::tests::a_commit_dropped_on_another_of_the_branch_is_squashed_into_it",
-        # The lens UI test snapshots the index and drives a Windows ACL-preserving
-        # transaction; keep concurrent Git-heavy fixtures from invalidating it.
-        "repo::file_comparison::tests::actual_lens_boundary_buttons_stage_and_unstage_the_displayed_snapshot",
-    ],
-    "repo-q-r": [
-        # Closing a live lost-commit scan has hung under parallel Windows fixtures.
-        "repo::reflog::tests::closing_the_view_stops_its_scan",
-        "repo::reflog::tests::a_commit_lost_in_the_terminal_comes_back_as_a_branch",
-        # This end-to-end UI/rebase fixture has hung amid concurrent Windows
-        # fixtures. Keep its real confirmation and undo checks in a separate process.
-        "repo::rehearse::tests::applying_does_it_for_real_and_it_can_be_undone",
-    ],
-    # This real rebase/undo fixture hung while other Windows Git fixtures ran.
-    "repo-s": ["repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back"],
-    # The end-to-end CLI blame launch hung under concurrent Windows repo-rest tests.
-    "repo-rest": ["repo::tests::the_command_line_opens_a_file_s_blame_at_a_line"],
+# Core tests that run on the lighter repo-g-m runner instead, in its parallel process, to
+# balance shard durations (docs/ci-speed.md). This is scheduling only, not isolation.
+CORE_ON_REPO_G_M = [
+    "standalone::",
+    "parallel_bisect::tests::finds_the_first_bad_commit_with_any_parallelism",
+    "app::palette::tests::thousands_of_branches_open_and_filter_quickly",
+]
+
+# Tests that run alone in their own libtest process, per shard. An entry needs a documented
+# cause that is still valid, written next to it; a timing workaround whose cause is fixed goes
+# back into the parallel process. None is needed now: docs/ci.md (Isolated and serial Windows
+# tests) lists the former entries and the fixes that let them return.
+ISOLATED = {}
+
+# Test groups that run one test at a time in their own libtest process, per shard.
+SERIAL_GROUPS = {
+    # Of the tests CI runs, only these still start PowerShell: the test-only reference reader
+    # they compare the native policy protocol with (`windows_metadata/script.rs`). Each run
+    # compiles its policy type with Add-Type under a 20-second child bound, which loaded runners
+    # exceeded (#211, run 44774004162), once even in a serial run (docs/ci-speed.md), so no other
+    # test thread may load the runner meanwhile. The rest of standalone:: is in-process (#266).
     "repo-g-m": [
-        # Native PowerShell ACL snapshot occasionally exhausts its bounded process
-        # deadline when run after other standalone fixtures in the same process.
-        "standalone::model::tests::binary_whole_side_choices_preserve_bytes_and_stale_inputs_refuse_save",
-        "parallel_bisect::tests::finds_the_first_bad_commit_with_any_parallelism",
-        "app::palette::tests::thousands_of_branches_open_and_filter_quickly",
+        "standalone::windows_metadata::native_equivalence_tests::",
+        "standalone::windows_metadata::native_refusal_tests::",
     ],
 }
 
-# Native Windows ACL fixtures start PowerShell helpers with bounded deadlines.
-# Run their whole feature group serially on the light repo-g-m runner, without
-# changing production timeouts or omitting tests from the partition.
-SERIAL_GROUPS = {"repo-g-m": ["standalone::"]}
+
+def separate(shard):
+    """--skip arguments for the tests a shard runs in its isolated and serial processes."""
+    return [arg for name in [*ISOLATED.get(shard, []), *SERIAL_GROUPS.get(shard, [])]
+            for arg in ("--skip", name)]
+
 
 # libtest accepts multiple substring includes and --skip exclusions.
 # Catch-all shards ensure new or unusually named tests cannot silently disappear.
 SHARDS = {
-    "git-a-m": GIT_FIRST,
-    "git-rest": ["git::", *[arg for p in GIT_FIRST for arg in ("--skip", p)]],
-    "repo-a-c": [*REPO_A_C, "--skip", "git::"],
-    "repo-d-f": [
-        *REPO_D_F, "--skip", "git::",
-        *[arg for test in ISOLATED["repo-d-f"] for arg in ("--skip", test)],
+    "git-a-m": [*GIT_FIRST, *separate("git-a-m")],
+    "git-rest": [
+        "git::", *[arg for p in GIT_FIRST for arg in ("--skip", p)], *separate("git-rest"),
     ],
-    "repo-g-m": [*REPO_G_M, "--skip", "git::"],
-    "repo-n-p": [*REPO_N_P, "--skip", "git::"],
-    "repo-q-r": [
-        *REPO_Q_R, "--skip", "git::",
-        *[arg for test in ISOLATED["repo-q-r"] for arg in ("--skip", test)],
-    ],
-    "repo-s": [
-        *REPO_S, "--skip", "git::",
-        *[arg for test in ISOLATED["repo-s"] for arg in ("--skip", test)],
-    ],
+    "repo-a-c": [*REPO_A_C, "--skip", "git::", *separate("repo-a-c")],
+    "repo-d-f": [*REPO_D_F, "--skip", "git::", *separate("repo-d-f")],
+    "repo-g-m": [*REPO_G_M, *CORE_ON_REPO_G_M, "--skip", "git::", *separate("repo-g-m")],
+    "repo-n-p": [*REPO_N_P, "--skip", "git::", *separate("repo-n-p")],
+    "repo-q-r": [*REPO_Q_R, "--skip", "git::", *separate("repo-q-r")],
+    "repo-s": [*REPO_S, "--skip", "git::", *separate("repo-s")],
     "repo-rest": [
         "repo::",
         "--skip", "git::",
         *[arg for p in REPO_A_S for arg in ("--skip", p)],
-        *[arg for test in ISOLATED["repo-rest"] for arg in ("--skip", test)],
+        *separate("repo-rest"),
     ],
     "core": [
         "--skip", "git::",
         "--skip", "repo::",
-        *[arg for test in ISOLATED["repo-g-m"] for arg in ("--skip", test)],
-        *[arg for group in SERIAL_GROUPS["repo-g-m"] for arg in ("--skip", group)],
+        *[arg for p in CORE_ON_REPO_G_M for arg in ("--skip", p)],
+        *separate("core"),
     ],
 }
 

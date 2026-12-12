@@ -438,7 +438,11 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
         };
         let resolved = crate::launch::resolve::resolve(&cmd, &dir.join("sub dir"))?;
         let ctx = egui::Context::default();
-        let mut tab = crate::repo::RepoTab::new(resolved.root.clone(), &ctx);
+        // Closed and drained when the closure returns, before the repository is removed.
+        let mut tab = crate::repo::hang_diagnostics::live_tab(crate::repo::RepoTab::new(
+            resolved.root.clone(),
+            &ctx,
+        ));
         let wait = |tab: &mut crate::repo::RepoTab,
                     done: &dyn Fn(&crate::repo::RepoTab) -> bool| {
             let until = Instant::now() + Duration::from_secs(20);
@@ -448,13 +452,13 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
             }
             done(tab)
         };
-        if !wait(&mut tab, &|t| !t.opening() && !t.loading) {
+        if !wait(&mut *tab, &|t| !t.opening() && !t.loading) {
             return Err("the repository wasn't read".to_owned());
         }
         for action in crate::launch::actions(resolved.then) {
             tab.apply(action, &ctx);
         }
-        let blamed = wait(&mut tab, &|t| {
+        let blamed = wait(&mut *tab, &|t| {
             t.file_view
                 .as_ref()
                 .is_some_and(|v| matches!(v.blame, Some(Ok(_))))
@@ -467,7 +471,7 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
             view.goto_line.get(),
         ))
     })();
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::repo::hang_diagnostics::remove_fixture(&dir);
     let (blamed, path, marked, goto) = result?;
     assert!(blamed);
     assert_eq!(path, "sub dir/a b.txt");

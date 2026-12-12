@@ -157,7 +157,8 @@ fn applying_does_it_for_real_and_it_can_be_undone() -> Result<(), String> {
     let ctx = egui::Context::default();
     let repo = diverged("apply", false)?;
     progress("open tab");
-    let mut tab = open(&repo, &ctx)?;
+    // Dropped, the tab is closed and its jobs drained before the repository is removed.
+    let mut tab = crate::repo::hang_diagnostics::live_tab(open(&repo, &ctx)?);
     progress("rehearse rebase and merge");
     act(&mut tab, &ctx, both(None))?;
     let Played::Clean { tree, .. } = played(&tab, RehearseKind::Rebase)? else {
@@ -200,7 +201,7 @@ fn applying_does_it_for_real_and_it_can_be_undone() -> Result<(), String> {
             .count(),
         undo_before + 1
     );
-    progress("drop tab");
+    progress("close tab and wait for its jobs");
     drop(tab);
     progress("remove repository");
     drop(repo);

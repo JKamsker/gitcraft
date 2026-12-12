@@ -17,6 +17,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ElementTree
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -363,12 +364,12 @@ class ShardRunTests(unittest.TestCase):
         self.binary = self.root / "fake-libtest"
         self.binary.write_text(FAKE_LIBTEST.replace("PYTHON", sys.executable, 1).lstrip())
         self.binary.chmod(0o755)
-        isolated = shards.ISOLATED["repo-s"]
-        shards.ISOLATED["repo-s"] = ["repo::stack::tests::hangs"]
-        shards.SHARDS["repo-s"] = [*shards.REPO_S, "--skip", "git::", "--skip", "repo::stack::tests::hangs"]
-        self.addCleanup(shards.ISOLATED.__setitem__, "repo-s", isolated)
-        self.addCleanup(shards.SHARDS.__setitem__, "repo-s",
-                        [*shards.REPO_S, "--skip", "git::", *[a for t in isolated for a in ("--skip", t)]])
+        hangs = "repo::stack::tests::hangs"
+        for table, value in [(shards.ISOLATED, [hangs]),
+                             (shards.SHARDS, [*shards.REPO_S, "--skip", "git::", "--skip", hangs])]:
+            patcher = patch.dict(table, {"repo-s": value})
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         os.environ.pop("FAKE_HANG", None)

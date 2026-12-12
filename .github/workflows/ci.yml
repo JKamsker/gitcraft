@@ -95,30 +95,6 @@ jobs:
           python ci/libtest_watchdog.py --name linux-main --report-dir ci-reports/linux-main
           --deadline 1680 --stall 600 --
           cargo test --locked -- --nocapture
-          --skip parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped
-          --skip app::palette::tests::thousands_of_branches_open_and_filter_quickly
-      # Keep the palette's wall-clock budget meaningful by avoiding contention
-      # with the full subprocess-heavy suite, as the Windows shards already do.
-      - name: Large-branch palette responsiveness (isolated)
-        timeout-minutes: 5
-        env:
-          RUST_BACKTRACE: "1"
-        run: >-
-          python ci/libtest_watchdog.py --name linux-palette --report-dir ci-reports/linux-palette
-          --deadline 270 --
-          cargo test --locked -p gitcraft --lib app::palette::tests::thousands_of_branches_open_and_filter_quickly
-          -- --exact --nocapture --test-threads=1
-      # This fixture checks its own recorded child PIDs. Run it separately so
-      # subprocess-heavy fixtures do not contend with its timeout budget.
-      - name: Timed-out subprocess cleanup (isolated)
-        timeout-minutes: 5
-        env:
-          RUST_BACKTRACE: "1"
-        run: >-
-          python ci/libtest_watchdog.py --name linux-bisect-cleanup --report-dir ci-reports/linux-bisect-cleanup
-          --deadline 270 --
-          cargo test --locked -p gitcraft --lib parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped
-          -- --exact --nocapture
       # The main suite runs SSH checks against stand-ins and ignores the real-OpenSSH ones; this
       # step runs those (ssh -G, ssh-keygen), then the disposable-sshd transport test.
       - name: Real OpenSSH client checks, transport reuse and recovery
