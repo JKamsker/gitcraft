@@ -120,4 +120,47 @@ analysis-finding-project = project
 analysis-finding-row = { $severity } · { $quality } · { $place } — { $message }
 analysis-finding-hover = { $message }
     { $place } · { $rule } · { $status }
+    Click to open the file at this line, as it is at the analyzed commit. Right-click to open the finding in SonarQube.
+analysis-finding-hover-project = { $message }
+    { $place } · { $rule } · { $status }
     Click to open the finding in SonarQube.
+# Findings in the diff's gutter (issue #203, slice 3).
+diff-findings-toggle = SonarQube findings in diffs: show or hide
+diff-findings-setting-label = SonarQube findings in diffs
+diff-findings-setting = Mark changed lines that have SonarQube findings
+diff-findings-setting-tip = Shows the new-code findings of the quality gate's analysis on the lines a diff shows. They are shown only when that analysis is of the commit checked out and of one of the two commits the diff compares. Bind the repository to a SonarQube project in the quality-gate chip first.
+diff-findings-mark = { $count ->
+    [one] SonarQube finding, { $severity }
+   *[other] { $count } SonarQube findings, the most severe { $severity }
+}
+diff-findings-mark-tip = Click to open the most severe in SonarQube.
+diff-findings-note = { $severity } · { $quality } — { $message }
+    { $rule } · { $link }
+diff-findings-checking = Reading the SonarQube quality gate…
+diff-findings-checking-again = Placing the SonarQube findings again…
+diff-findings-unavailable = No SonarQube findings to show: no project is bound, no connection is set up, or the analysis has none for this commit.
+diff-findings-failed = SonarQube findings couldn't be read: { $reason }
+diff-findings-error = SonarQube findings couldn't be placed in this diff (hover for why)
+diff-findings-stale-gate = SonarQube findings hidden: the analysis is not of the commit checked out
+diff-findings-stale-changed = SonarQube findings hidden: a newer analysis landed while they were read
+diff-findings-stale-other = SonarQube findings of { $sha } hidden: this diff doesn't compare that commit
+diff-findings-stale-commit = SonarQube findings hidden: this diff compares no commit (the index with the working tree)
+diff-findings-stale-tip = Findings are shown only for an analysis proven to be of the commit checked out, on a diff that compares that commit: as its new side (the commit shown, a pull request's head) or its old side (the base, staged or uncommitted changes).
+diff-findings-current = SonarQube findings of { $sha }: { $marked } marked on the lines shown
+diff-findings-none = SonarQube: no findings in this file's new code ({ $sha })
+diff-findings-legend = Red: blocker or high. Orange: medium. Grey: low, info or unknown. Hover a mark for its findings; click it to open the most severe in SonarQube.
+diff-findings-listed = { $count ->
+    [one] One finding of this file has no mark
+   *[other] { $count } findings of this file have no mark
+}
+diff-findings-row = { $severity } · { $place } — { $message } ({ $why })
+diff-findings-row-tip = { $details }
+    Click to open the file at this line, as it is at { $sha }.
+diff-findings-why-whole-file = about the whole file
+diff-findings-why-hidden = its line isn't shown as changed in this diff
+diff-findings-why-project = about the project
+diff-findings-why-not-in-diff = its file isn't changed here
+diff-findings-why-deleted = the change deletes its file
+diff-findings-why-binary = its file is binary
+diff-findings-why-outside = its line isn't shown in this diff
+diff-findings-why-revision = the analysis isn't of this diff

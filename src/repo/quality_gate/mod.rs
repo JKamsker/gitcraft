@@ -1,11 +1,14 @@
 //! The SonarQube quality gate of the checked-out branch or its pull request (issue #203,
 //! slice 1): read in the background, re-evaluated against HEAD on every frame so that a moved
 //! HEAD turns a result stale at once. Read-only; never sends repository contents. Slice 2 adds
-//! the new-code metrics and findings of the same analysis, read in the same background job.
+//! the new-code metrics and findings of the same analysis, read in the same background job;
+//! slice 3 places those findings in the diff's gutter (`overlay`) and opens a finding's file
+//! at its line.
 
 mod binding;
 mod chip;
 mod new_code;
+mod overlay;
 mod schedule;
 #[cfg(test)]
 mod tab_tests;
@@ -227,7 +230,10 @@ impl RepoTab {
                     at: Instant::now(),
                 }
             },
-            move |tab, answer, _| tab.quality_gate.arrived(number, answer),
+            move |tab, answer, _| {
+                tab.quality_gate.arrived(number, answer);
+                tab.gate_answer_changed();
+            },
         );
     }
 }

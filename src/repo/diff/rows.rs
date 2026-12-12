@@ -66,6 +66,8 @@ pub(super) struct Rows<'a> {
     picks: Vec<egui::Response>,
     /// The test coverage marks of the changed lines, when they are on.
     pub(super) coverage: Option<&'a super::coverage::Overlay>,
+    /// The SonarQube findings of the changed lines, when they are on.
+    pub(super) findings: Option<&'a super::findings::Overlay>,
 }
 
 impl<'a> Rows<'a> {
@@ -114,6 +116,7 @@ impl<'a> Rows<'a> {
             links: None,
             picks: Vec::new(),
             coverage: None,
+            findings: None,
         }
     }
 

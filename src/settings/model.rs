@@ -88,6 +88,9 @@ pub struct Settings {
     /// Diffs mark each changed line covered, uncovered or unknown, as the repository's test
     /// coverage report says (when it is of the revision shown).
     pub diff_coverage: bool,
+    /// Diffs mark the changed lines that have SonarQube findings of the checked-out commit's
+    /// analysis (only when it is of a commit the diff compares).
+    pub diff_findings: bool,
     /// Diffs of commits and of the working tree show below the graph, not in its place.
     pub diff_beside_graph: bool,
     /// The diff algorithm chosen for each file type (see [`crate::git::file_type`]); a type
@@ -210,6 +213,7 @@ impl Default for Settings {
             diff_wrap: false,
             diff_whole_file: false,
             diff_coverage: false,
+            diff_findings: false,
             diff_beside_graph: false,
             diff_algorithms: Default::default(),
             fold_generated: true,

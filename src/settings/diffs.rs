@@ -1,5 +1,5 @@
-//! The Diffs card of the Git page: folding generated files and lockfiles, test coverage marks,
-//! and the diff algorithms chosen per file type.
+//! The Diffs card of the Git page: folding generated files and lockfiles, test coverage and
+//! SonarQube findings marks, and the diff algorithms chosen per file type.
 
 use super::Settings;
 use super::form::FIELD_WIDTH;
@@ -41,6 +41,17 @@ impl Settings {
                     crate::i18n::text("diff-coverage-setting"),
                 )
                 .on_hover_text(crate::i18n::text("diff-coverage-setting-tip"));
+            },
+        );
+        card.row(
+            "SonarQube findings in diffs",
+            "sonarqube sonarcloud findings issues gutter quality gate",
+            |ui| {
+                ui.checkbox(
+                    &mut self.diff_findings,
+                    crate::i18n::text("diff-findings-setting"),
+                )
+                .on_hover_text(crate::i18n::text("diff-findings-setting-tip"));
             },
         );
         card.row(

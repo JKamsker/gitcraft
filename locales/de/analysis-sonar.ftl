@@ -120,4 +120,47 @@ analysis-finding-project = Projekt
 analysis-finding-row = { $severity } · { $quality } · { $place } — { $message }
 analysis-finding-hover = { $message }
     { $place } · { $rule } · { $status }
+    Klicke, um die Datei an dieser Zeile zu öffnen, wie sie im analysierten Commit ist. Rechtsklick öffnet den Befund in SonarQube.
+analysis-finding-hover-project = { $message }
+    { $place } · { $rule } · { $status }
     Klicke, um den Befund in SonarQube zu öffnen.
+# Befunde in der Leiste des Diffs (Issue #203, Teil 3).
+diff-findings-toggle = SonarQube-Befunde in Diffs: zeigen oder ausblenden
+diff-findings-setting-label = SonarQube-Befunde in Diffs
+diff-findings-setting = Geänderte Zeilen mit SonarQube-Befunden markieren
+diff-findings-setting-tip = Zeigt die Befunde im neuen Code der Analyse des Quality Gates an den Zeilen, die ein Diff zeigt. Sie werden nur gezeigt, wenn diese Analyse vom ausgecheckten Commit ist und von einem der beiden Commits, die der Diff vergleicht. Verknüpfe das Repository zuerst im Quality-Gate-Chip mit einem SonarQube-Projekt.
+diff-findings-mark = { $count ->
+    [one] SonarQube-Befund, { $severity }
+   *[other] { $count } SonarQube-Befunde, der schwerste { $severity }
+}
+diff-findings-mark-tip = Klicke, um den schwersten in SonarQube zu öffnen.
+diff-findings-note = { $severity } · { $quality } — { $message }
+    { $rule } · { $link }
+diff-findings-checking = Das SonarQube-Quality-Gate wird gelesen …
+diff-findings-checking-again = Die SonarQube-Befunde werden neu zugeordnet …
+diff-findings-unavailable = Keine SonarQube-Befunde zu zeigen: Kein Projekt ist verknüpft, keine Verbindung ist eingerichtet, oder die Analyse hat keine für diesen Commit.
+diff-findings-failed = SonarQube-Befunde konnten nicht gelesen werden: { $reason }
+diff-findings-error = SonarQube-Befunde konnten diesem Diff nicht zugeordnet werden (für den Grund darüberfahren)
+diff-findings-stale-gate = SonarQube-Befunde ausgeblendet: Die Analyse ist nicht vom ausgecheckten Commit
+diff-findings-stale-changed = SonarQube-Befunde ausgeblendet: Während des Lesens kam eine neuere Analyse hinzu
+diff-findings-stale-other = SonarQube-Befunde von { $sha } ausgeblendet: Dieser Diff vergleicht diesen Commit nicht
+diff-findings-stale-commit = SonarQube-Befunde ausgeblendet: Dieser Diff vergleicht keinen Commit (den Index mit dem Arbeitsverzeichnis)
+diff-findings-stale-tip = Befunde werden nur für eine Analyse gezeigt, die nachweislich vom ausgecheckten Commit ist, und nur in einem Diff, der diesen Commit vergleicht: als neue Seite (der gezeigte Commit, der Kopf eines Pull Requests) oder als alte Seite (die Basis, vorgemerkte oder nicht committete Änderungen).
+diff-findings-current = SonarQube-Befunde von { $sha }: { $marked } an den gezeigten Zeilen markiert
+diff-findings-none = SonarQube: keine Befunde im neuen Code dieser Datei ({ $sha })
+diff-findings-legend = Rot: Blocker oder hoch. Orange: mittel. Grau: niedrig, Info oder unbekannt. Fahre über eine Markierung für ihre Befunde; klicke, um den schwersten in SonarQube zu öffnen.
+diff-findings-listed = { $count ->
+    [one] Ein Befund dieser Datei hat keine Markierung
+   *[other] { $count } Befunde dieser Datei haben keine Markierung
+}
+diff-findings-row = { $severity } · { $place } — { $message } ({ $why })
+diff-findings-row-tip = { $details }
+    Klicke, um die Datei an dieser Zeile zu öffnen, wie sie in { $sha } ist.
+diff-findings-why-whole-file = betrifft die ganze Datei
+diff-findings-why-hidden = ihre Zeile wird in diesem Diff nicht als geändert gezeigt
+diff-findings-why-project = betrifft das Projekt
+diff-findings-why-not-in-diff = ihre Datei wird hier nicht geändert
+diff-findings-why-deleted = die Änderung löscht ihre Datei
+diff-findings-why-binary = ihre Datei ist binär
+diff-findings-why-outside = ihre Zeile wird in diesem Diff nicht gezeigt
+diff-findings-why-revision = die Analyse gehört nicht zu diesem Diff

@@ -94,6 +94,7 @@ fn every_field_changed() -> Settings {
         diff_wrap: true,
         diff_whole_file: true,
         diff_coverage: true,
+        diff_findings: true,
         diff_beside_graph: true,
         diff_algorithms: BTreeMap::from([(
             "rust".to_owned(),
@@ -184,7 +185,8 @@ fn the_fixture_changes_every_field() {
         show_author, show_when, show_date, show_hash, show_test_lane, show_deploy_markers,
         show_branches, show_detail, worktrees_in_same_tab, tabs_in_title_bar, history_map,
         button_layout, files_as_tree, commit_files_as_tree, diff_split, diff_wrap, diff_whole_file,
-        diff_coverage, diff_beside_graph, diff_algorithms, fold_generated, fold_patterns,
+        diff_coverage, diff_findings, diff_beside_graph, diff_algorithms, fold_generated,
+        fold_patterns,
         auto_fetch_minutes, offline, pause_on_metered, pull_mode, avatars, editor, notifications,
         keep_running_in_tray, check_updates, update_channel, download_updates, vscode_colors,
         theme_tweaks, mergiraf, diff_tool, merge_tool, keep_submodules, portable_credential_store,
@@ -211,7 +213,8 @@ const SAVED_NAMES: &str = "\
     last_resized column_push description_space show_author show_when show_date show_hash \
     show_test_lane show_deploy_markers show_branches show_detail worktrees_in_same_tab \
     tabs_in_title_bar history_map button_layout files_as_tree commit_files_as_tree diff_split \
-    diff_wrap diff_whole_file diff_coverage diff_beside_graph diff_algorithms fold_generated \
+    diff_wrap diff_whole_file diff_coverage diff_findings diff_beside_graph diff_algorithms \
+    fold_generated \
     fold_patterns auto_fetch_minutes offline pause_on_metered pull_mode avatars editor \
     notifications keep_running_in_tray check_updates update_channel download_updates vscode_colors \
     theme_tweaks mergiraf diff_tool merge_tool keep_submodules portable_credential_store \
