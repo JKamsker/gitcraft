@@ -20,7 +20,7 @@ slice.
 | `record(dir, phase)` | `journal/receipts.rs` | Reads every receipt first (`latest`), creates `journal-v1/` if needed, `sync_ancestors(journal-v1)`, then `atomic_write(journal-v1/<n:08>.json)`. Receipts are append-only. |
 | `latest(dir)` | `journal/receipts.rs` | Reads receipts in name order. Only `*.json` counts, so a `.pending` temp file is never a receipt. A torn **final** version-1 receipt is copied to `.torn` and replaced with `Uncertain`. Any other unreadable receipt, or an unknown version, is an error. |
 | `sync_dir(dir)` | `journal/dirs.rs` → `crate::dir_sync::sync` | Flushes a directory's entries. Unix: `fsync` on a read-only fd. Windows (since this slice): `FlushFileBuffers` on a directory handle opened with `FILE_FLAG_BACKUP_SEMANTICS` and `FILE_ADD_FILE` access, or `FILE_ADD_SUBDIRECTORY` if that is denied. Before this slice it did nothing on Windows. The outcomes are as follows. If another process holds the directory without write sharing (`ERROR_SHARING_VIOLATION`), the open is tried 5 times, pausing 20, 40, 60 and 80 ms, then the call fails. Access denial is never retried. If the open succeeds but the flush answers error 1, 50, 87 or 120, the result is `Flushed::Unsupported`: the filesystem does not implement directory flushes. That result is skipped with a diagnostic note, which `effects::note` keeps for the test and recording harnesses; production has no log. Any other flush error, including `PermissionDenied` from the flush itself, is a failure. |
-| `sync_ancestors(path)` | `journal/dirs.rs` | `sync_dir` on `path` and then each parent up to the filesystem root. Parents are tried once, with no retry. Boundary `directory-synced` after each one. On Windows the climb stops at the first ancestor (never `path` itself) whose **open** fails. One reason is access denied for both entry-adding rights, which means this process cannot have created anything there. The other is `ERROR_SHARING_VIOLATION`: another process holds the directory without `FILE_SHARE_WRITE`. This was observed on `%LOCALAPPDATA%` during a harness run. A flush that was opened and then refused is never skipped. **[gap G8]** If the stopping ancestor is one gitcraft created (`gitcraft/`, `parked/`, `parked-recovery/<id>/`), every later receipt retries its entry. While another process keeps holding that directory, the entry stays unflushed. |
+| `sync_ancestors(path)` | `journal/dirs.rs` | `sync_dir` on `path` and then each parent up to the filesystem root. Parents are tried once, with no retry. Boundary `directory-synced` after each one. On Windows the climb stops at the first ancestor (never `path` itself) whose **open** fails. One reason is access denied for both entry-adding rights, which means this process cannot have created anything there. The other is `ERROR_SHARING_VIOLATION`: another process holds the directory without `FILE_SHARE_WRITE`. This was observed on `%LOCALAPPDATA%` during a harness run. A flush that was opened and then refused is never skipped. **[G8, fixed]** A held directory ends the climb only above gitcraft's store. A folder of the store (`gitcraft/` and everything under it: `parked/`, `parked-recovery/<id>/`, `resolver/`…) or the Git directory holding it (it holds the `gitcraft` entry) has an entry gitcraft created. Such a folder is opened patiently like `path` itself (5 tries, about 0.2 s). If it is still held after that, the operation fails with its path and a hint ("another process holds this gitcraft folder: close it and try again"). Before the fix, the climb stopped there and the entry stayed unflushed for as long as the other process held the folder. Access denial still ends the climb, because a folder this process may not add entries to holds nothing it created. The store is found by name: the deepest ancestor named `gitcraft` (`crate::agent::repo_file`). Live climbs (`sync_ancestors_of`) never use this rule. **[code; `ancestor_tests.rs`]** |
 | `sync_existing` / `sync_file` | `journal.rs` | Opens an existing file without truncating it (write access on Windows, because `FlushFileBuffers` needs it) and calls `sync_all`. |
 | `sync_tree(dir)` | `journal.rs` | Flushes every regular file under `dir` unless `durability::proven` shows it is already flushed and unchanged. Then `sync_dir` on every directory, children before parents. Errors on a non-regular entry. |
 | `durability::copy` | `durability.rs` | `fs::copy` to a new owned output, `sync_all` (on Windows through a writable handle, after clearing and then restoring the output's READONLY bit), then `remember`: a content, identity and mtime stamp written with `atomic_write` under `durable-v1/`, plus `sync_ancestors`. |
@@ -61,10 +61,17 @@ a stop at each point:
   `parked.json` and returns `Ok(None)`, so nothing is listed. The worktree is untouched.
   After P5, `refs/gitcraft/parked/<id>` can exist with no listed archive. Nothing finds it
   automatically, and nothing removes it after a crash: `forget_locked` runs only on
-  returned errors. **[gap G1: orphaned reservation and ref after a crash during
-  archiving; they waste space but lose no data]** Since slice 3, `list_all` reports such a
-  reservation as incomplete and the resolver tab names its folder and ref; removal stays
-  the user's choice.
+  returned errors. Since slice 3, `list_all` reports such a reservation as incomplete and
+  the resolver tab names its folder and ref. **[G1, decided: the user removes them]**
+  Orphans are never removed automatically, not even old ones under the lease. The worktree
+  was never cleared, so at the crash the reservation held only copies. But the user may have
+  aborted or reset the merge since then. Its `raw/` copies, index and `MERGE_HEAD` can then
+  be the only remaining copy of partly resolved work, and nothing on disk shows whether that
+  happened. A cleanup cannot tell a useless orphan from a last copy. So removal stays
+  `forget`, on the user's request, after the tab's notice. The cost is the wasted space,
+  which the notice names. **[code; pinned: after a real kill at every archiving boundary,
+  `checks/kill.rs` asserts that listing changes no byte under the fixture (reservation,
+  ref and lock included) before `forget` runs]**
 - **After P7, before P9 (process kill):** `parked.json` is complete and
   `latest == Archiving`. `manifest` returns the archive and `recover_locked`
   (`_ => Ok(true)`) lists it, even though the worktree was never cleared. Bring back is
@@ -159,7 +166,7 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
 | C4 | `sync_ancestors(destination)`, `sync_dir(destination parent)`, `sync_dir(source parent)` | — | both sides of the rename | — |
 | C5 | `update-ref -d refs/gitcraft/parked/<id> <snapshot>` (conditional) | ref | Git's choice | — |
 | D1 | `drop_to_branch`: `sync_tree`, `record(Dropping{branch})` | receipt | yes | yes |
-| D2 | `update-ref refs/heads/<branch>`, `retire`, `git config branch.<b>.description` | ref, config | Git's choice | Git's choice |
+| D2 | `git config branch.<b>.description` (since G4's fix, before the branch exists), `update-ref refs/heads/<branch>` (if missing), `retire` | config, ref | Git's choice | Git's choice |
 
 - **Stop after C2:** an empty reservation. Restart (`recover_locked` → `retire` →
   `retire_paths`) accepts an **empty** destination and renames into it. It refuses a
@@ -171,9 +178,22 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
   finishes the move. FAT and exFAT do not journal, so this does not hold there.
 - **Stop before C5:** both refs exist. Restart repeats `retire`. It removes the original
   ref only while it still points at the snapshot. **[code]**
-- **Stop before the `D2` description:** the branch and the retired archive exist, but the
-  branch description that names the archive path is never written on restart. The row
-  menu still shows the path. **[gap G4, cosmetic]**
+- **The `D2` description (G4, fixed):** before the fix the description was written last,
+  after `retire`. A stop between the two left the branch and the retired archive without
+  it, and nothing wrote it on restart, since a retired archive is never dropped again. Now
+  `drop_to_branch` checks the branch first: it must be missing, or still at the snapshot.
+  Then it writes the description, which names the archive's retired path. Only after that
+  does it create the branch and retire the archive. So no stop leaves a drop's branch
+  without its description. A stop before the move leaves the archive in `parked/` with its
+  `Dropping` receipt. It stays listed, and the next drop reuses the receipt's branch name,
+  writes the same description again, and goes on. A stop after the move is finished by
+  listing (`recover_locked` → `retire`): the description is already there. The description
+  can name the retired path a little early: before the move, or while a collision there
+  stops the move. Git does not flush config writes (see [Git](#git-durability)). Branches
+  dropped before this fix can still lack the description. Rewriting it at list time would
+  also bring back a description the user removed on purpose, so it is not done. The row
+  menu shows the path either way. **[code; real kill at `git:config branch.`; for every
+  kill case `checks/kill.rs` asserts that each branch a drop made has the description]**
 
 ## Forget (`park::forget_locked`)
 
@@ -231,10 +251,18 @@ rename and `sync_dir(dir)`. Then `Workspace::keep` copies `original/` and `resol
 `receipt(run.json)`. `read_record` falls back to the version-1 intent when `run.json` is
 missing or invalid.
 
-- **[gap G6]** `dir` (`gitcraft/resolver/<id>`) is created with `create_dir_all`, and its
-  entry in its parent is never flushed. After power loss the whole record directory can
-  be missing. The scratch worktree is kept by `preserve`, so the agent's work survives at
-  its original location. Only the published copy is lost.
+- **[G6, fixed]** `dir` (`gitcraft/resolver/<id>`) used to be created with
+  `create_dir_all`, and nothing flushed its entry in its parent (or `resolver/` in
+  `gitcraft/`). After power loss the whole record directory could be missing, even though
+  the receipts in it were flushed. `keep_record` now calls `park::create_reachable(dir)`:
+  `create_dir_all`, boundary `record-dir-created`, then the journal's `sync_ancestors(dir)`.
+  That flushes `dir` and every ancestor (a real `FlushFileBuffers` on Windows), with the
+  store rule of G8. All of this happens before the first receipt is written. A failure
+  fails `keep_record`, and the scratch worktree is still preserved. Since this fix the tab
+  also lets go of it (`parked_work_kept`): its error names the folder, and closing the tab
+  no longer removes it. That explicit removal ignored the preservation. This was already
+  true of any earlier `keep_record` failure. **[code; real kills,
+  `checks/kill_record.rs`]**
 - Windows: `sync_dir` in this file did nothing before this slice. It now flushes, like
   the journal's, and `sync_tree` flushes every directory of the kept copy strictly. If a directory
   of the copy cannot be opened for flushing, `keep_record` now fails on Windows. That
@@ -329,7 +357,7 @@ byte under the fixture. **[observed: Windows 11 26200 NTFS, local runs; CI runs 
 | P11 `git reset`, P12 `phase:Parked` | Listed; brought back byte-exact |
 | R1 evidence, R2 `phase:Restoring`, R5 `restore-plan-durable`, R6b `destination-temp-durable` / `destination-published`, last `restore-copy-applied`, R7 `live-restore-synced`, R8 `phase:Restored` / `phase:Cleanup` | Brought back byte-exact (resumed against the plan where one is durable) |
 | R4 `git read-tree` (no plan yet), R6a `index-lock-synced` | Bring back refused with the archive's path (`Interrupted recovery at …`); drop to branch keeps it |
-| C1 recovery ref, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch ref, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept and the original ref is gone |
+| C1 recovery ref, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch description (`git:config branch.`), branch ref, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept, the original ref is gone, and every branch a drop made (the killed one included) has its description (G4) |
 
 `checks/kill_forget.rs` kills a refused park (the user's file is where the merge's branch
 has one, so `in_the_way` refuses it after the manifest is written) at each forget step:
@@ -340,6 +368,15 @@ in progress) and drop to branch keeps it. Killed at any later step, nothing in `
 the tombstone is left, `identities` is empty, and the first `list_all` returns nothing and
 leaves no tombstone and no ref; a second listing and `forget` change no byte. The live
 worktree, the user's file and the untracked file stay byte-exact throughout.
+
+For the rows that are not listed, `restart` also asserts G1's decision: the listings change
+no byte under the fixture. The reservation, its ref and its lock all stay until `forget`.
+
+`checks/kill_record.rs` kills the agent run record's folder creation (G6,
+`create_reachable`) at three points: `record-dir-created`, the first `directory-synced` (the
+record folder's own flush) and the last one (the topmost ancestor). Restart finds the folder
+(a process kill keeps it), the worktree and `list_all` unchanged. Making it reachable again
+flushes it and at least `resolver/`, `gitcraft/` and the Git directory, and changes no byte.
 
 `checks/kill_cases.rs` adds two cases after a kill. A foreign file placed where the archive
 would move (C1–C2) makes `list` (after a restore), bring back and drop refuse with
@@ -356,8 +393,9 @@ recovery completes.
   access requirements were observed.
 - Real process termination anywhere but at an effect boundary. Since slice 3, `checks/kill.rs`
   aborts an owned child process (`std::process::abort`: no unwinding, no destructors, no
-  explicit unlock) at one boundary of every transition above (31 boundaries: P2–P12,
-  R1–R8, C1–C5, D1–D2, and 6 more around F1–F4 in `checks/kill_forget.rs`) and restarts through production entry points **[observed: Windows 11
+  explicit unlock) at one boundary of every transition above (32 boundaries: P2–P12,
+  R1–R8, C1–C5, D1–D2; 6 more around F1–F4 in `checks/kill_forget.rs`; and 3 for the
+  run record's folder in `checks/kill_record.rs`) and restarts through production entry points **[observed: Windows 11
   26200 NTFS; CI runs it on Linux and Windows]**. A kill inside a syscall (a half-done `write` or `rename`) is not
   produced, and Git is the recording fake, so a kill inside a real `git reset` or
   `read-tree` is not either. A process kill also keeps everything already handed to the OS;
