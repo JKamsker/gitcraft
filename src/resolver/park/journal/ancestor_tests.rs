@@ -42,7 +42,7 @@ fn denied() -> Answer {
 }
 
 #[test]
-fn only_the_requested_directory_is_flushed_patiently() {
+fn only_the_requested_directory_and_gitcrafts_own_are_flushed_patiently() {
     let mut seen = Vec::new();
     let result = climb_ancestors(
         &deep(),
@@ -51,8 +51,62 @@ fn only_the_requested_directory_is_flushed_patiently() {
         recorded(&mut seen, |_| Answer::Flushed),
     );
     assert_eq!(result, Ok(()));
-    let requested: Vec<bool> = seen.iter().map(|(_, r)| *r).collect();
-    assert_eq!(requested, [true, false, false, false, false]);
+    // parked, gitcraft and .git (it holds the `gitcraft` entry); then repo and "".
+    let patient: Vec<bool> = seen.iter().map(|(_, r)| *r).collect();
+    assert_eq!(patient, [true, true, true, false, false]);
+    // A live climb never starts in the store: a worktree folder named gitcraft is not it.
+    let live = Path::new("gitcraft").join("src");
+    let mut seen = Vec::new();
+    let sync = recorded(&mut seen, |_| Answer::Flushed);
+    assert_eq!(
+        climb_ancestors(&live, &mut Default::default(), true, sync),
+        Ok(())
+    );
+    let patient: Vec<bool> = seen.iter().map(|(_, r)| *r).collect();
+    assert_eq!(patient, [true, false, false]);
+}
+
+/// Gap G8: a folder gitcraft created entries in, held by another process without write
+/// sharing, is retried (the patient flush) and then fails the operation, naming it, instead of
+/// ending the climb with gitcraft's entry unflushed. Denied, it still ends the climb.
+#[test]
+fn a_held_gitcraft_folder_fails_with_its_path_instead_of_being_skipped() {
+    for held in [
+        Path::new("repo").join(".git"),
+        Path::new("repo").join(".git").join("gitcraft"),
+    ] {
+        let mut seen = Vec::new();
+        let sync = recorded(&mut seen, |dir| {
+            if dir == held {
+                Answer::OpenFails(Error::from_raw_os_error(32))
+            } else {
+                Answer::Flushed
+            }
+        });
+        let error = climb_ancestors(&deep(), &mut Default::default(), false, sync)
+            .err()
+            .unwrap_or_default();
+        assert!(error.contains(&held.display().to_string()), "{error}");
+        assert_eq!(seen.last(), Some(&(held.clone(), true)), "{seen:?}");
+        // The hint is for a held folder only (Unix has no such failure: it is plain).
+        assert_eq!(
+            error.contains("another process holds"),
+            cfg!(windows),
+            "{error}"
+        );
+    }
+    let mut seen = Vec::new();
+    let git = Path::new("repo").join(".git");
+    let sync = recorded(&mut seen, |dir| {
+        if dir == git {
+            denied()
+        } else {
+            Answer::Flushed
+        }
+    });
+    let result = climb_ancestors(&deep(), &mut Default::default(), false, sync);
+    assert_eq!(result.is_ok(), cfg!(windows), "{result:?}");
+    assert_eq!(paths(&seen).last(), Some(&git));
 }
 
 #[test]
@@ -80,7 +134,8 @@ fn an_ancestor_that_cannot_be_opened_ends_the_climb_only_on_windows() {
     // Access denied for both rights (C:\Users), or held without write sharing
     // (%LOCALAPPDATA% during a harness run).
     for n in 0..2 {
-        let stop = Path::new("repo").join(".git");
+        // Above the store: `repo` predates gitcraft (its `.git` entry is Git's).
+        let stop = Path::new("repo");
         let mut seen = Vec::new();
         let sync = recorded(&mut seen, |dir| match (dir == stop, n) {
             (true, 0) => denied(),
@@ -89,8 +144,8 @@ fn an_ancestor_that_cannot_be_opened_ends_the_climb_only_on_windows() {
         });
         let result = climb_ancestors(&deep(), &mut Default::default(), false, sync);
         // Nothing above it is flushed: the climb stops right there.
-        assert_eq!(paths(&seen).last(), Some(&stop), "case {n}");
-        assert_eq!(seen.len(), 3, "case {n}");
+        assert_eq!(paths(&seen).last(), Some(&stop.to_path_buf()), "case {n}");
+        assert_eq!(seen.len(), 4, "case {n}");
         assert_eq!(result.is_ok(), cfg!(windows), "case {n}: {result:?}");
     }
 }
