@@ -158,7 +158,20 @@ impl RepoTab {
             Ok(kept) => kept,
             Err(e) => {
                 run.phase = Phase::Failed;
-                run.error = Some(format!("The agent's work couldn't be kept: {e}"));
+                // Not kept: the scratch worktree holds the agent's only copy. Preserved (again:
+                // keeping may have failed before it could) and let go here, nothing removes
+                // it. Closing the tab removes a workspace the run still holds, and that
+                // explicit removal ignores the preservation; the sweep leaves it alone.
+                let at = run.workspace.take().map(|ws| {
+                    let _ = ws.preserve();
+                    ws.dir().display().to_string()
+                });
+                run.error = Some(match at {
+                    Some(dir) => {
+                        format!("The agent's work couldn't be kept: {e}; it stays in {dir}")
+                    }
+                    None => format!("The agent's work couldn't be kept: {e}"),
+                });
                 return;
             }
         };

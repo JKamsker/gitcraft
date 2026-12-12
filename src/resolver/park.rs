@@ -391,14 +391,14 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
         }
     };
     let reference = format!("refs/heads/{name}");
-    match run(repo, &["rev-parse", "-q", "--verify", &reference]) {
-        Ok(tip) if tip.trim_end_matches(['\n', '\r']) == parked.snapshot => {}
+    let exists = match run(repo, &["rev-parse", "-q", "--verify", &reference]) {
+        Ok(tip) if tip.trim_end_matches(['\n', '\r']) == parked.snapshot => true,
         Ok(_) => return Err(format!("Recovery branch {name} moved; archive retained")),
-        Err(_) => {
-            run(repo, &["update-ref", &reference, &parked.snapshot, ""])?;
-        }
-    }
-    journal::retire(repo, &parked.id)?;
+        Err(_) => false,
+    };
+    // The description names where the archive is retired to. It is written before the branch
+    // exists and before the archive moves, so no stop leaves a branch without it (gap G4);
+    // a stop before the move leaves the archive listed, and dropping it again goes on here.
     let archive = crate::agent::repo_file(repo, &format!("parked-recovery/{}", parked.id))?;
     let description = format!(
         "Original byte-exact files and index: {}",
@@ -412,7 +412,20 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
             &description,
         ],
     )?;
+    if !exists {
+        run(repo, &["update-ref", &reference, &parked.snapshot, ""])?;
+    }
+    journal::retire(repo, &parked.id)?;
     Ok(name)
+}
+
+/// Creates `dir` (and any missing parent) and makes it reachable after a crash: `dir` and
+/// each ancestor are flushed as an archive's are (`journal::sync_ancestors`). For the agent
+/// run record kept beside the parked merges (gap G6).
+pub(crate) fn create_reachable(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    effects::boundary("record-dir-created")?;
+    journal::sync_ancestors(dir)
 }
 
 #[cfg(all(test, not(recovery_recording)))]
@@ -449,3 +462,7 @@ mod recording_kill_child;
 #[cfg(recovery_recording)]
 #[path = "park/checks/kill_forget.rs"]
 mod recording_kill_forget;
+
+#[cfg(recovery_recording)]
+#[path = "park/checks/kill_record.rs"]
+mod recording_kill_record;
