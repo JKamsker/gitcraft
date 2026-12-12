@@ -50,7 +50,9 @@ pub(super) fn keep_record(
     record: &RunRecord,
 ) -> Result<Workspace, String> {
     ws.preserve()?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // The record's folder and each one above it are flushed, so a power cut cannot lose its
+    // entry while the receipts inside it were flushed (gap G6).
+    crate::resolver::park::create_reachable(dir)?;
     // Versioned intent contains the original scratch location, even if run.json is absent.
     let intent = serde_json::to_vec(&serde_json::json!({
         "version": 1, "phase": "archiving", "source": ws.dir(), "record": record,

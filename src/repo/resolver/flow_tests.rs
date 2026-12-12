@@ -44,7 +44,7 @@ fn slow_stand_in(secs: u32) -> CommandLine {
 
 /// A repository in the middle of a merge of `side` into `main` that conflicts in `a.txt`,
 /// and a branch `other` to go to meanwhile.
-fn conflicted(name: &str) -> Result<Repo, String> {
+pub(super) fn conflicted(name: &str) -> Result<Repo, String> {
     let repo = Repo::new(name)?;
     repo.commit("base", &[("a.txt", Some("a base\n"))])?;
     repo.git(&["checkout", "-q", "-b", "side"])?;
