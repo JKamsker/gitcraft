@@ -13,6 +13,8 @@ pub(super) mod context;
 pub(in crate::repo) mod coverage;
 pub(in crate::repo) mod encrypted;
 mod file_meta;
+pub(in crate::repo) mod findings;
+mod findings_view;
 mod fold_view;
 mod image_compare;
 mod images;

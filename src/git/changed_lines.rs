@@ -52,6 +52,42 @@ pub fn read(
     to: Option<&str>,
     paths: &[&str],
 ) -> Result<Vec<FileHunks>, String> {
+    let mut revs = vec![END_OPTS, from];
+    revs.extend(to);
+    read_with(repo, &revs, paths)
+}
+
+/// The hunks of `from` against the index (what `git diff --cached` shows), with renames
+/// followed, for the files of `paths` (pathspecs; all when empty).
+pub fn read_staged(repo: &Path, from: &str, paths: &[&str]) -> Result<Vec<FileHunks>, String> {
+    read_with(repo, &["--cached", END_OPTS, from], paths)
+}
+
+/// The changes of `commit` (a full object id) against its first parent, as the diff of a
+/// commit shows them, with renames followed: the parent's id (`None` for a root commit, whose
+/// changes are against the empty tree) and the files it changes.
+pub fn of_commit(repo: &Path, commit: &str) -> Result<(Option<String>, Vec<FileHunks>), String> {
+    if commit.starts_with('-') {
+        return Err(format!("not a commit: {commit}"));
+    }
+    let line = run(
+        Some(repo),
+        &["rev-list", "--parents", "-n", "1", commit, "--"],
+    )?;
+    let parent = line.split_whitespace().nth(1).map(str::to_owned);
+    let from = parent.clone().unwrap_or_else(|| {
+        // The empty tree of the commit's hash format.
+        if commit.len() == 64 {
+            "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+        } else {
+            "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        }
+        .to_owned()
+    });
+    Ok((parent, read(repo, &from, Some(commit), &[])?))
+}
+
+fn read_with(repo: &Path, revs: &[&str], paths: &[&str]) -> Result<Vec<FileHunks>, String> {
     let mut args = vec![
         "-c",
         "core.quotePath=false",
@@ -63,10 +99,8 @@ pub fn read(
         "--no-textconv",
         "--src-prefix=a/",
         "--dst-prefix=b/",
-        END_OPTS,
-        from,
     ];
-    args.extend(to);
+    args.extend(revs);
     args.push("--");
     args.extend(paths);
     Ok(parse(&run(Some(repo), &args)?))

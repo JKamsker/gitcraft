@@ -33,6 +33,18 @@ impl Severity {
         Self::Info,
     ];
 
+    /// The localized name; `None` (a severity gitcraft doesn't recognize) reads *Unknown*.
+    pub(crate) fn label(severity: Option<Self>) -> &'static str {
+        crate::i18n::text(match severity {
+            Some(Self::Blocker) => "analysis-severity-blocker",
+            Some(Self::High) => "analysis-severity-high",
+            Some(Self::Medium) => "analysis-severity-medium",
+            Some(Self::Low) => "analysis-severity-low",
+            Some(Self::Info) => "analysis-severity-info",
+            None => "analysis-severity-unknown",
+        })
+    }
+
     fn legacy(raw: &str) -> Option<Self> {
         Some(match raw {
             "BLOCKER" => Self::Blocker,
@@ -69,6 +81,15 @@ pub(crate) enum Quality {
 
 impl Quality {
     pub(crate) const ALL: [Self; 3] = [Self::Reliability, Self::Security, Self::Maintainability];
+
+    /// The localized name.
+    pub(crate) fn label(self) -> &'static str {
+        crate::i18n::text(match self {
+            Self::Reliability => "analysis-quality-reliability",
+            Self::Security => "analysis-quality-security",
+            Self::Maintainability => "analysis-quality-maintainability",
+        })
+    }
 
     fn legacy(raw: &str) -> Option<Self> {
         Some(match raw {

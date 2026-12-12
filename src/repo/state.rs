@@ -125,6 +125,8 @@ pub(crate) struct DiffView {
     pub(super) scroll_to: Option<f32>,
     /// The test coverage marks of its changed lines, once read (see [`diff::coverage`]).
     pub(super) coverage: diff::coverage::Overlay,
+    /// The SonarQube findings of the file, when they are on.
+    pub(super) findings: diff::findings::Overlay,
 }
 
 /// The index of line `n` of the old side (`old`) or the new one among `lines`, or of the line
@@ -194,6 +196,7 @@ impl DiffView {
             repairing: false,
             scroll_to: None,
             coverage: Default::default(),
+            findings: Default::default(),
         }
     }
 

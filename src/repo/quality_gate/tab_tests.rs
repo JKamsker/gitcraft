@@ -9,10 +9,10 @@ use crate::analysis::gate::{Analysis, ServerGate, Stale};
 use crate::analysis::sonar::Account;
 use crate::connections::{Choices, Context};
 
-const HEAD: &str = "be6c75b85da526349c44e3978374c95e0b80a96d";
-const NEXT: &str = "bfe36592eb7f9f2708b5d358b5b5f33ed535c8cf";
+pub(super) const HEAD: &str = "be6c75b85da526349c44e3978374c95e0b80a96d";
+pub(super) const NEXT: &str = "bfe36592eb7f9f2708b5d358b5b5f33ed535c8cf";
 
-fn connected() -> Context {
+pub(super) fn connected() -> Context {
     Context {
         choices: Choices {
             sonar: Account::server_for_tests("https://sonar.example.com", "profile-1"),
@@ -22,7 +22,7 @@ fn connected() -> Context {
     }
 }
 
-fn tab(ctx: &egui::Context, connection: &Context) -> RepoTab {
+pub(super) fn tab(ctx: &egui::Context, connection: &Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred("/nonexistent/quality-gate-test".into(), ctx);
     tab.refs.current = Some("main".into());
     tab.refs.head = HEAD.into();
@@ -38,7 +38,7 @@ fn tab(ctx: &egui::Context, connection: &Context) -> RepoTab {
     tab
 }
 
-fn passed_answer(connection: &Context) -> Answer {
+pub(super) fn passed_answer(connection: &Context) -> Answer {
     Answer {
         query: Query {
             project: "my:project".into(),
