@@ -78,7 +78,7 @@ fn shown(overlay: &mut Overlay) {
 }
 
 #[test]
-fn a_finding_marks_the_line_of_its_side_only() {
+fn a_finding_marks_the_line_of_its_side_only() -> Result<(), String> {
     let mut overlay = Overlay::default();
     let data = data();
     assert!(
@@ -100,13 +100,14 @@ fn a_finding_marks_the_line_of_its_side_only() {
         "an unchanged line, by its new number"
     );
     assert_eq!(marked(4), None, "the old line 2 is not the new line 2");
-    let (g, found) = overlay.notes(&data, 2).expect("marked");
+    let (g, found) = overlay.notes(&data, 2).ok_or("marked")?;
     let high = Severity::label(Some(Severity::High));
     assert!(
         mark_text(g, found).contains(high),
         "{}",
         mark_text(g, found)
     );
+    Ok(())
 }
 
 #[test]
@@ -149,7 +150,7 @@ fn a_later_placement_replaces_an_earlier_one_and_off_forgets_everything() {
 #[test]
 fn the_banner_says_whose_findings_or_why_none_is_shown() {
     let text =
-        |status: Result<Status, String>, pending| banner_text(&status, pending).expect("a banner");
+        |status: Result<Status, String>, pending| banner_text(&status, pending).unwrap_or_default();
     let (current, _, warn) = text(Ok(Status::Shown(Arc::new(gutter()))), false);
     assert!(!warn);
     assert!(current.contains("be6c75b8"), "{current}");

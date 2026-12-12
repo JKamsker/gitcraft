@@ -156,11 +156,12 @@ pub(super) fn gutter_of(
     Some(gutter)
 }
 
-/// The revisions the diff `key` compares, as full object ids, and the files it changes.
-fn compare(
-    repo: &Path,
-    key: &DiffKey,
-) -> Result<((Option<String>, Option<String>), Vec<FileHunks>), String> {
+/// The revisions a diff compares (as full object ids; `None` for no commit) and the files it
+/// changes.
+type Compared = ((Option<String>, Option<String>), Vec<FileHunks>);
+
+/// What the diff `key` compares.
+fn compare(repo: &Path, key: &DiffKey) -> Result<Compared, String> {
     Ok(match key {
         DiffKey::Commit { hash, .. } => {
             let new = crate::git::resolve(repo, hash)?;

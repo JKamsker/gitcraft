@@ -215,10 +215,15 @@ fn findings_are_given_only_for_an_analysis_verified_for_head() {
         let mut tab = tab(&ctx, &connection);
         assert_eq!(tab.findings_input(&ctx).err(), Some(Status::Checking));
         with_report(&mut tab, &connection, true);
-        let (findings, project, analysis) = tab.findings_input(&ctx).expect("verified");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(project, "my:project");
-        assert_eq!(analysis.revision.as_deref(), Some(HEAD));
+        let given = tab.findings_input(&ctx);
+        assert!(
+            matches!(&given, Ok((findings, project, analysis))
+                if findings.len() == 1
+                    && project == "my:project"
+                    && analysis.revision.as_deref() == Some(HEAD)),
+            "verified: {:?}",
+            given.as_ref().err()
+        );
         // HEAD moved: stale at once, before the gate is read again.
         tab.refs.head = NEXT.into();
         assert_eq!(
