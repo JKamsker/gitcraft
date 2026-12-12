@@ -26,9 +26,14 @@ pub(crate) fn settle(
     }
 }
 
-/// A tab on `repo`, its first read in.
-pub(crate) fn open(repo: &TestRepo, ctx: &egui::Context) -> Result<RepoTab, String> {
-    let mut tab = RepoTab::new(repo.path().to_path_buf(), ctx);
+/// A tab on `repo`, its first read in. Dropping it closes the tab and waits for its jobs, so
+/// the repository is never removed under a running `git` or watcher setup.
+pub(crate) fn open(
+    repo: &TestRepo,
+    ctx: &egui::Context,
+) -> Result<crate::repo::hang_diagnostics::Owned<RepoTab>, String> {
+    let mut tab =
+        crate::repo::hang_diagnostics::live_tab(RepoTab::new(repo.path().to_path_buf(), ctx));
     settle(&mut tab, ctx, |t| !t.opening())?;
     Ok(tab)
 }
