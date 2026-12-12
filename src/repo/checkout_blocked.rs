@@ -5,6 +5,7 @@
 
 mod carry;
 
+use super::operations::OperationPlan;
 use super::{Dialog, OpKind, RepoTab, Undo};
 
 /// The files git named, sorted by what they are here.
@@ -150,12 +151,14 @@ impl BlockedCheckout {
             }
         }
         if choice == Choice::Stash {
-            let mut stash: Vec<String> = super::operations::stash_push_args()
-                .iter()
-                .map(|a| (*a).to_owned())
-                .collect();
-            stash.extend(["-m".to_owned(), format!("Before {}", self.label)]);
-            ops.insert(0, stash);
+            // The stash goes first, before even the checks; the saved steps follow as they are.
+            let message = format!("Before {}", self.label);
+            let stash = [
+                &super::operations::stash_push_args()[..],
+                &["-m", message.as_str()],
+            ]
+            .concat();
+            return OperationPlan::default().git(&stash).encoded(ops).encode();
         }
         ops
     }

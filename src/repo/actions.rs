@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use super::pull::PullMode;
 use super::{
     Dialog, DiffKey, Refresh, RepoTab, Undo, branch_visibility, ci_view, diff, doctor, file_view,
-    issue_work, ops, partial_stash, pr_review, reflog, timeline, versions,
+    issue_work, partial_stash, pr_review, reflog, timeline, versions,
 };
 use crate::git::{self, InProgress};
 use crate::keymap::{Command, label};

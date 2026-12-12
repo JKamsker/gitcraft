@@ -6,7 +6,8 @@ use egui::Ui;
 
 use super::Pick;
 use crate::repo::graph_view::{Rewrite, reset_items};
-use crate::repo::{Action, Dialog, Refresh, RepoTab, Undo, ops, short, widgets};
+use crate::repo::operations::OperationPlan;
+use crate::repo::{Action, Dialog, Refresh, RepoTab, Undo, short, widgets};
 
 /// Makes a branch at the commit, not checked out: getting it back touches nothing else.
 pub(super) fn create_branch(pick: &Pick) -> Action {
@@ -23,7 +24,9 @@ pub(super) fn create_branch(pick: &Pick) -> Action {
 pub(super) fn cherry_pick(pick: &Pick) -> Action {
     Action::UndoableOps {
         label: format!("Cherry-pick {}", short(&pick.hash)),
-        ops: ops(&[&["cherry-pick", &pick.hash]]),
+        ops: OperationPlan::default()
+            .git(&["cherry-pick", &pick.hash])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -38,7 +41,9 @@ pub(super) fn checkout(pick: &Pick) -> Action {
 pub(super) fn apply_stash(pick: &Pick) -> Action {
     Action::Ops {
         label: format!("Apply stash {}", short(&pick.hash)),
-        ops: ops(&[&["stash", "apply", "--index", &pick.hash]]),
+        ops: OperationPlan::default()
+            .git(&["stash", "apply", "--index", &pick.hash])
+            .encode(),
         refresh: Refresh::All,
     }
 }
@@ -289,3 +294,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "menu_argv_tests.rs"]
+mod argv_tests;

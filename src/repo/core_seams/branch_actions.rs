@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::operations::OperationPlan;
 use crate::repo::rewrite::RewriteAct;
 
 pub(crate) fn compare_branches_action(
@@ -68,7 +69,9 @@ pub(crate) fn merge_action(branch: BranchRef<'_>, current: &str) -> Action {
     let message = merge_message(branch, current);
     Action::UndoableOps {
         label: format!("Merge {} into {current}", branch.name),
-        ops: ops(&[&["merge", "--no-edit", "-m", &message, &branch.full()]]),
+        ops: OperationPlan::default()
+            .git(&["merge", "--no-edit", "-m", &message, &branch.full()])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -78,7 +81,9 @@ pub(crate) fn merge_action(branch: BranchRef<'_>, current: &str) -> Action {
 pub(crate) fn fast_forward_action(branch: BranchRef<'_>, current: &str) -> Action {
     Action::UndoableOps {
         label: format!("Fast-forward {current} to {}", branch.name),
-        ops: ops(&[&["merge", "--ff-only", &branch.full()]]),
+        ops: OperationPlan::default()
+            .git(&["merge", "--ff-only", &branch.full()])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -95,7 +100,9 @@ pub(crate) fn rebase_action(onto: BranchRef<'_>, current: &str) -> Action {
 pub(crate) fn cherry_pick_action(hash: &str) -> Action {
     Action::UndoableOps {
         label: format!("Cherry-pick {}", crate::repo::short(hash)),
-        ops: ops(&[&["cherry-pick", hash]]),
+        ops: OperationPlan::default()
+            .git(&["cherry-pick", hash])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -117,7 +124,9 @@ pub(in crate::repo) fn abort_action(state: InProgress) -> Action {
         &format!("Abort {what}"),
         crate::i18n::message("repo-core-0017", &[("what", what.to_string().into())]),
         crate::i18n::text("repo-core-0018"),
-        ops(&[&[state.command(), "--abort"]]),
+        OperationPlan::default()
+            .git(&[state.command(), "--abort"])
+            .encode(),
         None,
     ))
 }
@@ -143,3 +152,7 @@ impl Action {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "branch_actions_argv_tests.rs"]
+mod argv_tests;

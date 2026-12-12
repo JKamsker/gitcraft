@@ -3,6 +3,7 @@
 
 pub(super) mod branch_delete;
 mod branches;
+mod menu_plans;
 mod pull_requests;
 mod recovery;
 mod remotes;
