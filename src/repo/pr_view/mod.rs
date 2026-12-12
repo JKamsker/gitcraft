@@ -487,3 +487,6 @@ mod tests {
         assert_eq!(editor_in_the_way(false, false), None);
     }
 }
+
+#[cfg(test)]
+mod stale_tests;
