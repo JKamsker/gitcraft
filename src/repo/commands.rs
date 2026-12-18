@@ -437,11 +437,7 @@ fn trails_remote(b: &Branch, remote: &str) -> bool {
 
 /// Checks out `branch` (still at `was`) and fast-forwards it to `remote` (a full ref) as fetched,
 /// the state its pill showed.
-fn checkout_fast_forward_steps(
-    branch: &str,
-    was: &str,
-    remote: &str,
-) -> Vec<Vec<String>> {
+fn checkout_fast_forward_steps(branch: &str, was: &str, remote: &str) -> Vec<Vec<String>> {
     [
         vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
         ops(&[
