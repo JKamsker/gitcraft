@@ -430,14 +430,14 @@ pub(super) fn checkout_pull_steps(branch: &str, was: &str) -> Vec<Vec<String>> {
 
 /// Whether the local branch `b` tracks the remote-tracking branch `remote` (a full ref) and is
 /// behind it with no commits of its own, so that it can be fast-forwarded to it.
-pub(super) fn trails_remote(b: &Branch, remote: &str) -> bool {
+fn trails_remote(b: &Branch, remote: &str) -> bool {
     remote.strip_prefix("refs/remotes/") == Some(b.upstream.as_str())
         && matches!(b.ahead_behind(), (0, behind) if behind > 0)
 }
 
 /// Checks out `branch` (still at `was`) and fast-forwards it to `remote` (a full ref) as fetched,
 /// the state its pill showed.
-pub(super) fn checkout_fast_forward_steps(
+fn checkout_fast_forward_steps(
     branch: &str,
     was: &str,
     remote: &str,
