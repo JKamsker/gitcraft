@@ -3,17 +3,23 @@
 use super::{Checked, Generators};
 use crate::git::{self, GeneratorOutcome, RunStop};
 use crate::repo::RepoTab;
-use crate::repo::highlight::cap_line;
+use crate::repo::popout::shorten;
+
+/// The most characters shown of a line: it is laid out in every frame it shows.
+const LINE_SHOWN: usize = 5000;
+
+fn shorten_lines(lines: &mut [String]) {
+    for line in lines.iter_mut().filter(|line| line.len() > LINE_SHOWN) {
+        *line = shorten(line, LINE_SHOWN);
+    }
+}
 
 impl Generators {
     /// Takes in a finished check: every file that differs is picked to be staged.
     pub(super) fn finish(&mut self, mut result: Result<Checked, String>) {
         self.stop = None;
-        // Its lines are laid out in every frame they show.
         for report in result.iter_mut().flat_map(|c| &mut c.check.reports) {
-            for line in &mut report.lines {
-                cap_line(line, None);
-            }
+            shorten_lines(&mut report.lines);
         }
         self.diffs.clear();
         self.picked = (result.iter())
@@ -138,9 +144,7 @@ impl RepoTab {
             Err,
             move || {
                 let mut lines = git::generated_diff(&path, &staged, &generated, &name)?;
-                for line in &mut lines {
-                    cap_line(line, None);
-                }
+                shorten_lines(&mut lines);
                 Ok(lines)
             },
             move |tab, diff, _| {
