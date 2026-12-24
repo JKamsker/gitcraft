@@ -9,6 +9,7 @@ use egui::Ui;
 use serde::{Deserialize, Serialize};
 
 use super::Window;
+use super::store::Saved;
 use super::view::Tone;
 use crate::git;
 use crate::repo::Action;
@@ -52,6 +53,20 @@ impl Range {
     fn resolved(&self) -> bool {
         let hash = |h: &str| h.len() >= 40 && h.bytes().all(|b| b.is_ascii_hexdigit());
         hash(&self.from) && hash(&self.to)
+    }
+
+    /// The commits it stands for, short; none until it is saved.
+    fn ends(&self) -> Option<String> {
+        let short = |hash: &str| hash.chars().take(8).collect::<String>();
+        (self.resolved()).then(|| format!("{}..{}", short(&self.from), short(&self.to)))
+    }
+
+    /// Its names and the commits they stand for, on one line.
+    pub fn line(&self) -> String {
+        match self.ends() {
+            Some(ends) => format!("{} ({ends})", self.spec),
+            None => self.spec.clone(),
+        }
     }
 
     /// The comparison its button opens: what its end has on top of its start.
@@ -193,22 +208,25 @@ impl Window {
         pinned
     }
 
-    /// The range `typed` in the field when Save was pressed is among those `saved`: it is
-    /// pinned, and leaves its field unless something else was typed there since.
-    pub(super) fn typed_was_saved(&mut self, typed: Option<Range>, saved: Vec<Range>) {
-        let range = typed.and_then(|t| saved.into_iter().find(|s| s.spec == t.spec));
-        if let Some(range) = range {
-            if self.new_range.trim() == range.spec {
-                self.new_range.clear();
-            }
-            pin(&mut self.draft.ranges, range);
+    /// The draft was saved as `saved`, with `typed` in the range's field: that range is pinned
+    /// now, and leaves its field unless something else was typed there since.
+    pub(super) fn ranges_were_saved(&mut self, typed: &str, saved: Option<&Saved>) {
+        let saved = saved.map_or(&[][..], |saved| &saved.task.ranges);
+        adopt(&mut self.draft.ranges, saved);
+        let typed = Range::typed(typed);
+        let range = typed.and_then(|t| saved.iter().find(|s| s.spec == t.spec));
+        if let Some(range) = range
+            && pin(&mut self.draft.ranges, range.clone())
+            && self.new_range.trim() == range.spec
+        {
+            self.new_range.clear();
         }
     }
 }
 
 /// Gives the ranges of a draft the ends they were just saved with. Only after a save: a range
 /// typed again after it was unpinned is to be resolved anew, not to get its old ends back.
-pub(super) fn adopt(draft: &mut [Range], saved: &[Range]) {
+fn adopt(draft: &mut [Range], saved: &[Range]) {
     for range in draft.iter_mut().filter(|r| !r.resolved()) {
         if let Some(saved) = saved.iter().find(|s| s.spec == range.spec) {
             *range = saved.clone();
@@ -338,9 +356,7 @@ fn row(ui: &mut Ui, range: &Range, comparable: bool) -> (bool, bool) {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let names = egui::RichText::new(&range.spec).monospace();
                 let label = ui.add(egui::Label::new(names).truncate());
-                if range.resolved() {
-                    let short = |hash: &str| hash.chars().take(8).collect::<String>();
-                    let ends = format!("{}..{}", short(&range.from), short(&range.to));
+                if let Some(ends) = range.ends() {
                     label.on_hover_text(format!("{}\n{ends}", range.spec));
                 }
             });
