@@ -114,7 +114,7 @@ failure cleanup cannot mask the recorded stop. Rust RAII still releases handles
 (including archive locks). Real process termination is covered separately
 (`checks/kill.rs`, `checks/kill_cases.rs`): the test binary re-executes itself as an owned
 child that runs production park, bring_back or drop and calls `std::process::abort` at one
-boundary of each audited transition (31 boundaries; no unwinding, destructors or explicit
+boundary of each audited transition (32 boundaries; no unwinding, destructors or explicit
 unlock). The parent waits for that child handle only (no signals, no PID search), then
 restarts through production list, bring_back, drop_to_branch and forget. It asserts exact
 bytes of tracked, untracked and ignored files, index and merge metadata (live, or in a
@@ -124,7 +124,13 @@ destination is refused with both copies kept, and that a damaged journal keeps t
 discoverable with an error naming the receipt. `checks/kill_forget.rs` kills a refused
 park at each step of forgetting what it kept (folder renamed to a `.forgetting-<id>`
 tombstone, `parked/` flushed, ref deleted, tombstone removed): restart lists the archive
-whole, or nothing, and its first listing finishes the forget. Git is still the recording fake and the
+whole, or nothing, and its first listing finishes the forget. `checks/kill_record.rs` kills
+the creation of the agent run record's folder (`gitcraft/resolver/<id>`, which is flushed
+with every ancestor before the record's first receipt): restart finds it, and making it
+reachable again changes no byte. After a kill while archiving, listing changes no byte of
+the incomplete reservation or its ref: only `forget` removes them, on the user's request.
+After a drop, every branch it made names its archive in its description, which is written
+before the branch is created and before the archive moves. Git is still the recording fake and the
 kill lands only at effect boundaries, never inside a syscall; this is process-kill
 evidence, not power-loss evidence.
 Directory flushes run on Unix (`fsync` of a read-only descriptor) and on Windows
@@ -137,8 +143,11 @@ not implement its flush (error 1, 50, 87 or 120; observed as error 1 on SMB shar
 Any other flush failure, including a refused flush after a successful open, fails the
 operation and keeps the archive. Climbing ancestors on Windows stops at the first one that
 cannot be opened for flushing: this process may not add entries to it (e.g. `C:\Users`),
-or another process holds it without write sharing (seen on `%LOCALAPPDATA%`). An
-archive directory itself is never skipped. A live worktree directory that this process may
+or another process holds it without write sharing (seen on `%LOCALAPPDATA%`). A held
+folder of gitcraft's own store (`gitcraft/` and below, and the Git directory holding it) is
+the exception: it holds an entry gitcraft created, so its open is retried like the
+directory's own, and if another process still holds it the operation fails with its path
+and keeps the archive. An archive directory itself is never skipped. A live worktree directory that this process may
 not add entries to is not flushed on Windows, because neither the restore nor Git could have
 written there, and its parent still is. Renames do not request write-through:
 `MOVEFILE_WRITE_THROUGH` only affects cross-volume copy moves and all renames here stay on

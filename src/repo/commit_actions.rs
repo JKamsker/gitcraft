@@ -1,8 +1,9 @@
 //! What a commit's menu and the command palette do to the checked-out branch from a commit:
-//! cherry-pick it, revert it, reset to it.
+//! cherry-pick it, revert it, reset to it. The steps are typed (`OperationPlan`), and saved as
+//! the argv they encode to.
 
-use super::operations::{expect_ref_at, expect_symref};
-use super::{Action, Dialog, Refresh, Undo, ops};
+use super::operations::OperationPlan;
+use super::{Action, Dialog, Refresh, Undo};
 
 /// The commit an action rewrites the checked-out branch from.
 pub(crate) struct Rewrite<'a> {
@@ -18,7 +19,9 @@ pub(crate) struct Rewrite<'a> {
 pub(crate) fn cherry_pick_action(hash: &str, short: &str) -> Action {
     Action::UndoableOps {
         label: format!("Cherry-pick {short}"),
-        ops: ops(&[&["cherry-pick", hash]]),
+        ops: OperationPlan::default()
+            .git(&["cherry-pick", hash])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -27,7 +30,9 @@ pub(crate) fn cherry_pick_action(hash: &str, short: &str) -> Action {
 pub(crate) fn revert_action(hash: &str, short: &str) -> Action {
     Action::UndoableOps {
         label: format!("Revert {short}"),
-        ops: ops(&[&["revert", "--no-edit", hash]]),
+        ops: OperationPlan::default()
+            .git(&["revert", "--no-edit", hash])
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -129,17 +134,17 @@ pub(crate) fn reset_steps(mode: &str, hash: &str, target: &str, head: &str) -> V
     } else {
         format!("refs/heads/{target}")
     };
-    let mut steps = vec![
-        expect_symref("HEAD", &checked_out),
-        expect_ref_at("HEAD", head),
-    ];
-    steps.extend(ops(&[&["reset", mode, hash]]));
-    steps
+    OperationPlan::default()
+        .expect_symref("HEAD", &checked_out)
+        .expect_ref_at("HEAD", head)
+        .git(&["reset", mode, hash])
+        .encode()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::repo::operations::{expect_ref_at, expect_symref};
     #[test]
     fn keep_is_a_shared_reset_mode_with_a_guarded_plan_and_safe_undo() -> Result<(), String> {
         assert_eq!(RESET_MODES.len(), 4);
@@ -158,8 +163,12 @@ mod tests {
 }
 
 #[cfg(test)]
+mod argv_tests;
+
+#[cfg(test)]
 mod fluent_action_tests {
     use super::*;
+    use crate::repo::operations::{expect_ref_at, expect_symref};
 
     #[test]
     fn reset_presentation_keeps_raw_title_guards_argv_and_undo_in_both_languages()

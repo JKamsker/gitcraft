@@ -46,7 +46,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 md5 = "0.7"
 # Inflating the members of .docx / .odt / .zip files and PDF streams, for their text in diffs.
 miniz_oxide = "0.8"
-notify = "8"
+# At least 8.2.2: before it, stopping a Windows watcher could re-arm ReadDirectoryChangesW on
+# its closed handle. When another thread had just opened a synchronous directory handle with
+# the same value (`remove_dir_all`), both threads waited on each other forever (issue #211).
+notify = "8.2.2"
 notify-rust = "4"
 open = "5"
 portable-pty = "0.9"

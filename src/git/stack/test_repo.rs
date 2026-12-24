@@ -92,7 +92,9 @@ impl TestRepo {
 }
 
 impl Drop for TestRepo {
+    /// A tab on it is closed and drained first (`hang_diagnostics::live_tab`); short Windows
+    /// sharing violations are retried, and a fixture still held is kept with a warning.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        crate::repo::hang_diagnostics::remove_fixture(&self.dir);
     }
 }

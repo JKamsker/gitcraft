@@ -12,6 +12,8 @@ use super::*;
 
 pub(super) const UNTRACKED: &[u8] = b"\xffuntracked user file\0\r\n";
 pub(super) const IN_THE_WAY: &str = "in-the-way";
+/// Makes the agent run record's folder reachable (`create_reachable`, `kill_record.rs`).
+pub(super) const RECORD: &str = "record";
 
 /// Where a kill stops: the first or last boundary starting with `prefix`, only among those
 /// before the first `before` boundary when that is given.
@@ -90,6 +92,8 @@ const KEY: &[(At, &str)] = &[
         BACK,
     ),
     (first("drop", "phase:Dropping"), BACK),
+    // The branch description is written before the branch and the move (gap G4).
+    (first("drop", "git:config branch."), BACK),
     (first("drop", "git:update-ref refs/heads/"), BACK),
     (first("drop", "archive-moved"), BACK),
     (
@@ -108,13 +112,14 @@ pub(super) fn act(action: &str, repo: &Path, parked: Option<&Parked>) -> Result<
         },
         ("restore", Some(p)) => bring_back(repo, p),
         ("drop", Some(p)) => drop_to_branch(repo, p).map(drop),
+        (RECORD, _) => create_reachable(&super::recording_kill_record::record_dir(repo)),
         _ => Err(format!("unknown kill action {action}")),
     }
 }
 
 /// Whether `action` starts with nothing put aside.
 pub(super) fn parks(action: &str) -> bool {
-    action.starts_with("park")
+    action.starts_with("park") || action == RECORD
 }
 
 /// A fixture with an untracked file too; for bring back and drop, already parked. For a
@@ -131,7 +136,8 @@ pub(super) fn fixture(action: &str) -> (Fixture, Option<Parked>) {
     (f, parked)
 }
 
-/// The boundary number (1-based, counted from the action's start) of `at`, and its label.
+/// The boundary number (1-based, counted from the action's start) of `at`, and its label (up
+/// to any fixture path in it).
 pub(super) fn boundary(at: &At) -> (usize, String) {
     let (f, parked) = fixture(at.action);
     act(at.action, &f.0, parked.as_ref()).unwrap();
@@ -149,7 +155,9 @@ pub(super) fn boundary(at: &At) -> (usize, String) {
         hits.next()
     };
     let (n, label) = found.unwrap_or_else(|| panic!("{} has no boundary {}", at.action, at.prefix));
-    (n + 1, label.clone())
+    // Up to the fixture's own path (a branch description names it): the same in every run.
+    let fixture = f.0.display().to_string();
+    (n + 1, label.split(&fixture).next().unwrap().to_owned())
 }
 
 /// Every path and its bytes under the fixture: an idempotent replay leaves it identical.
@@ -189,6 +197,27 @@ pub(super) fn untouched(f: &Fixture) {
     assert_eq!(std::fs::read(f.0.join("untracked")).unwrap(), UNTRACKED);
 }
 
+/// Gap G4: every branch a drop made, the one a killed drop made included, names where its
+/// archive is retired to.
+fn described(f: &Fixture, p: &Parked, at: &str) {
+    let refs = crate::git::refs(&f.0);
+    // Joined as `drop_to_branch` joins it (a backslash before `parked` on Windows).
+    let archive = crate::agent::repo_file(&f.0, &format!("parked-recovery/{}", p.id));
+    let expected = format!(
+        "Original byte-exact files and index: {}",
+        archive.unwrap().join("parked").display()
+    );
+    let branches: Vec<_> = refs
+        .keys()
+        .filter_map(|r| r.strip_prefix("refs/heads/parked/"))
+        .collect();
+    assert!(!branches.is_empty(), "{at}");
+    for name in branches {
+        let key = format!("config:branch.parked/{name}.description");
+        assert_eq!(refs.get(&key), Some(&expected), "{at}: {name}");
+    }
+}
+
 /// A restart after the kill: production entry points only, byte-exact, then replayed.
 /// Returns what it found, one of the outcomes of [`KEY`].
 pub(super) fn restart(
@@ -198,6 +227,7 @@ pub(super) fn restart(
     at: &str,
 ) -> &'static str {
     untouched(f);
+    let before = tree(&f.0);
     let lock = std::fs::read(f.0.join(".git/index.lock")).ok();
     let listed = list(&f.0).unwrap();
     assert_eq!(list(&f.0).unwrap(), listed, "{at}");
@@ -213,6 +243,9 @@ pub(super) fn restart(
             vec![("test-id".into(), reservation)],
             "{at}"
         );
+        // Gap G1, decided: listing never removes an orphaned reservation or its ref (nor
+        // changes any byte); only the user's forget does.
+        assert_eq!(tree(&f.0), before, "{at}: listing changed the orphan");
         forget(&f.0, "test-id").unwrap();
         assert_eq!(list_all(&f.0).unwrap(), (Vec::new(), Vec::new()), "{at}");
         let pinned = run(
@@ -252,6 +285,7 @@ pub(super) fn restart(
     untouched(f);
     let branch = drop_to_branch(&f.0, &p).unwrap();
     refs_clean(f, &p);
+    described(f, &p, at);
     let settled = tree(&f.0);
     // Idempotent replay: recovery once more is a no-op, byte for byte.
     assert_eq!(list(&f.0).unwrap(), vec![p.clone()], "{at}");

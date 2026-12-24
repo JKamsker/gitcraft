@@ -11,11 +11,11 @@ pub(crate) struct Repo {
 }
 
 impl Drop for Repo {
-    /// Removes the owned fixture directory, tracing cleanup when diagnostics are active.
+    /// Removes the owned fixture directory (traced when diagnostics are active). A tab on it
+    /// must be closed and drained first (`hang_diagnostics::live_tab`); short Windows sharing
+    /// violations are retried, and a fixture still held is kept with a warning.
     fn drop(&mut self) {
-        crate::repo::hang_diagnostics::run(format_args!("fixture remove directory"), || {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        });
+        crate::repo::hang_diagnostics::remove_fixture(&self.dir);
     }
 }
 

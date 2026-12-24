@@ -75,11 +75,13 @@ fn wait(tab: &mut RepoTab, ctx: &egui::Context, done: impl Fn(&RepoTab) -> bool)
     false
 }
 
-/// A tab on `dir` with its first read in.
-fn tab(dir: &Path, ctx: &egui::Context) -> RepoTab {
-    let mut tab = crate::repo::hang_diagnostics::run(format_args!("construct live tab"), || {
-        RepoTab::new(dir.to_path_buf(), ctx)
-    });
+/// A tab on `dir` with its first read in. Dropping it closes the tab and waits for its jobs,
+/// so the repository is never removed under a running `git` or watcher setup.
+fn tab(dir: &Path, ctx: &egui::Context) -> crate::repo::hang_diagnostics::Owned<RepoTab> {
+    let mut tab = crate::repo::hang_diagnostics::live_tab(crate::repo::hang_diagnostics::run(
+        format_args!("construct live tab"),
+        || RepoTab::new(dir.to_path_buf(), ctx),
+    ));
     wait(&mut tab, ctx, |t| !t.loading && t.versions.rewrites_read);
     tab
 }

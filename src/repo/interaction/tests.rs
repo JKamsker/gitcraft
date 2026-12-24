@@ -23,10 +23,16 @@ fn two_branches(name: &str) -> Result<Repo, String> {
     Ok(repo)
 }
 
-fn open(repo: &Repo, ctx: &egui::Context) -> Result<RepoTab, String> {
-    let mut tab = crate::repo::hang_diagnostics::run(format_args!("construct live tab"), || {
-        RepoTab::new(repo.path().to_path_buf(), ctx)
-    });
+/// Dropping the tab closes it and waits for its jobs, so the repository is never removed
+/// under a running `git` or watcher setup.
+fn open(
+    repo: &Repo,
+    ctx: &egui::Context,
+) -> Result<crate::repo::hang_diagnostics::Owned<RepoTab>, String> {
+    let mut tab = crate::repo::hang_diagnostics::live_tab(crate::repo::hang_diagnostics::run(
+        format_args!("construct live tab"),
+        || RepoTab::new(repo.path().to_path_buf(), ctx),
+    ));
     settle(&mut tab, ctx)?;
     Ok(tab)
 }

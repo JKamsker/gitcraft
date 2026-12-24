@@ -106,3 +106,43 @@ fn a_run_record_gives_its_progress_back() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// Keeping a parked merge's run failed (a gitcraft folder held by another process, say): the
+/// scratch worktree is its only copy, so closing the tab afterwards must not remove it (an
+/// explicit removal, as the tab's cleanup does, ignores its preservation).
+#[test]
+fn a_failed_keep_leaves_the_scratch_worktree_past_the_tab() -> Result<(), String> {
+    let repo = super::super::flow_tests::conflicted("resolver-keep-failed")?;
+    let ws = Workspace::prepare(repo.path(), &["a.txt".into()])?;
+    let dir = ws.dir().to_owned();
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(repo.path().to_owned(), &ctx);
+    let mut run = super::super::look_tests::run(Phase::Checking, Instant::now());
+    run.workspace = Some(Arc::new(ws));
+    run.parked = Some(Parked {
+        id: run.id.clone(),
+        ..Parked::default()
+    });
+    tab.resolver.run = Some(run);
+    tab.parked_work_kept(Err("sync gitcraft: open: held".into()));
+    let run = tab.resolver.run.as_ref().ok_or("lost the run")?;
+    assert_eq!(run.phase, Phase::Failed);
+    let error = run.error.clone().unwrap_or_default();
+    assert!(error.contains(&dir.display().to_string()), "{error}");
+    // Nothing left for the tab's cleanup to remove; its own drop honors the preservation.
+    assert!(run.workspace.is_none());
+    assert!(dir.with_extension("preserved").is_file());
+    drop(tab);
+    let kept = dir.is_dir();
+    // Explicit test-owned cleanup only, after checking.
+    repo.git(&[
+        "worktree",
+        "remove",
+        "--force",
+        "--force",
+        &dir.to_string_lossy(),
+    ])?;
+    let _ = std::fs::remove_file(dir.with_extension("preserved"));
+    assert!(kept, "the scratch worktree was removed");
+    Ok(())
+}

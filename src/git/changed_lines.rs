@@ -33,8 +33,10 @@ impl Hunk {
 pub struct FileHunks {
     /// Its path after the change (before it, for a file the change deletes).
     pub path: String,
-    /// Its path before the change, when that is another (a rename) or it was deleted.
+    /// Its path before the change, when that is another (a rename or copy) or it was deleted.
     pub old_path: Option<String>,
+    /// `old_path` is a copy's source, which the change keeps (only with `-C`).
+    pub copied: bool,
     pub added: bool,
     pub deleted: bool,
     /// Git says only that it differs.
@@ -119,6 +121,8 @@ pub fn parse(out: &str) -> Vec<FileHunks> {
             in_hunks = true;
         } else if line.starts_with("Binary files ") {
             file.binary = true;
+        } else {
+            moved(file, line);
         }
     }
     for file in &mut files {
@@ -132,6 +136,23 @@ pub fn parse(out: &str) -> Vec<FileHunks> {
         }
     }
     files
+}
+
+/// `rename from x` / `copy to y` …: the exact names of a rename or copy, which a pure one
+/// (identical content) has no `---` / `+++` lines for.
+fn moved(file: &mut FileHunks, line: &str) {
+    if let Some(old) = line
+        .strip_prefix("rename from ")
+        .or_else(|| line.strip_prefix("copy from "))
+    {
+        file.old_path = Some(unquote_path(old));
+        file.copied = line.starts_with("copy ");
+    } else if let Some(new) = line
+        .strip_prefix("rename to ")
+        .or_else(|| line.strip_prefix("copy to "))
+    {
+        file.path = unquote_path(new);
+    }
 }
 
 /// The name on a `---` / `+++` line without its prefix; `None` for `/dev/null`.
@@ -222,6 +243,33 @@ mod tests {
         assert_eq!(files[3].hunks.len(), 1);
         assert!(files[4].binary);
         assert!(files[4].hunks.is_empty());
+    }
+
+    #[test]
+    fn pure_renames_and_copies_keep_both_names() {
+        let out = "diff --git a/one b/two\r\nsimilarity index 100%\r\nrename from one\r\n\
+                   rename to two\r\n\
+                   diff --git a/x b/y z\nsimilarity index 80%\ncopy from x\ncopy to y z\n\
+                   --- a/x\n+++ b/y z\n@@ -2 +2 @@\n-copy to w\n+rename from v\n\
+                   diff --git \"a/\\303\\251\" \"b/\\303\\274\"\nrename from \"\\303\\251\"\n\
+                   rename to \"\\303\\274\"\n";
+        let files = parse(out);
+        assert_eq!(files.len(), 3);
+        assert_eq!(
+            (files[0].path.as_str(), files[0].old_path.as_deref()),
+            ("two", Some("one"))
+        );
+        assert!(!files[0].copied && files[0].hunks.is_empty());
+        assert_eq!(
+            (files[1].path.as_str(), files[1].old_path.as_deref()),
+            ("y z", Some("x"))
+        );
+        assert!(files[1].copied);
+        assert_eq!(files[1].hunks.len(), 1);
+        assert_eq!(
+            (files[2].path.as_str(), files[2].old_path.as_deref()),
+            ("ü", Some("é"))
+        );
     }
 
     #[test]

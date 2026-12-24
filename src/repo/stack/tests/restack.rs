@@ -92,10 +92,7 @@ fn a_restack_stopped_on_conflicts_continues_or_aborts_from_the_tab() -> Result<(
                 let api = repo.tip("api")?;
                 drop(_setup);
                 let ctx = diag::owned("drop context", egui::Context::default());
-                let mut tab = diag::owned(
-                    "drop tab and watcher",
-                    diag::run(format_args!("open tab"), || open(&repo, &ctx))?,
-                );
+                let mut tab = diag::run(format_args!("open tab"), || open(&repo, &ctx))?;
                 settle(&mut tab, &ctx, |t| {
                     t.stacks.layer("api").is_some_and(|l| l.needs_restack())
                 })?;
@@ -139,86 +136,95 @@ fn a_restack_stopped_on_conflicts_continues_or_aborts_from_the_tab() -> Result<(
 /// layers it moved back too, and redo moves them again.
 #[test]
 fn undoing_a_rebase_that_updated_dependent_branches_puts_them_back() -> Result<(), String> {
-    use crate::repo::hang_diagnostics::{run, trace};
-    let _trace = trace("stack-update-refs-undo");
-    let repo = TestRepo::new("tab update refs undo")?;
-    repo.stack(&["schema", "api", "ui"])?;
-    repo.commit("m2.txt", "2\n", "main moves on")?;
-    repo.checkout("ui")?;
-    let before = (repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?);
-    let ctx = egui::Context::default();
-    let mut tab = run(format_args!("open stack tab"), || open(&repo, &ctx))?;
-    let onto = repo.tip("main")?;
-    tab.apply(
-        Action::Rewrite(crate::repo::rewrite::RewriteAct::InteractiveRebase {
-            onto: "refs/heads/main".into(),
-            label: "main".into(),
-        }),
-        &ctx,
-    );
-    settle(&mut tab, &ctx, |t| t.rebase.is_some())?;
-    let editor = tab.rebase.as_mut().ok_or("no rebase editor")?;
-    editor.update_refs = true;
-    assert_eq!(editor.onto, onto);
-    assert_eq!(editor.head, before.2);
-    let id = editor.id;
-    let mut described = vec![format!("git rebase -i --autostash --update-refs {onto}")];
-    described.extend(
-        editor
-            .entries
-            .iter()
-            .map(|e| format!("todo: Pick {} {}", e.commit.hash, e.message)),
-    );
-    run(format_args!("prepare interactive rebase"), || {
-        tab.apply(Action::Rewrite(crate::repo::rewrite::RewriteAct::RunRebase), &ctx)
-    });
-    run(format_args!("review interactive rebase"), || {
-        tab.review_rebase_for_test(&ctx, "ui", &before.2, &onto)
-    })?;
-    let Some(crate::repo::Dialog::Confirm { preview, .. }) = &tab.dialog else {
-        return Err("no interactive confirmation".into());
-    };
-    let instead = preview
-        .instead
-        .as_ref()
-        .ok_or("no confirmed rebase action")?;
-    assert!(matches!(instead.action, Action::Rewrite(crate::repo::rewrite::RewriteAct::ConfirmedRebase(approved)) if approved == id));
-    assert_eq!(instead.described, described);
-    assert_eq!(
-        (repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?),
-        before
-    );
-    let accepted = run(format_args!("click interactive confirmation"), || {
-        tab.accept_rebase_for_test(&ctx, "ui", &before.2, &onto)
-    })?;
-    run(format_args!("start confirmed rebase"), || {
-        tab.apply(accepted, &ctx)
-    });
-    settle(&mut tab, &ctx, |t| t.rebase.is_none() && t.status.is_some())?;
-    assert!(is_ancestor(&repo, "main", "schema") && is_ancestor(&repo, "main", "api"));
-    let tips = || -> Result<(String, String, String), String> {
-        Ok((repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?))
-    };
-    tab.apply(Action::Undo, &ctx);
-    settle(&mut tab, &ctx, |t| {
-        t.status.as_deref().is_some_and(|s| s.0.starts_with("Undo"))
-    })?;
-    assert_eq!(tips()?, before, "{:?}", tab.status);
-    tab.apply(Action::Redo, &ctx);
-    settle(&mut tab, &ctx, |t| {
-        t.status.as_deref().is_some_and(|s| s.0.starts_with("Redo"))
-    })?;
-    assert!(is_ancestor(&repo, "main", "schema") && is_ancestor(&repo, "schema", "ui"));
-    assert_eq!(repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim(), "ui");
-    // And undone again, after the redo.
-    tab.apply(Action::Undo, &ctx);
-    settle(&mut tab, &ctx, |t| {
-        t.status.as_deref().is_some_and(|s| s.0.starts_with("Undo"))
-    })?;
-    assert_eq!(tips()?, before, "{:?}", tab.status);
-    run(format_args!("drop stack tab"), || drop(tab));
-    run(format_args!("drop stack fixture"), || drop(repo));
-    Ok(())
+    use crate::repo::hang_diagnostics::{bounded, run};
+    bounded(
+        "undoing_a_rebase_that_updated_dependent_branches_puts_them_back",
+        || {
+            let repo = TestRepo::new("tab update refs undo")?;
+            repo.stack(&["schema", "api", "ui"])?;
+            repo.commit("m2.txt", "2\n", "main moves on")?;
+            repo.checkout("ui")?;
+            let before = (repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?);
+            let ctx = egui::Context::default();
+            let mut tab = run(format_args!("open stack tab"), || open(&repo, &ctx))?;
+            let onto = repo.tip("main")?;
+            tab.apply(
+                Action::Rewrite(crate::repo::rewrite::RewriteAct::InteractiveRebase {
+                    onto: "refs/heads/main".into(),
+                    label: "main".into(),
+                }),
+                &ctx,
+            );
+            settle(&mut tab, &ctx, |t| t.rebase.is_some())?;
+            let editor = tab.rebase.as_mut().ok_or("no rebase editor")?;
+            editor.update_refs = true;
+            assert_eq!(editor.onto, onto);
+            assert_eq!(editor.head, before.2);
+            let id = editor.id;
+            let mut described = vec![format!("git rebase -i --autostash --update-refs {onto}")];
+            described.extend(
+                editor
+                    .entries
+                    .iter()
+                    .map(|e| format!("todo: Pick {} {}", e.commit.hash, e.message)),
+            );
+            run(format_args!("prepare interactive rebase"), || {
+                tab.apply(
+                    Action::Rewrite(crate::repo::rewrite::RewriteAct::RunRebase),
+                    &ctx,
+                )
+            });
+            run(format_args!("review interactive rebase"), || {
+                tab.review_rebase_for_test(&ctx, "ui", &before.2, &onto)
+            })?;
+            let Some(crate::repo::Dialog::Confirm { preview, .. }) = &tab.dialog else {
+                return Err("no interactive confirmation".into());
+            };
+            let instead = preview
+                .instead
+                .as_ref()
+                .ok_or("no confirmed rebase action")?;
+            assert!(
+                matches!(instead.action, Action::Rewrite(crate::repo::rewrite::RewriteAct::ConfirmedRebase(approved)) if approved == id)
+            );
+            assert_eq!(instead.described, described);
+            assert_eq!(
+                (repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?),
+                before
+            );
+            let accepted = run(format_args!("click interactive confirmation"), || {
+                tab.accept_rebase_for_test(&ctx, "ui", &before.2, &onto)
+            })?;
+            run(format_args!("start confirmed rebase"), || {
+                tab.apply(accepted, &ctx)
+            });
+            settle(&mut tab, &ctx, |t| t.rebase.is_none() && t.status.is_some())?;
+            assert!(is_ancestor(&repo, "main", "schema") && is_ancestor(&repo, "main", "api"));
+            let tips = || -> Result<(String, String, String), String> {
+                Ok((repo.tip("schema")?, repo.tip("api")?, repo.tip("ui")?))
+            };
+            tab.apply(Action::Undo, &ctx);
+            settle(&mut tab, &ctx, |t| {
+                t.status.as_deref().is_some_and(|s| s.0.starts_with("Undo"))
+            })?;
+            assert_eq!(tips()?, before, "{:?}", tab.status);
+            tab.apply(Action::Redo, &ctx);
+            settle(&mut tab, &ctx, |t| {
+                t.status.as_deref().is_some_and(|s| s.0.starts_with("Redo"))
+            })?;
+            assert!(is_ancestor(&repo, "main", "schema") && is_ancestor(&repo, "schema", "ui"));
+            assert_eq!(repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim(), "ui");
+            // And undone again, after the redo.
+            tab.apply(Action::Undo, &ctx);
+            settle(&mut tab, &ctx, |t| {
+                t.status.as_deref().is_some_and(|s| s.0.starts_with("Undo"))
+            })?;
+            assert_eq!(tips()?, before, "{:?}", tab.status);
+            run(format_args!("drop stack tab"), || drop(tab));
+            run(format_args!("drop stack fixture"), || drop(repo));
+            Ok(())
+        },
+    )
 }
 
 /// Undoing a restack refuses when the worktree a layer was checked out in has another branch

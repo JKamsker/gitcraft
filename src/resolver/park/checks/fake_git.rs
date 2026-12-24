@@ -37,6 +37,10 @@ pub fn reset_refs(repo: &Path) {
         r.insert("refs/heads/main^{commit}".into(), "head".into());
     });
 }
+/// Every ref (and kept config value, under `config:`), as a restarted process reads them.
+pub fn refs(repo: &Path) -> BTreeMap<String, String> {
+    with_refs(repo, |r| r.clone())
+}
 pub fn extra_tracked(repo: &Path, path: &str) {
     with_refs(repo, |r| {
         r.insert("fake:tracked".into(), path.into());
@@ -67,6 +71,15 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         ["symbolic-ref", "-q", "--short", "HEAD"] => "main".into(),
         ["name-rev", ..] => "topic".into(),
         ["config", "--bool", ..] => "false".into(),
+        ["config", "--get", key] => {
+            let key = format!("config:{key}");
+            return with_refs(repo, |r| r.get(&key).cloned().ok_or("absent".into()));
+        }
+        // Kept beside the refs, so a restarted process sees what a killed child configured.
+        ["config", key, value] if key.starts_with("branch.") => {
+            with_refs(repo, |r| r.insert(format!("config:{key}"), value.to_string()));
+            String::new()
+        }
         ["config", ..] => String::new(),
         ["ls-files", "-v", "-z"] => "H file\0".into(),
         ["ls-files", "--cached", "-z"] => with_refs(repo, |r| {

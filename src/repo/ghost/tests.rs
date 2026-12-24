@@ -382,12 +382,9 @@ fn the_key_follows_what_a_rebase_checks() -> Result<(), String> {
         let repo = diag::owned("remove repository", diverged("ghost-key")?);
         drop(_setup);
         let ctx = diag::owned("drop context", egui::Context::default());
-        let mut tab = diag::owned(
-            "drop tab and watcher",
-            diag::run(format_args!("open tab"), || {
-                crate::repo::RepoTab::new(repo.dir.clone(), &ctx)
-            }),
-        );
+        let mut tab = diag::live_tab(diag::run(format_args!("open tab"), || {
+            crate::repo::RepoTab::new(repo.dir.clone(), &ctx)
+        }));
         wait(&mut tab, &ctx, |t| t.history_gen > 0 && !t.loading);
         let _assertions = diag::stage(format_args!("ghost key assertions"));
         let op = GhostOp::Rebase {

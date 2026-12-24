@@ -254,7 +254,7 @@ pub(super) fn contents(
                 {
                     acts.push(Action::Ops {
                         label: "Install local Git LFS hooks".into(),
-                        ops: ops(&[&["lfs", "install", "--local"]]),
+                        ops: plans::install_lfs_hooks(),
                         refresh: Refresh::All,
                     });
                 }
@@ -268,7 +268,7 @@ pub(super) fn contents(
                     "Initialize submodules",
                     crate::i18n::text("repo-workflows-tour-tour-view-e64cb6f2").into(),
                     crate::i18n::text("repo-workflows-tour-tour-view-7bfe85f2"),
-                    ops(&[&["submodule", "update", "--init", "--recursive"]]),
+                    plans::init_submodules(),
                     None,
                 )));
             }

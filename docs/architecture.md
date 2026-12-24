@@ -327,20 +327,43 @@ branch, many from cleanup, and their undo and redo. The branch and tag dialogs
 are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and
 switching to it), creating a tag (annotated or not, pushed or not), renaming a
 branch with the stacks based on it, and their undo and redo. The stack's config
-steps (`git::stack::reparent_ops`) pass through `encoded`. Push, pull,
-tracking, issue start and the timeline are another domain: the pushes and pulls
-of Push, Sync and the push banner (`src/repo/push/commands.rs`,
-`PullMode::steps`), starting work on an issue with its fetch as a `try_git` step
-(`src/repo/issue_work/link.rs`), a tracking change (`src/repo/tracking/plans.rs`),
-and the timeline's branch steps and jumps (`src/repo/timeline/plans.rs`,
-`snapshot::restore_steps`, with their checks as `expect_symref` and
-`expect_ref_at`). The git layer cannot see `OperationPlan`, so
-`git::repository_tools::tracking` hands back only the JSON requests
-(`View::requests`), and the repo side wraps each in a `tracking_apply` step. In
-each domain, an argv test file (`plans_argv_tests.rs`, `commands_argv_tests.rs`,
-...) pins the argv its producers saved before they were converted. It also checks
+steps (`git::stack::reparent_ops`) pass through `encoded`. Commits and history
+are the third: cherry-pick, revert and every reset mode (`commit_actions.rs`),
+the empty first commit (`guide/empty_commit.rs`), and a quick edit's guarded
+rebase (`quick_edit.rs`; the branch guard `rewrite`'s `same_branch` encodes
+passes through `encoded`). The working-tree edits beside them convert with
+them: undoing a reverted piece (`revert_piece.rs`), applying a patch file
+(`patches.rs`), untracking an ignored path (`core_seams/working_tree_edits.rs`),
+staging, unstaging and discarding from the changes list
+(`detail/changes/actions.rs`) and the diff header (`diff::whole_file_steps`),
+and the two-step rename with its tried move (`detail/file_metadata/flow.rs`).
+In each domain, tests next to the producers (`plans_argv_tests.rs`,
+`argv_tests.rs`) pin the argv they saved before they were converted, and check
+that every saved step reads back as the step it was built as.
+Branch, ref and worktree actions are the fourth: merging, fast-forwarding,
+cherry-picking and aborting (`src/repo/core_seams/branch_actions.rs`), the
+branch that keeps a detached HEAD's commits (`src/repo/detached`), the sidebar's
+tag, worktree and remote menus (`src/repo/sidebar/menu_plans.rs`), the reflog
+view's cherry-pick and stash apply, the tour's fixes (`src/repo/tour/plans.rs`),
+and the retries of a checkout blocked by files in the way. A retry builds its
+new steps typed and keeps the saved plan's other steps through `encoded`. In
+each domain, an argv test file (`plans_argv_tests.rs`, `argv_tests.rs`, ...)
+pins the argv its producers saved before they were converted. It also checks
 with `operations::read_back`, a test-only view of `Plan::decode`, that every
 saved step reads back as the step it was built as.
+Push, pull, tracking, issue start and the timeline are the fifth: the pushes and
+pulls of Push, Sync and the push banner (`src/repo/push/commands.rs`,
+`PullMode::steps`), starting work on an issue with its fetch as a `try_git` step
+(`src/repo/issue_work/link.rs`), a tracking change
+(`src/repo/tracking/plans.rs`), and the timeline's branch steps and jumps
+(`src/repo/timeline/plans.rs`, `snapshot::restore_steps`, with their checks as
+`expect_symref` and `expect_ref_at`). The git layer cannot see `OperationPlan`,
+so `git::repository_tools::tracking` hands back only the JSON requests
+(`View::requests`), and the repo side wraps each in a `tracking_apply` step. In
+each domain, an argv test file (`plans_argv_tests.rs`, `commands_argv_tests.rs`,
+...) pins the argv its producers saved before they were converted. It also
+checks with `operations::read_back`, a test-only view of `Plan::decode`, that
+every saved step reads back as the step it was built as.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their
