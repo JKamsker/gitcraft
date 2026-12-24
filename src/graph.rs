@@ -136,101 +136,6 @@ fn free_lane(lanes: &mut Vec<Option<&str>>) -> usize {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn c(hash: &str, parents: &[&str]) -> Commit {
-        Commit {
-            hash: hash.into(),
-            parents: parents.iter().map(|p| (*p).to_owned()).collect(),
-            author: String::new(),
-            date: String::new(),
-            summary: String::new(),
-            refs: Vec::new(),
-            ..Commit::default()
-        }
-    }
-
-    #[test]
-    fn linear_history_uses_one_lane() {
-        let g = layout(&[c("c", &["b"]), c("b", &["a"]), c("a", &[])]);
-        assert_eq!(g.width, 1);
-        assert!(g.rows.iter().all(|r| r.col == 0));
-    }
-
-    #[test]
-    fn merge_and_branch() {
-        // m merges f into b; f and b both come from a.
-        let g = layout(&[
-            c("m", &["b", "f"]),
-            c("f", &["a"]),
-            c("b", &["a"]),
-            c("a", &[]),
-        ]);
-        assert_eq!(g.width, 2);
-        assert_eq!(&*g.rows[0].outgoing, &[0, 1]);
-        assert_eq!(g.rows[1].col, 1);
-        assert_eq!(&*g.rows[1].through, &[0]);
-        assert_eq!(g.rows[2].col, 0);
-        assert_eq!(&*g.rows[2].outgoing, &[0]);
-        // Both lanes wait for `a` and meet at its dot, in the leftmost lane.
-        assert_eq!(&*g.rows[3].incoming, &[0, 1]);
-        assert_eq!(g.rows[3].col, 0);
-    }
-
-    /// Read with `--first-parent`, a merge's second parent is never listed: no lane waits for
-    /// it, so the graph stays one lane wide and nothing runs past the last commit.
-    #[test]
-    fn first_parent_history_opens_no_lane_for_merged_parents() {
-        let commits = [c("m2", &["m1", "f2"]), c("m1", &["a", "f1"]), c("a", &[])];
-        let g = layout_with(&commits, true);
-        assert_eq!(g.width, 1);
-        assert!(g.rows.iter().all(|r| r.col == 0 && r.through.is_empty()));
-        assert_eq!(&*g.rows[0].outgoing, &[0]);
-        assert!(g.rows[2].outgoing.is_empty());
-        // Laid out with every parent, the same rows would leave lanes waiting for good.
-        assert!(layout(&commits).width > 1);
-    }
-
-    #[test]
-    fn lane_names_follow_first_parent_runs_without_leaking_into_reused_columns() {
-        let g = layout(&[
-            c("merge", &["main", "feature"]),
-            c("feature", &["base"]),
-            c("main", &["base"]),
-            c("base", &[]),
-            c("unrelated", &[]),
-        ]);
-        assert_eq!(g.rows[0].origin, g.rows[2].origin);
-        assert_eq!(g.rows[2].origin, g.rows[3].origin);
-        assert_ne!(g.rows[1].origin, g.rows[0].origin);
-        assert_eq!(g.rows[4].col, g.rows[0].col);
-        assert_ne!(g.rows[4].origin, g.rows[0].origin);
-    }
-
-    #[test]
-    fn a_branch_shares_unchanged_bypass_lanes() {
-        let g = layout(&[
-            c("merge", &["c", "side"]),
-            c("c", &["b"]),
-            c("b", &["a"]),
-            c("a", &["root"]),
-            c("side", &["root"]),
-            c("root", &[]),
-        ]);
-        for i in 1..=3 {
-            assert_eq!(g.rows[i].col, 0);
-            assert_eq!(&*g.rows[i].through, &[1]);
-            assert!(Arc::ptr_eq(&g.rows[1].through, &g.rows[i].through));
-        }
-        assert_eq!(&*g.rows[4].through, &[0]);
-        assert!(!Arc::ptr_eq(&g.rows[3].through, &g.rows[4].through));
-        assert!(g.rows[5].through.is_empty());
-        assert_eq!(&*g.rows[5].incoming, &[0, 1]);
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct LaneHint {
     pub band: usize,
@@ -384,5 +289,100 @@ fn band_lane(lanes: &mut Vec<Option<&str>>, bands: &mut Vec<usize>, band: usize)
         lanes.push(None);
         bands.push(band);
         lanes.len() - 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(hash: &str, parents: &[&str]) -> Commit {
+        Commit {
+            hash: hash.into(),
+            parents: parents.iter().map(|p| (*p).to_owned()).collect(),
+            author: String::new(),
+            date: String::new(),
+            summary: String::new(),
+            refs: Vec::new(),
+            ..Commit::default()
+        }
+    }
+
+    #[test]
+    fn linear_history_uses_one_lane() {
+        let g = layout(&[c("c", &["b"]), c("b", &["a"]), c("a", &[])]);
+        assert_eq!(g.width, 1);
+        assert!(g.rows.iter().all(|r| r.col == 0));
+    }
+
+    #[test]
+    fn merge_and_branch() {
+        // m merges f into b; f and b both come from a.
+        let g = layout(&[
+            c("m", &["b", "f"]),
+            c("f", &["a"]),
+            c("b", &["a"]),
+            c("a", &[]),
+        ]);
+        assert_eq!(g.width, 2);
+        assert_eq!(&*g.rows[0].outgoing, &[0, 1]);
+        assert_eq!(g.rows[1].col, 1);
+        assert_eq!(&*g.rows[1].through, &[0]);
+        assert_eq!(g.rows[2].col, 0);
+        assert_eq!(&*g.rows[2].outgoing, &[0]);
+        // Both lanes wait for `a` and meet at its dot, in the leftmost lane.
+        assert_eq!(&*g.rows[3].incoming, &[0, 1]);
+        assert_eq!(g.rows[3].col, 0);
+    }
+
+    /// Read with `--first-parent`, a merge's second parent is never listed: no lane waits for
+    /// it, so the graph stays one lane wide and nothing runs past the last commit.
+    #[test]
+    fn first_parent_history_opens_no_lane_for_merged_parents() {
+        let commits = [c("m2", &["m1", "f2"]), c("m1", &["a", "f1"]), c("a", &[])];
+        let g = layout_with(&commits, true);
+        assert_eq!(g.width, 1);
+        assert!(g.rows.iter().all(|r| r.col == 0 && r.through.is_empty()));
+        assert_eq!(&*g.rows[0].outgoing, &[0]);
+        assert!(g.rows[2].outgoing.is_empty());
+        // Laid out with every parent, the same rows would leave lanes waiting for good.
+        assert!(layout(&commits).width > 1);
+    }
+
+    #[test]
+    fn lane_names_follow_first_parent_runs_without_leaking_into_reused_columns() {
+        let g = layout(&[
+            c("merge", &["main", "feature"]),
+            c("feature", &["base"]),
+            c("main", &["base"]),
+            c("base", &[]),
+            c("unrelated", &[]),
+        ]);
+        assert_eq!(g.rows[0].origin, g.rows[2].origin);
+        assert_eq!(g.rows[2].origin, g.rows[3].origin);
+        assert_ne!(g.rows[1].origin, g.rows[0].origin);
+        assert_eq!(g.rows[4].col, g.rows[0].col);
+        assert_ne!(g.rows[4].origin, g.rows[0].origin);
+    }
+
+    #[test]
+    fn a_branch_shares_unchanged_bypass_lanes() {
+        let g = layout(&[
+            c("merge", &["c", "side"]),
+            c("c", &["b"]),
+            c("b", &["a"]),
+            c("a", &["root"]),
+            c("side", &["root"]),
+            c("root", &[]),
+        ]);
+        for i in 1..=3 {
+            assert_eq!(g.rows[i].col, 0);
+            assert_eq!(&*g.rows[i].through, &[1]);
+            assert!(Arc::ptr_eq(&g.rows[1].through, &g.rows[i].through));
+        }
+        assert_eq!(&*g.rows[4].through, &[0]);
+        assert!(!Arc::ptr_eq(&g.rows[3].through, &g.rows[4].through));
+        assert!(g.rows[5].through.is_empty());
+        assert_eq!(&*g.rows[5].incoming, &[0, 1]);
     }
 }
