@@ -314,6 +314,11 @@ pub(crate) fn show(
             {
                 p.rect_filled(rect, 0.0, t.row_selected);
             }
+            let x = rect.left() + NUM_W + 10.0;
+            let spans = data.spans.as_ref().and_then(|s| s.get(i));
+            let galley = line_galley(ui, spans, line, &font, t.text);
+            // Before the menu, which is as wide as the name it opens with.
+            note_right_click(ui, &resp, i + 1, x, &galley, line);
             if let Some(picked) = pick {
                 lines_menu(&resp, data, picked, history, &mut asked, &mut links);
             }
@@ -327,10 +332,6 @@ pub(crate) fn show(
                 theme::mono(11.0),
                 t.text_faint,
             );
-            let x = gutter.right() + 10.0;
-            let spans = data.spans.as_ref().and_then(|s| s.get(i));
-            let galley = line_galley(ui, spans, line, &font, t.text);
-            note_right_click(ui, &resp, i + 1, x, &galley, line);
             find::paint_line(&p, (x, mid, LINE_H), galley, found.marks(i), &t);
         }
     });

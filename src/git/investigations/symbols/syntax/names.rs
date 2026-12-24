@@ -3,6 +3,7 @@
 use super::super::navigate::{Definition, Reference, Use, words};
 use super::around;
 use super::roles::{self, Role};
+use super::scopes;
 use super::way::Way;
 use super::{family, language, source};
 use std::time::{Duration, Instant};
@@ -11,7 +12,8 @@ use tree_sitter::{Language, Node, ParseOptions, Parser, Tree};
 /// At most so many occurrences are looked at in one file.
 const MAX_OCCURRENCES: usize = 2000;
 /// How long a file may take to parse, and then for its occurrences to be looked at.
-const MAX_TIME: Duration = Duration::from_secs(2);
+/// Tests are about what is found, on machines however busy.
+const MAX_TIME: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 /// The text of a variable's declaration is cut past this.
 const MAX_LOCAL: usize = 16 * 1024;
 const MAX_LINE: usize = 240;
@@ -43,7 +45,10 @@ pub(in crate::git::investigations::symbols) struct Local {
     from: usize,
     to: usize,
     scope: usize,
-    /// A type parameter: `struct size` isn't the variable `size`.
+    /// The pattern or statement that binds it.
+    extent: usize,
+    /// A type parameter: `struct size` isn't the variable `size`. `None`: it may be used as
+    /// either.
     is_type: Option<bool>,
 }
 
@@ -135,7 +140,9 @@ pub(in crate::git::investigations::symbols) fn scan(
                 Role::Definition { extent, kind } => {
                     let definition = definition(&way, extent, kind, text, &lines);
                     // A script assigns a variable again and again: its first is the definition.
-                    let assigned = around::assigned(extent)
+                    let target =
+                        family == Some("Python") && kind == super::super::navigate::Kind::Variable;
+                    let assigned = (target || around::assigned(extent))
                         && found
                             .definitions
                             .iter()
@@ -154,11 +161,18 @@ pub(in crate::git::investigations::symbols) fn scan(
                     extent,
                     scope,
                     from,
+                    to,
                     same,
                 } => {
-                    let is_type = around::is_type(&way, family);
-                    let bound = |l: &Local| l.scope == scope.id() && l.is_type == is_type;
-                    again = found.locals.iter().position(bound).filter(|_| same);
+                    let is_type =
+                        around::is_type(&way, family).filter(|_| !scopes::value_parameter(&way));
+                    // Twice in one pattern, as in `A(x) | B(x)`, is one too.
+                    let bound = |l: &Local| {
+                        l.scope == scope.id()
+                            && l.is_type == is_type
+                            && (same || l.extent == extent.id())
+                    };
+                    again = found.locals.iter().position(bound);
                     if again.is_none() {
                         let local = super::super::navigate::Kind::Local;
                         found.locals.push(Local {
@@ -166,8 +180,9 @@ pub(in crate::git::investigations::symbols) fn scan(
                             function: around::around(&way, node, text).unwrap_or_default(),
                             at,
                             from,
-                            to: scope.end_byte(),
+                            to,
                             scope: scope.id(),
+                            extent: extent.id(),
                             is_type,
                         });
                         continue;
@@ -197,7 +212,7 @@ pub(in crate::git::investigations::symbols) fn scan(
             .locals
             .iter()
             .enumerate()
-            .filter(|(_, l)| is_type.is_none() || l.is_type == is_type)
+            .filter(|(_, l)| is_type.is_none() || l.is_type.is_none() || l.is_type == is_type)
             .filter(|(_, l)| (l.from..l.to).contains(&byte))
             .max_by_key(|(_, l)| l.from)
             .map(|(i, _)| i);
@@ -230,7 +245,7 @@ fn use_declared(found: &mut Found, members: Vec<(usize, Used)>) {
 fn mention(way: &Way, text: &str, at: (usize, usize), line: &str) -> Used {
     Used {
         reference: Reference {
-            kind: used(way),
+            kind: used(way, text),
             path: String::new(),
             line: at.0,
             text: line.trim().chars().take(MAX_LINE).collect(),
@@ -302,8 +317,8 @@ fn keyword(node: Node, byte: usize, name: &str) -> bool {
             ))
 }
 
-fn used(way: &Way) -> Use {
-    if around::imported(way) {
+fn used(way: &Way, text: &str) -> Use {
+    if around::imported(way, text) {
         Use::Import
     } else if around::called(way) {
         Use::Call

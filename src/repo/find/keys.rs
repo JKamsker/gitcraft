@@ -60,9 +60,10 @@ impl RepoTab {
     /// The palette and key command search the same visible lines, or the commit graph.
     pub(in crate::repo) fn focus_search(&mut self, ctx: &egui::Context) {
         let panel = crate::repo::popout::Panel::Diff;
+        let popped = crate::repo::popout::viewport_id(&self.path, panel);
         if self.find_in().is_some()
-            && (self.main_keys(ctx, panel)
-                || ctx.viewport_id() == crate::repo::popout::viewport_id(&self.path, panel))
+            && (self.main_keys(ctx, panel) && !self.symbol_page_shown()
+                || ctx.viewport_id() == popped)
         {
             self.find.show();
         } else {

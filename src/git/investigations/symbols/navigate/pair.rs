@@ -36,33 +36,42 @@ pub(super) fn pairs(
         in_file.entry(&d.path).or_default().push(d);
     }
     let free = |d: &&Definition| !taken.contains(&(d.path.as_str(), d.qualified.as_str()));
-    ours.iter()
-        .map(|own| {
-            let path = there(own.path.as_str());
-            let mut candidates = named
-                .get(own.qualified.as_str())
-                .cloned()
-                .unwrap_or_default();
-            candidates.retain(|d| alike(d.kind, own.kind));
-            // In the same file; else moved to another one; else in the same file under another
-            // type or module, whose name changed.
-            if candidates.iter().any(|d| d.path == path) {
-                candidates.retain(|d| d.path == path);
-            } else {
-                candidates.retain(free);
-            }
-            if candidates.is_empty() {
-                candidates = in_file.get(path).cloned().unwrap_or_default();
-                candidates.retain(|d| alike(d.kind, own.kind) && free(d));
-            }
-            choose(own, ours, &candidates)
-        })
-        .collect()
+    // Those that only their text or their order tells apart: overloads, `cfg` twins, and the
+    // methods of several traits.
+    let mut twins: HashMap<(&str, &str, u8), Vec<usize>> = HashMap::new();
+    for (i, own) in ours.iter().enumerate() {
+        let key = (own.path.as_str(), own.qualified.as_str(), class(own.kind));
+        twins.entry(key).or_default().push(i);
+    }
+    let mut pairs = vec![Pair::Missing; ours.len()];
+    for ((path, qualified, class_of), twins) in twins {
+        let path = there(path);
+        let alike = |d: &&Definition| class(d.kind) == class_of;
+        let mut candidates = named.get(qualified).cloned().unwrap_or_default();
+        candidates.retain(alike);
+        // In the same file; else moved to another one; else in the same file under another
+        // type or module, whose name changed.
+        if candidates.iter().any(|d| d.path == path) {
+            candidates.retain(|d| d.path == path);
+        } else {
+            candidates.retain(free);
+        }
+        if candidates.is_empty() {
+            candidates = in_file.get(path).cloned().unwrap_or_default();
+            candidates.retain(|d| alike(d) && free(d));
+        }
+        let own: Vec<_> = twins.iter().map(|i| &ours[*i]).collect();
+        for (i, pair) in twins.into_iter().zip(choose(&own, &candidates)) {
+            pairs[i] = pair;
+        }
+    }
+    pairs
 }
 
-/// A function may lose its body or a variable become a constant and still be the same thing.
-fn alike(a: Kind, b: Kind) -> bool {
-    let class = |k| match k {
+/// Of the same kind: a function may lose its body or a variable become a constant and still be
+/// the same thing.
+fn class(kind: Kind) -> u8 {
+    match kind {
         Kind::Function | Kind::Declaration => 0,
         Kind::Type | Kind::Alias => 1,
         Kind::Constant | Kind::Variable => 2,
@@ -71,38 +80,33 @@ fn alike(a: Kind, b: Kind) -> bool {
         Kind::Module => 5,
         Kind::Macro => 6,
         Kind::Local => 7,
-    };
-    class(a) == class(b)
+    }
 }
 
-fn choose(own: &Definition, ours: &[Definition], candidates: &[&Definition]) -> Pair {
-    let paired = |d: &Definition| {
-        if d.body == own.body {
-            Pair::Same(d.clone())
-        } else {
-            Pair::Changed(d.clone())
-        }
-    };
-    match candidates {
-        [] => Pair::Missing,
-        [only] => paired(only),
-        // Overloads and `cfg` twins: the one with the same text, else by their order when none
-        // was added or removed.
-        several => {
-            if let Some(same) = several.iter().find(|d| d.body == own.body) {
-                return Pair::Same((*same).clone());
-            }
-            let twins: Vec<&Definition> = ours
-                .iter()
-                .filter(|o| {
-                    o.path == own.path && o.qualified == own.qualified && alike(o.kind, own.kind)
-                })
-                .collect();
-            let one_file = several.iter().all(|d| d.path == several[0].path);
-            match twins.iter().position(|o| o.line == own.line) {
-                Some(i) if one_file && twins.len() == several.len() => paired(several[i]),
-                _ => Pair::Ambiguous(several.len()),
-            }
-        }
+/// Each of the `twins` among the `candidates`: the one with the same text, else by their order
+/// when as many of both are left, for then none was added or removed.
+fn choose(twins: &[&Definition], candidates: &[&Definition]) -> Vec<Pair> {
+    let mut same: HashMap<&str, &Definition> = HashMap::new();
+    for d in candidates {
+        same.entry(&d.body).or_insert(d);
     }
+    let ours: HashSet<&str> = twins.iter().map(|own| own.body.as_str()).collect();
+    let mut left = candidates.to_vec();
+    left.retain(|d| !ours.contains(d.body.as_str()));
+    let unmatched = twins
+        .iter()
+        .filter(|own| !same.contains_key(own.body.as_str()));
+    let in_order = unmatched.count() == left.len() && left.iter().all(|d| d.path == left[0].path);
+    let mut next = left.iter();
+    twins
+        .iter()
+        .map(|own| match same.get(own.body.as_str()) {
+            Some(d) => Pair::Same((*d).clone()),
+            None if left.is_empty() => Pair::Missing,
+            None if in_order => next
+                .next()
+                .map_or(Pair::Missing, |d| Pair::Changed((*d).clone())),
+            None => Pair::Ambiguous(left.len()),
+        })
+        .collect()
 }

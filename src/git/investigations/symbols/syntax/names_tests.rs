@@ -280,3 +280,118 @@ int main() { io::File f; return f.read() + io::read<int>(1); }
     );
     Ok(())
 }
+
+/// (kind of use, inside) of the uses, by line.
+fn insides(found: &Found) -> Vec<(Use, &str)> {
+    let uses = found.uses.iter();
+    uses.map(|u| {
+        (
+            u.reference.kind,
+            u.reference.inside.as_deref().unwrap_or(""),
+        )
+    })
+    .collect()
+}
+
+#[test]
+fn calls_are_calls_however_they_are_written() -> Outcome {
+    for (path, text, count) in [
+        (
+            "a.go",
+            "package a\nfunc main() { run[int](1); a.run[p.T](2); run[int, string](1) }\n",
+            3,
+        ),
+        (
+            "a.ts",
+            "function main() { this.run!(1); (this.run)(2); run<number>(3); }\n",
+            3,
+        ),
+        (
+            "a.rs",
+            "fn main() { (self.run)(1); log!(run(1), run!(2), run![3]); run::<u8>(4); }\n",
+            5,
+        ),
+    ] {
+        let found = scanned(path, text, "run")?;
+        assert_eq!(insides(&found), vec![(Use::Call, "main"); count], "{path}");
+    }
+    // A type converted to is none.
+    let text = "package a\nfunc main() { run(1); []run{}; var a run }\n";
+    let found = scanned("a.go", text, "run")?;
+    let calls = |u: &&(Use, &str)| u.0 == Use::Call;
+    assert_eq!(insides(&found).iter().filter(calls).count(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_use_names_the_function_it_is_in() -> Outcome {
+    for (path, text, inside) in [
+        ("a.cpp", "A& A::go(int v) { run(v); }\n", "A::go"),
+        ("b.cpp", "struct A { A& go() { run(1); } };\n", "A::go"),
+        ("c.c", "int (go)(int v) { run(v); }\n", "go"),
+        (
+            "a.js",
+            "module.exports = class A { go() { run(1); } };\n",
+            "A::go",
+        ),
+        ("b.js", "class A { go = () => run(1); }\n", "A::go"),
+        ("c.ts", "class A { go = () => run(1); }\n", "A::go"),
+        ("d.js", "exports.go = function () { run(1); };\n", "go"),
+        (
+            "e.js",
+            "A.prototype.go = function () { run(1); };\n",
+            "A::go",
+        ),
+    ] {
+        let found = scanned(path, text, "run")?;
+        assert_eq!(insides(&found), [(Use::Call, inside)], "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn definitions_in_less_usual_shapes_are_found() -> Outcome {
+    for (path, text, name, wanted) in [
+        ("a.py", "type Row = int\n", "Row", (Kind::Alias, "Row", 1)),
+        (
+            "b.py",
+            "for row in rows:\n    pass\nfor row in more:\n    pass\n",
+            "row",
+            (Kind::Variable, "row", 1),
+        ),
+        (
+            "c.py",
+            "with open(a) as (row, b):\n    pass\n",
+            "row",
+            (Kind::Variable, "row", 1),
+        ),
+        (
+            "a.cpp",
+            "template <> void go<int>(int a) {}\n",
+            "go",
+            (Kind::Function, "go", 1),
+        ),
+        (
+            "a.c",
+            "int (go)(int a) { return a; }\n",
+            "go",
+            (Kind::Function, "go", 1),
+        ),
+        (
+            "a.js",
+            "module.exports = class A { go() {} };\n",
+            "go",
+            (Kind::Function, "A::go", 1),
+        ),
+    ] {
+        let found = scanned(path, text, name)?;
+        assert_eq!(defined(&found), [wanted], "{path}");
+    }
+    // What CommonJS brings in is defined where it is from.
+    let text = "const { go } = require('./a');\nconst b = require('./b').go;\ngo();\n";
+    let found = scanned("a.js", text, "go")?;
+    assert!(found.definitions.is_empty(), "{:?}", found.definitions);
+    let kinds: Vec<_> = insides(&found).iter().map(|u| u.0).collect();
+    assert_eq!(kinds, [Use::Import, Use::Other, Use::Call]);
+    Ok(())
+}

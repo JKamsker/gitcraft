@@ -25,7 +25,10 @@ impl RepoTab {
             && !self.keys_blocked
             && !crate::a11y::keyboard_taken(ctx);
         // Ctrl+F, Esc and the steps of the find bar, when a diff, file or blame is shown.
-        self.find_keys(ctx, free_keys);
+        // The page of a followed name is over them, with keys of its own.
+        if !self.symbol_page_shown() {
+            self.find_keys(ctx, free_keys);
+        }
         if free_keys {
             let commands = keymap::pressed(ctx, keymap::Scope::Repository);
             // While a commit's message is being edited, Ctrl+Enter saves it (the editor takes
@@ -59,8 +62,7 @@ impl RepoTab {
             ));
             return true;
         }
-        let symbols =
-            self.conflict.is_none() && self.rebase.is_none() && self.symbols.navigation.is_open();
+        let symbols = self.symbol_page_shown();
         if symbols {
             acts.push(Action::Symbols(
                 crate::repo::symbol_biography::navigate::SymbolAct::Close,

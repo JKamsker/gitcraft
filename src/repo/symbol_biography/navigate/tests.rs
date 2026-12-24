@@ -1,5 +1,7 @@
 //! The page and its menu entries, headless: a name right-clicked in a real diff is followed at
 //! the commit of the side it is on, and the answer is read, compared and opened.
+mod places;
+
 use super::*;
 use crate::git::investigations::dossier::Seed;
 use crate::git::investigations::symbols::navigate::Pair;
@@ -42,6 +44,8 @@ fn harness(tab: RepoTab) -> Harness<'static, State> {
                         state.tab.symbol_biography_view(ui, &mut acts);
                     } else if state.tab.diff.is_some() {
                         state.tab.diff_view(ui, &mut acts);
+                    } else if state.tab.file_view.is_some() {
+                        state.tab.file_view(ui, &mut acts);
                     }
                 });
                 for act in acts {
@@ -212,24 +216,7 @@ fn a_name_right_clicked_in_a_diff_is_followed_on_its_side() -> Outcome {
     ];
     for (line, old) in sides {
         // On the `t` of `total`.
-        let pos = position(&harness, line, 8).ok_or("the line isn't painted")?;
-        harness.event(Event::PointerMoved(pos));
-        harness.step();
-        for pressed in [true, false] {
-            harness.event(Event::PointerButton {
-                pos,
-                button: PointerButton::Secondary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-            harness.step();
-        }
-        harness.run_steps(3);
-        harness.get_by_label("Go to definition of “total”").click();
-        harness.run_steps(2);
-        settle(&mut harness)?;
-        let page = &harness.state().tab.symbols.navigation;
-        let ask = page.ask.clone().ok_or("nothing asked")?;
+        let ask = follow(&mut harness, line, 8, 0)?;
         assert_eq!((ask.old, ask.at), (old, Some((1, 0))));
         let (own, other) = if old {
             (&before, &after)
@@ -251,8 +238,41 @@ fn a_name_right_clicked_in_a_diff_is_followed_on_its_side() -> Outcome {
     Ok(())
 }
 
-/// Where character `at` of the line of code `text` is painted.
-fn position(harness: &Harness<'_, State>, text: &str, at: usize) -> Option<egui::Pos2> {
+/// Right-clicks at `pos`.
+fn right_click(harness: &mut Harness<'_, State>, pos: egui::Pos2) {
+    harness.event(Event::PointerMoved(pos));
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(3);
+}
+
+/// Follows `total` at character `at` of the `nth` line painted that reads `line`; what the
+/// page then asked.
+fn follow(
+    harness: &mut Harness<'_, State>,
+    line: &str,
+    at: usize,
+    nth: usize,
+) -> Result<Ask, Box<dyn std::error::Error>> {
+    let pos = position(harness, line, at, nth).ok_or("the line isn't painted")?;
+    right_click(harness, pos);
+    harness.get_by_label("Go to definition of “total”").click();
+    harness.run_steps(2);
+    settle(harness)?;
+    let page = &harness.state().tab.symbols.navigation;
+    Ok(page.ask.clone().ok_or("nothing asked")?)
+}
+
+/// Where character `at` of the line of code `text` is painted, the `nth` time from the left.
+fn position(harness: &Harness<'_, State>, text: &str, at: usize, nth: usize) -> Option<egui::Pos2> {
     fn visit(shape: &egui::Shape, text: &str, at: usize) -> Option<egui::Pos2> {
         match shape {
             egui::Shape::Text(t) if t.galley.text() == text => {
@@ -264,7 +284,12 @@ fn position(harness: &Harness<'_, State>, text: &str, at: usize) -> Option<egui:
         }
     }
     let shapes = &harness.output().shapes;
-    shapes.iter().find_map(|s| visit(&s.shape, text, at))
+    let mut found: Vec<_> = shapes
+        .iter()
+        .filter_map(|s| visit(&s.shape, text, at))
+        .collect();
+    found.sort_by(|a, b| a.x.total_cmp(&b.x));
+    found.get(nth).copied()
 }
 
 #[test]
@@ -325,35 +350,37 @@ fn the_character_clicked_picks_the_name_around_it() {
     assert_eq!(name_at("a.rs", line, 11), None);
 }
 
+/// Whether Escape asks to close the page.
+fn closes(tab: &mut RepoTab, ctx: &egui::Context) -> bool {
+    let mut acts = Vec::new();
+    let input = egui::RawInput {
+        events: vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    ctx.run_ui(input, |ui| tab.shortcuts(ui.ctx(), &mut acts))
+        .textures_delta
+        .clear();
+    acts.iter()
+        .any(|act| matches!(act, Action::Symbols(SymbolAct::Close)))
+}
+
 #[test]
 fn escape_closes_the_page_only_while_it_is_shown() -> Outcome {
     let repo = TestRepo::new("symbol escape")?;
     change(&repo)?;
     let mut tab = tab(&repo);
     let ctx = egui::Context::default();
-    let escape = |tab: &mut RepoTab| {
-        let mut acts = Vec::new();
-        let input = egui::RawInput {
-            events: vec![Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            }],
-            ..Default::default()
-        };
-        ctx.run_ui(input, |ui| tab.shortcuts(ui.ctx(), &mut acts))
-            .textures_delta
-            .clear();
-        acts.iter()
-            .any(|act| matches!(act, Action::Symbols(SymbolAct::Close)))
-    };
-    assert!(!escape(&mut tab));
+    assert!(!closes(&mut tab, &ctx));
     tab.symbol_act(SymbolAct::Open, &egui::Context::default());
-    assert!(tab.symbols.open && escape(&mut tab));
+    assert!(tab.symbols.open && closes(&mut tab, &ctx));
     tab.symbol_act(SymbolAct::Close, &egui::Context::default());
-    assert!(!tab.symbols.open && !escape(&mut tab));
+    assert!(!tab.symbols.open && !closes(&mut tab, &ctx));
     Ok(())
 }
 

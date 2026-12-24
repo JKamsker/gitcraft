@@ -209,10 +209,23 @@ fn what_could_not_be_analysed_is_said() -> Outcome {
             (".gitattributes", "made.rs -diff\n"),
             ("made.rs", "fn wanted() {}\n"),
             ("a.java", "class A { void wanted() {} }\n"),
+            // A picture is not looked into.
+            ("wanted.PNG", "wanted\n"),
         ],
     )?;
-    let answer = find(&repo.0, &ask("wanted", &rev, "ok.rs"), &|| true)?;
-    assert_eq!(answer.limits.unread, [("big.rs".into(), Why::TooBig)]);
+    let odd = "// \u{e9}\nfn wanted() {}\n".chars().map(|c| c as u8);
+    std::fs::write(repo.0.join("latin.rs"), odd.collect::<Vec<u8>>())?;
+    repo.git(&["add", "-A"])?;
+    let rev_of_all = repo.commit("me@test.invalid", 1_700_000_001)?;
+    assert_ne!(rev, rev_of_all);
+    let answer = find(&repo.0, &ask("wanted", &rev_of_all, "ok.rs"), &|| true)?;
+    assert_eq!(
+        answer.limits.unread,
+        [
+            ("big.rs".into(), Why::TooBig),
+            ("latin.rs".into(), Why::NotText)
+        ]
+    );
     assert_eq!(answer.limits.broken, ["broken.rs"]);
     assert_eq!(answer.limits.other_language, [("a.java".into(), 1)]);
     assert!(answer.limits.partial());
@@ -222,6 +235,39 @@ fn what_could_not_be_analysed_is_said() -> Outcome {
     // A file of a language that isn't supported is refused, not searched as text.
     let error = find(&repo.0, &ask("wanted", &rev, "a.java"), &|| true);
     assert!(error.is_err_and(|e| e.contains("a.java") && e.contains(LANGUAGES)));
+    Ok(())
+}
+
+/// Too many uses of a name, in one file and in all.
+#[test]
+fn references_past_those_kept_are_counted() -> Outcome {
+    let repo = Repo::new()?;
+    let many = "go();\n".repeat(search::MAX_REFERENCES + 10);
+    let some = "go();\n".repeat(5);
+    let rev = save(&repo, &[("a.js", &many), ("b.js", &some)])?;
+    let answer = find(&repo.0, &ask("go", &rev, "a.js"), &|| true)?;
+    assert_eq!(answer.references.len(), search::MAX_REFERENCES);
+    assert_eq!((answer.limits.unseen, answer.limits.cut), (10, 5));
+    assert!(answer.limits.partial());
+    Ok(())
+}
+
+/// A branch named as a commit's id, which git warns of, and a name git can't be asked for.
+#[test]
+fn odd_names_of_branches_and_files_are_no_dead_end() -> Outcome {
+    let repo = Repo::new()?;
+    save(&repo, &[("a.rs", "fn wanted() {}\n")])?;
+    // Not as a file on disk, which Windows and macOS refuse.
+    let blob = repo.git(&["rev-parse", "HEAD:a.rs"])?;
+    let entry = format!("100644,{},line\nbreak.rs", blob.trim());
+    // Nor does git for Windows take it unasked.
+    let any = "core.protectNTFS=false";
+    repo.git(&["-c", any, "update-index", "--add", "--cacheinfo", &entry])?;
+    let rev = repo.commit("me@test.invalid", 1_700_000_001)?;
+    repo.git(&["update-ref", &format!("refs/heads/{rev}"), "HEAD^"])?;
+    let answer = find(&repo.0, &ask("wanted", &rev, "a.rs"), &|| true)?;
+    assert_eq!((answer.rev, answer.definitions.len()), (rev, 1));
+    assert_eq!(answer.limits.unread, [("line\nbreak.rs".into(), Why::Path)]);
     Ok(())
 }
 
@@ -252,6 +298,31 @@ fn files_missing_from_a_partial_clone_are_named() -> Outcome {
     let answer = find(&clone.0, &ask("wanted", &rev, "b.rs"), &|| true)?;
     assert_eq!(answer.definitions.len(), 1);
     assert_eq!(answer.limits.unread, [missing("b.rs")]);
+    Ok(())
+}
+
+/// Without the trees of the other side, this side's answer stands.
+#[test]
+fn a_side_that_was_not_fetched_does_not_take_the_other_one_along() -> Outcome {
+    let origin = Repo::new()?;
+    let base = save(&origin, &[("a.rs", "fn wanted() {}\n")])?;
+    let head = save(&origin, &[("a.rs", "fn wanted() { 1; }\n")])?;
+    origin.git(&["config", "uploadpack.allowFilter", "true"])?;
+    let clone = Repo::new()?;
+    let from = format!("file://{}", origin.0.display());
+    clone.git(&["remote", "add", "origin", &from])?;
+    clone.git(&["fetch", "-q", "--filter=tree:0", "origin", "main"])?;
+    // As a checkout of it fetches them.
+    clone.git(&["cat-file", "-p", &format!("{head}:a.rs")])?;
+    let mut asked = ask("wanted", &head, "a.rs");
+    asked.other = Some((base.clone(), "a.rs".into()));
+    let answer = find(&clone.0, &asked, &|| true)?;
+    assert_eq!(answer.definitions.len(), 1);
+    let other = answer.other.ok_or("the other side")?;
+    assert_eq!((other.pairs, other.partial), (vec![Pair::Missing], true));
+    // Asked for itself, it says why there is nothing.
+    let error = find(&clone.0, &ask("wanted", &base, "a.rs"), &|| true);
+    assert!(error.is_err_and(|e| e.contains(&base[..8])));
     Ok(())
 }
 
@@ -297,7 +368,14 @@ fn overloads_are_paired_by_text_then_order_or_called_ambiguous() {
         ]
     );
     let more = [at(5, "one"), at(6, "two"), at(7, "three")];
-    assert_eq!(pair::pairs(&ours, &more, None)[1], Pair::Ambiguous(3));
+    assert_eq!(pair::pairs(&ours, &more, None)[1], Pair::Ambiguous(2));
+    // Two traits' methods have one name: the one added wasn't the other one before.
+    let own = [at(1, "from A"), at(2, "from B")];
+    let theirs = [at(1, "from A")];
+    assert_eq!(
+        pair::pairs(&own, &theirs, None),
+        [Pair::Same(theirs[0].clone()), Pair::Missing]
+    );
     // Another file's of the same name is that file's, not this new one before.
     let elsewhere = |path: &str| Definition {
         path: path.into(),

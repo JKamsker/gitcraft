@@ -15,6 +15,14 @@ pub(super) const BATCH: usize = 8 << 20;
 /// At most so many references are kept.
 pub(super) const MAX_REFERENCES: usize = 2000;
 
+/// Kinds of files that have no names of code but may be huge: `git grep` reads each file whole,
+/// several at once.
+const NO_TEXT: [&str; 30] = [
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "psd", "mp3", "wav", "ogg", "mp4", "mov", "webm",
+    "avi", "ttf", "otf", "woff", "woff2", "zip", "gz", "xz", "7z", "jar", "exe", "dll", "so", "a",
+    "bin", "onnx", "pdf",
+];
+
 type Parsed = Result<Arc<Found>, Why>;
 
 pub(super) struct Search<'a> {
@@ -87,7 +95,7 @@ impl<'a> Search<'a> {
         let mut limits = Limits::default();
         let mut files = Vec::new();
         let named = match partial::fetched(self.reader, rev)? {
-            Some(tree) => tree.named(self.reader, self.name, family, &mut limits)?,
+            Some(tree) => tree.named(self.reader, self.name, (family, near), &mut limits)?,
             None => self.grep(rev)?,
         };
         for (path, lines) in named {
@@ -143,27 +151,29 @@ impl<'a> Search<'a> {
 
     /// The files of the commit with the name as a word, and on how many lines.
     fn grep(&self, rev: &str) -> Result<Vec<(String, usize)>, String> {
-        let out = self.reader.run(
-            &[
-                "grep",
-                "--no-color",
-                "--no-recurse-submodules",
-                "--full-name",
-                // Also files that attributes say not to diff: they may define the name.
-                "--text",
-                "-F",
-                "-w",
-                "-c",
-                "-z",
-                "-e",
-                self.name,
-                rev,
-                "--",
-            ],
-            vec![],
-            &[0, 1],
-        )?;
-        // `<commit>:<path>\0<lines>\n`. A path that isn't UTF-8 can't be shown or asked for.
+        let kinds: Vec<_> = NO_TEXT
+            .iter()
+            .map(|kind| format!(":(exclude,icase)*.{kind}"))
+            .collect();
+        let mut args = vec![
+            "grep",
+            "--no-color",
+            "--no-recurse-submodules",
+            "--full-name",
+            // Also files that attributes say not to diff: they may define the name.
+            "--text",
+            "-F",
+            "-w",
+            "-c",
+            "-z",
+            "-e",
+            self.name,
+            rev,
+            "--",
+        ];
+        args.extend(kinds.iter().map(String::as_str));
+        let out = self.reader.run(&args, vec![], &[0, 1])?;
+        // `<commit>:<path>\0<lines>\n`
         let mut files = Vec::new();
         let mut rest = out.as_slice();
         while let Some(end) = rest.iter().position(|b| *b == 0) {
@@ -174,7 +184,8 @@ impl<'a> Search<'a> {
                 .ok()
                 .and_then(|n| n.parse().ok());
             rest = rest.get(line + 1..).unwrap_or_default();
-            if let (Ok(path), Some(lines)) = (std::str::from_utf8(path), lines)
+            let path = String::from_utf8_lossy(path);
+            if let Some(lines) = lines
                 && let Some(path) = path.strip_prefix(rev).and_then(|p| p.strip_prefix(':'))
             {
                 files.push((path.to_owned(), lines));
@@ -192,9 +203,10 @@ impl<'a> Search<'a> {
         beyond: &mut usize,
     ) -> Result<Vec<(String, Parsed)>, String> {
         let mut out = Vec::new();
-        // Asked for by line, so a path with a line break can't be.
-        let (asked, odd): (Vec<_>, Vec<_>) = files.iter().partition(|p| !p.contains('\n'));
-        out.extend(odd.into_iter().map(|p| (p.clone(), Err(Why::Missing))));
+        // Asked for by line, so a path with a line break can't be, nor one that isn't UTF-8.
+        let odd = |p: &&String| p.contains(['\n', char::REPLACEMENT_CHARACTER]);
+        let (odd, asked): (Vec<_>, Vec<_>) = files.iter().partition(odd);
+        out.extend(odd.into_iter().map(|p| (p.clone(), Err(Why::Path))));
         let input: String = asked.iter().map(|p| format!("{rev}:{p}\n")).collect();
         let sizes = self.reader.run(
             &[
@@ -295,7 +307,7 @@ impl<'a> Search<'a> {
 }
 
 /// Sorts the files nearest to `near` first.
-fn nearness(near: Option<&str>, path: &str) -> (std::cmp::Reverse<usize>, String) {
+pub(super) fn nearness(near: Option<&str>, path: &str) -> (std::cmp::Reverse<usize>, String) {
     let shared = near.map_or(0, |near| {
         near.split('/')
             .zip(path.split('/'))

@@ -8,6 +8,7 @@ symbol-nav-name = Name
 symbol-nav-find = Suchen
 symbol-nav-cancel = Abbrechen
 symbol-nav-inferred = Abgeleitet: Namen werden anhand der Syntax der Dateien dieses Commits verglichen, nicht von einem Compiler aufgelöst. Der Arbeitsbaum wird nicht gelesen.
+symbol-nav-covered = Zuerst den geöffneten Editor fertigstellen oder schließen
 symbol-nav-stopped = Die Suche wurde abgebrochen.
 
 # Das Kontextmenü von Codezeilen.
@@ -24,6 +25,7 @@ symbol-nav-unsupported = { $path }: In dieser Sprache kann Namen nicht gefolgt w
 symbol-nav-not-a-word = Gib einen einzelnen Namen ein, etwa read_header.
 symbol-nav-not-a-name = „{ $name }“ ist hier kein Name, sondern ein Wort der Sprache, ein Label oder eine Lifetime.
 symbol-nav-no-revision = In diesem Repository gibt es keinen Commit „{ $rev }“.
+symbol-nav-no-tree = Die Dateien von { $rev } sind nicht in diesem Klon.
 
 # Woher die Antwort stammt.
 symbol-nav-at = In { $rev }
@@ -64,6 +66,7 @@ symbol-nav-in-text = { $count ->
     }
 symbol-nav-too-big = über 1 MiB: nicht gelesen
 symbol-nav-not-text = kein UTF-8: nicht gelesen
+symbol-nav-odd-path = Pfad ist kein einfacher UTF-8-Text: nicht gelesen
 symbol-nav-missing-object = nicht in diesem Klon
 symbol-nav-not-parsed = Analyse dauerte zu lange
 symbol-nav-broken = Syntaxfehler: Etwas könnte fehlen
@@ -89,6 +92,8 @@ symbol-nav-kind-module = Modul
 symbol-nav-kind-macro = Makro
 symbol-nav-kind-local = Lokal
 symbol-nav-none = Keine Definition dieses Namens in diesem Commit gefunden: Er kann aus einer Bibliothek stammen oder auf eine nicht erkannte Weise entstehen.
+symbol-nav-none-in = Keine Definition dieses Namens in den { $language }-Dateien dieses Commits gefunden: Er kann aus einer Bibliothek stammen oder auf eine nicht erkannte Weise entstehen.
+symbol-nav-every-language = In allen Sprachen suchen
 symbol-nav-none-partial = Keine Definition gefunden, aber nicht jede Datei mit dem Namen konnte analysiert werden.
 symbol-nav-none-but = { $count ->
         [one] { $rev } enthält { $count } Definition davon.
@@ -100,7 +105,10 @@ symbol-nav-same = In { $rev } gleich.
 symbol-nav-changed = Lautet in { $rev } anders.
 symbol-nav-absent = In { $rev } nicht definiert.
 symbol-nav-absent-partial = In { $rev } nicht gefunden; dort konnte nicht jede Datei analysiert werden.
-symbol-nav-ambiguous = { $count } Definitionen in { $rev } könnten diese sein.
+symbol-nav-ambiguous = { $count ->
+        [one] { $count } Definition in { $rev } könnte diese sein.
+       *[other] { $count } Definitionen in { $rev } könnten diese sein.
+    }
 symbol-nav-was = Dort ist es { $name } in { $path }.
 symbol-nav-changes = Änderungen
 symbol-nav-text = Text

@@ -1,10 +1,15 @@
 //! The way down a syntax tree to one identifier.
+use std::collections::HashMap;
 use tree_sitter::{Node, Tree};
 
 /// The nodes from the root to the smallest one at a byte, each with the field it is of the one
 /// before. Asking a node itself for its parent or field walks through its siblings each time,
 /// which takes minutes for the names in a long table.
-pub(super) struct Way<'t>(Vec<(Node<'t>, Option<&'static str>)>);
+pub(super) struct Way<'t> {
+    nodes: Vec<(Node<'t>, Option<&'static str>)>,
+    /// Where each is in `nodes`, by its id: an expression may nest tens of thousands deep.
+    places: HashMap<usize, usize>,
+}
 
 impl<'t> Way<'t> {
     pub fn to(tree: &'t Tree, byte: usize) -> Self {
@@ -16,29 +21,31 @@ impl<'t> Way<'t> {
             }
             way.push((cursor.node(), cursor.field_name()));
         }
-        Self(way)
+        let place = |(i, (n, _)): (usize, &(Node, _))| (n.id(), i);
+        let places = way.iter().enumerate().map(place).collect();
+        Self { nodes: way, places }
     }
 
     pub fn end(&self) -> Node<'t> {
-        self.0[self.0.len() - 1].0
+        self.nodes[self.nodes.len() - 1].0
     }
 
     fn place(&self, node: Node) -> Option<usize> {
-        self.0.iter().rposition(|(n, _)| n.id() == node.id())
+        self.places.get(&node.id()).copied()
     }
 
     pub fn parent(&self, node: Node) -> Option<Node<'t>> {
-        Some(self.0[self.place(node)?.checked_sub(1)?].0)
+        Some(self.nodes[self.place(node)?.checked_sub(1)?].0)
     }
 
     /// The field of its parent that a node of the way is.
     pub fn field(&self, node: Node) -> Option<&'static str> {
-        self.0[self.place(node)?].1
+        self.nodes[self.place(node)?].1
     }
 
     /// What `node` is in, innermost first.
     pub fn above(&self, node: Node) -> impl Iterator<Item = Node<'t>> + '_ {
         let place = self.place(node).unwrap_or(0);
-        self.0[..place].iter().rev().map(|(n, _)| *n)
+        self.nodes[..place].iter().rev().map(|(n, _)| *n)
     }
 }

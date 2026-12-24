@@ -2,7 +2,9 @@
 use super::super::Navigation;
 use super::Wish;
 use crate::git::investigations::dossier::Seed;
-use crate::git::investigations::symbols::navigate::{Answer, Definition, Kind, Other, Pair};
+use crate::git::investigations::symbols::navigate::{
+    Answer, Ask, Definition, Kind, Other, Pair, language,
+};
 use crate::i18n::{message, text};
 use crate::repo::diff::line_diff::Edit;
 use crate::repo::short;
@@ -35,11 +37,23 @@ fn title(d: &Definition) -> String {
 pub(super) fn definitions(ui: &mut Ui, page: &Navigation, answer: &Answer, wishes: &mut Vec<Wish>) {
     let chosen = page.chosen.min(answer.definitions.len().saturating_sub(1));
     let Some(definition) = answer.definitions.get(chosen) else {
-        ui.label(text(if answer.limits.partial() {
-            "symbol-nav-none-partial"
-        } else {
-            "symbol-nav-none"
-        }));
+        let ask = page.ask.as_ref();
+        let language = ask.and_then(|ask| Some((ask, language(ask.path.as_deref()?)?)));
+        ui.label(match &language {
+            _ if answer.limits.partial() => text("symbol-nav-none-partial").to_owned(),
+            Some((_, name)) => message("symbol-nav-none-in", &[("language", (*name).into())]),
+            None => text("symbol-nav-none").to_owned(),
+        });
+        // A name typed may be another language's than the file the page was opened from.
+        if let Some((ask, _)) = language
+            && ui.button(text("symbol-nav-every-language")).clicked()
+        {
+            wishes.push(Wish::Find(Ask {
+                path: None,
+                at: None,
+                ..ask.clone()
+            }));
+        }
         if let Some(other) = answer.other.as_ref().filter(|o| o.definitions > 0) {
             ui.label(message(
                 "symbol-nav-none-but",
@@ -55,7 +69,7 @@ pub(super) fn definitions(ui: &mut Ui, page: &Navigation, answer: &Answer, wishe
         ui.label(text("symbol-nav-several"));
         let height = ui.spacing().interact_size.y;
         egui::ScrollArea::vertical()
-            .id_salt("symbol-nav-definitions")
+            .id_salt(("symbol-nav-definitions", page.searches))
             .max_height(height * 6.0)
             .show_rows(ui, height, answer.definitions.len(), |ui, range| {
                 for i in range {
@@ -81,11 +95,12 @@ pub(super) fn definitions(ui: &mut Ui, page: &Navigation, answer: &Answer, wishe
         counterpart(ui, page, other, pair, definition, wishes);
     }
     let old = page.ask.as_ref().is_some_and(|ask| ask.old);
+    let id = ("symbol-nav-body", page.searches, chosen, page.whole);
     match page.changes.get(chosen).filter(|_| changed && !page.whole) {
-        Some(change) => body(ui, change, definition.first, old),
+        Some(change) => body(ui, id, change, definition.first, old),
         None => {
             let own: Vec<_> = definition.body.lines().map(|l| (Edit::Same, l)).collect();
-            body(ui, &own, definition.first, old);
+            body(ui, id, &own, definition.first, old);
         }
     }
 }
@@ -154,7 +169,13 @@ fn counterpart(
 
 /// Lines of code, numbered from `first` in the version asked about: the `old` side of the
 /// changes or the new one. Lines only the other version has are not numbered.
-fn body(ui: &mut Ui, rows: &[(Edit, impl AsRef<str>)], first: usize, old: bool) {
+fn body(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    rows: &[(Edit, impl AsRef<str>)],
+    first: usize,
+    old: bool,
+) {
     let theirs = if old { Edit::Add } else { Edit::Del };
     let t = Tokens::get(ui.ctx());
     let mut number = first;
@@ -169,7 +190,7 @@ fn body(ui: &mut Ui, rows: &[(Edit, impl AsRef<str>)], first: usize, old: bool) 
         .collect();
     let height = ui.text_style_height(&egui::TextStyle::Monospace);
     egui::ScrollArea::both()
-        .id_salt("symbol-nav-body")
+        .id_salt(id)
         .auto_shrink(false)
         .show_rows(ui, height, rows.len(), |ui, range| {
             for i in range {

@@ -8,6 +8,7 @@ symbol-nav-name = Name
 symbol-nav-find = Find
 symbol-nav-cancel = Cancel
 symbol-nav-inferred = Inferred: names are matched by the syntax of this commit's files, not resolved by a compiler. The working tree is not read.
+symbol-nav-covered = Finish or close the editor that is open first
 symbol-nav-stopped = The search was stopped.
 
 # The right-click menu of lines of code.
@@ -24,6 +25,7 @@ symbol-nav-unsupported = { $path }: names can't be followed in this language. Su
 symbol-nav-not-a-word = Type one name, such as read_header.
 symbol-nav-not-a-name = “{ $name }” is not a name here: it is a word of the language, a label or a lifetime.
 symbol-nav-no-revision = There is no commit “{ $rev }” in this repository.
+symbol-nav-no-tree = The files of { $rev } are not in this clone.
 
 # Where the answer is from.
 symbol-nav-at = At { $rev }
@@ -64,6 +66,7 @@ symbol-nav-in-text = { $count ->
     }
 symbol-nav-too-big = over 1 MiB: not read
 symbol-nav-not-text = not UTF-8: not read
+symbol-nav-odd-path = its path isn't plain UTF-8 text: not read
 symbol-nav-missing-object = not in this clone
 symbol-nav-not-parsed = took too long to parse
 symbol-nav-broken = syntax errors: something may be missed
@@ -89,6 +92,8 @@ symbol-nav-kind-module = module
 symbol-nav-kind-macro = macro
 symbol-nav-kind-local = local
 symbol-nav-none = No definition of this name found in this commit: it may come from a library, or be made in a way that isn't recognised.
+symbol-nav-none-in = No definition of this name found in this commit's { $language } files: it may come from a library, or be made in a way that isn't recognised.
+symbol-nav-every-language = Search every language
 symbol-nav-none-partial = No definition found, but not every file with the name could be analysed.
 symbol-nav-none-but = { $count ->
         [one] { $rev } has { $count } definition of it.
@@ -100,7 +105,10 @@ symbol-nav-same = The same at { $rev }.
 symbol-nav-changed = Reads differently at { $rev }.
 symbol-nav-absent = Not defined at { $rev }.
 symbol-nav-absent-partial = Not found at { $rev }, where not every file could be analysed.
-symbol-nav-ambiguous = { $count } definitions at { $rev } could be this one.
+symbol-nav-ambiguous = { $count ->
+        [one] { $count } definition at { $rev } could be this one.
+       *[other] { $count } definitions at { $rev } could be this one.
+    }
 symbol-nav-was = There it is { $name } in { $path }.
 symbol-nav-changes = Changes
 symbol-nav-text = Text

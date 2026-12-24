@@ -232,6 +232,135 @@ fn a_header_of_cpp_is_not_read_as_c() -> Outcome {
     Ok(())
 }
 
+#[test]
+fn a_name_is_not_bound_yet_or_any_more() -> Outcome {
+    for (path, text, bound, elsewhere) in [
+        // The type and the default are of what is around the function.
+        (
+            "type.go",
+            "package a\nfunc f(x x) *x {\n return g(x)\n}",
+            vec![(2, vec![3])],
+            vec![2, 2],
+        ),
+        (
+            "default.py",
+            "def f(\n  x: x = x\n) -> x:\n  return x\n",
+            vec![(2, vec![4])],
+            vec![2, 2, 3],
+        ),
+        // What is gone through or looked at is the variable before.
+        (
+            "for.rs",
+            "fn f(x: A) {\n for x in x.iter() {\n  g(x) }\n x }",
+            vec![(1, vec![2, 4]), (2, vec![3])],
+            vec![],
+        ),
+        (
+            "for.go",
+            "package a\nfunc f(x A) {\n for _, x := range x.kids {\n  g(x) }\n}",
+            vec![(2, vec![3]), (3, vec![4])],
+            vec![],
+        ),
+        (
+            "type_switch.go",
+            "package a\nfunc f(x any) {\n switch x := x.(type) {\n case int: g(x) }\n}",
+            vec![(2, vec![3]), (3, vec![4])],
+            vec![],
+        ),
+        (
+            "for.cpp",
+            "void f(A x) {\n for (auto x : x.kids) {\n  g(x); }\n}",
+            vec![(1, vec![2]), (2, vec![3])],
+            vec![],
+        ),
+        // After the statement, or in its `else`, it is the one before again.
+        (
+            "else.rs",
+            "fn f(x: A) {\n if let Some(x) = x.up() {\n  g(x) } else {\n  h(x) }\n}",
+            vec![(1, vec![2, 4]), (2, vec![3])],
+            vec![],
+        ),
+        (
+            "catch.cpp",
+            "void f(A x) {\n try {} catch (E& x) {\n  g(x); }\n h(x);\n}",
+            vec![(1, vec![4]), (2, vec![3])],
+            vec![],
+        ),
+        (
+            "while.cpp",
+            "void f(A x) {\n while (auto x = g()) {\n  h(x); }\n h(x);\n}",
+            vec![(1, vec![4]), (2, vec![3])],
+            vec![],
+        ),
+        (
+            "default.js",
+            "function f(x) {\n switch (a) { default: const x = 1;\n  g(x); }\n return x;\n}",
+            vec![(1, vec![4]), (2, vec![3])],
+            vec![],
+        ),
+    ] {
+        let found = scanned(path, text, "x")?;
+        assert_eq!(locals(&found), bound, "{path}");
+        assert_eq!(free(&found), elsewhere, "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn one_variable_is_not_two() -> Outcome {
+    for (path, text, bound) in [
+        // Either side of `|` binds it.
+        (
+            "or.rs",
+            "fn f(k: K) {\n match k { K::A(x) |\n K::B(x) =>\n g(x) }\n}",
+            (2, vec![3, 4]),
+        ),
+        // Assigned, not declared.
+        (
+            "in.js",
+            "function f(o) {\n let x;\n for (x in o) {}\n return x;\n}",
+            (2, vec![3, 4]),
+        ),
+        (
+            "var.js",
+            "function f(o) {\n for (var x in o) {}\n return x;\n}",
+            (2, vec![3]),
+        ),
+        (
+            "tuple.py",
+            "def f(a):\n  with a as (x, y):\n    pass\n  return x\n",
+            (2, vec![4]),
+        ),
+    ] {
+        let found = scanned(path, text, "x")?;
+        assert_eq!(locals(&found), [bound], "{path}");
+        assert!(free(&found).is_empty(), "{path}");
+    }
+    // Parameters of a type, in every place that has them.
+    for (path, text, bound) in [
+        (
+            "size.rs",
+            "fn f<const N: usize>(\n a: [u8; N]) -> A<N> {\n N }",
+            (1, vec![2, 2, 3]),
+        ),
+        (
+            "size.cpp",
+            "template <int N>\nstruct A { Buf<N> a;\n int b[N]; };",
+            (1, vec![2, 3]),
+        ),
+        (
+            "receiver.go",
+            "package a\nfunc (s *Stack[N]) Pop() N {\n var n N\n return n\n}",
+            (2, vec![2, 3]),
+        ),
+    ] {
+        let found = scanned(path, text, "N")?;
+        assert_eq!(locals(&found), [bound], "{path}");
+        assert!(free(&found).is_empty(), "{path}");
+    }
+    Ok(())
+}
+
 /// Each occurrence is looked up once, not once for each of its siblings; long lines are not
 /// copied for each name on them.
 #[test]
@@ -246,5 +375,10 @@ fn long_tables_and_minified_code_stay_cheap() -> Outcome {
     assert_eq!(found.locals.len(), 1000);
     let kept: usize = found.locals.iter().map(|l| l.definition.body.len()).sum();
     assert!(kept < code.len(), "{kept}");
+
+    // As deep as a file under the limit nests: neither a stack overflow nor minutes.
+    let deep = format!("int {}f(int x) {{ return x; }}\n", "*".repeat(200_000));
+    let found = scanned("a.c", &deep, "x")?;
+    assert_eq!(locals(&found), [(1, vec![1])]);
     Ok(())
 }

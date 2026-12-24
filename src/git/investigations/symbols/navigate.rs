@@ -97,6 +97,8 @@ pub(crate) struct Reference {
 pub(crate) enum Why {
     TooBig,
     NotText,
+    /// Its path has a line break or isn't UTF-8.
+    Path,
     /// Its object isn't in this clone (nothing is fetched).
     Missing,
     /// It could not be parsed in the time given to a file.
@@ -162,6 +164,11 @@ pub(crate) const LANGUAGES: &str = "Rust, Python, JavaScript, TypeScript, Go, C,
 /// Whether names of the file at `path` can be followed in this build.
 pub(crate) fn supported(path: &str) -> bool {
     syntax::family(path).is_some()
+}
+
+/// The language names of the file at `path` are followed in, with those that share them.
+pub(crate) fn language(path: &str) -> Option<&'static str> {
+    syntax::family(path)
 }
 
 /// The words of `line` that can be names, each with the character it starts at. `path` is the
@@ -234,13 +241,23 @@ pub(crate) fn find(repo: &Path, ask: &Ask, active: &dyn Fn() -> bool) -> Result<
         // A root commit has nothing before it.
         Some((other, path)) => match resolve(&reader, other)? {
             Some(rev) => {
-                let theirs = search.side(&rev, ask.path.as_ref().map(|_| path.as_str()))?;
                 let renamed = ask.path.as_deref().zip(Some(path.as_str()));
-                Some(Other {
-                    pairs: pair::pairs(&side.definitions, &theirs.definitions, renamed),
-                    rev,
-                    definitions: theirs.definitions.len(),
-                    partial: theirs.limits.partial(),
+                let theirs = search.side(&rev, ask.path.as_ref().map(|_| path.as_str()));
+                Some(match theirs {
+                    Ok(theirs) => Other {
+                        pairs: pair::pairs(&side.definitions, &theirs.definitions, renamed),
+                        rev,
+                        definitions: theirs.definitions.len(),
+                        partial: theirs.limits.partial(),
+                    },
+                    Err(error) if !reader.active() => return Err(error),
+                    // Not in this clone, say: this side's answer stands without it.
+                    Err(_) => Other {
+                        pairs: vec![Pair::Missing; side.definitions.len()],
+                        rev,
+                        definitions: 0,
+                        partial: true,
+                    },
                 })
             }
             None => None,
@@ -268,7 +285,8 @@ fn resolve(reader: &Reader, rev: &str) -> Result<Option<String>, String> {
             &format!("{rev}^{{commit}}"),
         ],
         vec![],
-        &[0, 1],
+        // 128: `HEAD@{100}` past the end of the reflog, said by nothing else.
+        &[0, 1, 128],
     )?;
     let id = String::from_utf8_lossy(&out).trim().to_owned();
     Ok(oid(&id).then_some(id))

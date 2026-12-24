@@ -1,6 +1,6 @@
 //! What is around an identifier: the comments above its definition, the types and functions it
 //! is in, and whether its expression calls or imports it.
-use super::roles::callable;
+use super::roles::{callable, required};
 use super::source;
 use super::way::Way;
 use tree_sitter::Node;
@@ -45,7 +45,7 @@ pub(super) fn qualified(way: &Way, extent: Node, text: &str) -> String {
     let parent = way.parent(node);
     let own = parent
         .filter(|p| p.kind() == "method_declaration")
-        .and_then(|method| scope_name(method, text))
+        .and_then(|method| scope_name(way, method, text))
         .unwrap_or_else(|| written(way, node, text));
     // `self.size = 0` in a method makes a field of the type, not of the method.
     let parameter = |p: Node| matches!(p.kind(), "required_parameter" | "optional_parameter");
@@ -90,7 +90,7 @@ fn joined(way: &Way, node: Node, text: &str, wanted: impl Fn(Node) -> bool) -> O
         };
         if !named
             && wanted(parent)
-            && let Some(name) = scope_name(parent, text)
+            && let Some(name) = scope_name(way, parent, text)
         {
             names.push(name);
         }
@@ -100,7 +100,7 @@ fn joined(way: &Way, node: Node, text: &str, wanted: impl Fn(Node) -> bool) -> O
     (!names.is_empty()).then(|| names.join("::"))
 }
 
-fn scope_name(node: Node, text: &str) -> Option<String> {
+fn scope_name(way: &Way, node: Node, text: &str) -> Option<String> {
     let kind = node.kind();
     let named = callable(node)
         || matches!(
@@ -113,6 +113,7 @@ fn scope_name(node: Node, text: &str) -> Option<String> {
                 | "union_item"
                 | "class_definition"
                 | "class_declaration"
+                | "class"
                 | "abstract_class_declaration"
                 | "interface_declaration"
                 | "enum_declaration"
@@ -130,9 +131,14 @@ fn scope_name(node: Node, text: &str) -> Option<String> {
     let own = if kind == "impl_item" {
         node.child_by_field_name("type")?
     } else {
-        super::name(node)?
+        super::name(node).or_else(|| given(way, node))?
     };
     let own = plain_type(source(own, text));
+    // `exports.read = function` and `Reader.prototype.read = function`.
+    let own = own.strip_prefix("module.").unwrap_or(&own);
+    let own = own.strip_prefix("exports.").unwrap_or(own);
+    let own = own.strip_prefix("this.").unwrap_or(own);
+    let own = own.replace(".prototype.", "::");
     // Go writes a method's type before it: `func (s *Server) Serve()`.
     let receiver = node.child_by_field_name("receiver").and_then(|r| {
         let named = r.named_child(0)?.child_by_field_name("type")?;
@@ -142,6 +148,18 @@ fn scope_name(node: Node, text: &str) -> Option<String> {
         Some(receiver) => format!("{receiver}::{own}"),
         None => own,
     })
+}
+
+/// The name that a field or an assignment gives the function or class `node`.
+fn given<'t>(way: &Way<'t>, node: Node<'t>) -> Option<Node<'t>> {
+    let parent = way.parent(node)?;
+    let field = match parent.kind() {
+        "public_field_definition" => "name",
+        "field_definition" => "property",
+        "assignment_expression" => "left",
+        _ => return None,
+    };
+    parent.child_by_field_name(field)
 }
 
 /// `Vec` of `Vec<T>`, `*Vec[T]`.
@@ -224,7 +242,18 @@ pub(super) fn is_type(way: &Way, family: Option<&str>) -> Option<bool> {
     (family != Some("Go") && !(is_type && argument())).then_some(is_type)
 }
 
-pub(super) fn imported(way: &Way) -> bool {
+pub(super) fn imported(way: &Way, text: &str) -> bool {
+    // `const { read } = require('./wire')` of CommonJS.
+    let mut at = way.end();
+    for parent in way.above(at) {
+        if parent.kind() == "variable_declarator" {
+            if way.field(at) == Some("name") && required(parent, text) {
+                return true;
+            }
+            break;
+        }
+        at = parent;
+    }
     way.above(way.end())
         .take_while(|n| !callable(*n) && !n.kind().ends_with("_statement") || import(n.kind()))
         .any(|n| import(n.kind()))
@@ -245,8 +274,15 @@ fn import(kind: &str) -> bool {
 
 pub(super) fn called(way: &Way) -> bool {
     let mut at = way.end();
+    let mut generic = false;
     for parent in way.above(at) {
         match (parent.kind(), way.field(at)) {
+            // `Map[int](1)` of Go reads as a conversion to a type.
+            ("generic_type", Some("type")) => generic = true,
+            ("qualified_type", Some("name")) => {}
+            ("type_conversion_expression", Some("type")) => return generic,
+            // `(self.run)(1)`, `this.run!(1)`
+            ("parenthesized_expression" | "non_null_expression", _) => {}
             (
                 "call_expression" | "call" | "generic_function" | "instantiation_expression",
                 Some("function"),
@@ -268,9 +304,13 @@ pub(super) fn called(way: &Way) -> bool {
             | ("template_method", Some("name")) => {}
             // `name(…)` among the unparsed arguments of a Rust macro.
             ("token_tree", _) => {
-                return at.next_sibling().is_some_and(|next| {
-                    next.kind() == "token_tree"
-                        && next.child(0).is_some_and(|open| open.kind() == "(")
+                let next = at.next_sibling();
+                let of_macro = next
+                    .filter(|n| n.kind() == "!")
+                    .and_then(|n| n.next_sibling());
+                let arguments = |n: Node| n.child(0).is_some_and(|open| open.kind() == "(");
+                return of_macro.or(next).is_some_and(|next| {
+                    next.kind() == "token_tree" && (of_macro.is_some() || arguments(next))
                 });
             }
             _ => return false,

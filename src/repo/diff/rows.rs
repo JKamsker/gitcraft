@@ -400,6 +400,9 @@ impl<'a> Rows<'a> {
                 note_right_click(ui, links.id(), hit);
             }
             super::symbols::note_right_click(ui, &self.view.key, &self.pointer_hits);
+        } else if self.picks.iter().any(|marker| marker.secondary_clicked()) {
+            // On a line's marker: the menu is about no name, nor the one of a menu before.
+            super::symbols::note_right_click(ui, &self.view.key, &[]);
         }
         let links = self.links;
         let history = || {

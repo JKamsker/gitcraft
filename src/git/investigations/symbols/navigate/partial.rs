@@ -1,6 +1,6 @@
 //! The files of a commit with a name, in a partial clone that lacks some of them. `git grep`
 //! fails there; here the missing files are named, and the others are searched.
-use super::search::{BATCH, object};
+use super::search::{BATCH, nearness, object};
 use super::{Limits, Reader, Why, syntax, words};
 
 /// At most so much source is searched.
@@ -29,15 +29,25 @@ pub(super) fn fetched(reader: &Reader, rev: &str) -> Result<Option<Tree>, String
     }
     // Every file: `git grep` fails for any that is missing.
     // `<mode> <type> <object>\t<path>\0`
-    let tree = reader.run(&["ls-tree", "-r", "-z", "--full-tree", rev], vec![], &[0])?;
+    let tree = reader
+        .run(&["ls-tree", "-r", "-z", "--full-tree", rev], vec![], &[0])
+        // The trees may be missing too (`--filter=tree:0`).
+        .map_err(|error| match reader.active() {
+            true => crate::i18n::message(
+                "symbol-nav-no-tree",
+                &[("rev", rev.get(..8).unwrap_or(rev).to_owned().into())],
+            ),
+            false => error,
+        })?;
     let files: Vec<(&str, String)> = tree
         .split(|b| *b == 0)
         .filter_map(|entry| {
             let tab = entry.iter().position(|b| *b == b'\t')?;
-            let mut fields = std::str::from_utf8(&entry[..tab]).ok()?.split(' ').skip(1);
-            let blob = fields.next() == Some("blob");
+            let mut fields = std::str::from_utf8(&entry[..tab]).ok()?.split(' ');
+            // No submodule or symbolic link, which `git grep` leaves out too.
+            let file = fields.next()?.starts_with("100");
             let path = String::from_utf8_lossy(&entry[tab + 1..]).into_owned();
-            fields.next().filter(|_| blob).map(|id| (id, path))
+            fields.nth(1).filter(|_| file).map(|id| (id, path))
         })
         .collect();
     let input: String = files.iter().map(|(id, _)| format!("{id}\n")).collect();
@@ -65,13 +75,13 @@ pub(super) fn fetched(reader: &Reader, rev: &str) -> Result<Option<Tree>, String
 }
 
 impl Tree {
-    /// The files with `name` as a word, and on how many lines. Whether a missing one has it
-    /// isn't known: those of `family` are among the `limits`.
+    /// The files of `family` with `name` as a word, and on how many lines; the nearest to `near`
+    /// are searched first. Whether a missing one has it isn't known: they are in the `limits`.
     pub fn named(
         self,
         reader: &Reader,
         name: &str,
-        family: Option<&str>,
+        (family, near): (Option<&str>, Option<&str>),
         limits: &mut Limits,
     ) -> Result<Vec<(String, usize)>, String> {
         let wanted = |path: &str| family.is_none_or(|f| syntax::family(path) == Some(f));
@@ -81,12 +91,13 @@ impl Tree {
             .extend(missing.map(|path| (path, Why::Missing)));
         let mut named = Vec::new();
         let mut searched = 0;
-        let mut rest = self.present.as_slice();
+        let mut present = self.present;
+        present.retain(|(_, _, path)| wanted(path));
+        present.sort_by_cached_key(|(_, _, path)| nearness(near, path));
+        let mut rest = present.as_slice();
         while let Some((_, first, path)) = rest.first() {
             if *first > BATCH {
-                if wanted(path) {
-                    limits.unread.push((path.clone(), Why::TooBig));
-                }
+                limits.unread.push((path.clone(), Why::TooBig));
                 rest = &rest[1..];
                 continue;
             }
@@ -102,7 +113,7 @@ impl Tree {
             rest = after;
             searched += batch.iter().map(|(_, size, _)| size).sum::<usize>();
             if searched > MAX_SEARCHED {
-                limits.beyond += batch.iter().filter(|(_, _, path)| wanted(path)).count();
+                limits.beyond += batch.len();
                 continue;
             }
             search(reader, batch, name, &mut named)?;

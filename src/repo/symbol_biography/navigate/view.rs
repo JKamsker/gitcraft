@@ -143,9 +143,13 @@ fn found(ui: &mut Ui, page: &Navigation, answer: &Answer, wishes: &mut Vec<Wish>
                 wishes.push(Wish::Find(Ask {
                     name: ask.name.clone(),
                     rev: other.rev.clone(),
-                    path: Some(path.clone()),
+                    // `None` still searches every language.
+                    path: ask.path.as_ref().map(|_| path.clone()),
                     at: None,
-                    other: ask.path.clone().map(|path| (answer.rev.clone(), path)),
+                    other: Some((
+                        answer.rev.clone(),
+                        ask.path.as_ref().unwrap_or(path).clone(),
+                    )),
                     old: !ask.old,
                 }));
             }
@@ -179,7 +183,7 @@ fn found(ui: &mut Ui, page: &Navigation, answer: &Answer, wishes: &mut Vec<Wish>
     ui.separator();
     match page.tab {
         Tab::Definitions => definitions(ui, page, answer, wishes),
-        Tab::References => references(ui, &t, answer, wishes),
+        Tab::References => references(ui, &t, page.searches, answer, wishes),
     }
 }
 
@@ -196,33 +200,15 @@ fn limits(ui: &mut Ui, t: &Tokens, limits: &Limits, wishes: &mut Vec<Wish>) {
             lines.push(message(id, &[("count", count.into())]));
         }
     }
-    let mut files: Vec<(&str, String)> = Vec::new();
-    for (path, why) in &limits.unread {
-        let why = text(match why {
-            Why::TooBig => "symbol-nav-too-big",
-            Why::NotText => "symbol-nav-not-text",
-            Why::Missing => "symbol-nav-missing-object",
-            Why::Parse => "symbol-nav-not-parsed",
-        });
-        files.push((path, why.to_owned()));
-    }
-    for path in &limits.broken {
-        files.push((path, text("symbol-nav-broken").to_owned()));
-    }
-    for (path, count) in &limits.other_language {
-        files.push((
-            path,
-            message("symbol-nav-other-language", &[("count", (*count).into())]),
-        ));
-    }
+    let files = limits.unread.len() + limits.broken.len() + limits.other_language.len();
     let read = message("symbol-nav-read", &[("count", limits.read.into())]);
-    if lines.is_empty() && files.is_empty() {
+    if lines.is_empty() && files == 0 {
         ui.small(read);
         return;
     }
     let title = message(
         "symbol-nav-limits",
-        &[("read", read.into()), ("count", files.len().into())],
+        &[("read", read.into()), ("count", files.into())],
     );
     let color = if limits.partial() {
         t.warning
@@ -235,13 +221,13 @@ fn limits(ui: &mut Ui, t: &Tokens, limits: &Limits, wishes: &mut Vec<Wish>) {
             for line in lines {
                 ui.label(line);
             }
-            let hidden = files.len().saturating_sub(MAX_LISTED);
-            files.truncate(MAX_LISTED);
+            // Counted above; put into words only here, where they are seen.
+            let hidden = files.saturating_sub(MAX_LISTED);
             egui::ScrollArea::vertical()
                 .id_salt("symbol-nav-files")
                 .max_height(140.0)
                 .show(ui, |ui| {
-                    for (path, why) in files {
+                    for (path, why) in left_out(limits).take(MAX_LISTED) {
                         ui.horizontal(|ui| {
                             if ui.link(path).clicked() {
                                 wishes.push(Wish::OpenFile(path.to_owned()));
@@ -259,7 +245,28 @@ fn limits(ui: &mut Ui, t: &Tokens, limits: &Limits, wishes: &mut Vec<Wish>) {
         });
 }
 
-fn references(ui: &mut Ui, t: &Tokens, answer: &Answer, wishes: &mut Vec<Wish>) {
+/// The files not (fully) analysed, and why.
+fn left_out(limits: &Limits) -> impl Iterator<Item = (&str, String)> {
+    let unread = limits.unread.iter().map(|(path, why)| {
+        let why = text(match why {
+            Why::TooBig => "symbol-nav-too-big",
+            Why::NotText => "symbol-nav-not-text",
+            Why::Path => "symbol-nav-odd-path",
+            Why::Missing => "symbol-nav-missing-object",
+            Why::Parse => "symbol-nav-not-parsed",
+        });
+        (path.as_str(), why.to_owned())
+    });
+    let broken = limits.broken.iter();
+    let broken = broken.map(|path| (path.as_str(), text("symbol-nav-broken").to_owned()));
+    let others = limits.other_language.iter().map(|(path, count)| {
+        let why = message("symbol-nav-other-language", &[("count", (*count).into())]);
+        (path.as_str(), why)
+    });
+    unread.chain(broken).chain(others)
+}
+
+fn references(ui: &mut Ui, t: &Tokens, search: u64, answer: &Answer, wishes: &mut Vec<Wish>) {
     if answer.references.is_empty() {
         ui.label(text(if answer.limits.partial() {
             "symbol-nav-unused-partial"
@@ -279,7 +286,7 @@ fn references(ui: &mut Ui, t: &Tokens, answer: &Answer, wishes: &mut Vec<Wish>) 
         rows.extend(group.iter().map(Row::Reference));
     }
     egui::ScrollArea::both()
-        .id_salt("symbol-nav-references")
+        .id_salt(("symbol-nav-references", search))
         .auto_shrink(false)
         .show_rows(ui, ui.spacing().interact_size.y, rows.len(), |ui, range| {
             for row in &rows[range] {

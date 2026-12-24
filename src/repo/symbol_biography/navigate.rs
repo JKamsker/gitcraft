@@ -3,7 +3,7 @@
 //! other side of the diff. The page shares the big area with the symbol biography; what it
 //! reads is `git::investigations::symbols::navigate`, never the working tree.
 mod menu;
-#[cfg(test)]
+#[cfg(all(test, feature = "symbol-history"))]
 mod tests;
 mod view;
 
@@ -52,6 +52,8 @@ pub(in crate::repo) struct Navigation {
     chosen: usize,
     /// Its text rather than its changes.
     whole: bool,
+    /// Counts what was searched, so that each answer is scrolled from its start.
+    searches: u64,
 }
 
 impl Navigation {
@@ -77,8 +79,13 @@ impl Navigation {
         let fixed = pinned(&ask.rev) && ask.other.as_ref().is_none_or(|(rev, _)| pinned(rev));
         let same = self.ask.as_ref() == Some(&ask) || fixed && self.asked.as_ref() == Some(&ask);
         if same && matches!(self.result, Some(Ok(_))) {
+            // As it was pinned, for another name typed to be of the same version.
+            if let Some(ask) = &self.ask {
+                self.rev.clone_from(&ask.rev);
+            }
             return;
         }
+        self.searches += 1;
         self.result = None;
         self.ask = Some(ask.clone());
         self.asked = Some(ask.clone());
@@ -140,6 +147,19 @@ fn changes(answer: &Answer, old: bool) -> Vec<Change> {
 }
 
 impl RepoTab {
+    /// Whether the page is what the big area shows (as `layout.rs` picks it), over the diff or
+    /// file it was opened from.
+    pub(in crate::repo) fn symbol_page_shown(&self) -> bool {
+        self.symbols.navigation.open
+            && !self.symbol_page_covered()
+            && self.file_comparison.is_none()
+    }
+
+    /// Whether an editor that has to be closed first is over it.
+    fn symbol_page_covered(&self) -> bool {
+        self.resolver.reviewing() || self.conflict.is_some() || self.rebase.is_some()
+    }
+
     pub(in crate::repo) fn symbol_act(&mut self, act: SymbolAct, ctx: &egui::Context) {
         let (ask, tab) = match act {
             SymbolAct::Close => return self.symbols.close(),
@@ -150,6 +170,12 @@ impl RepoTab {
                 (again, page.tab)
             }
         };
+        if self.symbol_page_covered() {
+            let why = crate::i18n::text("symbol-nav-covered").to_owned();
+            self.status = Some(crate::repo::Notice::plain((why, true)));
+            return;
+        }
+        self.file_comparison = None;
         self.dossier.close();
         self.symbols.close();
         self.symbols.open = true;

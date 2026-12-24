@@ -7,6 +7,7 @@ use tree_sitter::{Language, Node, ParseOptions, Parser};
 mod around;
 pub(super) mod names;
 mod roles;
+mod scopes;
 mod way;
 fn language(path: &str) -> Option<Language> {
     Some(match Path::new(path).extension()?.to_str()? {
@@ -64,20 +65,28 @@ fn function(node: Node) -> bool {
             | "method_declaration"
     )
 }
-fn declarator_name(node: Node) -> Option<Node> {
-    if matches!(
-        node.kind(),
-        "identifier"
+/// The name in a declarator: `read` of `*const (*read)(int)`. Not by calling itself: a file can
+/// nest them deeper than a stack.
+fn declarator_name(mut node: Node) -> Option<Node> {
+    loop {
+        let inner = match node.kind() {
+            "identifier"
             | "field_identifier"
             | "qualified_identifier"
             | "operator_name"
-            | "destructor_name"
-    ) {
-        return Some(node);
+            | "destructor_name" => return Some(node),
+            // These have no field for what they are of.
+            "reference_declarator" | "parenthesized_declarator" => {
+                node.named_child(node.named_child_count().checked_sub(1)? as _)
+            }
+            "attributed_declarator" => node.named_child(0),
+            _ => None,
+        };
+        node = node
+            .child_by_field_name("declarator")
+            .or_else(|| node.child_by_field_name("name"))
+            .or(inner)?;
     }
-    node.child_by_field_name("declarator")
-        .and_then(declarator_name)
-        .or_else(|| node.child_by_field_name("name").and_then(declarator_name))
 }
 fn name(node: Node) -> Option<Node> {
     node.child_by_field_name("name")
