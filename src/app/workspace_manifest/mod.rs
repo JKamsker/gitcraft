@@ -23,6 +23,9 @@ pub(super) enum ManifestDialog {
 impl App {
     /// Reads what the repositories of the workspace at `index` have checked out, to be saved.
     pub(super) fn pin_workspace(&mut self, index: usize, ctx: &egui::Context) {
+        if self.show_unfinished_manifest() {
+            return;
+        }
         if let Some(workspace) = self.workspaces.list.get(index) {
             let mut pinning = Pinning::new(workspace);
             pinning.read(ctx);
@@ -32,6 +35,9 @@ impl App {
 
     /// Asks for a manifest and looks for its repositories among those known here.
     pub(super) fn browse_manifest(&mut self, ctx: &egui::Context) {
+        if self.show_unfinished_manifest() {
+            return;
+        }
         let picked = rfd::FileDialog::new()
             .set_title(crate::i18n::text("workspace-manifest-open-title"))
             .add_filter(crate::i18n::text("workspace-manifest-filter"), &["json"])
@@ -39,6 +45,24 @@ impl App {
         if let Some(file) = picked {
             self.open_manifest(&file, ctx);
         }
+    }
+
+    /// Whether a manifest's dialog is over the window.
+    pub(super) fn manifest_shown(&self) -> bool {
+        match &self.manifest {
+            Some(ManifestDialog::Open(opening)) => !opening.hidden,
+            other => other.is_some(),
+        }
+    }
+
+    /// Shows the manifest whose worktrees are still being made again, if there is one: one at
+    /// a time.
+    fn show_unfinished_manifest(&mut self) -> bool {
+        if let Some(ManifestDialog::Open(opening)) = &mut self.manifest {
+            opening.hidden = false;
+            return true;
+        }
+        false
     }
 
     fn open_manifest(&mut self, file: &std::path::Path, ctx: &egui::Context) {
@@ -68,6 +92,17 @@ impl App {
             // The last answer comes just before the end of the job, which wakes nobody.
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
+        if let ManifestDialog::Open(opening) = dialog {
+            opening.keep(&mut self.workspaces);
+            if opening.hidden && !working && opening.failed() {
+                opening.hidden = false;
+            } else if opening.hidden {
+                if !working {
+                    self.manifest = None;
+                }
+                return;
+            }
+        }
         let t = Tokens::get(ctx);
         let frame = egui::Frame::new()
             .fill(t.card)
@@ -85,13 +120,13 @@ impl App {
                     ManifestDialog::Open(opening) => view::open(ui, opening, &t),
                 }
             });
-        let close = shown.inner || shown.should_close();
-        if let ManifestDialog::Open(opening) = dialog {
-            opening.keep(&mut self.workspaces);
+        if !shown.inner && !shown.should_close() {
+            return;
         }
-        // What is being made is seen to its end: its folders go in the workspace then.
-        if close && !working {
-            self.manifest = None;
+        match dialog {
+            // What is being made is seen to its end: its folders go in the workspace then.
+            ManifestDialog::Open(opening) if opening.creating() => opening.hidden = true,
+            _ => self.manifest = None,
         }
     }
 }

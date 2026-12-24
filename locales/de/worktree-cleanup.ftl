@@ -36,6 +36,12 @@ worktree-cleanup-blocker-build-tracked = { $count ->
 worktree-cleanup-blocker-building = Cargo baut dort gerade, oder seine Sperre ist nicht zu bekommen
 worktree-cleanup-blocker-unfinished = er enthält mehr, als geprüft werden kann
 worktree-cleanup-blocker-detached = kein Branch ist darin ausgecheckt, nur ein Commit
+worktree-cleanup-blocker-submodules = darin sind Submodule ausgecheckt, deren Repositorys mit verschwinden würden
+worktree-cleanup-blocker-unwatched = { $count ->
+        [one] Git soll bei { $count } Datei darin nicht auf Änderungen achten
+       *[other] Git soll bei { $count } Dateien darin nicht auf Änderungen achten
+    }
+worktree-cleanup-blocker-holds-worktree = ein anderer Worktree liegt darin: { $path }
 worktree-cleanup-archive-bad-key = Kein Archiv dieses Speichers
 worktree-cleanup-archive-quota = Mit dem Archiv kämen die Archive auf { $needed }, über die Grenze von { $quota }. Nichts wurde entfernt. Lösche alte Archive oder erhöhe die Grenze unter Einstellungen → Git.
 worktree-cleanup-archive-no-name = Kein freier Name für das Archiv gefunden

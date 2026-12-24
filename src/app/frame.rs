@@ -7,7 +7,7 @@ impl App {
     pub(super) fn active_tab_ui(&mut self, ui: &mut Ui, t: &Tokens) {
         let ctx = ui.ctx().clone();
         let active = self.active;
-        let asking = self.askpass_open();
+        let asking = self.askpass_open() || self.manifest_shown();
         match self.tabs.get_mut(active) {
             Some(Tab::Repo(repo)) => {
                 repo.keys_blocked = self.palette.is_some()
@@ -21,7 +21,6 @@ impl App {
                     || self.repo_scan.is_some()
                     || self.library_open
                     || self.my_work.open
-                    || self.manifest.is_some()
                     || asking;
                 // Its widgets' state (scroll offsets, text fields' undo, open menus) is its own:
                 // every repository tab lays out the same widgets, which would otherwise share

@@ -10,6 +10,9 @@ use crate::i18n::{message, text};
 /// The largest file read.
 const MAX_BYTES: u64 = 1 << 20;
 
+/// The most remotes of one repository taken from a file.
+const MAX_REMOTES: usize = 20;
+
 /// What is read first: a later version may not have the rest as it is known here.
 #[derive(serde::Deserialize)]
 struct Head {
@@ -97,8 +100,9 @@ fn check_repository(repository: &mut Repository) -> Result<(), String> {
     repository.remotes.retain_mut(|remote| {
         let url = address::portable(&remote.url);
         remote.url = url.unwrap_or_default();
-        !remote.url.is_empty()
+        !remote.url.is_empty() && short(&remote.name)
     });
+    repository.remotes.truncate(MAX_REMOTES);
     for submodule in &mut repository.submodules {
         submodule.url = submodule.url.as_deref().and_then(address::submodule);
     }

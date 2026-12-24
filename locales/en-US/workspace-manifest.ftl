@@ -30,7 +30,7 @@ workspace-manifest-close = Close
 
 workspace-manifest-open-title = Open a manifest
 workspace-manifest-open-named = Open “{ $name }”
-workspace-manifest-open-intro = Each repository opens at the commit in the manifest, detached, in a new worktree. Nothing is fetched, no branch is used instead, and your checkouts stay as they are.
+workspace-manifest-open-intro = Each repository opens at the commit in the manifest, detached, in a new worktree. A commit that is missing isn't fetched, no branch is used instead, and your checkouts stay as they are.
 workspace-manifest-branch-tip = The branch it was on when it was pinned. Only the commit counts.
 workspace-manifest-ready = { $path } has the commit.
 workspace-manifest-lacks = { $path } doesn't have this commit. Fetch there, then look again.

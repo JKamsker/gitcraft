@@ -11,6 +11,7 @@ mod files;
 pub(crate) mod hibernation;
 mod inspect;
 mod recovery;
+mod unseen;
 
 use std::path::PathBuf;
 
@@ -136,6 +137,13 @@ pub(crate) enum Blocker {
     Unfinished,
     /// No branch is checked out in it, only a commit.
     Detached,
+    /// Submodules are checked out in it: their repositories, which can have commits and changes
+    /// of their own, would go with it.
+    Submodules,
+    /// Files git was told not to look at for changes (`skip-worktree`, `assume-unchanged`).
+    Unwatched(usize),
+    /// Another worktree of the repository is inside it.
+    HoldsWorktree(PathBuf),
 }
 
 impl Blocker {
@@ -178,6 +186,14 @@ impl Blocker {
                 crate::i18n::text("worktree-cleanup-blocker-unfinished").to_owned()
             }
             Blocker::Detached => crate::i18n::text("worktree-cleanup-blocker-detached").to_owned(),
+            Blocker::Submodules => {
+                crate::i18n::text("worktree-cleanup-blocker-submodules").to_owned()
+            }
+            Blocker::Unwatched(n) => count("worktree-cleanup-blocker-unwatched", *n),
+            Blocker::HoldsWorktree(path) => crate::i18n::message(
+                "worktree-cleanup-blocker-holds-worktree",
+                &[("path", path.display().to_string().into())],
+            ),
         }
     }
 }

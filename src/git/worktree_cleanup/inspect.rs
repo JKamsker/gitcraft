@@ -69,6 +69,12 @@ pub(super) fn at(
         merge_blockers(repo, &target.branch, &target.evidence, &mut found.blockers);
     }
     operation_blockers(path, &mut found.blockers);
+    if !wt.main {
+        super::unseen::blockers(path, &mut found.blockers)?;
+    }
+    if !captured && let Some(inside) = super::unseen::nested(path, &listed) {
+        found.blockers.push(Blocker::HoldsWorktree(inside));
+    }
     let ignored = read_files(path, &mut found)?;
     if !found.changed.is_empty() {
         found.blockers.push(Blocker::Changed(found.changed.len()));
@@ -160,11 +166,10 @@ fn merge_blockers(repo: &Path, branch: &str, evidence: &super::Evidence, out: &m
 
 /// An operation in progress, or git busy (its index locked), in the worktree.
 fn operation_blockers(path: &Path, out: &mut Vec<Blocker>) {
-    let Ok(dir) = git::run(Some(path), &["rev-parse", "--absolute-git-dir"]) else {
+    let Ok(dir) = super::unseen::git_dir(path) else {
         out.push(Blocker::Missing);
         return;
     };
-    let dir = Path::new(dir.trim());
     if OPERATIONS.iter().any(|name| dir.join(name).exists()) {
         out.push(Blocker::Operation);
     }

@@ -26,7 +26,7 @@ Repositories in WSL or on another machine over SSH have [a page of their own](re
   repositories on this computer by their remotes (or choose a folder), checks that each has the
   commit, and makes a new detached worktree of each in one folder, as a workspace of its own.
   A commit that is missing is reported, never fetched and never replaced by a branch; your
-  checkouts stay as they are. Submodules are left for you to update in the new worktree. It
+  checkouts stay as they are (in a partial clone, git gets the file contents it lacks). Submodules are left for you to update in the new worktree. It
   records what was checked out, not how to build it.
 - _Where's my work?_ (start page or palette): one panel over every repository gitcraft knows, on
   every machine, listing commits not pushed, repositories with no remote, stashes, uncommitted

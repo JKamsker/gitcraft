@@ -21,7 +21,8 @@ pub(super) fn portable(url: &str) -> Option<String> {
         Some((user, host)) => (Some(user), host),
         None => (None, authority),
     };
-    if host.is_empty() {
+    // A password with a `/` in it puts the `@` after the host: such a URL is left out whole.
+    if !plain_host(host) || path.contains('@') {
         return None;
     }
     // A web remote's query can carry a token; ssh has none, and `?` is part of its path.
@@ -39,6 +40,14 @@ pub(super) fn portable(url: &str) -> Option<String> {
     })
 }
 
+/// A host with, at most, a port in digits: anything else can be a part of a password.
+fn plain_host(host: &str) -> bool {
+    // An IPv6 address keeps its colons in brackets.
+    let port = host.rsplit_once(']').map_or(host, |(_, rest)| rest);
+    let port = port.split_once(':').map_or("", |(_, port)| port);
+    !host.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// `[user@]host:path`, as ssh takes it: not a drive (`C:\…`), a folder with a colon in it, or a
 /// remote helper (`ext::…`).
 fn scp(url: &str) -> bool {
@@ -49,6 +58,7 @@ fn scp(url: &str) -> bool {
     host.len() > 1
         && !path.is_empty()
         && !path.starts_with(':')
+        && !path.contains('@')
         && !url[..url.len() - path.len()].contains(['/', '\\', ' '])
 }
 

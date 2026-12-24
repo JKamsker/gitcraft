@@ -64,9 +64,24 @@ fn entries(folder: &Path) -> std::io::Result<Vec<(PathBuf, Metadata)>> {
     Ok(found)
 }
 
+/// Cargo's locks, held until dropped.
+#[derive(Default)]
+pub(super) struct Locks(Vec<File>);
+
+impl Drop for Locks {
+    fn drop(&mut self) {
+        // Closing alone can leave them held by a child started meanwhile (see
+        // `recovery::lock`).
+        for file in &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
 /// Cargo's locks of every profile, held: `None` when a build has one, or one can't be taken.
-pub(super) fn lock(target: &Path) -> Option<Vec<File>> {
-    let mut held = Vec::new();
+pub(super) fn lock(target: &Path) -> Option<Locks> {
+    let mut locks = Locks::default();
+    let held = &mut locks.0;
     for profile in profiles(target) {
         let before = held.len();
         for name in names::LOCKS {
@@ -83,7 +98,7 @@ pub(super) fn lock(target: &Path) -> Option<Vec<File>> {
             return None;
         }
     }
-    Some(held)
+    Some(locks)
 }
 
 /// What of `target` Cargo made, and what is left alone.
@@ -181,7 +196,7 @@ fn linked(plan: &mut Plan, tally: &mut Tally, folder: &Path) {
     for (path, meta) in entries(folder).unwrap_or_default() {
         let taken = (plan.scopes.iter().filter(|s| s.folder == folder))
             .any(|s| s.names.iter().any(|n| path.ends_with(n)));
-        if !taken && meta.is_file() && tally.linked(&meta) {
+        if !taken && meta.is_file() && tally.linked(&path, &meta) {
             tally.add(&path, &meta);
             names.extend(path.file_name().map(ToOwned::to_owned));
         }
@@ -247,7 +262,7 @@ impl Tally {
                     Err(_) => self.complete = false,
                 }
             } else {
-                self.file(&meta);
+                self.file(&at, &meta);
             }
         }
     }
@@ -277,8 +292,8 @@ impl Tally {
         false
     }
 
-    fn file(&mut self, meta: &Metadata) {
-        let Some((id, names)) = other_names(meta) else {
+    fn file(&mut self, path: &Path, meta: &Metadata) {
+        let Some((id, names)) = other_names(path, meta) else {
             self.files += 1;
             self.bytes += meta.len();
             return;
@@ -292,8 +307,8 @@ impl Tally {
         self.links.entry(id).or_insert_with(new).seen += 1;
     }
 
-    fn linked(&self, meta: &Metadata) -> bool {
-        other_names(meta).is_some_and(|(id, _)| self.links.contains_key(&id))
+    fn linked(&self, path: &Path, meta: &Metadata) -> bool {
+        other_names(path, meta).is_some_and(|(id, _)| self.links.contains_key(&id))
     }
 
     fn size(&self) -> Footprint {
@@ -309,13 +324,20 @@ impl Tally {
 
 /// For a file with several names, which file it is and how many it has.
 #[cfg(unix)]
-fn other_names(meta: &Metadata) -> Option<((u64, u64), u64)> {
+fn other_names(_: &Path, meta: &Metadata) -> Option<((u64, u64), u64)> {
     use std::os::unix::fs::MetadataExt;
     (meta.nlink() > 1).then(|| ((meta.dev(), meta.ino()), meta.nlink()))
 }
 
-/// The standard library doesn't say it there: each name counts as a file of its own.
-#[cfg(not(unix))]
-fn other_names(_: &Metadata) -> Option<((u64, u64), u64)> {
-    None
+/// There a file has to be opened to tell: only those of the kinds Cargo gives a second name.
+#[cfg(windows)]
+fn other_names(path: &Path, _: &Metadata) -> Option<((u64, u64), u64)> {
+    let kind = path.extension()?.to_str()?;
+    if !matches!(kind, "exe" | "dll" | "lib" | "pdb" | "rlib" | "a") {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let about = winapi_util::file::information(&file).ok()?;
+    let id = (about.volume_serial_number(), about.file_index());
+    (about.number_of_links() > 1).then(|| (id, about.number_of_links()))
 }

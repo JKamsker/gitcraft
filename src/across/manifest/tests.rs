@@ -120,7 +120,8 @@ fn a_commit_that_is_not_there_is_never_replaced_by_a_branch() -> Result<(), Stri
     let namesake = format!("refs/heads/{}", wanted.commit);
     git(&mine, &["update-ref", &namesake, "HEAD"])?;
     let no_commit = Found::NoCommit { repo: mine.clone() };
-    assert_eq!(resolve(&made, vec![mine.clone()]), [no_commit.clone()]);
+    let found = resolve(&made, vec![mine.clone()]);
+    assert_eq!(found.first(), Some(&no_commit));
     let folder = here.0.join("opened");
     assert!(create(&mine, wanted, &folder).is_err());
     assert!(!folder.exists());
@@ -228,6 +229,18 @@ fn a_file_is_read_only_when_all_of_it_can_be_acted_on() -> Result<(), String> {
     for commit in ["main", "HEAD", "abcdef1", &sha.to_uppercase(), "--all"] {
         assert!(read(&repository("backend", commit)).is_err(), "{commit}");
     }
+    let remotes = r#"{"name": "a\nb", "url": "https://h.example/a"},
+        {"name": "x", "url": "/srv/x"}, {"name": "ok", "url": "https://me:pw@h.example/a"}"#;
+    let one = format!(r#"{{"name": "a", "commit": "{sha}", "remotes": [{remotes}]}}"#);
+    let kept = read(&one)?.repositories.remove(0).remotes;
+    let url = "https://h.example/a".to_owned();
+    assert_eq!(
+        kept,
+        [Address {
+            name: "ok".into(),
+            url
+        }]
+    );
     let twice = format!("{},{}", repository("SDK", &sha), repository("sdk", &sha));
     assert!(read(&twice).is_err());
     assert!(read("").is_err());
@@ -261,6 +274,15 @@ fn addresses_carry_no_secret_and_no_folder() {
         ("ext::sh -c x", None),
         ("codecommit::eu://b", None),
         ("--upload-pack=x", None),
+        // A password that isn't escaped, in a place where it isn't recognized as one.
+        ("https://me:p/w@h.example/a/b", None),
+        ("https://me:12/34@h.example/a/b", None),
+        ("https://me:p#w@h.example/a/b", None),
+        ("me:secret@h.example:a/b.git", None),
+        (
+            "ssh://git@[2001:db8::1]:22/a/b",
+            Some("ssh://git@[2001:db8::1]:22/a/b"),
+        ),
     ] {
         assert_eq!(address::portable(url).as_deref(), given, "{url}");
     }

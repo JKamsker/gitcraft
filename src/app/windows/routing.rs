@@ -43,7 +43,7 @@ impl App {
             || self.repo_scan.is_some()
             || self.library_open
             || self.my_work.open
-            || self.manifest.is_some()
+            || self.manifest_shown()
             || self.askpass_open()
     }
 

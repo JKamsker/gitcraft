@@ -30,7 +30,7 @@ workspace-manifest-close = Schließen
 
 workspace-manifest-open-title = Manifest öffnen
 workspace-manifest-open-named = „{ $name }“ öffnen
-workspace-manifest-open-intro = Jedes Repository wird beim Commit aus dem Manifest geöffnet, losgelöst, in einem neuen Worktree. Nichts wird abgerufen, kein Branch springt ein, und deine Checkouts bleiben, wie sie sind.
+workspace-manifest-open-intro = Jedes Repository wird beim Commit aus dem Manifest geöffnet, losgelöst, in einem neuen Worktree. Ein fehlender Commit wird nicht abgerufen, kein Branch springt ein, und deine Checkouts bleiben, wie sie sind.
 workspace-manifest-branch-tip = Der Branch, auf dem es beim Festhalten war. Nur der Commit zählt.
 workspace-manifest-ready = { $path } hat den Commit.
 workspace-manifest-lacks = { $path } hat diesen Commit nicht. Rufe dort ab und prüfe erneut.

@@ -96,17 +96,13 @@ pub(crate) fn delete(
 }
 
 /// The plan as things are now, and Cargo's locks when nothing keeps the output.
-fn read(
-    repo: &Path,
-    path: &Path,
-    in_use: Option<&str>,
-) -> Result<(Plan, Vec<std::fs::File>), String> {
+fn read(repo: &Path, path: &Path, in_use: Option<&str>) -> Result<(Plan, scan::Locks), String> {
     let blocked = |blockers| {
         let plan = Plan {
             blockers,
             ..Plan::default()
         };
-        (plan, Vec::new())
+        (plan, scan::Locks::default())
     };
     if crate::remote::is_remote(repo) || crate::remote::is_remote(path) {
         return Ok(blocked(vec![Blocker::Remote]));

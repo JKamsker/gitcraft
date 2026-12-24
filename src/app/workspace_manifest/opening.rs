@@ -37,6 +37,8 @@ pub(in crate::app) struct Opening {
     job: Option<(Kind, Receiver<News>)>,
     /// The workspace the worktrees went in.
     pub workspace: Option<String>,
+    /// Closed while the worktrees are being made: they are seen to their end all the same.
+    pub hidden: bool,
 }
 
 impl Opening {
@@ -51,11 +53,17 @@ impl Opening {
             folder: String::new(),
             job: None,
             workspace: None,
+            hidden: false,
         }
     }
 
     pub(super) fn creating(&self) -> bool {
         matches!(self.job, Some((Kind::Creating, _)))
+    }
+
+    /// Whether a worktree couldn't be made.
+    pub(super) fn failed(&self) -> bool {
+        self.rows.iter().any(|row| matches!(row.made, Some(Err(_))))
     }
 
     pub(super) fn busy(&self) -> bool {
@@ -108,12 +116,8 @@ impl Opening {
             let mut found = manifest::resolve(&manifest, known).into_iter();
             for (i, chosen) in chosen.into_iter().enumerate() {
                 let found = found.next().unwrap_or(Found::NoRepository);
-                let found = match (found, chosen) {
-                    (ready @ Found::Ready { .. }, _) => ready,
-                    (_, Some((repo, wanted))) => manifest::check(&repo, &wanted),
-                    (found, None) => found,
-                };
-                tell(News::Found(i, found));
+                let chosen = chosen.map(|(repo, wanted)| manifest::check(&repo, &wanted));
+                tell(News::Found(i, prefer(chosen, found)));
             }
         });
     }
@@ -252,6 +256,16 @@ impl Opening {
             }
         }
         self.workspace = Some(name);
+    }
+}
+
+/// Of the repository looked at before and the one found now, which is taken: the one before
+/// while it will do.
+fn prefer(before: Option<Found>, now: Found) -> Found {
+    match (before, now) {
+        (Some(ready @ Found::Ready { .. }), _) | (_, ready @ Found::Ready { .. }) => ready,
+        (Some(before), _) => before,
+        (None, now) => now,
     }
 }
 

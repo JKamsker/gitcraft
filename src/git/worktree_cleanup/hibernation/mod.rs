@@ -155,8 +155,10 @@ fn stand(repo: &Path, record: Record, recovery: &Path, worktrees: &[git::Worktre
     let retained = (record.retained.as_ref())
         .map(|name| recovery.join(name))
         .filter(|directory| plain_dir(&directory.join("tree")));
-    let there = (worktrees.iter())
-        .find(|w| w.branch.as_deref() == Some(record.branch.as_str()) && w.prunable.is_none());
+    // Git keeps the branch for a worktree whose folder is missing, too.
+    let there = worktrees
+        .iter()
+        .find(|w| w.branch.as_deref() == Some(record.branch.as_str()));
     let detached = match (super::inspect::branch_tip(repo, &record.branch), there) {
         (None, _) => Some(Detached::Gone),
         (Some(tip), _) if tip != record.head => Some(Detached::Moved(tip)),
@@ -171,6 +173,13 @@ fn stand(repo: &Path, record: Record, recovery: &Path, worktrees: &[git::Worktre
     }
 }
 
+/// The folders in recovery that are a hibernated worktree's: only [`restore`] knows which
+/// branch and commit such a one comes back to.
+pub(super) fn retained(repo: &Path) -> Result<Vec<String>, String> {
+    let records = store::read_all(repo)?;
+    Ok(records.into_iter().filter_map(|r| r.retained).collect())
+}
+
 /// Forgets the hibernated worktree `id`: its record and its ref. A folder still retained stays
 /// among the recoverable worktrees.
 pub(crate) fn forget(repo: &Path, id: &str) -> Result<(), String> {
@@ -180,3 +189,5 @@ pub(crate) fn forget(repo: &Path, id: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unseen_tests;

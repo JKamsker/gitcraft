@@ -101,6 +101,16 @@ fn a_pinned_workspace_opens_in_a_workspace_of_its_own() -> Result<(), String> {
     opening.resolve(&ctx);
     settle(&mut opening)?;
     assert_eq!(opening.ready(), 2, "the one chosen stays");
+    // Another that has the commit too, chosen instead of the one found.
+    let other = at.0.join("clone");
+    let source = backend.path().to_string_lossy().into_owned();
+    backend.git(&["clone", "-q", &source, &other.to_string_lossy()])?;
+    opening.choose(0, other.clone(), &ctx);
+    settle(&mut opening)?;
+    opening.resolve(&ctx);
+    settle(&mut opening)?;
+    let chosen = Found::Ready { repo: other };
+    assert_eq!(opening.rows[0].found.as_ref(), Some(&chosen));
 
     // One place is taken: the other worktree is made, and this one once it is free.
     let folder = at.0.join("opened");

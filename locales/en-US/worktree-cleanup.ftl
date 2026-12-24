@@ -36,6 +36,12 @@ worktree-cleanup-blocker-build-tracked = { $count ->
 worktree-cleanup-blocker-building = Cargo is building there, or its lock can't be taken
 worktree-cleanup-blocker-unfinished = it holds more than can be checked
 worktree-cleanup-blocker-detached = no branch is checked out in it, only a commit
+worktree-cleanup-blocker-submodules = submodules are checked out in it, and their repositories would go with it
+worktree-cleanup-blocker-unwatched = { $count ->
+        [one] git was told not to look for changes in { $count } file of it
+       *[other] git was told not to look for changes in { $count } files of it
+    }
+worktree-cleanup-blocker-holds-worktree = another worktree is inside it: { $path }
 worktree-cleanup-archive-bad-key = Not an archive of this store
 worktree-cleanup-archive-quota = The archive would bring archive storage to { $needed }, over the limit of { $quota }. Nothing was removed. Delete old archives or raise the limit in Settings → Git.
 worktree-cleanup-archive-no-name = Could not find a free name for the archive

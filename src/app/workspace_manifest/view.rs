@@ -205,7 +205,7 @@ pub(super) fn open(ui: &mut Ui, opening: &mut Opening, t: &Tokens) -> bool {
                 ask = Some(Ask::Again);
             }
             let close = egui::Button::new(text("workspace-manifest-close"));
-            let close = ui.add_enabled(!opening.creating(), close).clicked();
+            let close = ui.add(close).clicked();
             if busy {
                 ui.add(Spinner::new().size(14.0));
             }
