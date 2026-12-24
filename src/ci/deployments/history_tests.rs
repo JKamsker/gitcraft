@@ -63,7 +63,7 @@ fn only_a_deployment_with_a_success_among_its_statuses_succeeded() {
     assert_eq!(ids(&found), [6, 3]);
     assert_eq!(
         asked,
-        [6, 5, 4].map(|id| format!("repos/o/r/deployments/{id}/statuses?per_page=10")),
+        [6, 5, 4].map(|id| format!("repos/o/r/deployments/{id}/statuses?per_page=100")),
         "neither the known one, nor another environment's, nor newer ones"
     );
     let replaced = &found.deployments[0];
@@ -217,4 +217,64 @@ fn deployments_of_only_the_current_commit_leave_nothing_earlier() {
         Err("nothing is asked".to_owned())
     });
     assert_eq!(found, Earlier::default());
+}
+
+/// Else the list would look complete though a success may lie past the ones looked at.
+#[test]
+fn a_cut_after_fewer_successes_than_are_listed_is_told() {
+    let list = |count: u64| {
+        (1..=count)
+            .rev()
+            .map(|id| deployment(id, "production", None))
+    };
+    let github = project(Forge::GitHub);
+    let read = |count: u64, failed: &str| {
+        collect(
+            &github,
+            &recorded(list(count).collect()),
+            &[count],
+            &[],
+            |rest| {
+                let state = if rest.contains(failed) {
+                    "failure"
+                } else {
+                    "success"
+                };
+                Ok(format!(r#"[{{"state":"{state}"}}]"#))
+            },
+        )
+    };
+    let cut = read(9, "deployments/6/");
+    assert_eq!(ids(&cut), [8, 7, 5, 4]);
+    assert!(matches!(cut.partial.as_slice(), [why] if why.contains("to production")));
+    let full = read(9, "deployments/none/");
+    assert_eq!(ids(&full), [8, 7, 6, 5, 4]);
+    assert!(full.partial.is_empty(), "as many as are listed");
+    assert!(
+        read(6, "deployments/3/").partial.is_empty(),
+        "all looked at"
+    );
+}
+
+/// Skipped, it would leave an older deployment to be taken for the one before the current.
+#[test]
+fn a_full_page_of_statuses_without_a_success_ends_the_environments_history() {
+    let recorded = recorded(vec![
+        deployment(9, "production", None),
+        deployment(8, "staging", None),
+        deployment(7, "production", None),
+        deployment(6, "production", None),
+        deployment(5, "staging", None),
+    ]);
+    let page = vec![r#"{"state":"in_progress"}"#; MAX_STATUSES].join(",");
+    let github = project(Forge::GitHub);
+    let found = collect(&github, &recorded, &[9, 8], &[], |rest| {
+        Ok(if rest.contains("/7/") {
+            format!("[{page}]")
+        } else {
+            REPLACED.to_owned()
+        })
+    });
+    assert_eq!(ids(&found), [5], "the other environment is still read");
+    assert!(matches!(found.partial.as_slice(), [why] if why.contains("100 statuses")));
 }

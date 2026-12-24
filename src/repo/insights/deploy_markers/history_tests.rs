@@ -75,6 +75,19 @@ fn deployments_that_finished_out_of_order_are_never_called_a_rollback() {
     assert_eq!(told(Some(20), Some(10)), Some(Some(true)));
     assert_eq!(told(Some(10), Some(20)), Some(None));
     assert_eq!(told(Some(10), None), Some(Some(true)));
+    // Another commit's, created before or after both, finished between the two.
+    let told = |list: [(&str, i64); 3], i: usize| {
+        let list = list.map(|(sha, reported)| at(sha, Some(reported)));
+        let found = changes(&list.iter().collect::<Vec<_>>(), alphabetical);
+        found[i].as_ref().map(|c| c.rollback)
+    };
+    assert_eq!(told([("aaa", 30), ("bbb", 10), ("ccc", 20)], 0), Some(None));
+    assert_eq!(told([("ccc", 20), ("aaa", 30), ("bbb", 10)], 1), Some(None));
+    let in_order = [("aaa", 30), ("bbb", 20), ("ccc", 10)];
+    assert_eq!(told(in_order, 0), Some(Some(true)));
+    // The same commit's in between changes nothing.
+    let again = [("aaa", 30), ("aaa", 20), ("bbb", 10)];
+    assert_eq!(told(again, 0), Some(Some(true)));
 }
 
 #[test]

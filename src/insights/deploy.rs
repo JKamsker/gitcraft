@@ -195,8 +195,8 @@ pub fn environments(
 }
 
 /// Whether `deployed` is `commit` or descends from it, by the repository's history alone:
-/// `None` when either isn't in the repository (nothing is fetched, not even lazily), or when
-/// the history is shallow and so cannot tell "no" from "cut off here".
+/// `None` when either isn't in the repository (nothing is fetched, not even lazily), when the
+/// history can't be read, or when it is shallow and so cannot tell "no" from "cut off here".
 pub fn contains(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
     let hex = |s: &str| (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit());
     if !hex(commit) || !hex(deployed) {
@@ -219,12 +219,15 @@ pub fn contains(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
     if !here(commit) || !here(deployed) {
         return None;
     }
-    let contained = crate::git::run_env(
-        Some(repo),
-        &["merge-base", "--is-ancestor", commit, deployed],
-        &env,
-    )
-    .is_ok();
+    let ask = |answers: &[i32]| {
+        let args = ["merge-base", "--is-ancestor", commit, deployed];
+        crate::git::run_env_codes(Some(repo), &args, &env, answers).is_ok()
+    };
+    let contained = ask(&[0]);
+    // Its "no" is exit code 1; any other says that the history couldn't be read.
+    if !contained && !ask(&[1]) {
+        return None;
+    }
     let shallow = || {
         crate::git::run_env(Some(repo), &["rev-parse", "--is-shallow-repository"], &env)
             .is_ok_and(|out| out.trim() == "true")

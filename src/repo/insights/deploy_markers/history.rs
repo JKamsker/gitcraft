@@ -53,15 +53,27 @@ fn changes(
         .enumerate()
         .map(|(i, d)| {
             let from = list[i + 1..].iter().find(|b| !same(&b.sha, &d.sha))?;
-            // Records come in the order they were created: one that finished later than this
-            // one wasn't deployed before it.
-            let later = matches!((from.reported, d.reported), (Some(from), Some(at)) if from > at);
+            let ordered = finished_last_before(list, d, from);
             Some(Change {
                 from: from.sha.clone(),
-                rollback: (!later).then(|| ancestor(&d.sha, &from.sha)).flatten(),
+                rollback: ordered.then(|| ancestor(&d.sha, &from.sha)).flatten(),
             })
         })
         .collect()
+}
+
+/// Whether nothing in `list` says that `from` wasn't what ran before `d`: records come in the
+/// order they were created, so `from` may have finished after `d`, or another commit's
+/// deployment between the two.
+fn finished_last_before(list: &[&Deployment], d: &Deployment, from: &Deployment) -> bool {
+    let (Some(start), Some(end)) = (from.reported, d.reported) else {
+        return true;
+    };
+    let between = |other: &&Deployment| {
+        let other_commit = !same(&other.sha, &d.sha) && !same(&other.sha, &from.sha);
+        other_commit && other.reported.is_some_and(|at| start < at && at < end)
+    };
+    start <= end && !list.iter().any(between)
 }
 
 /// Adds their earlier deployments to the markers of `read`: environments first, then previews.

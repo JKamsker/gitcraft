@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+use serde_json::Value;
+
 use super::{DeployState, Deployment, Deployments, github_state, json, take_status};
 use crate::ci::Project;
 use crate::forge::{self, Forge};
@@ -15,6 +17,9 @@ use crate::pull_request::at;
 const MAX_EARLIER: usize = 5;
 /// So many deployments' statuses are read for all the environments together.
 const MAX_STATUS_READS: usize = 20;
+
+/// So many statuses of a deployment are read: the most GitHub answers at once.
+const MAX_STATUSES: usize = 100;
 
 /// The earlier successful deployments found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,7 +103,7 @@ impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
                 continue;
             }
             if looked_at == MAX_EARLIER {
-                if found.is_empty() {
+                if found.len() < MAX_EARLIER {
                     self.partial.push(format!(
                         "only {MAX_EARLIER} deployments to {environment} before its \
                              current one were looked at"
@@ -113,60 +118,80 @@ impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
             }
             // Where reading stops, this environment's older ones are left out; what is known
             // of the next environments is still theirs.
-            let Some(success) = self.success(d) else {
-                break;
-            };
-            found.extend(success);
+            match self.outcome(d) {
+                Outcome::Succeeded(success) => found.push(*success),
+                Outcome::Not => {}
+                Outcome::Unknown => break,
+            }
         }
         found
     }
 
-    /// GitHub's deployment `d` when it succeeded; `None` when it can't be asked (any more).
-    fn success(&mut self, d: &Deployment) -> Option<Option<Deployment>> {
+    /// How GitHub's deployment `d` ended.
+    fn outcome(&mut self, d: &Deployment) -> Outcome {
         if let Some(known) = self.known.iter().find(|k| k.id == d.id) {
-            return Some(Some(known.clone()));
+            return Outcome::Succeeded(Box::new(known.clone()));
         }
         if self.stopped {
-            return None;
+            return Outcome::Unknown;
         }
         if self.reads == MAX_STATUS_READS {
             self.stopped = true;
             self.partial.push(format!(
                 "the statuses of only {MAX_STATUS_READS} earlier deployments were read"
             ));
-            return None;
+            return Outcome::Unknown;
         }
         self.reads += 1;
         let statuses = (self.api)(&format!(
-            "repos/{}/deployments/{}/statuses?per_page=10",
+            "repos/{}/deployments/{}/statuses?per_page={MAX_STATUSES}",
             self.project.path, d.id
         ));
         match statuses.and_then(|text| succeeded(d, &text)) {
-            Ok(success) => Some(success),
+            Ok(outcome) => {
+                if matches!(outcome, Outcome::Unknown) {
+                    self.partial.push(format!(
+                        "only the latest {MAX_STATUSES} statuses of a deployment to {} were read",
+                        d.environment
+                    ));
+                }
+                outcome
+            }
             Err(e) => {
                 self.stopped = true;
                 let why = format!("earlier deployments weren't all read: {e}");
                 self.partial.push(why);
-                None
+                Outcome::Unknown
             }
         }
     }
 }
 
-/// `deployment` as its `success` status tells it, when it has one among `text`.
-fn succeeded(deployment: &Deployment, text: &str) -> Result<Option<Deployment>, String> {
+/// How a deployment ended, by all its statuses.
+enum Outcome {
+    /// As its `success` status tells it.
+    Succeeded(Box<Deployment>),
+    Not,
+    /// It wasn't asked, or not all its statuses were read.
+    Unknown,
+}
+
+/// How `deployment` ended, by its statuses `text`.
+fn succeeded(deployment: &Deployment, text: &str) -> Result<Outcome, String> {
     let v = json(text)?;
     let list = v
         .as_array()
         .ok_or("unexpected answer from the forge: not a list")?;
-    Ok(list
-        .iter()
-        .find(|s| github_state(at(s, "/state")) == DeployState::Success)
-        .map(|status| {
-            let mut found = deployment.clone();
+    let success = |s: &&Value| github_state(at(s, "/state")) == DeployState::Success;
+    Ok(match list.iter().find(success) {
+        Some(status) => {
+            let mut found = Box::new(deployment.clone());
             take_status(&mut found, status);
-            found
-        }))
+            Outcome::Succeeded(found)
+        }
+        None if list.len() >= MAX_STATUSES => Outcome::Unknown,
+        None => Outcome::Not,
+    })
 }
 
 #[cfg(test)]
