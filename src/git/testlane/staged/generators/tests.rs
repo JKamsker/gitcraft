@@ -5,6 +5,9 @@ use super::definitions::parse;
 use super::*;
 use crate::git::testlane::fixture::Repo;
 
+mod commands;
+mod runs;
+
 /// Copies `schema.txt` to `client/api.txt` through a script of the repository.
 const COPY: &str =
     r#"{"generators":[{"name":"client","command":"sh tools/gen.sh","outputs":["client"]}]}"#;
@@ -142,35 +145,6 @@ fn the_consent_covers_definitions_and_scripts_but_not_data_or_outputs() -> Resul
     let before = digest(&repo)?;
     repo.git(&["update-index", "--chmod=+x", "build/b"])?;
     assert_ne!(digest(&repo)?, before);
-    Ok(())
-}
-
-#[test]
-fn programs_are_found_however_a_command_names_them() -> Result<(), String> {
-    let repo = Repo::new("gen-named")?;
-    stage(
-        &repo,
-        &[
-            ("tools/gen.sh", "1"),
-            ("tools/run", "1"),
-            ("tools/api.yaml", "1"),
-            ("out/gen.sh", "1"),
-        ],
-    )?;
-    for command in [
-        "sh tools/gen.sh tools/api.yaml",
-        "cd tools && ./gen.sh",
-        r"sh 'Tools\Gen.sh'",
-        "sh tools/../tools/./gen.sh",
-        "X=$(sh ../tools/gen.sh)",
-    ] {
-        stage(&repo, &[(GENERATORS_FILE, &definition(command))])?;
-        let covered = read_generators(repo.path())?.ok_or("none")?.covered;
-        assert_eq!(covered, ["tools/gen.sh"], "{command}");
-    }
-    stage(&repo, &[(GENERATORS_FILE, &definition("sh tools/run"))])?;
-    let covered = read_generators(repo.path())?.ok_or("none")?.covered;
-    assert_eq!(covered, ["tools/run"]);
     Ok(())
 }
 

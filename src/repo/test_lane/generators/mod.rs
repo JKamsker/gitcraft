@@ -79,6 +79,12 @@ impl Generators {
         self.stop.is_some() || self.staging
     }
 
+    fn stop_run(&self) {
+        if let Some(stop) = &self.stop {
+            stop.stop();
+        }
+    }
+
     fn shown(&self) -> Option<&Definitions> {
         self.definitions.as_ref()?.as_ref().ok()?.as_ref()
     }
@@ -86,9 +92,7 @@ impl Generators {
 
 impl Drop for Generators {
     fn drop(&mut self) {
-        if let Some(stop) = &self.stop {
-            stop.stop();
-        }
+        self.stop_run();
     }
 }
 
@@ -135,13 +139,12 @@ impl RepoTab {
                     self.run_generators(ctx);
                 }
             }
-            GeneratorAct::Withdraw => self.keep_consent(None, ctx),
-            GeneratorAct::Run => self.run_generators(ctx),
-            GeneratorAct::Stop => {
-                if let Some(stop) = &self.test_lane.generators.stop {
-                    stop.stop();
-                }
+            GeneratorAct::Withdraw => {
+                self.keep_consent(None, ctx);
+                self.test_lane.generators.stop_run();
             }
+            GeneratorAct::Run => self.run_generators(ctx),
+            GeneratorAct::Stop => self.test_lane.generators.stop_run(),
             GeneratorAct::Diff(path) => self.read_generated_diff(path, ctx),
             GeneratorAct::Stage => self.stage_generated(ctx),
         }

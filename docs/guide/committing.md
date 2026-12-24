@@ -110,19 +110,24 @@ generate. A repository describes its generators in `.gitcraft/generators.json`:
 **Consent.** The definitions are read from the index. Nothing in them runs, the version check
 included, until you have seen the commands and picked _Allow and run_. The consent is kept in
 gitcraft's settings, not in the repository, for exactly the text shown plus the scripts it covers:
-the ones listed, and the files the commands name that are executable or have a script's extension
-or none. When any of them is staged
-differently, for example after checking out someone's pull request, you are asked again. The run
-checks this once more in the snapshot itself. Consent does not cover other code the commands reach,
+the ones listed, and the files the commands run or name. When any of them is staged differently, for
+example after checking out someone's pull request, you are asked again. The run checks this once
+more in the snapshot itself. A data file that a command only names (such as `api.proto`) and the
+outputs are not covered, as they change all the time; the window lists the ones named, so check that
+the commands really only read or write them. Consent does not cover other code the commands reach,
 such as `package.json` scripts or build files; list those under `scripts`. Take a consent back in
 the window or under Settings → Custom commands.
 
 **Result.** The generators run in order in one disposable snapshot of the index, under the limits
 of [Test staged changes](#test-staged-changes). Your index and files are not touched. Each
-generator is reported on its own:
+generator is reported on its own, and one that fails leaves nothing behind in its outputs for the
+next. The staged outputs are made older than their sources, so `make` and similar tools generate
+them again:
 
 - _Up to date_ or _Stale_, with the files that differ and their diffs. Files are compared as
   `git add` would stage them: line endings are normalized and new ignored files are left out.
+  A staged file that is no longer generated is noticed only when the generator removes it, so have
+  the command clean its output folder first if that matters to you.
 - _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
   files are not called stale. A missing tool is recognized by the shell's exit code 127; one that
   is missing deeper inside a script or `make` shows as a failure.

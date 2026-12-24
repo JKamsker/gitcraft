@@ -37,7 +37,7 @@ impl RepoTab {
         egui::Window::new(text("generators-title"))
             .id(egui::Id::new(("generated-files", &self.path)))
             .open(&mut open)
-            .default_size([620.0, 480.0])
+            .default_size([620.0, 600.0])
             .collapsible(false)
             .show(ctx, |ui| {
                 let state = &mut self.test_lane.generators;
@@ -63,6 +63,10 @@ fn body(ui: &mut Ui, state: &mut Generators, allowed: bool, idle: bool, acts: &m
     let t = Tokens::get(ui.ctx());
     say(ui, text("generators-intro"), t.text_dim);
     ui.add_space(6.0);
+    // Whatever became of the definitions since: what runs can be stopped.
+    if state.stop.is_some() {
+        running(ui, acts);
+    }
     match &state.definitions {
         None => {
             ui.add(crate::spinner::Spinner::new());
@@ -98,7 +102,10 @@ fn body(ui: &mut Ui, state: &mut Generators, allowed: bool, idle: bool, acts: &m
                     acts.push(action(Act::Withdraw));
                 }
             });
-            run(ui, state, acts);
+            let button = egui::Button::new(text("generators-run"));
+            if ui.add_enabled(!state.busy(), button).clicked() {
+                acts.push(action(Act::Run));
+            }
         }
     }
     results(ui, state, idle, acts);
@@ -148,6 +155,14 @@ fn shown(ui: &mut Ui, definitions: &Definitions) {
             t.text_dim,
         );
     }
+    if !definitions.open.is_empty() {
+        let files = definitions.open.join(", ");
+        say(
+            ui,
+            message("generators-open-files", &[("files", files.into())]),
+            t.warning,
+        );
+    }
 }
 
 fn definition(ui: &mut Ui, generator: &Generator) {
@@ -176,19 +191,12 @@ fn definition(ui: &mut Ui, generator: &Generator) {
     ui.add_space(4.0);
 }
 
-fn run(ui: &mut Ui, state: &Generators, acts: &mut Vec<Action>) {
+fn running(ui: &mut Ui, acts: &mut Vec<Action>) {
     ui.horizontal(|ui| {
-        if state.stop.is_some() {
-            ui.add(crate::spinner::Spinner::new());
-            ui.label(text("generators-running"));
-            if ui.button(text("generators-stop")).clicked() {
-                acts.push(action(Act::Stop));
-            }
-            return;
-        }
-        let button = egui::Button::new(text("generators-run"));
-        if ui.add_enabled(!state.busy(), button).clicked() {
-            acts.push(action(Act::Run));
+        ui.add(crate::spinner::Spinner::new());
+        ui.label(text("generators-running"));
+        if ui.button(text("generators-stop")).clicked() {
+            acts.push(action(Act::Stop));
         }
     });
 }

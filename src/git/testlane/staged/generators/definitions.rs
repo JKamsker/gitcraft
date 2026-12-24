@@ -2,6 +2,8 @@
 //! open a pull request writes them, so what the user allows to run is a [`Definitions::digest`]:
 //! the file's exact text and the repository's own scripts it runs. Nothing here runs anything.
 
+mod covered;
+
 use crate::git;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,11 +14,6 @@ pub(crate) const FILE: &str = ".gitcraft/generators.json";
 /// A larger file isn't read: no list of generators is that long.
 const MAX_BYTES: usize = 256 * 1024;
 const MAX_GENERATORS: usize = 50;
-/// The extensions of files taken for programs when a command names them.
-const SCRIPTS: [&str; 16] = [
-    "bash", "bat", "cjs", "cmd", "fish", "js", "lua", "mjs", "mts", "php", "pl", "ps1", "py", "rb",
-    "sh", "ts",
-];
 
 /// The tool a generator needs, pinned to a version.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -56,6 +53,8 @@ pub(crate) struct Definitions {
     pub generators: Vec<Generator>,
     /// The repository's scripts the consent covers too.
     pub covered: Vec<String>,
+    /// Files its commands name that the consent doesn't cover: taken for data or outputs.
+    pub open: Vec<String>,
 }
 
 /// `(mode, blob)` of every stage-0 entry.
@@ -93,11 +92,21 @@ pub(crate) fn read(dir: &Path) -> Result<Option<Definitions>, String> {
             .map_err(|e| unreadable(&e))?;
     let text = String::from_utf8(text).map_err(|e| unreadable(&e.to_string()))?;
     let generators = parse(&text)?;
-    let covered = covered(&generators, &index)?;
+    for g in &generators {
+        for output in &g.outputs {
+            // Writing it would drop the file, which is none of the outputs.
+            let above = output.match_indices('/').map(|(at, _)| &output[..at]);
+            if let Some(file) = above.into_iter().find(|a| index.contains_key(*a)) {
+                return Err(invalid(&g.name, "generators-below-file", file));
+            }
+        }
+    }
+    let covered = covered::covered(&generators, &index)?;
     Ok(Some(Definitions {
-        digest: digest(&text, &covered, &index),
+        digest: digest(&text, &covered.files, &index),
         generators,
-        covered: covered.into_iter().collect(),
+        covered: covered.files.into_iter().collect(),
+        open: covered.open.into_iter().collect(),
     }))
 }
 
@@ -189,72 +198,9 @@ fn inside(path: &str) -> Option<String> {
 }
 
 /// Whether `path` is `folder` or in it.
-fn within(path: &str, folder: &str) -> bool {
+pub(super) fn within(path: &str, folder: &str) -> bool {
     path.strip_prefix(folder)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
-/// The repository's files the consent covers: the scripts listed, and the programs the commands
-/// name. Not what is only read (a schema changes all the time), nor what the generators write.
-fn covered(generators: &[Generator], index: &Index) -> Result<BTreeSet<String>, String> {
-    let mut covered = BTreeSet::new();
-    let mut words = BTreeSet::new();
-    for g in generators {
-        for script in &g.scripts {
-            let mut files = index.keys().filter(|p| within(p, script)).peekable();
-            if files.peek().is_none() {
-                return Err(invalid(&g.name, "generators-script-missing", script));
-            }
-            covered.extend(files.cloned());
-        }
-        let commands = [Some(&g.command), g.tool.as_ref().map(|t| &t.check)];
-        words.extend(commands.into_iter().flatten().flat_map(|c| named(c)));
-    }
-    let outputs: Vec<&String> = generators.iter().flat_map(|g| &g.outputs).collect();
-    let programs = index.iter().filter(|(path, (mode, _))| {
-        program(path, mode) && !outputs.iter().any(|output| within(path, output))
-    });
-    for (path, _) in programs {
-        // Whatever folder the command changes to first, and in whatever letter case a
-        // filesystem finds it.
-        let folded = path.to_lowercase();
-        let ends = folded.match_indices('/').map(|(at, _)| &folded[at + 1..]);
-        if std::iter::once(folded.as_str())
-            .chain(ends)
-            .any(|end| words.contains(end))
-        {
-            covered.insert(path.clone());
-        }
-    }
-    Ok(covered)
-}
-
-/// The words of `command` as paths to look for, in lower case and without leading `./` or `../`.
-fn named(command: &str) -> Vec<String> {
-    command
-        .split(|c: char| c.is_whitespace() || "'\"`;|&()<>{}=$,".contains(c))
-        .map(|word| {
-            let word = word.replace('\\', "/").to_lowercase();
-            let names: Vec<&str> = word.split('/').collect();
-            let after = names
-                .iter()
-                .rposition(|n| *n == "..")
-                .map_or(0, |at| at + 1);
-            let names = names[after..].iter().filter(|n| !matches!(**n, "" | "."));
-            names.copied().collect::<Vec<_>>().join("/")
-        })
-        .filter(|word| !word.is_empty())
-        .collect()
-}
-
-/// Whether a file a command names is taken for something it runs: executable, or with a
-/// script's extension or none.
-fn program(path: &str, mode: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    mode == "100755"
-        || name
-            .rsplit_once('.')
-            .is_none_or(|(_, end)| SCRIPTS.contains(&end.to_ascii_lowercase().as_str()))
 }
 
 fn digest(text: &str, covered: &BTreeSet<String>, index: &Index) -> String {

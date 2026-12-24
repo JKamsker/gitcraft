@@ -6,6 +6,7 @@
 mod compare;
 mod consent;
 mod definitions;
+mod diff;
 #[cfg(test)]
 mod tests;
 
@@ -15,12 +16,13 @@ use compare::Outputs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-pub(crate) use compare::{GeneratedFile, generated_diff};
+pub(crate) use compare::GeneratedFile;
 pub use consent::AllowedGenerators;
 pub(crate) use consent::{allow_generators, generators_allowed};
 pub(crate) use definitions::{
     Definitions, FILE as GENERATORS_FILE, Generator, read as read_generators,
 };
+pub(crate) use diff::generated_diff;
 
 /// Every generator of a check together.
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -40,9 +42,16 @@ pub(crate) enum GeneratorOutcome {
     },
     /// Its exit code; none when a signal ended it.
     Failed(Option<i32>),
-    /// It succeeded, but these outputs exist neither staged nor written.
+    /// It succeeded, but at these outputs nothing is staged and nothing was written, or only
+    /// ignored files.
     NoOutput(Vec<String>),
     Error(String),
+}
+
+impl GeneratorOutcome {
+    fn compared(&self) -> bool {
+        matches!(self, Self::UpToDate | Self::Stale)
+    }
 }
 
 pub(crate) struct GeneratorReport {
@@ -86,15 +95,21 @@ fn in_snapshot(
         .filter(|d| d.digest == allowed)
         .ok_or_else(|| crate::i18n::text("generators-not-allowed").to_owned())?;
     let outputs = Outputs::new(root, &key.tree)?;
-    let reports = definitions
-        .generators
-        .iter()
-        .map(|g| report(root, g, &outputs, stop))
-        .collect();
-    outputs.relink();
-    // What was not run says nothing, so a stopped check has no reports at all.
-    if stop.stopped() {
-        return Err(cancelled());
+    for g in &definitions.generators {
+        outputs.age(&g.outputs)?;
+    }
+    let mut reports = Vec::new();
+    for g in &definitions.generators {
+        let report = report(root, g, &outputs, stop);
+        outputs.relink();
+        // What was not run says nothing, so a stopped check has no reports at all.
+        if stop.stopped() {
+            return Err(cancelled());
+        }
+        if !report.outcome.compared() {
+            outputs.restore(&g.outputs)?;
+        }
+        reports.push(report);
     }
     Ok(GeneratorCheck {
         generated: outputs.tree()?,
@@ -107,7 +122,7 @@ fn report(root: &Path, g: &Generator, outputs: &Outputs, stop: &RunStop) -> Gene
     let started = Instant::now();
     let mut lines = Vec::new();
     let mut files = Vec::new();
-    let outcome = match generate(root, g, &mut lines, stop) {
+    let outcome = match generate(root, g, outputs, &mut lines, stop) {
         Err(outcome) => outcome,
         Ok(()) => match outputs.take(&g.outputs) {
             Err(error) => GeneratorOutcome::Error(scrub(&error)),
@@ -132,11 +147,14 @@ fn report(root: &Path, g: &Generator, outputs: &Outputs, stop: &RunStop) -> Gene
 fn generate(
     root: &Path,
     g: &Generator,
+    outputs: &Outputs,
     lines: &mut Vec<String>,
     stop: &RunStop,
 ) -> Result<(), GeneratorOutcome> {
     if let Some(tool) = &g.tool {
         let printed = run(root, &tool.check, lines, stop)?;
+        // Without it the command would run in whatever repository is around the snapshot.
+        outputs.relink();
         if !printed
             .iter()
             .any(|line| names_version(line, &tool.version))
