@@ -1,5 +1,6 @@
 //! The Diffs card of the Git page: folding generated files and lockfiles, test coverage and
-//! SonarQube findings marks, and the diff algorithms chosen per file type.
+//! SonarQube findings marks, the repository's analyzers, and the diff algorithms chosen per
+//! file type.
 
 use super::Settings;
 use super::form::FIELD_WIDTH;
@@ -52,6 +53,17 @@ impl Settings {
                     crate::i18n::text("diff-findings-setting"),
                 )
                 .on_hover_text(crate::i18n::text("diff-findings-setting-tip"));
+            },
+        );
+        card.row(
+            "Analyzers in diffs",
+            "analyzer lint annotations summaries gutter repository",
+            |ui| {
+                ui.checkbox(
+                    &mut self.diff_annotations,
+                    crate::i18n::text("diff-annotations-setting"),
+                )
+                .on_hover_text(crate::i18n::text("diff-annotations-setting-tip"));
             },
         );
         card.row(

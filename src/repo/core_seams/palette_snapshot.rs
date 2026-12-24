@@ -26,6 +26,7 @@ fn moved(action: &Action) -> Option<String> {
     Some(match action {
         Action::Diff(DiffAct::Coverage(act)) => format!("DiffCoverage({act:?})"),
         Action::Diff(DiffAct::Findings(act)) => format!("DiffFindings({act:?})"),
+        Action::Diff(DiffAct::Annotations(act)) => format!("DiffAnnotations({act:?})"),
         Action::Comparison(ComparisonAct::Open(page)) => {
             format!("OpenFileComparison({page:?})")
         }

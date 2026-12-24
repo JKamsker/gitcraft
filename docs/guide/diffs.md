@@ -271,3 +271,25 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   that made it, `old line` for removed ones.
 - Code takes the colours of the theme VS Code (or Insiders, VSCodium) is using, read from its
   settings and extensions, when it is dark or light like gitcraft's; a setting turns it off.
+
+## The repository's own analyzers
+
+- A repository can bring analyzers: programs that read a small JSON request and answer with
+  annotations and summaries (see [the analyzer protocol](../analyzer-protocol.md)). It lists them
+  in `.gitcraft/analyzers.json`:
+  `{ "analyzers": [ { "name": "Style", "command": "python3 tools/style.py", "timeout": 60 } ] }`.
+- With _Analyzers in diffs_ on (Settings › Git › Diffs, or the palette), the diff of a commit, or
+  of two commits compared, says over it that there are some. Nothing runs by itself:
+  - First _Review what would run_ and trust it. Your trust is for the exact text of the file in
+    this repository. When it changes, you are asked again. It doesn't cover the scripts the
+    commands start, which run with your rights and can change without asking.
+  - Then _Run analyzers_ runs them on the commits the diff compares, two at a time. _Cancel_, the
+    timeout and closing the tab stop them.
+- An annotated line gets a triangle before its `+` or `−`: red for an error, orange for a warning,
+  the accent colour for information. Hover it for the analyzer, rule, message and link.
+  _Summaries_ has what each analyzer says of the whole comparison. Annotations on lines that
+  aren't shown, or in other files, are listed with why; click one to open its file at its line.
+- An analyzer that fails, times out, is cancelled or doesn't support the comparison is named with
+  the reason. That is never shown as finding nothing, and it doesn't affect the others.
+- Results are kept for the exact commits compared (the last 8 comparisons) until the tab closes.
+  Uncommitted changes can't be analyzed.

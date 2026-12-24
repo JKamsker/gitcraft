@@ -1,6 +1,7 @@
 //! What the open diff is asked: how it shows, and moving around in it. The root
 //! [`Action`](crate::repo::Action) routes these here in one arm.
 
+use super::annotations::AnnotationsAct;
 use super::coverage::CoverageAct;
 use super::encrypted::JsonEncoding;
 use super::findings::FindingsAct;
@@ -42,6 +43,8 @@ pub(crate) enum DiffAct {
     Coverage(CoverageAct),
     /// SonarQube findings in the gutter.
     Findings(FindingsAct),
+    /// What the repository's own analyzers say.
+    Annotations(AnnotationsAct),
     DecryptedEncoding(JsonEncoding),
     /// Scroll the diff to the next change (`1`) or the previous one (`-1`).
     Step(i32),
@@ -79,6 +82,7 @@ impl RepoTab {
             DiffAct::Wrap(on) => self.wrap_diff(on, ctx),
             DiffAct::Coverage(act) => self.diff_coverage(act, ctx),
             DiffAct::Findings(act) => self.diff_findings(act, ctx),
+            DiffAct::Annotations(act) => self.diff_annotations(act, ctx),
             DiffAct::SvgSource(on) => {
                 if let Some(view) = &mut self.diff {
                     view.svg_source = on;

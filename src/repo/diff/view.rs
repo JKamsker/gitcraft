@@ -56,6 +56,7 @@ impl RepoTab {
             }
             view.coverage.sync(settings.diff_coverage);
             view.findings.sync(settings.diff_findings);
+            view.annotations.sync(settings.diff_annotations);
             // The choice for its file type changed elsewhere (another tab, the settings).
             let algorithm = super::algorithm_for(&settings, view.key.path());
             if view.algorithm != algorithm {
@@ -183,6 +184,8 @@ impl RepoTab {
         super::coverage::banner(ui, &view.coverage, settings.diff_coverage, ci, acts);
         super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
         super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
+        super::annotations::request(view, settings.diff_annotations, acts);
+        super::annotations_view::banner(ui, &view.annotations, settings.diff_annotations, acts);
         if let Some(open) = &view.moved {
             super::moved_view::panel(ui, &t, data, open, acts);
         }
@@ -209,6 +212,7 @@ impl RepoTab {
         rows.links = links.as_ref();
         rows.coverage = settings.diff_coverage.then_some(&view.coverage);
         rows.findings = settings.diff_findings.then_some(&view.findings);
+        rows.annotations = settings.diff_annotations.then_some(&view.annotations);
         let sel = rows.show(ui, &path, acts);
         let text_started = rows.text_started;
         let (clicked, offset, jumped, seen) = (rows.clicked, rows.offset, rows.jumped, rows.seen);
