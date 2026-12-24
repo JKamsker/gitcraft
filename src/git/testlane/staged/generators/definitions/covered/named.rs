@@ -82,7 +82,10 @@ const UNKNOWN: char = '\0';
 
 fn is_runner(name: &str) -> bool {
     let name = name.strip_suffix(".exe").unwrap_or(name);
-    RUNNERS.contains(&name) || name.starts_with("python")
+    // `python3.12`, not `python/generate.sh`.
+    let version = name.strip_prefix("python");
+    RUNNERS.contains(&name)
+        || version.is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 /// What the next word is.
@@ -212,6 +215,13 @@ impl Named {
         }
         let run = matches!(is, Next::Command | Next::Run);
         let path = self.path(word, run);
+        // A shell looks for a bare name (`make`) among the tools, and the `run` of `go run` is
+        // hardly a script: files of such a name are only listed.
+        if (is == Next::Run && !is_runner(word)) || (run && word.contains(['/', '\\'])) {
+            // `python -m tools.gen`
+            self.stems.insert(path.replace('.', "/"));
+            self.stems.insert(path.clone());
+        }
         if is == Next::Folder {
             let unknown = path.is_empty() || word.contains("..") || word.contains(UNKNOWN);
             self.lost |= unknown || word.starts_with('/');
@@ -225,10 +235,8 @@ impl Named {
         }
         let wildcard = path.is_empty() && word.contains(['*', '?', '[']);
         if wildcard || (is == Next::Run && path.is_empty() && word.starts_with('.')) {
-            if run {
-                if let Some(at) = &self.at {
-                    self.folders.insert(at.clone());
-                }
+            if let Some(at) = self.at.as_ref().filter(|_| run) {
+                self.folders.insert(at.clone());
             }
             self.root |= self.at.is_none() || word.starts_with("..");
         }
@@ -273,12 +281,6 @@ impl Named {
             self.folders.whole.extend(below.clone());
             if known == parts.len() {
                 self.run.insert(path.clone());
-                // The `run` of `go run` is hardly a script: one of that name is only listed.
-                if !is_runner(word) {
-                    // `python -m tools.gen`
-                    self.stems.insert(path.replace('.', "/"));
-                    self.stems.insert(path.clone());
-                }
                 self.folders.insert(path.replace('.', "/"));
             }
         }

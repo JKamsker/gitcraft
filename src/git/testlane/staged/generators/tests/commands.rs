@@ -2,7 +2,7 @@
 
 use super::*;
 
-const FILES: [&str; 17] = [
+const FILES: [&str; 18] = [
     "api.yaml",
     "cmd/gen/main.go",
     "cmd/gen/names.tmpl",
@@ -12,6 +12,7 @@ const FILES: [&str; 17] = [
     "out/api.ts",
     "out/gen/main.go",
     "out/run.sh",
+    "python/make.sh",
     "start.js",
     "tools/api.yaml",
     "tools/build",
@@ -60,6 +61,8 @@ fn what_a_command_runs_is_covered_however_it_is_named() -> Result<(), String> {
         ),
         ("go run ./cmd/gen", &folder),
         ("cd cmd/gen && go run .", &folder),
+        ("python/make.sh", &["python/make.sh"]),
+        ("python3.12 python/make.sh", &["python/make.sh"]),
         ("node ./start", &["start.js"]),
         (
             "cd web && npm ci && cd .. && go run ./app",
