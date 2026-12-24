@@ -49,6 +49,7 @@ pub(super) fn local<'t>(
                     .filter(|_| scope.kind() == "if_expression")
                     .unwrap_or(scope)
                     .end_byte(),
+                except: 0..0,
                 same: python || go || script,
             }
         })
@@ -119,10 +120,18 @@ pub(super) fn local<'t>(
         {
             bind(block(), at, at.end_byte())
         }
-        // `[f(x) for x in xs]`: used before it is bound.
+        // `[f(x) for x in xs]`: used before it is bound, but not in the first `xs`.
         ("for_in_clause", Some("left")) => {
             let list = way.parent(parent);
-            bind(list, at, list.map_or(0, |list| list.start_byte()))
+            let mut local = bind(list, at, 0);
+            if let (Role::Local { except, .. }, Some(list)) = (&mut local, list) {
+                *except = list
+                    .children(&mut list.walk())
+                    .find(|n| n.kind() == "for_in_clause")
+                    .and_then(|first| first.child_by_field_name("right"))
+                    .map_or(0..0, |first| first.byte_range());
+            }
+            local
         }
         ("closure_parameters" | "parameters" | "lambda_parameters" | "formal_parameters", _)
         | ("arrow_function", Some("parameter"))

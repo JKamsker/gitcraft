@@ -17,6 +17,7 @@ pub(crate) use pair::Pair;
 use super::{Reader, oid, syntax};
 use search::Search;
 use std::path::Path;
+use unicode_normalization::char::is_combining_mark;
 
 /// What is looked for, and where it was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -176,6 +177,8 @@ pub(super) fn words<'a>(path: Option<&str>, line: &'a str) -> Vec<(usize, &'a st
     let ends = std::iter::once((line.len(), ' '));
     for (at, (byte, c)) in line.char_indices().chain(ends).enumerate() {
         let word = c == '_' || c.is_alphanumeric() || (dollar && c == '$');
+        // `é` may be an `e` and an accent over it.
+        let word = word || open.is_some() && is_combining_mark(c);
         match open {
             None if word => open = Some((at, byte)),
             Some((start, from)) if !word => {
@@ -234,33 +237,54 @@ pub(crate) fn find(repo: &Path, ask: &Ask, active: &dyn Fn() -> bool) -> Result<
     }
     let side = search.side(&rev, ask.path.as_deref())?;
     let other = match &ask.other {
-        // A root commit has nothing before it.
-        Some((other, path)) => match resolve(&reader, other)? {
-            Some(rev) => {
-                let renamed = ask.path.as_deref().zip(Some(path.as_str()));
-                let theirs = search.side(&rev, ask.path.as_ref().map(|_| path.as_str()));
-                Some(match theirs {
-                    Ok(theirs) => Other {
-                        pairs: pair::pairs(&side.definitions, &theirs.definitions, renamed),
-                        rev,
-                        definitions: theirs.definitions.len(),
-                        partial: theirs.limits.partial(),
-                    },
-                    Err(error) if !reader.active() => return Err(error),
-                    // Not in this clone, say: this side's answer stands without it.
-                    Err(_) => Other {
-                        pairs: vec![Pair::Missing; side.definitions.len()],
-                        rev,
-                        definitions: 0,
-                        partial: true,
-                    },
-                })
+        Some((other, path)) => {
+            let compared = compared(&reader, &mut search, &side, ask, (other, path));
+            match compared {
+                Err(_) if !reader.active() => {
+                    return Err(crate::i18n::text("symbol-nav-stopped").into());
+                }
+                // Not in this clone, say: this side's answer stands without it.
+                Err(rev) => Some(Other {
+                    pairs: vec![Pair::Missing; side.definitions.len()],
+                    rev,
+                    definitions: 0,
+                    partial: true,
+                }),
+                Ok(other) => other,
             }
-            None => None,
-        },
+        }
         None => None,
     };
     Ok(Answer { other, ..side })
+}
+
+/// The definitions of `side` at the other revision, whose file is at the path given. `None` when
+/// there is no such revision; an error names the one that could not be read.
+fn compared(
+    reader: &Reader,
+    search: &mut Search,
+    side: &Answer,
+    ask: &Ask,
+    (other, path): (&str, &str),
+) -> Result<Option<Other>, String> {
+    let named = |_| other.to_owned();
+    let Some(rev) = resolve(reader, other).map_err(named)? else {
+        // A root commit has nothing before it; any other revision should be there.
+        let first = other.strip_suffix('^').map(|child| resolve(reader, child));
+        return match first {
+            Some(Ok(Some(_))) => Ok(None),
+            _ => Err(other.to_owned()),
+        };
+    };
+    let near = ask.path.as_ref().map(|_| path);
+    let theirs = search.side(&rev, near).map_err(|_| rev.clone())?;
+    let renamed = ask.path.as_deref().zip(Some(path));
+    Ok(Some(Other {
+        pairs: pair::pairs(&side.definitions, &theirs.definitions, renamed),
+        rev,
+        definitions: theirs.definitions.len(),
+        partial: theirs.limits.partial(),
+    }))
 }
 
 /// The commit `rev` names now; `None` when there is none.

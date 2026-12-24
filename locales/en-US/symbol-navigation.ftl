@@ -109,6 +109,7 @@ symbol-nav-ambiguous = { $count ->
         [one] { $count } definition at { $rev } could be this one.
        *[other] { $count } definitions at { $rev } could be this one.
     }
+symbol-nav-other-partial = Not every file there could be analysed: another definition may match better.
 symbol-nav-was = There it is { $name } in { $path }.
 symbol-nav-changes = Changes
 symbol-nav-text = Text

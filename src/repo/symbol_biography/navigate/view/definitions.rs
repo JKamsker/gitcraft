@@ -153,6 +153,9 @@ fn counterpart(
                 ));
             }
             open(ui, &other.rev, theirs, wishes);
+            if other.partial {
+                ui.weak(text("symbol-nav-other-partial"));
+            }
         }
         if matches!(pair, Pair::Changed(_)) {
             for (whole, label) in [(false, "symbol-nav-changes"), (true, "symbol-nav-text")] {

@@ -6,6 +6,7 @@ use super::roles::{self, Role};
 use super::scopes;
 use super::way::Way;
 use super::{family, language, source};
+use std::ops::Range;
 use std::time::{Duration, Instant};
 use tree_sitter::{Language, Node, ParseOptions, Parser, Tree};
 
@@ -44,7 +45,9 @@ pub(in crate::git::investigations::symbols) struct Local {
     /// The bytes it can be used in.
     from: usize,
     to: usize,
-    scope: usize,
+    except: Range<usize>,
+    /// The function or block, and where it starts.
+    scope: (usize, usize),
     /// The pattern or statement that binds it.
     extent: usize,
     /// A type parameter: `struct size` isn't the variable `size`. `None`: it may be used as
@@ -61,9 +64,14 @@ pub(in crate::git::investigations::symbols) struct Used {
 }
 
 impl Local {
+    /// Whether the name at `byte` can be this one.
+    fn reaches(&self, byte: usize) -> bool {
+        (self.from..self.to).contains(&byte) && !self.except.contains(&byte)
+    }
+
     /// How many of the occurrences `in_text` are where it can be used.
     pub fn in_text(&self, in_text: &[usize]) -> usize {
-        let used = |at: &&usize| (self.from..self.to).contains(*at);
+        let used = |at: &&usize| self.reaches(**at);
         in_text.iter().filter(used).count()
     }
 }
@@ -97,6 +105,7 @@ pub(in crate::git::investigations::symbols) fn scan(
     let mut members = Vec::new();
     // The functions of Python that say a name is of the module or of the function around.
     let mut outer = Vec::new();
+    let mut global = Vec::new();
     let mut start = 0;
     let mut seen = 0;
     for (row, line) in lines.iter().enumerate() {
@@ -162,13 +171,14 @@ pub(in crate::git::investigations::symbols) fn scan(
                     scope,
                     from,
                     to,
+                    except,
                     same,
                 } => {
                     let is_type =
                         around::is_type(&way, family).filter(|_| !scopes::value_parameter(&way));
                     // Twice in one pattern, as in `A(x) | B(x)`, is one too.
                     let bound = |l: &Local| {
-                        l.scope == scope.id()
+                        l.scope.0 == scope.id()
                             && l.is_type == is_type
                             && (same || l.extent == extent.id())
                     };
@@ -181,7 +191,8 @@ pub(in crate::git::investigations::symbols) fn scan(
                             at,
                             from,
                             to,
-                            scope: scope.id(),
+                            except,
+                            scope: (scope.id(), scope.start_byte()),
                             extent: extent.id(),
                             is_type,
                         });
@@ -196,6 +207,10 @@ pub(in crate::git::investigations::symbols) fn scan(
             {
                 let function = way.above(node).find(|n| roles::callable(*n));
                 outer.extend(function.map(|f| f.id()));
+                let of_module = way
+                    .parent(node)
+                    .is_some_and(|p| p.kind() == "global_statement");
+                global.extend(function.filter(|_| of_module).map(|f| f.byte_range()));
             }
             if again.is_none() && around::plain(&way) {
                 plain.push((found.uses.len(), byte, around::is_type(&way, family)));
@@ -213,7 +228,12 @@ pub(in crate::git::investigations::symbols) fn scan(
             .iter()
             .enumerate()
             .filter(|(_, l)| is_type.is_none() || l.is_type.is_none() || l.is_type == is_type)
-            .filter(|(_, l)| (l.from..l.to).contains(&byte))
+            .filter(|(_, l)| l.reaches(byte))
+            // `global x` skips those of the functions around.
+            .filter(|(_, l)| {
+                let skipped = |f: &Range<usize>| f.contains(&byte) && !f.contains(&l.scope.1);
+                !global.iter().any(skipped)
+            })
             .max_by_key(|(_, l)| l.from)
             .map(|(i, _)| i);
     }

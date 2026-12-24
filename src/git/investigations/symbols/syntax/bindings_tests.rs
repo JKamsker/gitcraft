@@ -307,6 +307,39 @@ fn a_name_is_not_bound_yet_or_any_more() -> Outcome {
 }
 
 #[test]
+fn python_s_own_scopes_are_kept_apart() -> Outcome {
+    let declared = "\
+x = 0
+def outer(x):
+    def inner():
+        global x
+        return x
+    return x
+";
+    let found = scanned("a.py", declared, "x")?;
+    assert_eq!(locals(&found), [(2, vec![6])]);
+    assert_eq!(free(&found), [4, 5]);
+    let nonlocal = declared.replace("global", "nonlocal");
+    let found = scanned("a.py", &nonlocal, "x")?;
+    assert_eq!(locals(&found), [(2, vec![4, 5, 6])]);
+
+    // The class's, not the function's.
+    let class = "x = 0\ndef make():\n    class C:\n        x = 1\n    return x\n";
+    let found = scanned("a.py", class, "x")?;
+    assert_eq!(
+        defined(&found),
+        [(Kind::Variable, "x", 1), (Kind::Variable, "make::C::x", 4)]
+    );
+    assert_eq!((locals(&found), free(&found)), (vec![], vec![5]));
+
+    // The first iterable is of what is around the list, a second one is not.
+    let list = "def f(x):\n  return [\n   x\n   for x in\n   x\n   for y in\n   x]\n";
+    let found = scanned("a.py", list, "x")?;
+    assert_eq!(locals(&found), [(1, vec![5]), (4, vec![3, 7])]);
+    Ok(())
+}
+
+#[test]
 fn one_variable_is_not_two() -> Outcome {
     for (path, text, bound) in [
         // Either side of `|` binds it.

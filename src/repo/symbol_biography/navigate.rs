@@ -78,7 +78,11 @@ impl Navigation {
         let pinned = |rev: &str| oid(rev.trim_end_matches('^'));
         let fixed = pinned(&ask.rev) && ask.other.as_ref().is_none_or(|(rev, _)| pinned(rev));
         let same = self.ask.as_ref() == Some(&ask) || fixed && self.asked.as_ref() == Some(&ask);
-        if same && matches!(self.result, Some(Ok(_))) {
+        // Files that a partial clone lacks may be in it by now.
+        let complete = |answer: &Answer| {
+            !answer.limits.partial() && !answer.other.as_ref().is_some_and(|other| other.partial)
+        };
+        if same && matches!(&self.result, Some(Ok(answer)) if complete(answer)) {
             // As it was pinned, for another name typed to be of the same version.
             if let Some(ask) = &self.ask {
                 self.rev.clone_from(&ask.rev);

@@ -18,6 +18,8 @@ pub(super) enum Role<'t> {
         scope: Node<'t>,
         from: usize,
         to: usize,
+        /// Bytes among these where it is another one.
+        except: std::ops::Range<usize>,
         /// Bound once more in the same scope it is the same variable: not so in Rust.
         same: bool,
     },
@@ -161,7 +163,12 @@ fn classify<'t>(
         kind,
     };
     let field = way.field(at);
-    let inside = way.above(parent).any(callable);
+    // What a class of Python assigns in its body is the class's, in a function too.
+    let class = |n: &Node| n.kind() == "class_definition";
+    let inside = way
+        .above(parent)
+        .find(|n| callable(*n) || class(n))
+        .is_some_and(callable);
     let has_body = parent.child_by_field_name("body").is_some();
     match (parent.kind(), field) {
         // Without parameters it is something else the grammar doesn't know, such as a C++ class

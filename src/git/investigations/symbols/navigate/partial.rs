@@ -1,6 +1,6 @@
 //! The files of a commit with a name, in a partial clone that lacks some of them. `git grep`
 //! fails there; here the missing files are named, and the others are searched.
-use super::search::{BATCH, nearness, object};
+use super::search::{BATCH, nearness, object, shown};
 use super::{Limits, Reader, Why, syntax, words};
 
 /// At most so much source is searched.
@@ -11,6 +11,8 @@ pub(super) struct Tree {
     missing: Vec<String>,
     /// Object, size and path.
     present: Vec<(String, usize, String)>,
+    /// The paths that aren't UTF-8, as they are shown.
+    pub odd: Vec<String>,
 }
 
 /// `None` when nothing is missing, as in any clone that isn't partial.
@@ -39,6 +41,7 @@ pub(super) fn fetched(reader: &Reader, rev: &str) -> Result<Option<Tree>, String
             ),
             false => error,
         })?;
+    let mut odd = Vec::new();
     let files: Vec<(&str, String)> = tree
         .split(|b| *b == 0)
         .filter_map(|entry| {
@@ -46,7 +49,7 @@ pub(super) fn fetched(reader: &Reader, rev: &str) -> Result<Option<Tree>, String
             let mut fields = std::str::from_utf8(&entry[..tab]).ok()?.split(' ');
             // No submodule or symbolic link, which `git grep` leaves out too.
             let file = fields.next()?.starts_with("100");
-            let path = String::from_utf8_lossy(&entry[tab + 1..]).into_owned();
+            let path = shown(&entry[tab + 1..], &mut odd);
             fields.nth(1).filter(|_| file).map(|id| (id, path))
         })
         .collect();
@@ -62,6 +65,7 @@ pub(super) fn fetched(reader: &Reader, rev: &str) -> Result<Option<Tree>, String
     let mut tree = Tree {
         missing: Vec::new(),
         present: Vec::new(),
+        odd,
     };
     for ((id, path), size) in files.into_iter().zip(sizes) {
         complete &= size.is_some();

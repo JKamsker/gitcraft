@@ -31,6 +31,8 @@ pub(super) struct Search<'a> {
     pub max_files: usize,
     /// By object and language: the two sides of a diff share most files.
     parsed: HashMap<(String, &'static str), Parsed>,
+    /// The paths found that aren't UTF-8, as they are shown: they can't be asked for.
+    odd: Vec<String>,
 }
 
 impl<'a> Search<'a> {
@@ -40,6 +42,7 @@ impl<'a> Search<'a> {
             name,
             max_files: MAX_FILES,
             parsed: HashMap::new(),
+            odd: Vec::new(),
         }
     }
 
@@ -95,7 +98,10 @@ impl<'a> Search<'a> {
         let mut limits = Limits::default();
         let mut files = Vec::new();
         let named = match partial::fetched(self.reader, rev)? {
-            Some(tree) => tree.named(self.reader, self.name, (family, near), &mut limits)?,
+            Some(mut tree) => {
+                self.odd.append(&mut tree.odd);
+                tree.named(self.reader, self.name, (family, near), &mut limits)?
+            }
             None => self.grep(rev)?,
         };
         for (path, lines) in named {
@@ -150,7 +156,7 @@ impl<'a> Search<'a> {
     }
 
     /// The files of the commit with the name as a word, and on how many lines.
-    fn grep(&self, rev: &str) -> Result<Vec<(String, usize)>, String> {
+    fn grep(&mut self, rev: &str) -> Result<Vec<(String, usize)>, String> {
         let kinds: Vec<_> = NO_TEXT
             .iter()
             .map(|kind| format!(":(exclude,icase)*.{kind}"))
@@ -184,11 +190,9 @@ impl<'a> Search<'a> {
                 .ok()
                 .and_then(|n| n.parse().ok());
             rest = rest.get(line + 1..).unwrap_or_default();
-            let path = String::from_utf8_lossy(path);
-            if let Some(lines) = lines
-                && let Some(path) = path.strip_prefix(rev).and_then(|p| p.strip_prefix(':'))
-            {
-                files.push((path.to_owned(), lines));
+            let path = path.strip_prefix(rev.as_bytes());
+            if let (Some(path), Some(lines)) = (path.and_then(|p| p.strip_prefix(b":")), lines) {
+                files.push((shown(path, &mut self.odd), lines));
             }
         }
         Ok(files)
@@ -204,7 +208,7 @@ impl<'a> Search<'a> {
     ) -> Result<Vec<(String, Parsed)>, String> {
         let mut out = Vec::new();
         // Asked for by line, so a path with a line break can't be, nor one that isn't UTF-8.
-        let odd = |p: &&String| p.contains(['\n', char::REPLACEMENT_CHARACTER]);
+        let odd = |p: &&String| p.contains('\n') || self.odd.contains(p);
         let (odd, asked): (Vec<_>, Vec<_>) = files.iter().partition(odd);
         out.extend(odd.into_iter().map(|p| (p.clone(), Err(Why::Path))));
         let input: String = asked.iter().map(|p| format!("{rev}:{p}\n")).collect();
@@ -304,6 +308,15 @@ impl<'a> Search<'a> {
         }
         Ok(())
     }
+}
+
+/// The path as it is shown; one that isn't UTF-8 is among the `odd` ones.
+pub(super) fn shown(path: &[u8], odd: &mut Vec<String>) -> String {
+    let shown = String::from_utf8_lossy(path);
+    if matches!(shown, std::borrow::Cow::Owned(_)) {
+        odd.push(shown.clone().into_owned());
+    }
+    shown.into_owned()
 }
 
 /// Sorts the files nearest to `near` first.

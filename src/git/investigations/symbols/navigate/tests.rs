@@ -37,6 +37,11 @@ fn words_are_picked_by_character_with_their_place_on_the_line() {
         assert_eq!(word_at("a.js", line, 17), Some(("$foo".into(), 0)));
     }
     assert_eq!(word_at("a.rs", line, 12), None);
+    // An accent of its own is part of the name, but starts none.
+    let accent = "cafe\u{301}(\u{301}a)";
+    assert_eq!(word_at("a.py", accent, 1), Some(("cafe\u{301}".into(), 0)));
+    assert_eq!(word_at("a.py", accent, 6), None);
+    assert!(is_name("cafe\u{301}"));
     assert_eq!(word_at("a.rs", line, 5), None);
     assert!(is_name("foo") && is_name("$foo") && is_name("größe"));
     for no in ["", "a b", "2x", "a.b", " a", "-x", "a\n"] {
@@ -152,6 +157,11 @@ fn a_root_commit_has_no_other_side_and_a_missing_revision_is_refused() -> Outcom
     asked.other = Some((format!("{root}^"), "a.go".into()));
     let answer = find(&repo.0, &asked, &|| true)?;
     assert_eq!((answer.definitions.len(), answer.other), (1, None));
+    // One that should be there is said not to have been read.
+    asked.other = Some(("f".repeat(40), "a.go".into()));
+    let answer = find(&repo.0, &asked, &|| true)?;
+    assert_eq!(answer.definitions.len(), 1);
+    assert!(answer.other.is_some_and(|other| other.partial));
     for rev in ["nowhere", "--all", "", "HEAD^"] {
         assert!(find(&repo.0, &ask("Run", rev, "a.go"), &|| true).is_err());
     }
@@ -260,13 +270,21 @@ fn odd_names_of_branches_and_files_are_no_dead_end() -> Outcome {
     // Not as a file on disk, which Windows and macOS refuse.
     let blob = repo.git(&["rev-parse", "HEAD:a.rs"])?;
     let entry = format!("100644,{},line\nbreak.rs", blob.trim());
+    // Not every replacement character is a byte that couldn't be read.
+    let read = "read\u{fffd}.rs";
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("100644,{},{read}", blob.trim()),
+    ])?;
     // Nor does git for Windows take it unasked.
     let any = "core.protectNTFS=false";
     repo.git(&["-c", any, "update-index", "--add", "--cacheinfo", &entry])?;
     let rev = repo.commit("me@test.invalid", 1_700_000_001)?;
     repo.git(&["update-ref", &format!("refs/heads/{rev}"), "HEAD^"])?;
     let answer = find(&repo.0, &ask("wanted", &rev, "a.rs"), &|| true)?;
-    assert_eq!((answer.rev, answer.definitions.len()), (rev, 1));
+    assert_eq!((answer.rev, answer.definitions.len()), (rev, 2));
     assert_eq!(answer.limits.unread, [("line\nbreak.rs".into(), Why::Path)]);
     Ok(())
 }
@@ -393,8 +411,22 @@ fn overloads_are_paired_by_text_then_order_or_called_ambiguous() {
     // It moved when the old file has none any more.
     assert_eq!(
         pair::pairs(&[new], std::slice::from_ref(&old), None),
-        [Pair::Changed(old)]
+        [Pair::Changed(old.clone())]
     );
+    // Something else of its name in the old file doesn't stand in the way.
+    let mut other = elsewhere("old.rs");
+    other.kind = Kind::Type;
+    let moved = elsewhere("new.rs");
+    assert_eq!(
+        pair::pairs(&[moved.clone(), other], std::slice::from_ref(&old), None)[0],
+        Pair::Changed(old)
+    );
+    // Copies in two files: it may have been either.
+    let copies = ["b.rs", "c.rs"].map(|path| Definition {
+        body: moved.body.clone(),
+        ..elsewhere(path)
+    });
+    assert_eq!(pair::pairs(&[moved], &copies, None), [Pair::Ambiguous(2)]);
     // A type renamed around a method, in the same file.
     let mut own = at(1, "x");
     own.qualified = "New::f".into();
