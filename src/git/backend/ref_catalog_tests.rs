@@ -57,6 +57,7 @@ fn a_repository_with_a_reftable_is_left_to_git() -> Result<(), String> {
     assert_eq!(native::head(repo.path())?, base);
     let migrate = ["refs", "migrate", "--ref-format=reftable"];
     if repo.git(&migrate).is_err() {
+        assert!(std::env::var_os("CI").is_none(), "CI's git has reftables");
         eprintln!("this git can't migrate to a reftable: not checked");
         return Ok(());
     }
