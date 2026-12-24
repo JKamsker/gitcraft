@@ -40,6 +40,18 @@ task-context-remove = Remove
 task-context-unsaved = Not saved
 task-context-saved = Saved.
 task-context-removed = Removed.
+task-context-renamed = This context came along from { $from }, which was renamed to this branch.
+task-context-leftovers = { $count ->
+        [one] { $count } context of a branch that no longer exists
+       *[other] { $count } contexts of branches that no longer exist
+    }
+task-context-adopt = Use for this branch
+task-context-adopt-tip = Moves this context to the branch shown here
+task-context-adopt-occupied = This branch already has a context of its own, or something typed that isn't saved.
+task-context-adopted = Moved to this branch.
+task-context-leftover-gone = That context is no longer there.
+task-context-leftover-back = That branch exists again: its context was left alone.
+task-context-save-renamed = Not saved: the branch is called { $branch } now and has a context of its own. Saving again replaces that one.
 task-context-menu = Task context…
 task-context-menu-tip = Note the next step, commands and files of this branch's investigation
 task-context-menu-next = Next step: { $step }

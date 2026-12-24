@@ -40,6 +40,18 @@ task-context-remove = Entfernen
 task-context-unsaved = Nicht gespeichert
 task-context-saved = Gespeichert.
 task-context-removed = Entfernt.
+task-context-renamed = Dieser Kontext wurde von { $from } übernommen: der Branch wurde umbenannt.
+task-context-leftovers = { $count ->
+        [one] { $count } Kontext eines Branches, den es nicht mehr gibt
+       *[other] { $count } Kontexte von Branches, die es nicht mehr gibt
+    }
+task-context-adopt = Für diesen Branch verwenden
+task-context-adopt-tip = Verschiebt diesen Kontext zum hier gezeigten Branch
+task-context-adopt-occupied = Dieser Branch hat bereits einen eigenen Kontext, oder es ist etwas eingegeben und nicht gespeichert.
+task-context-adopted = Zu diesem Branch verschoben.
+task-context-leftover-gone = Diesen Kontext gibt es nicht mehr.
+task-context-leftover-back = Diesen Branch gibt es wieder: sein Kontext bleibt unverändert.
+task-context-save-renamed = Nicht gespeichert: der Branch heißt jetzt { $branch } und hat einen eigenen Kontext. Erneutes Speichern ersetzt diesen.
 task-context-menu = Aufgabenkontext…
 task-context-menu-tip = Nächsten Schritt, Befehle und Dateien der Untersuchung auf diesem Branch notieren
 task-context-menu-next = Nächster Schritt: { $step }

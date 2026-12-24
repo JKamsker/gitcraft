@@ -1,6 +1,6 @@
 //! The task context's window: how the saved context stands (branch moved or gone, unreadable),
 //! the issue link, the next step, the commands, the pinned paths (see `pins`), and _Save_ /
-//! _Remove_ / _Check again_.
+//! _Remove_ / _Check again_; the contexts whose branch is gone come last (see `leftovers`).
 
 use egui::{RichText, Ui};
 
@@ -173,7 +173,8 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
             });
         }
         Some(read) => {
-            for (text, tone) in status(read, super::now()) {
+            let renamed = super::leftovers::renamed_line(window);
+            for (text, tone) in status(read, super::now()).into_iter().chain(renamed) {
                 say(ui, &text, tone);
             }
         }
@@ -191,6 +192,7 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     if let Some((text, failed)) = &window.said {
         say(ui, text, if *failed { Tone::Danger } else { Tone::Plain });
     }
+    super::leftovers::show(ui, window, acts);
 }
 
 fn fields(ui: &mut Ui, draft: &mut Draft) {

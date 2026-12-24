@@ -58,6 +58,9 @@ pub(super) struct Saved {
     pub tip: Option<String>,
     /// When it was saved (seconds since the epoch).
     pub saved: i64,
+    /// When the branch got this name, if it was renamed since it was saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<i64>,
     /// The worktree it was saved in.
     #[serde(default)]
     pub worktree: String,
@@ -143,6 +146,7 @@ pub(super) fn save(
         refname: refname.to_owned(),
         tip,
         saved: now,
+        renamed: None,
         worktree: worktree.display().to_string(),
         task,
     };
@@ -192,12 +196,19 @@ pub(super) fn delete(folder: &Path, refname: &str) -> Result<(), String> {
 }
 
 /// The next step of every readable context in `folder`, by the branch's ref name: what the
-/// worktree switcher shows. Damaged, foreign and newer files are left out.
+/// worktree switcher shows.
 pub(super) fn list(folder: &Path) -> BTreeMap<String, String> {
+    (all(folder).into_iter())
+        .map(|saved| (saved.refname, saved.task.next_step))
+        .collect()
+}
+
+/// Every readable context in `folder`. Damaged, foreign and newer files are left out.
+pub(super) fn all(folder: &Path) -> Vec<Saved> {
     let Ok(entries) = std::fs::read_dir(folder) else {
-        return BTreeMap::new();
+        return Vec::new();
     };
-    let mut found = BTreeMap::new();
+    let mut found = Vec::new();
     for entry in entries.flatten().take(MAX_LISTED) {
         let path = entry.path();
         if path.extension().is_none_or(|e| e != "json") {
@@ -219,10 +230,37 @@ pub(super) fn list(folder: &Path) -> BTreeMap<String, String> {
             continue;
         }
         if let Ok(saved) = parse(&bytes, &head.refname) {
-            found.insert(saved.refname, saved.task.next_step);
+            found.push(saved);
         }
     }
     found
+}
+
+/// Makes `saved` the context of `to` instead, which got that name `at` then, otherwise as it
+/// was saved. None, with nothing changed, when `to` has a context of its own (even one that
+/// can't be read).
+pub(super) fn rename(
+    folder: &Path,
+    saved: &Saved,
+    to: &str,
+    at: i64,
+) -> Result<Option<Saved>, String> {
+    let moved = Saved {
+        refname: to.to_owned(),
+        renamed: Some(at),
+        ..saved.clone()
+    };
+    match load(folder, to) {
+        Ok(None) => {
+            let bytes = serde_json::to_vec_pretty(&moved).map_err(|e| e.to_string())?;
+            write_whole(&file_of(folder, to), &bytes)?;
+        }
+        // Written by a move that was interrupted before it removed the old file.
+        Ok(Some(there)) if there == moved => {}
+        _ => return Ok(None),
+    }
+    delete(folder, &saved.refname)?;
+    Ok(Some(moved))
 }
 
 /// The contents of `file`, none when it isn't there; too large a file, or one that isn't a

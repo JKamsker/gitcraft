@@ -2,11 +2,19 @@
 //! the problem, pinned paths and a link to the issue, kept per branch for every worktree of the
 //! repository (see `store`), so that coming back to a branch picks the investigation up where
 //! it was left. It is not part of Git's history. Opening it says whether the branch moved since
-//! it was saved and which pinned paths are no longer there (see `check`).
+//! it was saved and which pinned paths are no longer there (see `check`). It follows the branch
+//! when that is renamed (see `follow`); one whose branch is gone can be moved to another branch
+//! or removed (see `leftovers`).
 
 mod act;
 mod check;
+mod follow;
+#[cfg(test)]
+mod follow_tests;
 mod jobs;
+mod leftovers;
+#[cfg(test)]
+mod leftovers_tests;
 mod pins;
 mod store;
 #[cfg(test)]
@@ -21,6 +29,7 @@ use std::time::{Duration, Instant};
 
 pub(in crate::repo) use act::TaskAct;
 use check::Freshness;
+use follow::Followed;
 use store::{Problem, Saved, Task};
 
 use crate::repo::RepoTab;
@@ -50,6 +59,8 @@ impl State {
 struct Window {
     /// The branch's short name.
     branch: String,
+    /// When it was opened on it (seconds since the epoch): a later rename is followed.
+    opened: i64,
     /// What is typed: saved with _Save_.
     draft: Draft,
     /// What was read, once it is.
@@ -110,11 +121,18 @@ impl Draft {
 struct Read {
     saved: Result<Option<Saved>, Problem>,
     fresh: Option<Freshness>,
+    /// The branch's name now, and the contexts whose branch is gone.
+    followed: Followed,
 }
 
 /// The full ref name of the local branch `branch`.
 fn refname(branch: &str) -> String {
     format!("refs/heads/{branch}")
+}
+
+/// The short name of the local branch `refname`.
+fn short_name(refname: &str) -> &str {
+    refname.strip_prefix("refs/heads/").unwrap_or(refname)
 }
 
 /// Seconds since the epoch.
