@@ -156,8 +156,7 @@ pub fn bring_back(repo: &Path, parked: &Parked) -> Result<(), String> {
         }
         _ => {}
     }
-    // Git flushes no `HEAD` it writes: left empty by a power cut, there'd be no repository.
-    journal::sync_file(&gd.join("HEAD"))?;
+    pins::flush_head(repo, &gd)?;
     // Anything on disk where a file of the merge goes that the branch doesn't have, ignored
     // files included (git would write over those): it stops here, nothing written.
     if let Some(path) = in_the_way(repo, &parked.head, &parked.snapshot)? {
@@ -283,6 +282,8 @@ pub(super) fn sync_cleared(
     parked: &Parked,
     started: std::time::SystemTime,
 ) -> Result<(), String> {
+    // First what is worst to lose: the reset writes a reftable (`ORIG_HEAD`) anew.
+    pins::flush_tables(&pins::tables(repo)?)?;
     let (head, snapshot) = (parked.head.as_str(), parked.snapshot.as_str());
     let changed = run(
         repo,
@@ -301,8 +302,11 @@ pub(super) fn sync_cleared(
     let mut parents = std::collections::BTreeSet::new();
     for path in paths {
         let path = repo.join(crate::mcp::args::repo_path(path)?);
-        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
-            journal::sync_file(&path)?;
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file())
+            && let Err(e) = journal::sync_file(&path)
+        {
+            // One another program holds (Windows) doesn't stop the rest.
+            effects::note(&e);
         }
         let there = path.ancestors().skip(1).find(|p| p.is_dir());
         parents.extend(there.map(Path::to_path_buf));
@@ -352,7 +356,7 @@ pub(super) fn sync_live(repo: &Path, gd: &Path, parked: &Parked) -> Result<(), S
     for name in std::iter::once("index").chain(parked.state_files.iter().map(String::as_str)) {
         durability::sync_live_file(&dir, &format!("live/true/{name}"), &gd.join(name))?;
     }
-    journal::sync_file(&gd.join("HEAD"))?;
+    pins::flush_head(repo, gd)?;
     // Deepest paths sort last: reversed, each child is flushed before its parent.
     journal::sync_ancestors_of(parents.iter().rev().map(PathBuf::as_path).chain([gd]))?;
     effects::boundary("live-restore-synced")

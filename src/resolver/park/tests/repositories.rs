@@ -104,3 +104,117 @@ fn a_merge_with_hundreds_of_conflicts_is_put_aside() -> Result<(), String> {
     assert_eq!(unmerged(repo.path())?, names.len() * 3);
     Ok(())
 }
+
+/// An object of the incoming side that an older version left loose, and a power cut then
+/// empty: nothing brought back needs it. What only was staged is needed, so refused.
+#[test]
+fn only_what_is_read_must_be_whole() -> Result<(), String> {
+    use super::snapshot_pins::{loose, unpacked, writable};
+    for bring in [true, false] {
+        let (repo, parked, before) = unpacked("park-empty-incoming", "e1")?;
+        let theirs = loose(&repo, &format!("{}^2:a.txt", parked.snapshot))?;
+        writable(&theirs)?;
+        std::fs::write(&theirs, b"").map_err(|e| e.to_string())?;
+        if bring {
+            bring_back(repo.path(), &parked)?;
+            assert_eq!(state(&repo)?, before);
+        } else {
+            drop_to_branch(repo.path(), &parked)?;
+        }
+        assert_eq!(list(repo.path())?, vec![parked]);
+    }
+    let repo = mid_merge("park-empty-staged")?;
+    write(repo.path(), "b.txt", "staged only\n")?;
+    repo.git(&["add", "b.txt"])?;
+    let staged = loose(&repo, ":b.txt")?;
+    write(repo.path(), "b.txt", "changed after\n")?;
+    let parked = park(repo.path(), "e2", &["a.txt".to_owned()])?;
+    pins::intact(repo.path(), &parked.snapshot)?;
+    let packs = repo.path().join(".git/objects/pack");
+    for pack in std::fs::read_dir(packs).map_err(|e| e.to_string())? {
+        let pack = pack.map_err(|e| e.to_string())?.path();
+        writable(&pack)?;
+        std::fs::remove_file(pack).map_err(|e| e.to_string())?;
+    }
+    writable(&staged)?;
+    std::fs::write(&staged, b"").map_err(|e| e.to_string())?;
+    let refused = bring_back(repo.path(), &parked);
+    assert!(refused.is_err_and(|e| e.contains("nothing was changed")));
+    Ok(())
+}
+
+/// Another Git's `packed-refs.lock` stops the last step, a ref's deletion: all else is done.
+#[test]
+fn a_ref_that_cannot_be_deleted_yet_is_no_failure() -> Result<(), String> {
+    let repo = mid_merge("park-foreign-lock")?;
+    let before = state(&repo)?;
+    let parked = park(repo.path(), "l1", &["a.txt".to_owned()])?;
+    let lock = repo.path().join(".git/packed-refs.lock");
+    repo.git(&["pack-refs", "--all"])?;
+    std::fs::write(&lock, "").map_err(|e| e.to_string())?;
+    bring_back(repo.path(), &parked)?;
+    assert_eq!(state(&repo)?, before);
+    let branch = drop_to_branch(repo.path(), &parked)?;
+    assert_eq!(repo.rev(&format!("refs/heads/{branch}"))?, parked.snapshot);
+    assert!(lock.is_file(), "not ours to remove");
+    assert!(repo.rev(&parked.ref_name()).is_ok());
+    std::fs::remove_file(&lock).map_err(|e| e.to_string())?;
+    assert_eq!(list(repo.path())?, vec![parked.clone()]);
+    assert!(repo.rev(&parked.ref_name()).is_err());
+    Ok(())
+}
+
+/// A name that can't be kept, of a file the merge leaves alone or deletes, is found out before
+/// the worktree is cleared.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_odd_name_is_refused_while_nothing_has_changed() -> Result<(), String> {
+    use std::os::unix::ffi::OsStrExt;
+    let odd = std::ffi::OsStr::from_bytes(b"caf\xe9.txt");
+    for (n, name) in ["-dash.txt".as_ref(), odd].into_iter().enumerate() {
+        let repo = mid_merge(&format!("park-odd-name-{n}"))?;
+        repo.git(&["reset", "-q", "--hard"])?;
+        repo.git(&["checkout", "-q", "side"])?;
+        std::fs::write(repo.path().join(name), "odd\n").map_err(|e| e.to_string())?;
+        repo.commit("odd", &[("other.txt", Some("other\n"))])?;
+        repo.git(&["checkout", "-q", "main"])?;
+        repo.git(&["merge", "-q", "-X", "ours", "side"])?;
+        // Deleted by the side merged next, if it can be named.
+        repo.git(&["checkout", "-q", "-b", "later"])?;
+        let gone = name == "-dash.txt";
+        repo.commit("later", &[("a.txt", Some("a later\n"))])?;
+        if gone {
+            repo.git(&["rm", "-q", "--", "-dash.txt"])?;
+            repo.git(&["commit", "-q", "-m", "gone"])?;
+        }
+        repo.git(&["checkout", "-q", "main"])?;
+        repo.commit("again", &[("a.txt", Some("a again\n"))])?;
+        assert!(repo.git(&["merge", "-q", "later"]).is_err());
+        let before = state(&repo)?;
+        let refused = park(repo.path(), "o1", &["a.txt".to_owned()]);
+        assert!(
+            refused.as_ref().is_err_and(|e| e.contains("name")),
+            "{refused:?}"
+        );
+        assert_eq!(state(&repo)?, before);
+        assert!(!folder(repo.path(), "o1")?.exists());
+    }
+    Ok(())
+}
+
+/// The old way to write `HEAD`, as a link, its branch only in `packed-refs`.
+#[cfg(unix)]
+#[test]
+fn a_head_that_is_a_link_is_no_obstacle() -> Result<(), String> {
+    let repo = mid_merge("park-linked-head")?;
+    let before = state(&repo)?;
+    let head = repo.path().join(".git/HEAD");
+    std::fs::remove_file(&head).map_err(|e| e.to_string())?;
+    std::os::unix::fs::symlink("refs/heads/main", &head).map_err(|e| e.to_string())?;
+    repo.git(&["pack-refs", "--all"])?;
+    let parked = park(repo.path(), "h1", &["a.txt".to_owned()])?;
+    repo.git(&["pack-refs", "--all"])?;
+    bring_back(repo.path(), &parked)?;
+    assert_eq!(state(&repo)?, before);
+    Ok(())
+}

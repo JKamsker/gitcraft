@@ -90,10 +90,15 @@ pub(super) use receipts::{atomic_write, latest, record};
 /// Finish only archive movement after a proven restore. Repeated calls are harmless.
 /// Raw files, original index and metadata are retained even after successful restoration.
 pub(super) fn retire(repo: &Path, id: &str) -> Result<(), String> {
-    match retire_pinned(repo, id)? {
-        Some(parked) => super::pins::unpin(repo, &parked.ref_name(), Some(&parked.snapshot)),
-        None => Ok(()), // Already removed by a previous cleanup attempt.
+    // `None`: already removed by a previous cleanup attempt. One that can't be (another Git, or
+    // a stopped one's `packed-refs.lock`, which isn't ours to remove) is tried again by the next
+    // listing: all else is done, and the archive has its own ref by now.
+    if let Some(parked) = retire_pinned(repo, id)?
+        && let Err(e) = super::pins::unpin(repo, &parked.ref_name(), Some(&parked.snapshot))
+    {
+        super::effects::note(&format!("{} not deleted: {e}", parked.ref_name()));
     }
+    Ok(())
 }
 
 /// All of [`retire`] but its last step: the archive, if its original ref is still to delete.
@@ -177,20 +182,18 @@ pub(super) fn retire_paths(source: &Path, destination: &Path) -> Result<(), Stri
     Ok(())
 }
 
-/// [`retire`] for a listing: what stops one archive's must not hide the others. One whose
-/// snapshot Git lost can't be pinned, so it stays where it is, still listed. An original ref
-/// that can't be deleted (a stopped Git left `packed-refs.lock`, which isn't ours to remove)
-/// is tried again by the next listing: the archive has moved and has its own by then.
+/// [`retire`] for a listing: an archive whose snapshot Git lost, or can't read, can't be pinned,
+/// so it stays where it is, still listed. It must not hide the repository's other archives.
 fn retire_listed(repo: &Path, parked: &Parked) -> Result<(), String> {
-    let noted = match retire_pinned(repo, &parked.id) {
-        Ok(None) => return Ok(()),
-        Ok(Some(_)) => super::pins::unpin(repo, &parked.ref_name(), Some(&parked.snapshot)),
-        Err(e) if super::pins::intact(repo, &parked.snapshot).is_ok() => return Err(e),
-        lost => lost.map(drop),
+    let Err(e) = retire(repo, &parked.id) else {
+        return Ok(());
     };
-    if let Err(e) = noted {
-        super::effects::note(&format!("{} not retired: {e}", parked.id));
+    let recovery = format!("refs/gitcraft/parked-recovery/{}", parked.id);
+    let pinned = run(repo, &["rev-parse", "-q", "--verify", &recovery]).is_ok();
+    if pinned && super::pins::intact(repo, &parked.snapshot).is_ok() {
+        return Err(e);
     }
+    super::effects::note(&format!("{} can't be pinned: {e}", parked.id));
     Ok(())
 }
 

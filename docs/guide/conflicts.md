@@ -49,7 +49,7 @@ The three-pane conflict editor, Mergiraf, conflict warnings before you act, exte
   (conflict markers and all) on a branch of their own, `parked/…`: nothing is lost. Files
   marked assume-unchanged or left out of a sparse checkout, and merges that change
   submodules, aren't put aside (they are resolved in place), and neither is anything on a
-  FAT32 or exFAT drive. A rebase, or a cherry-pick of several commits, isn't put aside: it is resolved in place.
+  FAT32 or exFAT drive on Windows. A rebase, or a cherry-pick of several commits, isn't put aside: it is resolved in place.
   The merge's files are kept as a commit under `refs/gitcraft/parked/`, the rest under
   `.git/gitcraft/parked/` and `.git/gitcraft/resolver/`. All of it is on the disk before the
   worktree changes, so a crash or a power cut loses none of it. Should git ever have lost part

@@ -28,7 +28,7 @@ slice.
 | `durability::copy` | `durability.rs` | `fs::copy` to a new owned output, `sync_all` (on Windows through a writable handle, after clearing and then restoring the output's READONLY bit), then `remember`: a content, identity and mtime stamp written with `atomic_write` under `durable-v1/`, plus `sync_ancestors`. |
 | `publication::publish` | `publication.rs` | Makes a fresh `.gitcraft-restore-<n>/` directory next to the live file, copies the bytes there with `durability::copy`, then `sync_dir(staging)` and `sync_dir(parent)`. Re-checks the target, renames the copy over it, then `sync_dir(parent)`, `sync_dir(staging)`, `remove_dir(staging)`, `sync_dir(parent)`. |
 | `pins::pin(ref, snapshot)` | `pins.rs` | Makes a snapshot and its ref durable; see [Git durability](#git-durability). `git rev-list --objects --no-walk` of the snapshot, its parents and what else the kept index, `AUTO_MERGE` and `MERGE_AUTOSTASH` name (the ids on its input: a command line on Windows can't hold those of a large merge), piped to `git pack-objects --incremental --non-empty objects/pack/pack` (Git flushes the pack and its index; `pack.window=0`, `pack.compression=1`: the user waits for it), then `sync_dir` on `objects/pack`, `objects` and the Git directory: boundary `snapshot-packed`. Then `git update-ref` (create only) and `pins::flush(ref)`: boundary `snapshot-pinned`. Both Git commands run with `-c core.fsync=committed,reference -c core.fsyncMethod=fsync`. |
-| `pins::flush(name)` | `pins.rs` | `sync_file` on the file Git keeps a ref or `config` in, then `sync_dir` on its folder and each one above up to the Git directory: boundary `entries-synced:<name>`. A ref with no file of its own is in `packed-refs`: that file is flushed instead. With a reftable, `sync_dir(reftable/)`, boundary `tables-synced:<name>`: Git flushed the tables itself (`core.fsync=reference`). |
+| `pins::flush(name)` | `pins.rs` | `sync_file` on the file Git keeps a ref or `config` in, then `sync_dir` on its folder and each one above up to the Git directory: boundary `entries-synced:<name>`. A ref with no file of its own is in `packed-refs`: that file is flushed instead. With a reftable, `flush_tables`: every file in `reftable/` (a linked worktree's own too), then the folder; boundary `tables-synced:<name>`. |
 | `pins::unpin(ref)` | `pins.rs` | `git update-ref -d` with the same settings, then `flush`. |
 
 All renames use `std::fs::rename`. **[observed in the local 1.99.1 toolchain's
@@ -54,7 +54,7 @@ not flushed. It becomes durable through the `sync_dir` calls that follow it.
 | P9 | `sync_tree(dir)`, `sync_ancestors(dir)` | — | every unproven file (`parked.json` again), every archive directory, all ancestors | — |
 | P10 | `record(Archived)`, `unchanged`, `record(Clearing)` | receipts 1, 2 | as P3 | as P3 |
 | P11 | `git reset --hard -q HEAD` | live worktree, index, removes `MERGE_HEAD`… | Git does not flush worktree files. Index only with `core.fsync=index` | Git's choice |
-| P11b | `restore::sync_cleared`, boundary `cleared-worktree-synced` (since G7's fix; best effort: a failure is noted) | — | the files that differed from the branch, tracked files written since the reset began (Git may write one again with the same bytes), their folders, the index; with `--autostash`, `refs/stash` and its log, where the reset puts the stash | — |
+| P11b | `restore::sync_cleared`, boundary `cleared-worktree-synced` (since G7's fix; best effort: a failure is noted) | — | a reftable first (`flush_tables`: the reset writes `ORIG_HEAD` there), then the files that differed from the branch, tracked files written since the reset began (Git may write one again with the same bytes), their folders, the index; with `--autostash`, `refs/stash` and its log, where the reset puts the stash | — |
 | P12 | `clean_baseline` → `atomic_write(clean-baseline.json)`, `sync_tree`, `record(Parked)` | baseline, receipt 3 | yes | yes |
 
 What restart (`park::list` → `discovery::manifest` → `journal::recover_locked`) finds after
@@ -118,7 +118,7 @@ a stop at each point:
 | R0 | `acquire`, `locate`, `identity`, `validate_required`, `latest` | — | — | — |
 | R1 | `capture_untouched` | evidence for read-only tracked files, index and state files | evidence (atomic) and its ancestors | evidence |
 | R2 | `record(Restoring)` | receipt | yes | yes |
-| R3 | `git checkout -q --no-overwrite-ignore` (if needed) | worktree, index, `HEAD` | `HEAD` right after it, the rest in R7 | Git's choice |
+| R3 | `git checkout -q --no-overwrite-ignore` (if needed) | worktree, index, `HEAD` | `pins::flush_head` right after it: `HEAD` (not one that is a link) and a reftable; boundary `head-synced`. The rest in R7 | Git's choice |
 | R4 | `git read-tree -m -u head snapshot^{tree}` | worktree, index | Git's choice | Git's choice |
 | R5 | `transaction::prepare` → `atomic_write(restore-plan.json)` | full before/after images of every tracked file (a submodule is a folder there, and is left out: until this slice no merge beside one could be brought back) | yes | yes |
 | R6a | `resume`, index entry | `index.lock` (create_new), then evidence | lock file, evidence | `index.lock` → `index`, then `sync_dir(git dir)` |
@@ -171,7 +171,7 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
 | C2 | `retire_paths`: `create_dir(parked-recovery/<id>)` (or `reserve`) | empty directory | not yet | no |
 | C3 | `rename(parked/<id>, parked-recovery/<id>/parked)` | — | — | directory, inside the common Git dir |
 | C4 | `sync_ancestors(destination)`, `sync_dir(destination parent)`, `sync_dir(source parent)` | — | both sides of the rename | — |
-| C5 | `pins::unpin(refs/gitcraft/parked/<id>, <snapshot>)` (conditional). When listing finishes a move, a failure is noted and tried again by the next one: another program's `packed-refs.lock` doesn't hide the other archives | ref | yes | — |
+| C5 | `pins::unpin(refs/gitcraft/parked/<id>, <snapshot>)` (conditional). A failure is noted and tried again by the next listing: all else is done by then, so another program's `packed-refs.lock` makes neither Bring back, a drop nor a listing fail | ref | yes | — |
 | D1 | `drop_to_branch`: `sync_tree`, `record(Dropping{branch})` | receipt | yes | yes |
 | D2 | `git config branch.<b>.description` (since G4's fix, before the branch exists), `pins::flush(config)` (best effort: a failure is noted, since a lost description loses no work), `pins::pin(refs/heads/<branch>)` (if missing, else `pins::flush`), `retire` | config, ref | yes | Git's choice |
 
@@ -305,8 +305,9 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   brought in, what was staged), and all folders and files of each. Also what only the kept
   index and state files name: each version of a conflicted file, a base Git made up from
   several included, the tree of Git's own merge (`AUTO_MERGE`), and the changes a merge with
-  `--autostash` set aside (`MERGE_AUTOSTASH`). If these can't be listed or read, that is noted
-  and the snapshot alone is packed. **Not** the history before the commits,
+  `--autostash` set aside (`MERGE_AUTOSTASH`). Those that are lost are left out. If Git can't
+  pack them all (one is damaged), what is lost or unreadable is left out, then all but the
+  snapshot, the commit it goes on and what was staged. **Not** the history before the commits,
   and not the user's own branches: those are as durable as the user's Git makes them.
 - **What the ref does not keep.** Garbage collection doesn't know the kept index. A made-up
   base or Git's own merge, which are in no commit, can be removed once they are old enough
@@ -317,8 +318,8 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   for these commands only, so `core.fsync=none` or `writeout-only` does not weaken them.
 - **Restart.** `bring_back` (before the `Restoring` receipt) and `drop_to_branch` (before the
   `Dropping` receipt) call `pins::check` for what they read: the snapshot's commit and its
-  parents', every folder of it and of the commit it goes on, and each file that differs
-  between the two. Each object must be there with a readable header (`cat-file --batch-check`;
+  parents', every folder of it, of the commit it goes on and of what was staged, and each file
+  in which the first or the last differs from that commit. Each object must be there with a readable header (`cat-file --batch-check`;
   one left empty or zeroed has none). If anything is lost they refuse, write nothing, and
   name the archive, whose `raw/`, `index` and state files need no Git object. Not looked for:
   a lost object of the incoming side that no differing file uses (Drop to branch then makes a
@@ -329,8 +330,21 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   refuse, so putting aside and bringing back work offline **[real Git, Linux]**.
 - **Refs lost by older versions.** Listing pins an archive in `parked/` again when its ref is
   gone, so garbage collection cannot remove the snapshot. A ref file that is empty or all
-  zeros is removed first: it holds nothing. A retired archive whose snapshot is lost stays
-  listed and no longer makes the listing fail.
+  zeros is removed first: it holds nothing. A retired archive whose snapshot is lost, or can't
+  be packed, stays listed and no longer makes the listing fail.
+- **Reftables.** Told to flush references, Git flushes a table before it writes its last bytes,
+  and a table it merges out of several not at all, before it deletes those; `reset` and
+  `checkout` do so too. A power cut then lost every ref, the user's branches included
+  **[observed: Git 2.56.1, ext4, a cut right after each of the three actions, with the code
+  before; with it, all refs were there]**. So all tables are flushed after each step that
+  writes a ref. A cut within that step, as during any Git command there, can still lose them:
+  the archive has the files. `CHERRY_PICK_HEAD`, `REVERT_HEAD` and `MERGE_AUTOSTASH` are in the
+  tables then, not files the archive could copy, so such an operation isn't put aside.
+  `ci/power_cut.py` has no
+  reftable.
+- **File names.** The clean baseline (P12) and `sync_live` need each tracked file's name. One
+  that isn't UTF-8, or that `repo_path` refuses, also of a file the merge deletes, has the
+  put-aside refused before P2; it was found out only after the reset before.
 - **What a stop leaves of a ref.** A cut (or a kill of Git) while Git writes a ref can leave
   its lock file, and Git then refuses to write or delete that ref for good **[observed:
   simulated power cuts]**. A retired archive could not be pinned again, and the listing
@@ -345,9 +359,9 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   `checkout` or `read-tree` (R3, R4) and R7. The archive has the bytes.
 
 **[code; `checks/pins.rs` (order, refusals, real kill), `tests/snapshot_pins.rs` (real Git: every loose
-object removed, objects emptied or removed, refs emptied, removed or packed, reftable, also from
-a linked worktree, `--autostash`), `tests/repositories.rs` (real Git: a partial clone offline,
-beside a submodule, 300 conflicts)]**
+object removed, objects emptied or removed, refs emptied, removed or packed, `--autostash`),
+`tests/reftable.rs` (also from a linked worktree), `tests/repositories.rs` (real Git: a partial
+clone offline, beside a submodule, 300 conflicts, odd names, a foreign lock)]**
 
 ## Platform assumptions
 
@@ -467,7 +481,7 @@ the `test` jobs) puts a merge aside, brings it back and drops it with **real Git
 ext4 image (or xfs or btrfs, with `--fs`) mounted through a loop device. At the first and last of each kind of boundary it
 copies the image. The copy holds what the kernel had sent to the disk by then. What was
 written but never flushed is missing or empty in it, as after a power cut. The image is
-mounted with `commit=600`, and the run takes seconds, so the kernel's own timers flush
+mounted with `commit=600` (xfs has no such option), and the run takes seconds, so the kernel's own timers flush
 nothing by accident. Each copy is then mounted where the image was, the filesystem replays its journal,
 and production code restarts from it (`tests/power_cut.rs`).
 

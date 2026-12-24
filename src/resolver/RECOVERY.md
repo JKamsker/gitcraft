@@ -159,8 +159,8 @@ ref is written with `core.fsync=committed,reference` and flushed with its folder
 and Drop check that Git still has what they read of the snapshot before they write anything.
 If it does not (an archive made by an older version, after a power cut), they refuse and name the
 archive: copy the files from its `raw/`, which needs no Git object. A lock file (10 seconds
-old or more) or an empty file that a stopped Git left of one of the archive's own refs is
-removed; `index.lock` never is. `ci/power_cut.py` simulates
+old or more) or an empty file that a stopped Git left of one of the archive's own refs,
+or of the branch a drop makes, is removed; `index.lock` never is. `ci/power_cut.py` simulates
 power cuts on ext4, XFS and btrfs with real Git. Durability also depends on the device honoring flushes. See
 [park/DURABILITY-AUDIT.md](park/DURABILITY-AUDIT.md) for each transition's crash points. Raw restore publication reserves a private temporary directory beside each live
 file, writes and syncs the raw bytes there, rechecks the target, and renames on

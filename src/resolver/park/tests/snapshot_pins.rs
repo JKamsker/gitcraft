@@ -27,7 +27,7 @@ fn objects(repo: &Repo, loose: bool) -> Result<Vec<PathBuf>, String> {
 
 /// Git's objects are read-only: made writable to be emptied or removed, as Windows needs.
 #[allow(clippy::permissions_set_readonly_false)] // Fixture files of this test's own.
-fn writable(path: &Path) -> Result<(), String> {
+pub(super) fn writable(path: &Path) -> Result<(), String> {
     let mut permissions = std::fs::metadata(path)
         .map_err(|e| e.to_string())?
         .permissions();
@@ -44,14 +44,14 @@ fn remove_all(files: Vec<PathBuf>) -> Result<(), String> {
 }
 
 /// The loose file of `rev`'s object.
-fn loose(repo: &Repo, rev: &str) -> Result<PathBuf, String> {
+pub(super) fn loose(repo: &Repo, rev: &str) -> Result<PathBuf, String> {
     let id = repo.rev(rev)?;
     let (dir, file) = id.split_at(2);
     Ok(repo.path().join(".git/objects").join(dir).join(file))
 }
 
 /// A put-aside as a version without the pack left it: its objects loose, in no pack.
-fn unpacked(name: &str, id: &str) -> Result<(Repo, Parked, Vec<String>), String> {
+pub(super) fn unpacked(name: &str, id: &str) -> Result<(Repo, Parked, Vec<String>), String> {
     let repo = mid_merge(name)?;
     let before = state(&repo)?;
     let parked = park(repo.path(), id, &["a.txt".to_owned()])?;
@@ -141,8 +141,6 @@ fn a_damaged_snapshot_is_refused_before_any_write() -> Result<(), String> {
     Ok(())
 }
 
-/// Git's garbage collection doesn't know the kept index, so it may remove a conflict's base
-/// that is in no commit, and the tree of its own merge: the rest is brought back all the same.
 /// Git doesn't flush the index it writes while a merge is brought back: a power cut can leave
 /// it cut short, and every git that reads it then fails.
 #[test]
@@ -158,6 +156,8 @@ fn a_torn_index_does_not_stop_a_drop() -> Result<(), String> {
     Ok(())
 }
 
+/// Git's garbage collection doesn't know the kept index, so it may remove a conflict's base
+/// that is in no commit, and the tree of its own merge: the rest is brought back all the same.
 #[test]
 fn a_version_only_the_index_names_is_no_reason_to_refuse() -> Result<(), String> {
     let (repo, parked, before) = unpacked("park-pins-base", "k8")?;
@@ -293,47 +293,21 @@ fn a_file_the_reset_only_wrote_again_is_flushed() -> Result<(), String> {
     Ok(())
 }
 
-/// A repository whose refs are in a reftable has no file for a ref. The tables flushed are the
-/// common ones, in a linked worktree too, whose own hold only its `HEAD` and the like.
+/// `git pack-refs` leaves a ref no file of its own: `packed-refs` is flushed in its place.
 #[test]
-fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {
-    let repo = mid_merge("park-pins-reftable")?;
+fn a_packed_ref_is_flushed_in_its_common_file() -> Result<(), String> {
+    let repo = mid_merge("park-pins-packed-refs")?;
     let before = state(&repo)?;
-    repo.git(&["merge", "--abort"]).ok();
-    if repo
-        .git(&["refs", "migrate", "--ref-format=reftable"])
-        .is_err()
-    {
-        assert!(std::env::var_os("CI").is_none(), "CI's git has reftables");
-        eprintln!("this git can't migrate to a reftable: not checked");
-        return Ok(());
-    }
-    let linked = repo.path().join(".git/linked");
-    let at = linked.to_str().ok_or("not Unicode")?;
-    repo.git(&["worktree", "add", "-q", "-b", "linked", at, "main"])?;
-    let common = repo.path().join(".git/reftable");
-    for (path, id) in [(repo.path(), "k6"), (&linked, "k9")] {
-        let git = |args: &[&str]| crate::git::run(Some(path), args);
-        assert!(git(&["merge", "-q", "side"]).is_err());
-        write(path, "b.txt", "b by hand\n")?;
-        git(&["add", "b.txt"])?;
-        write(path, "notes.txt", "notes, changed meanwhile\n")?;
-        let tables = pins::tables(path)?.ok_or("no tables")?;
-        assert!(tables.join("tables.list").is_file());
-        assert_eq!(
-            tables.canonicalize().map_err(|e| e.to_string())?,
-            common.canonicalize().map_err(|e| e.to_string())?
-        );
-        effects::TRACE.with(|t| t.borrow_mut().0.clear());
-        let parked = park(path, id, &["a.txt".to_owned()])?;
-        let flushed = format!("tables-synced:{}", parked.ref_name());
-        assert!(effects::TRACE.with(|t| t.borrow().0.contains(&flushed)));
-        assert_eq!(repo.rev(&parked.ref_name())?, parked.snapshot);
-        bring_back(path, &parked)?;
-        if path == repo.path() {
-            assert_eq!(state(&repo)?, before);
-        }
-        drop_to_branch(path, &parked)?;
-    }
+    let parked = park(repo.path(), "k12", &["a.txt".to_owned()])?;
+    repo.git(&["pack-refs", "--all"])?;
+    assert!(!repo.path().join(".git").join(parked.ref_name()).exists());
+    effects::TRACE.with(|t| t.borrow_mut().0.clear());
+    pins::flush(repo.path(), &parked.ref_name())?;
+    let labels = effects::TRACE.with(|t| t.borrow().0.clone());
+    assert!(labels.iter().any(|l| l == "file-synced"), "{labels:?}");
+    assert_eq!(list(repo.path())?, vec![parked.clone()]);
+    bring_back(repo.path(), &parked)?;
+    assert_eq!(state(&repo)?, before);
+    drop_to_branch(repo.path(), &parked)?;
     Ok(())
 }

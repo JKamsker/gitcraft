@@ -158,6 +158,7 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
                 String::new()
             }
         }
+        ["ls-tree", "-r", "-z", "--name-only", "HEAD"] => "file\0".into(),
         ["ls-tree", ..] => "100644 blob object\tfile\0".into(),
         ["diff-tree", rest @ ..] if rest.contains(&"--diff-filter=A") => {
             with_refs(repo, |r| r.get("fake:added").cloned().unwrap_or_default())
@@ -224,7 +225,7 @@ pub fn run_call(repo: Option<&Path>, args: &[&str], call: Call) -> Result<Vec<u8
         }
         // Like Git: a commit that is gone is left out, saying nothing.
         ["rev-list", "--objects", "--no-walk", _, "--stdin"] => {
-            assert!(input.starts_with("snapshot\nhead\ntheirs\n"));
+            assert!(input.starts_with("snapshot\nhead\n"));
             let there = input.lines().filter(|r| !lost(repo.unwrap(), r));
             out = there.map(|r| format!("{r}\n")).collect();
             out += "tree \nblob file\n";
@@ -235,8 +236,11 @@ pub fn run_call(repo: Option<&Path>, args: &[&str], call: Call) -> Result<Vec<u8
             let needed = ["snapshot", "head", "theirs", "base", "tree ", "blob file"];
             let there = needed.iter().filter(|o| !lost(repo, o));
             let there: String = there.map(|o| format!("{o}\n")).collect();
-            assert_eq!(input, there);
-            if lost(repo, "blob") {
+            let own = "snapshot\nhead\ntree \nblob file\n";
+            let whole = |all: &str| input == all || input == all.replace("blob file\n", "");
+            assert!(whole(&there) || whole(own) || lost(repo, "head"), "{input}");
+            // Its first bytes may still be read: `cat-file --batch-check` says it is there.
+            if input.contains("blob") && (lost(repo, "blob") || lost(repo, "end of blob")) {
                 return Err("fatal: loose object blob is corrupt".into());
             }
         }

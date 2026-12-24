@@ -282,7 +282,10 @@ fn promised(expected: &Expected, passed: &[&str]) -> Result<(), String> {
         _ => {}
     }
     if at(passed, 0, "cleared-worktree-synced").is_some() || expected.action != "park" {
-        run(repo, &["rev-parse", "--verify", "refs/stash"])?;
+        let stash = trimmed(run(repo, &["rev-parse", "--verify", "refs/stash"])?);
+        let set_aside = expected.state.get("MERGE_AUTOSTASH").ok_or("no stash")?;
+        assert_eq!(stash, String::from_utf8_lossy(set_aside).trim());
+        pins::intact(repo, &stash)?;
     }
     Ok(())
 }

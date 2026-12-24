@@ -49,7 +49,16 @@ fn objects_then_ref_are_durable_before_the_step_that_needs_them() {
             ]
             .concat(),
         ),
-        ("restore", [&pinned(recovery)[..], &moved].concat()),
+        (
+            "restore",
+            [
+                &["head-synced".into(), "git:read-tree".into()][..],
+                &["head-synced".into(), "live-restore-synced".into()],
+                &pinned(recovery),
+                &moved,
+            ]
+            .concat(),
+        ),
         (
             "drop",
             [
@@ -195,4 +204,40 @@ fn listing_pins_a_parked_snapshot_again() {
     let settled = tree(&f.0);
     assert_eq!(list(&f.0).unwrap(), vec![p]);
     assert_eq!(tree(&f.0), settled);
+}
+
+/// An object damaged past its first bytes looks whole until it is packed: the archive can't be
+/// pinned again, yet it is listed.
+#[test]
+fn an_archive_that_cannot_be_packed_stays_listed() {
+    for at in ["phase:Restored", "archive-moved"] {
+        let (stop, _) = boundary(&first("restore", at));
+        let (f, parked) = fixture("restore");
+        let p = parked.unwrap();
+        kill("restore", stop, &f.0);
+        crate::git::forget_ref(&f.0, &format!("refs/gitcraft/parked-recovery/{}", p.id));
+        crate::git::lose(&f.0, Some("end of blob"));
+        pins::intact(&f.0, &p.snapshot).unwrap();
+        for _ in 0..2 {
+            assert_eq!(list_all(&f.0).unwrap(), (vec![p.clone()], Vec::new()));
+        }
+        crate::git::lose(&f.0, None);
+        assert_eq!(list(&f.0).unwrap(), vec![p.clone()]);
+        refs_clean(&f, &p);
+        untouched(&f);
+    }
+}
+
+/// An object already lost when the merge is put aside: refused, nothing changed or left.
+#[test]
+fn a_merge_git_lost_part_of_is_not_put_aside() {
+    let (f, _) = fixture("park");
+    crate::git::lose(&f.0, Some("blob"));
+    let before = std::fs::read(f.0.join("file")).unwrap();
+    let refused = park(&f.0, "test-id", &["file".into()]).unwrap_err();
+    assert!(refused.contains("missing or damaged"), "{refused}");
+    assert_eq!(std::fs::read(f.0.join("file")).unwrap(), before);
+    assert!(f.0.join(".git/MERGE_HEAD").is_file());
+    assert_eq!(list_all(&f.0).unwrap(), (Vec::new(), Vec::new()));
+    untouched(&f);
 }

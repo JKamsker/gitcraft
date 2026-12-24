@@ -45,27 +45,72 @@ fn flush_entries(path: &Path, name: &str) -> Result<(), String> {
     effects::boundary(&format!("entries-synced:{name}"))
 }
 
-/// The folder of the tables holding every branch and pin, if this repository keeps its refs in
-/// a reftable: the common one. A linked worktree's own holds only its `HEAD` and the like.
-pub(super) fn tables(repo: &Path) -> Result<Option<PathBuf>, String> {
+/// The folders of the tables, if this repository keeps its refs in a reftable: the common one,
+/// with every branch and pin, and a linked worktree's own, with its `HEAD` and the like.
+pub(super) fn tables(repo: &Path) -> Result<Vec<PathBuf>, String> {
     let common = run(repo, &["rev-parse", "--git-common-dir"])?;
-    let tables = repo.join(trimmed(common)).join("reftable");
-    Ok(tables.is_dir().then_some(tables))
+    let mut dirs = vec![repo.join(trimmed(common)).join("reftable")];
+    let own = git_dir(repo)?.join("reftable");
+    if own.is_dir() && own.canonicalize().ok() != dirs[0].canonicalize().ok() {
+        dirs.push(own);
+    }
+    dirs.retain(|d| d.is_dir());
+    Ok(dirs)
+}
+
+/// Flushes `tables` whole. Told to flush references, Git flushes a table before it has written
+/// the last of it, and one it merges out of several (any command that writes a ref may) not at
+/// all, then deletes the flushed ones: every branch is lost with it.
+pub(super) fn flush_tables(tables: &[PathBuf]) -> Result<(), String> {
+    for dir in tables {
+        // A Git running meanwhile may replace some: looked at again.
+        let mut tries = 0;
+        while let Err(e) = flush_files(dir) {
+            tries += 1;
+            if tries == 3 {
+                return Err(e);
+            }
+        }
+        journal::sync_dir(dir)?;
+    }
+    Ok(())
+}
+
+fn flush_files(dir: &Path) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.extension().is_none_or(|e| e != "lock") {
+            journal::sync_file(&path)?;
+        }
+    }
+    effects::boundary("reftable-synced")
+}
+
+/// Flushes the `HEAD` in `gd` that a checkout wrote: left empty by a power cut, there'd be no
+/// repository. One that is a link (`core.preferSymlinkRefs`) has no bytes of its own.
+pub(super) fn flush_head(repo: &Path, gd: &Path) -> Result<(), String> {
+    let head = gd.join("HEAD");
+    if !std::fs::symlink_metadata(&head).is_ok_and(|m| m.is_symlink()) {
+        journal::sync_file(&head)?;
+    }
+    flush_tables(&tables(repo)?)?;
+    effects::boundary("head-synced")
 }
 
 /// Flushes the file Git keeps `name` in, and its entry. A ref without a file of its own is in
 /// `packed-refs`, or was deleted from it: Git before 2.36 doesn't flush what it writes there,
 /// and flushing only the entry could leave every packed branch in an empty file. A repository
-/// with a reftable has neither: Git flushed the tables ([`FLUSHED`]), so only their folder is
-/// left.
+/// with a reftable has neither, but tables.
 pub(super) fn flush(repo: &Path, name: &str) -> Result<(), String> {
     let path = located(repo, name)?;
     if path.is_file() {
         journal::sync_file(&path)?;
-    } else if let Some(tables) = tables(repo)? {
-        journal::sync_dir(&tables)?;
-        return effects::boundary(&format!("tables-synced:{name}"));
     } else {
+        let tables = tables(repo)?;
+        if !tables.is_empty() {
+            flush_tables(&tables)?;
+            return effects::boundary(&format!("tables-synced:{name}"));
+        }
         let packed = located(repo, "packed-refs")?;
         if packed.is_file() {
             journal::sync_file(&packed)?;
@@ -170,26 +215,53 @@ fn gone(repo: &Path, ids: &[String]) -> Result<Vec<String>, String> {
 const QUICK: [&str; 4] = ["-c", "pack.window=0", "-c", "pack.compression=1"];
 
 /// Packs what is loose of the snapshot and of all else the archive in `dir` names. Nothing is
-/// written when all of it is packed already.
+/// written when all of it is packed already. An object left empty by a power cut before (an
+/// older version flushed none) stops Git: it is left out then, and what the incoming commit
+/// alone has too if that isn't enough. [`intact`] says whether anything needed is lost.
 fn pack(repo: &Path, snapshot: &str, dir: &Path) -> Result<(), String> {
-    let mut roots = commits(repo, snapshot)?;
+    let commits = commits(repo, snapshot)?;
+    let mut roots = commits.clone();
     match named(repo, dir) {
         Ok(ids) => roots.extend(ids),
         Err(e) => effects::note(&format!("only the snapshot of {snapshot} is packed: {e}")),
     }
-    // Without the commits before them; one object a line, its id first.
+    // The snapshot, the commit it goes on, what was staged.
+    let own: Vec<String> = [0, 1, 3]
+        .iter()
+        .filter_map(|n| commits.get(*n).cloned())
+        .collect();
+    pack_all(repo, &roots, false)
+        .or_else(|_| pack_all(repo, &roots, true))
+        .or_else(|e| {
+            effects::note(&format!("not all of {snapshot} can be packed: {e}"));
+            pack_all(repo, &own, true)
+        })
+        .map_err(|e| format!("couldn't pack the snapshot: {e}"))?;
+    let name = "objects/pack/pack";
+    flush_entries(&located(repo, name)?, name)?;
+    effects::boundary("snapshot-packed")
+}
+
+/// Packs what is loose of `roots`, a commit's own files and folders but not the commits before
+/// it; without what is [`gone`], if `sound`.
+fn pack_all(repo: &Path, roots: &[String], sound: bool) -> Result<(), String> {
     let missing = "--missing=allow-any";
     let list = ["rev-list", "--objects", "--no-walk", missing, "--stdin"];
-    let objects = local(repo, &list, &roots)?;
-    let objects: Vec<String> = objects.lines().map(str::to_owned).collect();
+    // One a line, its id first.
+    let objects = local(repo, &list, roots)?;
+    let mut objects: Vec<&str> = objects.lines().collect();
+    if sound {
+        let id = |line: &str| line.split(' ').next().unwrap_or(line).to_owned();
+        let ids: Vec<String> = objects.iter().map(|l| id(l)).collect();
+        let lost: std::collections::HashSet<String> = gone(repo, &ids)?.into_iter().collect();
+        objects.retain(|l| !lost.contains(&id(l)));
+    }
+    let objects: Vec<String> = objects.into_iter().map(str::to_owned).collect();
     // Git adds `-<hash>.pack` to it.
     let base = located(repo, "objects/pack/pack")?;
-    let name = base.to_str().ok_or("The repository's path isn't Unicode")?;
-    let args = ["pack-objects", "-q", "--incremental", "--non-empty", name];
-    local(repo, &[&FLUSHED[..], &QUICK, &args].concat(), &objects)
-        .map_err(|e| format!("couldn't pack the snapshot: {e}"))?;
-    flush_entries(&base, "objects/pack/pack")?;
-    effects::boundary("snapshot-packed")
+    let base = base.to_str().ok_or("The repository's path isn't Unicode")?;
+    let args = ["pack-objects", "-q", "--incremental", "--non-empty", base];
+    local(repo, &[&FLUSHED[..], &QUICK, &args].concat(), &objects).map(drop)
 }
 
 /// Points the new ref `reference` at `snapshot`, that of the archive in `dir`: it, and all
@@ -224,12 +296,14 @@ pub(super) fn repin(repo: &Path, parked: &Parked, dir: &Path) {
 }
 
 /// Whether Git still has what bringing `snapshot` back or dropping it reads: its commit and
-/// each of its parents', every folder of it and of the commit it goes on, and each file that
-/// differs between the two, its object there with a readable header. The rest of the
-/// incoming side isn't read, and a partial clone may never have fetched it.
+/// each of its parents', every folder of it, of the commit it goes on and of what was staged,
+/// and each file that differs in them, its object there with a readable header. The rest of
+/// the incoming side isn't read, and a partial clone may never have fetched it.
 pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
     let mut ids = commits(repo, snapshot)?;
     let head = ids.get(1).ok_or("the snapshot has no parent")?.clone();
+    // The files' commit and what was staged.
+    let sides: Vec<String> = [0, 3].iter().filter_map(|n| ids.get(*n).cloned()).collect();
     if let Some(id) = gone(repo, &ids)?.first() {
         return Err(format!("commit {id} is missing or damaged"));
     }
@@ -242,23 +316,29 @@ pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
         missing,
         "--stdin",
     ];
-    local(repo, &list, &[snapshot.to_owned(), head.clone()])?;
-    let differing = [
-        "diff-tree",
-        "-r",
-        "-z",
-        "--raw",
-        "--no-renames",
-        &head,
-        snapshot,
-    ];
+    let mut trees = sides.clone();
+    trees.push(head.clone());
+    local(repo, &list, &trees)?;
+    for side in &sides {
+        ids.extend(differing(repo, &head, side)?);
+    }
+    match gone(repo, &ids)?.first() {
+        Some(id) => Err(format!("object {id} is missing or damaged")),
+        None => Ok(()),
+    }
+}
+
+/// The objects of the files `side` has otherwise than `head`, or alone.
+fn differing(repo: &Path, head: &str, side: &str) -> Result<Vec<String>, String> {
+    let args = ["diff-tree", "-r", "-z", "--raw", "--no-renames", head, side];
     // `diff-tree` reads the index, only for the attributes files may have there. A power cut
     // during Bring back can have torn it, and Drop is then the way out: it gets none.
     let none = located(repo, "gitcraft/no-index")?;
     let none = none.to_str().ok_or("The repository's path isn't Unicode")?;
-    let differing = git::run_with_index(repo, none, &differing)?;
+    let listed = git::run_with_index(repo, none, &args)?;
+    let mut ids = Vec::new();
     // `:<mode> <mode> <id> <id> <status>`, then the path; a file it doesn't have is mode 0.
-    for entry in differing.split('\0').step_by(2) {
+    for entry in listed.split('\0').step_by(2) {
         let fields: Vec<&str> = entry.split(' ').collect();
         if let [_, mode, _, id, _] = fields[..]
             && !matches!(mode, "000000" | "160000")
@@ -266,10 +346,7 @@ pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
             ids.push(id.to_owned());
         }
     }
-    match gone(repo, &ids)?.first() {
-        Some(id) => Err(format!("object {id} is missing or damaged")),
-        None => Ok(()),
-    }
+    Ok(ids)
 }
 
 /// Before anything is written from `parked`'s snapshot: Git still has it whole. If not, what
