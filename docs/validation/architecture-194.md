@@ -1,7 +1,9 @@
 # Issue #194: feature-owned `RepoTab` state, before and after
 
-Before is `2990cf6b` (`dev` when the work started); after is ``27474f98``. How the owners and
-seams are used is in [Architecture](../architecture.md#convention-for-new-feature-work).
+Before is `2990cf6b` (`dev` when the work started); after is `27474f98`. The
+review fixes since then did not change the counts; the speed runs don't have them. How the
+owners and seams are used is in
+[Architecture](../architecture.md#convention-for-new-feature-work).
 
 ## State and writes
 
@@ -62,11 +64,16 @@ root `Action` or the dispatcher. It is one feature, written by the authors of th
 shared 4-core container, the two versions run in turn with the same frozen inputs. The
 highlighted text and colours are the same.
 
-- Two runs of each: the median case takes 1.4% more CPU time after, while the same binary
-  differs from itself by 5.2% in the median case and by up to 80%.
-- Several document, diff and conflict cases looked 17% to 36% slower there. Repeated four times
-  each with 15 samples and alternating order, all 20 cases of those groups are between 7.6% less and
-  1.9% more CPU time. The first difference was noise.
+- Two runs of each, the lower one counted: the median case takes 1.4% more CPU time after,
+  while the same binary differs from itself by 5.2% in the median case and by up to 80%.
+- 22 cases looked over 10% slower there. They and the rest of their groups, 37 cases, were
+  repeated four times each with 15 samples and alternating order. In 35 the median is between
+  7.0% less and 2.7% more CPU time.
+- `mcp/status-json-response` takes either 1.7 or 3.0 ms in both versions, and which one
+  changes from run to run, so it says nothing about the change.
+- `text/cap-50000-source-lines` is 9% slower in all four runs: 0.04 ms over 50,000 calls of
+  `highlight::cap_line`, under 1 ns each. That function and its caller did not change; the
+  likely reason, not verified, is where the compiler placed the code.
 
 This finds a large regression in the work measured, not one of a few percent, and it doesn't
 measure frames, startup or memory.
