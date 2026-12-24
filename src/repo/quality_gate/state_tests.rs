@@ -386,3 +386,19 @@ fn a_token_refused_while_reading_findings_leaves_no_last_result() {
     state.arrived(number, refused);
     assert!(state.known(&query("main"), "c").is_none());
 }
+
+#[test]
+fn a_server_without_pull_requests_holds_off_no_plain_branch() {
+    let mut state = State::default();
+    let now = Instant::now();
+    for (failure, waits) in [
+        (Failure::PullRequestsUnsupported, false),
+        (Failure::Timeout, true),
+    ] {
+        state.follow(Some((&query("feature"), "c")));
+        arrive(&mut state, "feature", Err(failure));
+        assert!(state.waiting(now).is_some());
+        state.follow(Some((&query("main"), "c")));
+        assert_eq!(state.waiting(now).is_some(), waits);
+    }
+}

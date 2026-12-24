@@ -90,6 +90,10 @@ impl State {
         };
         if !same {
             self.followed = target.map(|(q, c)| (q.clone(), c.to_owned()));
+            if self.schedule.failure == Some(Failure::PullRequestsUnsupported) {
+                // That is about pull requests only: a plain branch need not wait for it.
+                self.schedule = Schedule::default();
+            }
         }
         !same
     }
