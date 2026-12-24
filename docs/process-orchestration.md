@@ -61,7 +61,10 @@ cannot repopulate a resumed view. Which request each feature owns, and how its l
 rejected, is listed per flow in [async request ownership](async-requests.md). App exit cancels jobs, drains/joins the process loop and
 closes idle persistent shells. Shutdown also cancels/joins parallel bisects and waits for their
 remote stop requests. No process-owner futures are aborted. Inherited open pipes have
-a drain deadline; timed Git calls retain their completed result while cleaning up helpers.
+a drain window; timed Git calls retain their completed result while cleaning up helpers.
+The window counts the time the I/O loop was there to read the pipes, not the wall clock:
+the same loop starts and reaps every child, and output nobody had read yet was taken for
+output a descendant kept open (`execution/drain_window.rs`).
 
 Watched standalone SSH/WSL streams use the event loop for ready/banner handling, PID markers
 and progress. Cancellation gives the PID marker a bounded grace period, then uses the existing

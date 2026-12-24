@@ -126,6 +126,7 @@ fn recording_pipe_outcomes_preserve_input_and_failure_classification() {
         err: None,
         capture: Capture::default(),
         written: 7,
+        reads: 0,
         obuf: [0; 8192],
         ebuf: [0; 8192],
     };
