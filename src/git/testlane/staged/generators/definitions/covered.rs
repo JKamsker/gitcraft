@@ -44,22 +44,22 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
         let folded = path.to_lowercase();
         let (stem, end) = split_extension(&folded);
         let program = mode == "100755" || !DATA.contains(&end);
-        let called = names(&named.words, &folded) || names(&named.run, stem);
+        let called = names(&named.words, &folded) || names(&named.stems, stem);
         if names(&named.run, &folded)
             || (program && (named.runs_in(&folded) || (called && !written(path))))
         {
             covered.files.insert(path.clone());
-        } else if called {
+        } else if called || (program && named.folder(stem)) {
             covered.open.insert(path.clone());
         }
     }
     covered.open.retain(|path| !covered.files.contains(path));
-    // The folders named, unless all in them is covered or they are what is written anyway.
+    // The folders named, unless all in them is covered or they are the outputs, shown anyway.
     let rest = index.keys().filter(|path| !covered.files.contains(*path));
     for path in rest {
         for (at, _) in path.match_indices('/') {
             let folder = &path[..at];
-            if named.folder(&folder.to_lowercase()) && !written(folder) {
+            if named.folder(&folder.to_lowercase()) && !outputs.iter().any(|o| *o == folder) {
                 covered.open.insert(format!("{folder}/"));
             }
         }

@@ -269,6 +269,7 @@ fn outcome(ui: &mut Ui, report: &GeneratorReport) {
             message("generators-stale", &[("count", report.files.len().into())]),
             t.danger,
         ),
+        GeneratorOutcome::Untouched => (text("generators-untouched").to_owned(), t.warning),
         GeneratorOutcome::MissingTool => (text("generators-missing-tool").to_owned(), t.warning),
         GeneratorOutcome::WrongVersion { expected, found } => (
             message(

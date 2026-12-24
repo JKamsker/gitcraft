@@ -102,7 +102,8 @@ generate. A repository describes its generators in `.gitcraft/generators.json`:
 ```
 
 - `outputs`: the files and folders it writes, relative to the repository's root. Only these are
-  compared, and two generators can't share one.
+  compared, and two generators can't share one. List only generated files: name them one by one
+  where a folder holds their sources too, or `make` can't tell which are newer.
 - `tool` (optional): a command that prints the tool's version, and the version it must print.
 - `scripts` (optional): files or folders of the repository that the command runs without naming
   them.
@@ -128,6 +129,8 @@ them again:
   `git add` would stage them: line endings are normalized and new ignored files are left out.
   A staged file that is no longer generated is noticed only when the generator removes it, so have
   the command clean its output folder first if that matters to you.
+- Wrote none of its staged files: it found nothing to do, or didn't look at what changed, so the
+  files are not called up to date.
 - _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
   files are not called stale. A missing tool is recognized by the shell's exit code 127; one that
   is missing deeper inside a script or `make` shows as a failure.

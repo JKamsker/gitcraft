@@ -30,6 +30,7 @@ generators-stale = { $count ->
         [one] Veraltet: { $count } Datei weicht vom vorgemerkten Stand ab
        *[other] Veraltet: { $count } Dateien weichen vom vorgemerkten Stand ab
     }
+generators-untouched = Er lief, hat aber keine seiner vorgemerkten Dateien geschrieben. Ob sie aktuell sind, ist daher nicht sicher.
 generators-missing-tool = Das Werkzeug fehlt, daher wurde nichts verglichen. Installiere es und führe die Generatoren erneut aus.
 generators-wrong-version = Benötigt Version { $expected }, gefunden wurde „{ $found }“. Es wurde nichts verglichen.
 generators-failed = Fehlgeschlagen (Exit { $code }), daher wurde nichts verglichen.

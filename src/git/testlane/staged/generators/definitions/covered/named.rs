@@ -62,12 +62,24 @@ pub(super) struct Named {
     /// Every path named, and those of them that are run.
     pub words: BTreeSet<String>,
     pub run: BTreeSet<String>,
-    /// A command runs the repository's own folder.
+    /// What is run and could lack its extension.
+    pub stems: BTreeSet<String>,
+    /// A command may run, or name by a wildcard, what is in the repository's own folder.
     pub root: bool,
     /// Folders run as a program, or whose files are by a wildcard.
     folders: BTreeSet<String>,
     /// Where the command last changed to.
     at: Option<String>,
+    /// It may be somewhere else by now, as after `cd ..` or a subshell.
+    lost: bool,
+}
+
+/// Stands for a variable's value in a word.
+const UNKNOWN: char = '\0';
+
+fn is_runner(name: &str) -> bool {
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    RUNNERS.contains(&name) || name.starts_with("python")
 }
 
 /// What the next word is.
@@ -108,9 +120,11 @@ impl Named {
 
     fn words_of(&mut self, command: &str, quoting: bool) {
         self.at = None;
+        self.lost = false;
         let mut word = String::new();
         let mut next = Next::Command;
         let mut quote = None;
+        let mut before = ' ';
         let mut chars = command.chars().peekable();
         while let Some(c) = chars.next() {
             if c == '$' {
@@ -119,7 +133,7 @@ impl Named {
                     .next_if(|c| c.is_ascii_alphanumeric() || *c == '_')
                     .is_some()
                 {}
-                word.push('*');
+                word.push(UNKNOWN);
             } else if quoting && quote == Some(c) {
                 quote = None;
             } else if quoting && quote.is_none() && matches!(c, '\'' | '"') {
@@ -131,12 +145,16 @@ impl Named {
             } else if c.is_whitespace() || "'\"`;|&()<>{}=,:%".contains(c) {
                 next = self.word(&word, next);
                 word.clear();
-                if "\n`;|&(".contains(c) {
+                // `&>` and `>&` lead to a file, not to a command.
+                let redirect = c == '&' && (before == '>' || chars.peek() == Some(&'>'));
+                if "\n`;|&(".contains(c) && !redirect {
                     next = Next::Command;
                 }
+                self.lost |= c == ')';
             } else {
                 word.push(c);
             }
+            before = c;
         }
         self.word(&word, next);
     }
@@ -150,26 +168,33 @@ impl Named {
             // `-r./hook.js`, `-Iproto`: a path may be attached.
             let value: String = option.trim_start_matches('-').chars().skip(1).collect();
             self.path(&value, false);
+            // `-mtools.gen`
+            self.path(&value.replace('.', "/"), false);
             return is;
         }
         let run = matches!(is, Next::Command | Next::Run);
         let path = self.path(word, run);
         if is == Next::Folder {
-            self.at = Some(path);
+            let unknown = path.is_empty() || word.contains("..") || word.contains(UNKNOWN);
+            self.lost |= unknown || word.starts_with('/');
+            self.at = match self.at.take() {
+                Some(at) if !self.lost => Some(format!("{at}/{path}")),
+                _ => Some(path).filter(|path| !path.is_empty()),
+            };
             return Next::Argument;
         }
-        if word == "." && is == Next::Run {
-            match &self.at {
-                Some(at) => self.folders.extend([at.clone()]),
-                None => self.root = true,
+        let wildcard = path.is_empty() && word.contains(['*', '?', '[']);
+        if wildcard || (is == Next::Run && matches!(word, "." | "./" | ".\\")) {
+            if run {
+                self.folders.extend(self.at.clone());
             }
+            self.root |= self.lost || self.at.is_none();
         }
         let name = path.rsplit('/').next().unwrap_or_default();
         let name = if word == "." { "." } else { name };
-        let name = name.strip_suffix(".exe").unwrap_or(name);
         if run && matches!(name, "cd" | "chdir" | "pushd") {
             Next::Folder
-        } else if RUNNERS.contains(&name) || name.starts_with("python") {
+        } else if is_runner(name) {
             Next::Run
         } else {
             Next::Argument
@@ -179,7 +204,9 @@ impl Named {
     /// Takes in `word` as a path: it, without what isn't known at its start.
     fn path(&mut self, word: &str, run: bool) -> String {
         let word = word.replace('\\', "/").to_lowercase();
-        let wild = |part: &str| part.contains(['*', '?', '[']);
+        // `@flags.txt`
+        let word = word.trim_start_matches('@');
+        let wild = |part: &str| part.contains(['*', '?', '[', UNKNOWN]);
         let parts: Vec<&str> = word.split('/').collect();
         let after = parts
             .iter()
@@ -202,8 +229,11 @@ impl Named {
             self.folders.extend(all.iter().cloned());
             if known == parts.len() {
                 self.run.insert(path.clone());
-                // `python -m tools.gen`
-                self.run.insert(path.replace('.', "/"));
+                if !is_runner(&path) {
+                    // `python -m tools.gen`
+                    self.stems.insert(path.replace('.', "/"));
+                    self.stems.insert(path.clone());
+                }
                 self.folders.insert(path.replace('.', "/"));
             }
         }

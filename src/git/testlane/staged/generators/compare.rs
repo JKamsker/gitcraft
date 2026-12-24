@@ -120,9 +120,15 @@ impl Outputs {
     /// go by its outputs.
     pub fn renew(&self, outputs: &[String]) -> Result<(), String> {
         let now = SystemTime::now();
-        self.set_times(outputs, |modified| {
-            // Filesystems round: nothing else is anywhere near that old.
-            (modified < SystemTime::UNIX_EPOCH + LONG_AGO * 2).then_some(now)
+        self.set_times(outputs, |modified| aged(modified).then_some(now))
+    }
+
+    /// Whether no staged file of `outputs` was written since [`Self::age`].
+    pub fn untouched(&self, outputs: &[String]) -> bool {
+        self.staged(outputs).iter().all(|file| {
+            std::fs::symlink_metadata(self.root.join(&file.path))
+                .and_then(|meta| meta.modified())
+                .is_ok_and(aged)
         })
     }
 
@@ -304,6 +310,12 @@ impl Staged {
             path: path.to_owned(),
         })
     }
+}
+
+/// Whether [`Outputs::age`] set this time. Filesystems round it, but nothing else is anywhere
+/// near that old.
+fn aged(modified: SystemTime) -> bool {
+    modified < SystemTime::UNIX_EPOCH + LONG_AGO * 2
 }
 
 /// Opens a file or folder to set its times.
