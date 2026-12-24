@@ -3,7 +3,7 @@
 //! what was typed with it.
 
 use super::Window;
-use crate::repo::{Notice, RepoTab};
+use crate::repo::RepoTab;
 
 impl RepoTab {
     /// Takes the window away; kept aside while its save is under way.
@@ -25,8 +25,8 @@ impl RepoTab {
         (state.window.iter_mut().chain(&mut state.left)).find(|w| w.pending == Some(request))
     }
 
-    /// After a write: forgets the left windows whose save was done. One whose save wasn't is
-    /// shown again; while another is open, the tab says so and it waits to be opened.
+    /// After a write, or once a window is closed: forgets the left windows whose save was done.
+    /// One whose save wasn't is shown again; while another is open, that one says so.
     pub(super) fn settle_left_task_contexts(&mut self) {
         let state = &mut self.task_context;
         let failed = |w: &Window| w.said.as_ref().is_some_and(|(_, failed)| *failed);
@@ -34,12 +34,12 @@ impl RepoTab {
         let Some(at) = state.left.iter().position(|w| w.pending.is_none()) else {
             return;
         };
-        if state.window.is_none() {
+        let Some(open) = &mut state.window else {
             state.window = Some(state.left.remove(at));
             return;
-        }
+        };
         let args = [("branch", state.left[at].branch.clone().into())];
         let text = crate::i18n::message("task-context-left-unsaved", &args);
-        self.status = Some(Notice::plain((text, true)));
+        open.said = Some((text, true));
     }
 }

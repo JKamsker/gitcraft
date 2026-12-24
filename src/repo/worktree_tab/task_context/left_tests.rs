@@ -54,11 +54,11 @@ fn what_a_refused_save_held_waits_while_another_branch_is_open() -> Result<(), S
     f.start(TaskAct::Save);
     f.start(TaskAct::Open(Some("b".to_owned())));
     f.settled()?;
-    assert_eq!(f.window()?.0, "b");
-    let said = f.tab.status.as_ref().map(|n| n.raw().0.clone());
-    assert!(said.is_some_and(|s| s.contains("typed for a")));
-    f.open("a")?;
-    assert_eq!(f.window()?.1, "typed");
+    let (branch, _, said, failed) = f.window()?;
+    assert!(branch == "b" && failed && said.contains("typed for a"));
+    // It is there again once that window is closed.
+    f.start(TaskAct::Close);
+    assert_eq!((f.window()?.0, f.window()?.1), ("a", "typed"));
     assert!(f.tab.task_context.left.is_empty());
     Ok(())
 }

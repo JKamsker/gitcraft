@@ -29,7 +29,10 @@ impl RepoTab {
             TaskAct::Refresh => self.read_task_context(ctx),
             TaskAct::Adopt(from) => self.adopt_task_context(&from, ctx),
             TaskAct::Discard(from) => self.discard_task_context(&from, ctx),
-            TaskAct::Close => self.leave_task_context(),
+            TaskAct::Close => {
+                self.leave_task_context();
+                self.settle_left_task_contexts();
+            }
         }
     }
 }
