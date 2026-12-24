@@ -9,7 +9,7 @@ use step::OperationStep;
 
 /// An operation's steps, in the order they run. `encode` gives the argv to run and to save.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(in crate::repo) struct OperationPlan {
+pub(crate) struct OperationPlan {
     steps: Vec<OperationStep>,
 }
 
@@ -57,12 +57,34 @@ impl OperationPlan {
         })
     }
 
+    /// [`Self::git`] for each of `steps`, argv the Git layer made.
+    pub fn git_all(self, steps: impl IntoIterator<Item = Vec<String>>) -> Self {
+        steps.into_iter().fold(self, |plan, step| plan.git(&step))
+    }
+
+    /// Steps that refuse the whole operation unless the branch `branch` (a full ref, empty when
+    /// detached) is checked out, at `head`: another branch at the same commit passes a check of
+    /// HEAD's commit alone.
+    pub fn expect_checkout(self, branch: &str, head: &str) -> Self {
+        self.expect_symref("HEAD", branch)
+            .expect_ref_at("HEAD", head)
+    }
+
+    /// Moves the checked-out branch `branch` (a full ref) from `from` to `to`, here only, keeping
+    /// uncommitted changes: how a rewrite whose push failed is undone, and redone.
+    pub fn reset_checked_out(self, branch: &str, from: &str, to: &str) -> Self {
+        self.expect_symref("HEAD", branch)
+            .expect_ref_at(branch, from)
+            .git(&["reset", "--keep", to])
+    }
+
     /// The tracking change `json` (a `tracking` request), applied by gitcraft, not Git.
     pub fn tracking_apply(self, json: &str) -> Self {
         self.with(OperationStep::TrackingApply(json.to_owned()))
     }
 
-    /// `steps` as a producer that builds no typed steps yet encoded them.
+    /// `steps` that were encoded before, kept as they are: the saved steps of an operation that
+    /// is repeated, wrapped or undone. New steps are built with the typed methods.
     pub fn encoded(mut self, steps: impl IntoIterator<Item = Vec<String>>) -> Self {
         self.steps
             .extend(steps.into_iter().map(OperationStep::Encoded));
@@ -84,12 +106,7 @@ impl OperationPlan {
         self.steps.push(step);
         self
     }
-}
 
-/// The step kinds whose producers still write them by hand. Each gains its first production
-/// caller when its domain converts (#193), and the allowance goes once all have converted.
-#[allow(dead_code)]
-impl OperationPlan {
     /// [`Self::expect_symref`] in the worktree whose folder is `dir` (see `expect_symref_in`).
     pub fn expect_symref_in(self, dir: &str, name: &str, target: &str) -> Self {
         self.with(OperationStep::ExpectSymref {
@@ -125,7 +142,7 @@ impl OperationPlan {
     }
 
     /// A step that runs nothing, but refuses the whole operation unless the stack
-    /// `base..head` can still be sent for Gerrit review (see `gerrit::review_ops`).
+    /// `base..head` can still be sent for Gerrit review (see `repo::gerrit::review_ops`).
     pub fn expect_gerrit_stack(self, base: &str, head: &str) -> Self {
         self.with(OperationStep::ExpectGerritStack {
             base: base.to_owned(),
@@ -169,6 +186,18 @@ impl OperationPlan {
     pub fn gerrit_amend<S: AsRef<str>>(self, args: &[S]) -> Self {
         self.with(OperationStep::GerritAmend(owned(args)))
     }
+}
+
+/// An operation of the one Git step `args`.
+pub(crate) fn git_op<S: AsRef<str>>(args: &[S]) -> Vec<Vec<String>> {
+    OperationPlan::default().git(args).encode()
+}
+
+/// `&[&["checkout", "main"]]`: an operation that only runs Git, checking nothing first.
+pub(crate) fn git_ops(list: &[&[&str]]) -> Vec<Vec<String>> {
+    list.iter()
+        .fold(OperationPlan::default(), |plan, args| plan.git(args))
+        .encode()
 }
 
 fn owned<S: AsRef<str>>(args: &[S]) -> Vec<String> {

@@ -2,6 +2,7 @@
 
 use egui::{RichText, Ui};
 
+use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, Refresh};
 use crate::theme::Tokens;
 
@@ -36,30 +37,25 @@ pub(super) fn remote(
     let label = if original.is_some() { "Save" } else { "Add" };
     buttons(ui, label, valid, enter, || {
         let (name, url) = (name.trim().to_owned(), url.trim().to_owned());
+        let plan = OperationPlan::default();
         let steps = match original {
-            None => vec![
-                vec!["remote".into(), "add".into(), name.clone(), url],
-                vec!["fetch".into(), name.clone()],
-            ],
+            None => plan
+                .git(&["remote", "add", &name, &url])
+                .git(&["fetch", &name]),
             Some((old_name, old_url)) => {
-                let mut steps = Vec::new();
+                let mut steps = plan;
                 if *old_name != name {
-                    steps.push(vec![
-                        "remote".into(),
-                        "rename".into(),
-                        old_name.clone(),
-                        name.clone(),
-                    ]);
+                    steps = steps.git(&["remote", "rename", old_name, &name]);
                 }
                 if *old_url != url {
-                    steps.push(vec!["remote".into(), "set-url".into(), name.clone(), url]);
+                    steps = steps.git(&["remote", "set-url", &name, &url]);
                 }
                 steps
             }
         };
         Action::Ops {
             label: format!("Remote {name}"),
-            ops: steps,
+            ops: steps.encode(),
             refresh: Refresh::All,
         }
     })

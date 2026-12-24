@@ -270,7 +270,7 @@ impl RepoTab {
                     "file",
                     Action::Ops {
                         label: "Unstage".to_owned(),
-                        ops: vec![unstage_args(&self.refs.head, path)],
+                        ops: crate::repo::operations::git_op(&unstage_args(&self.refs.head, path)),
                         refresh: Refresh::Status,
                     },
                 )

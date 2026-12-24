@@ -141,7 +141,7 @@ fn visible(text: &str) -> String {
 /// `args` as typed in a shell, quoted where it needs it; `None` for a step that runs nothing (a
 /// check that a ref hasn't moved).
 fn shown_command(args: &[String]) -> Option<String> {
-    if args.first().is_some_and(|a| a.starts_with('\u{0}')) {
+    if super::operations::is_internal(args) {
         return None;
     }
     let words: Vec<String> = std::iter::once("git".to_owned())
@@ -235,7 +235,7 @@ impl RepoTab {
             let guards: Vec<_> = plan
                 .ops
                 .iter()
-                .filter(|s| s.first().is_some_and(|v| v.starts_with('\0')))
+                .filter(|step| super::operations::is_internal(step))
                 .collect();
             #[expect(
                 clippy::expect_used,

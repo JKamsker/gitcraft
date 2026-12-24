@@ -421,7 +421,7 @@ fn filtered_ancestor_keeps_rewrite_offers_and_drop_replays_hidden_commit_then_un
         Action::Rewrite(RewriteAct::QuickEdit {
             edit: crate::repo::quick_edit::Edit::Drop,
             hash: older,
-            branch_guard: crate::repo::operations::expect_symref("HEAD", "refs/heads/main"),
+            branch_guard: "refs/heads/main".to_owned(),
         }),
     );
     assert_eq!(subjects(&dir), ["head", "hidden checkpoint", "base"]);

@@ -217,7 +217,7 @@ fn fixture_steps_are_what_the_producers_build() -> Result<(), String> {
     );
     let worktree = expect_symref_in("/home/dev/src/app-b", "HEAD", "refs/heads/feature/b");
     assert_eq!(stack.undo[3], worktree);
-    let review = crate::gerrit::review_ops("origin", "main", "fix", &a1, &a0)?;
+    let review = crate::repo::gerrit::review_ops("origin", "main", "fix", &a1, &a0)?;
     let live: Vec<Vec<String>> =
         serde_json::from_str(&text("live_only_steps.json")?).map_err(|e| e.to_string())?;
     assert_eq!(live[1..3], review[..]);

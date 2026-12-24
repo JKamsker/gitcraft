@@ -33,6 +33,8 @@ mod git {{
 mod push_preflight {{ {constant(repo_source.parent / 'push_preflight.rs', 'APPROVED')} }}
 #[path = {json.dumps(str(owner / 'grammar_adapter.rs'))}] mod grammar_adapter;
 use grammar_adapter::command_envelope;
+// model_saved.rs's answer for a well-formed marker, which its own tests cover in the crate.
+fn is_reviewed_push(op: &[String]) -> bool {{ op.first().is_some_and(|m| m == push_preflight::APPROVED) }}
 {constant(owner / 'expectations.rs', 'EXPECT')}
 {constant(owner / 'expectations.rs', 'TRY')}
 fn ops(list: &[&[&str]]) -> Vec<Vec<String>> {{
