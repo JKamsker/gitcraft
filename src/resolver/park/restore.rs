@@ -131,6 +131,7 @@ pub fn bring_back(repo: &Path, parked: &Parked) -> Result<(), String> {
             return Err(transaction::guidance(&dir));
         }
     }
+    pins::check(repo, parked, &dir)?;
     if let Some(why) = blocker_locked(repo, parked) {
         return Err(why);
     }
@@ -155,6 +156,7 @@ pub fn bring_back(repo: &Path, parked: &Parked) -> Result<(), String> {
         }
         _ => {}
     }
+    pins::flush_head(repo, &gd)?;
     // Anything on disk where a file of the merge goes that the branch doesn't have, ignored
     // files included (git would write over those): it stops here, nothing written.
     if let Some(path) = in_the_way(repo, &parked.head, &parked.snapshot)? {
@@ -270,6 +272,54 @@ pub(super) fn verified(
         && durability::restored_attributes(repo, gd, dir, parked)?)
 }
 
+/// Flushes what the reset that cleared the worktree, begun at `started`, wrote: the files the
+/// merge or the user had changed, as the branch has them, any other it wrote again (Git does
+/// when only a file's times changed), their folders, the index, and the stash it made of what
+/// a merge with `--autostash` had set aside.
+pub(super) fn sync_cleared(
+    repo: &Path,
+    gd: &Path,
+    parked: &Parked,
+    started: std::time::SystemTime,
+) -> Result<(), String> {
+    // First what is worst to lose: the reset writes a reftable (`ORIG_HEAD`) anew.
+    pins::flush_tables(&pins::tables(repo)?)?;
+    let (head, snapshot) = (parked.head.as_str(), parked.snapshot.as_str());
+    let changed = run(
+        repo,
+        &["diff-tree", "-r", "-z", "--name-only", head, snapshot],
+    )?;
+    let changed = changed.split('\0').filter(|p| !p.is_empty());
+    let mut paths: std::collections::BTreeSet<&str> = changed.collect();
+    paths.extend(parked.files.iter().map(String::as_str));
+    // A filesystem may keep times to 2 seconds only.
+    let since = started - std::time::Duration::from_secs(3);
+    let tracked = run(repo, &["ls-files", "--cached", "-z"])?;
+    paths.extend(tracked.split('\0').filter(|p| {
+        let written = std::fs::symlink_metadata(repo.join(p)).and_then(|m| m.modified());
+        !p.is_empty() && written.is_ok_and(|at| at >= since)
+    }));
+    let mut parents = std::collections::BTreeSet::new();
+    for path in paths {
+        let path = repo.join(crate::mcp::args::repo_path(path)?);
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file())
+            && let Err(e) = journal::sync_file(&path)
+        {
+            // One another program holds (Windows) doesn't stop the rest.
+            effects::note(&e);
+        }
+        let there = path.ancestors().skip(1).find(|p| p.is_dir());
+        parents.extend(there.map(Path::to_path_buf));
+    }
+    journal::sync_file(&gd.join("index"))?;
+    journal::sync_ancestors_of(parents.iter().rev().map(PathBuf::as_path).chain([gd]))?;
+    if parked.state_files.iter().any(|f| f == "MERGE_AUTOSTASH") {
+        pins::flush_noted(repo, "logs/refs/stash");
+        pins::flush_noted(repo, "refs/stash");
+    }
+    effects::boundary("cleared-worktree-synced")
+}
+
 pub(super) fn sync_live(repo: &Path, gd: &Path, parked: &Parked) -> Result<(), String> {
     let dir = discovery::locate(repo, &parked.id)?;
     let tracked = run(repo, &["ls-files", "--cached", "-z"])?;
@@ -306,6 +356,7 @@ pub(super) fn sync_live(repo: &Path, gd: &Path, parked: &Parked) -> Result<(), S
     for name in std::iter::once("index").chain(parked.state_files.iter().map(String::as_str)) {
         durability::sync_live_file(&dir, &format!("live/true/{name}"), &gd.join(name))?;
     }
+    pins::flush_head(repo, gd)?;
     // Deepest paths sort last: reversed, each child is flushed before its parent.
     journal::sync_ancestors_of(parents.iter().rev().map(PathBuf::as_path).chain([gd]))?;
     effects::boundary("live-restore-synced")
