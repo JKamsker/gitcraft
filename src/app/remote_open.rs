@@ -48,6 +48,8 @@ pub(super) struct Connecting {
     rx: Receiver<Result<PathBuf, super::AppError>>,
     /// Credentials typed to clone it, for its tab.
     creds: Option<git::Credentials>,
+    /// What to show in its tab.
+    pub(super) then: Option<crate::launch::Then>,
 }
 
 impl RemoteForm {
@@ -177,6 +179,7 @@ impl App {
                 "recorded-secret".into(),
             )
             .ok(),
+            then: None,
         });
     }
 
@@ -185,17 +188,22 @@ impl App {
     }
 
     /// Reaches the repository at `path` on another machine in the background; its tab opens
-    /// once it answers. `creds`: what cloned it, for that tab to fetch and push with.
+    /// once it answers. `creds`: what cloned it, for that tab to fetch and push with; `then`:
+    /// what to show in it.
     pub(super) fn connect(
         &mut self,
         path: PathBuf,
         creds: Option<git::Credentials>,
+        then: Option<crate::launch::Then>,
         ctx: &egui::Context,
     ) {
         let label = path.display().to_string();
         self.connect_with(label, creds, ctx, move || {
             repo_root(&path).map_err(Into::into)
         });
+        if let Some(connecting) = self.connecting.last_mut() {
+            connecting.then = then;
+        }
     }
 
     /// Opens, once `find` (run in the background) gives its top folder, a repository on
@@ -227,22 +235,28 @@ impl App {
             label,
             rx,
             creds,
+            then: None,
         });
     }
 
     /// Opens the repositories reached since, each in its tab; says why one couldn't be.
     pub(super) fn poll_connecting(&mut self, ctx: &egui::Context) {
         let mut done = Vec::new();
-        self.connecting.retain(|c| match c.rx.try_recv() {
+        self.connecting.retain_mut(|c| match c.rx.try_recv() {
             Ok(result) => {
-                done.push((c.owner, result, c.creds.clone()));
+                done.push((c.owner, result, c.creds.clone(), c.then.take()));
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
         });
-        for (owner, result, creds) in done {
+        for (owner, result, creds, then) in done {
+            // Its top folder as its machine names it: `~` isn't in it.
+            let root = result.as_ref().ok().cloned();
             self.in_window(owner, |app| app.finish_connection(result, creds, ctx));
+            if let (Some(root), Some(then)) = (root, then) {
+                self.show_once_open(root, then);
+            }
         }
     }
 

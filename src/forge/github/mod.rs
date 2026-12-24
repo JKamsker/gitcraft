@@ -2,6 +2,7 @@
 //! reading it ([`details`], [`threads`]) and acting on it ([`post`]); the issues assigned to the
 //! user ([`issues`]).
 
+pub(super) mod clone_free;
 mod details;
 pub(super) mod discovery;
 mod issues;

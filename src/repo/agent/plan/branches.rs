@@ -20,17 +20,17 @@ pub(super) fn commit(repo: &Path, here: &Here, message: &str, amend: bool) -> Re
     if staged.is_empty() && !amend {
         return Err(crate::i18n::text("repo-workflows-agent-commit-d5a3b056").to_owned());
     }
-    let mut step = vec!["commit".to_owned()];
+    let mut step = vec!["commit"];
     if amend {
-        step.push("--amend".to_owned());
+        step.push("--amend");
     }
-    step.extend(["-m".to_owned(), message.to_owned()]);
+    step.extend(["-m", message]);
     // Not plain "Commit": the window takes that label for its own commit box, and would clear
     // the message the user is writing there.
     let what = if amend { "Amend" } else { "Commit" };
     Ok(Plan {
         label: format!("{what} “{}”", headline(message)),
-        ops: vec![step],
+        ops: git_op(&step),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--soft" },
         ask: None,
@@ -65,19 +65,18 @@ pub(super) fn create_branch(
         ));
     }
     let at = commit_of(repo, start.unwrap_or("HEAD"))?;
-    let step: Vec<String> = if checkout {
-        ops(&[&["switch", "-c", name, &at]])
+    let steps = if checkout {
+        git_op(&["switch", "-c", name, &at])
     } else {
-        ops(&[&["branch", name, &at]])
-    }
-    .concat();
+        git_op(&["branch", name, &at])
+    };
     Ok(Plan {
         label: format!("Create branch {name}"),
-        ops: vec![step.clone()],
+        ops: steps.clone(),
         refresh: Refresh::All,
         undo: Undo::Custom {
             undo: create_branch_undo(name, &at, checkout, &here.checked_out()),
-            redo: vec![step],
+            redo: steps,
         },
         ask: None,
     })
@@ -100,11 +99,11 @@ pub(super) fn rename_branch(repo: &Path, from: &str, to: &str) -> Result<Plan, S
     }
     Ok(Plan {
         label: format!("Rename {from} to {to}"),
-        ops: ops(&[&["branch", "-m", from, to]]),
+        ops: git_op(&["branch", "-m", from, to]),
         refresh: Refresh::All,
         undo: Undo::Custom {
-            undo: ops(&[&["branch", "-m", to, from]]),
-            redo: ops(&[&["branch", "-m", from, to]]),
+            undo: git_op(&["branch", "-m", to, from]),
+            redo: git_op(&["branch", "-m", from, to]),
         },
         ask: None,
     })
@@ -130,12 +129,12 @@ pub(super) fn checkout(repo: &Path, here: &Here, branch: &str) -> Result<Plan, S
     )?;
     let previous = here.checked_out();
     // `--`: the name is a branch, never a file to throw the changes of away.
-    let run = ops(&[&["checkout", branch, "--"]]);
+    let run = git_op(&["checkout", branch, "--"]);
     let undo = if previous.is_empty() {
         Undo::None
     } else {
         Undo::Custom {
-            undo: ops(&[&["checkout", &previous, "--"]]),
+            undo: git_op(&["checkout", &previous, "--"]),
             redo: run.clone(),
         }
     };

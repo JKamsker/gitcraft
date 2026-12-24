@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) fn section(ui: &mut Ui, title: &str) {
+pub(in crate::repo::pr_view) fn section(ui: &mut Ui, title: &str) {
     let t = Tokens::get(ui.ctx());
     ui.add_space(22.0);
     ui.label(
@@ -15,6 +15,13 @@ pub(super) fn section(ui: &mut Ui, title: &str) {
 
 /// Title, state, who wants what merged where, and how things stand.
 pub(super) fn header(ui: &mut Ui, d: &PrDetails) {
+    title(ui, d);
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| chips(ui, d));
+}
+
+/// [`header`] without how the reviews and the merge stand.
+pub(in crate::repo::pr_view) fn title(ui: &mut Ui, d: &PrDetails) {
     let t = Tokens::get(ui.ctx());
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(&d.title).font(theme::semibold(19.0)));
@@ -68,8 +75,6 @@ pub(super) fn header(ui: &mut Ui, d: &PrDetails) {
     });
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| stats(ui, d));
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| chips(ui, d));
 }
 
 /// When it was opened and updated, and how much it changes.
@@ -114,7 +119,7 @@ pub(super) fn stats(ui: &mut Ui, d: &PrDetails) {
 }
 
 /// How the reviews and the merge stand, and the labels.
-fn chips(ui: &mut Ui, d: &PrDetails) {
+pub(in crate::repo::pr_view) fn chips(ui: &mut Ui, d: &PrDetails) {
     let t = Tokens::get(ui.ctx());
     let label = pr::reviews_label(&d.review_decision, d.state == "OPEN", &d.timeline);
     let color = match label {
@@ -166,7 +171,7 @@ pub(in crate::repo::pr_view) fn reviews_text(label: &'static str) -> &'static st
     }
 }
 
-pub(super) fn checks(ui: &mut Ui, d: &PrDetails, acts: &mut Vec<Action>) {
+pub(in crate::repo::pr_view) fn checks(ui: &mut Ui, d: &PrDetails, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
     if let Some(e) = &d.checks_error {
         ui.colored_label(
@@ -276,7 +281,11 @@ pub(super) fn checks(ui: &mut Ui, d: &PrDetails, acts: &mut Vec<Action>) {
 }
 
 /// The commits, those without their author's sign-off marked (`signoffs`: as read here).
-pub(super) fn commits(ui: &mut Ui, d: &PrDetails, signoffs: Option<&dco::PrSignoffs>) {
+pub(in crate::repo::pr_view) fn commits(
+    ui: &mut Ui,
+    d: &PrDetails,
+    signoffs: Option<&dco::PrSignoffs>,
+) {
     let t = Tokens::get(ui.ctx());
     for commit in &d.commits {
         ui.horizontal(|ui| {

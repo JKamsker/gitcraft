@@ -2,7 +2,8 @@
 use super::*;
 
 static PLANS: OnceLock<Mutex<BTreeMap<u64, Arc<Plan>>>> = OnceLock::new();
-pub(crate) fn register(plan: Plan) -> Vec<String> {
+/// Keeps `plan` for the step that names it by the id this returns.
+pub(crate) fn register(plan: Plan) -> String {
     static IDS: AtomicU64 = AtomicU64::new(1);
     let id = IDS.fetch_add(1, Ordering::Relaxed);
     let mut plans = PLANS
@@ -13,7 +14,7 @@ pub(crate) fn register(plan: Plan) -> Vec<String> {
         plans.pop_first();
     }
     plans.insert(id, Arc::new(plan));
-    vec![APPROVED.into(), id.to_string()]
+    id.to_string()
 }
 
 pub(crate) fn registered(id: &str) -> Result<Arc<Plan>, String> {

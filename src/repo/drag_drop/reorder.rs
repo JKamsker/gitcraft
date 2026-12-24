@@ -2,10 +2,10 @@
 //! it, or squashed into it. Like the quick edits of a commit's menu, a rebase from below the
 //! older of the two with its todo list written here; undo puts the branch back.
 
-use super::super::operations::expect_ref_at;
 use super::super::rebase::{RebaseEditor, Step};
 use super::super::{Refresh, RepoTab, Undo, short};
 use crate::git::{self, RebaseCommit};
+use crate::repo::rewrite::plans::guarded_rewrite;
 
 /// Where a dropped commit goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,7 +215,7 @@ impl RepoTab {
                 )));
             }
             Ok((command, head)) => {
-                let steps = vec![self.same_branch(), expect_ref_at("HEAD", &head), command];
+                let steps = guarded_rewrite(&self.checked_out_ref(), &head, command);
                 self.run_undoable(
                     label,
                     steps,

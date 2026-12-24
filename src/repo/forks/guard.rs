@@ -199,11 +199,11 @@ pub(in crate::repo) fn guard_of(step: &[String]) -> Option<(bool, &[String])> {
 /// Rechecked before every real step, including immediately before a force push. These
 /// checks also survive retry and persisted undo/redo; no Git command receives the marker.
 pub(in crate::repo) fn check(repo: &Path, steps: &[Vec<String>]) -> Result<(), String> {
-    for step in steps
-        .iter()
-        .filter(|s| matches!(s.as_slice(), [mark, _] if mark == MARK))
-    {
-        let expected: Destination = serde_json::from_str(&step[1]).map_err(|e| e.to_string())?;
+    for step in steps {
+        let Some((false, [json])) = guard_of(step) else {
+            continue;
+        };
+        let expected: Destination = serde_json::from_str(json).map_err(|e| e.to_string())?;
         if Destination::read(repo, &expected.name).as_ref() != Ok(&expected) {
             return Err(format!(
                 "Remote {} changed or was removed; plan the fork action again",
@@ -263,10 +263,10 @@ pub(in crate::repo) struct CheckoutReplay {
 }
 impl CheckoutReplay {
     pub fn read(ops: &[Vec<String>], saved_label: Option<&str>) -> Result<Option<Self>, String> {
-        let Some(step) = ops
-            .iter()
-            .find(|s| matches!(s.as_slice(), [mark, _] if mark == CHECKOUT_MARK))
-        else {
+        let Some(json) = ops.iter().find_map(|step| match guard_of(step) {
+            Some((true, [json])) => Some(json),
+            _ => None,
+        }) else {
             // Pre-guard timeline entries have the checkout action's original label but
             // lack the identity and effective URLs needed to replay it safely.
             let legacy = saved_label
@@ -280,7 +280,7 @@ impl CheckoutReplay {
             };
         };
         let destination: CheckoutDestination =
-            serde_json::from_str(&step[1]).map_err(|e| e.to_string())?;
+            serde_json::from_str(json).map_err(|e| e.to_string())?;
         if saved_label.is_some() && destination.initial.is_none() {
             return Err("The saved fork checkout has no initial effective destination; check out the pull request again".into());
         }
@@ -319,7 +319,7 @@ impl CheckoutReplay {
     }
     pub fn bind(&self, ops: &mut [Vec<String>]) {
         for step in ops {
-            if matches!(step.as_slice(), [mark, _] if mark == CHECKOUT_MARK) {
+            if matches!(guard_of(step), Some((true, [_]))) {
                 *step = self.destination.step();
             }
         }

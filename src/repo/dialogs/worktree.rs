@@ -4,6 +4,7 @@ use egui::{RichText, Ui};
 
 use crate::git;
 use crate::repo::commands::remote_start;
+use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, Refresh};
 use crate::theme::Tokens;
 
@@ -211,16 +212,16 @@ pub(super) fn add_worktree(
             };
             Action::Ops {
                 label: "Add worktree".to_owned(),
-                ops: vec![
-                    vec![
-                        "config".into(),
-                        "--local".into(),
-                        "--".into(),
-                        git::WORKTREE_ROOT_KEY.into(),
-                        root.trim().to_owned(),
-                    ],
-                    args,
-                ],
+                ops: OperationPlan::default()
+                    .git(&[
+                        "config",
+                        "--local",
+                        "--",
+                        git::WORKTREE_ROOT_KEY,
+                        root.trim(),
+                    ])
+                    .git(&args)
+                    .encode(),
                 refresh: Refresh::All,
             }
         },

@@ -406,3 +406,57 @@ fn assert_cached_palette_work(harness: &mut H<'_>) -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_linked_pull_request_is_reviewed_without_a_clone_by_keyboard() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut app = App::launched_using(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        None,
+        || Ok("git version recorded".into()),
+    );
+    app.open_palette();
+    let key = app.entries_key();
+    let Some(palette) = &mut app.palette else {
+        return assert!(app.palette.is_some());
+    };
+    let mut after = |query: &str, modifiers| {
+        palette.query = query.to_owned();
+        let mut outcome = super::Outcome::Stay;
+        // The area is measured in the first frame.
+        for key_down in [false, true] {
+            let events = key_down.then_some(Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+            let held = [Event::ModifiersChanged(modifiers)];
+            let input = egui::RawInput {
+                events: held.into_iter().chain(events).collect(),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                outcome = palette.show(ui.ctx(), &key, &super::recent::Recent::default());
+            })
+            .drop_without_applying_deltas();
+        }
+        outcome
+    };
+    let pull = "https://github.com/o/r/pull/7";
+    assert!(matches!(
+        after(pull, egui::Modifiers::NONE),
+        super::Outcome::OpenLink(link) if link.url == pull
+    ));
+    assert!(matches!(
+        after(pull, egui::Modifiers::COMMAND),
+        super::Outcome::ReviewLink(link) if link.url == pull
+    ));
+    // Nothing else to do for a link that is no pull request.
+    assert!(matches!(
+        after("https://github.com/o/r", egui::Modifiers::COMMAND),
+        super::Outcome::OpenLink(_)
+    ));
+}

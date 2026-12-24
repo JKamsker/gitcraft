@@ -26,6 +26,7 @@ impl App {
                         None,
                         0,
                     ),
+                    Tab::Review(review) => (review.name(), None, 0),
                 };
                 let font = if active {
                     theme::medium(12.5)
@@ -60,6 +61,7 @@ impl App {
                     egui::Id::new(("tab-home", homes))
                 }
                 Tab::Settings => egui::Id::new("tab-settings"),
+                Tab::Review(review) => review.id(),
             })
             .collect()
     }

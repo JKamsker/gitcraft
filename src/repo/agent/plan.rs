@@ -19,10 +19,10 @@ use push::*;
 use std::path::Path;
 
 use super::super::dialogs::branch::create_branch_undo;
-use super::super::operations::{expect_ref, expect_ref_at, expect_symref, stash_push_args};
+use super::super::operations::{OperationPlan, git_op, stash_push_args};
 use super::super::quick_edit::{self, Edit};
 use super::super::sidebar::branch_delete::redo_delete;
-use super::super::{Refresh, Undo, ops, short};
+use super::super::{Refresh, Undo, short};
 use crate::git;
 use crate::mcp::args;
 use crate::mcp::wire::{ResetMode, WriteOp};
@@ -74,14 +74,15 @@ impl Here {
             .ok_or_else(|| crate::i18n::text("repo-workflows-agent-branch-7776bacf").to_owned())
     }
 
-    /// The guard that the same branch (or a detached HEAD) is still checked out.
-    fn same_checkout(&self) -> Vec<String> {
+    /// Steps that run only while the same branch (or a detached HEAD) is still checked out, at
+    /// `head`.
+    fn same_checkout(&self, head: &str) -> OperationPlan {
         let full = self
             .branch
             .as_ref()
             .map(|b| format!("refs/heads/{b}"))
             .unwrap_or_default();
-        expect_symref("HEAD", &full)
+        OperationPlan::default().expect_checkout(&full, head)
     }
 }
 
@@ -115,6 +116,8 @@ pub(crate) fn plan(repo: &Path, op: &WriteOp) -> Result<Plan, String> {
     }
 }
 
+#[cfg(test)]
+mod argv_tests;
 #[cfg(test)]
 mod tests;
 

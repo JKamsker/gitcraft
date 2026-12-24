@@ -27,7 +27,7 @@ impl RepoTab {
         } else {
             "Check submodule publication dependencies"
         };
-        let control = self.follow_op(&crate::repo::ops(&[&["push"]]), false, ctx);
+        let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
         self.busy_op = Some(label.into());
         self.op_started = Some(std::time::Instant::now());
         self.last_op = None;
