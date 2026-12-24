@@ -1,7 +1,8 @@
 //! Secret detection emits line numbers only.
 use super::*;
 
-pub(super) fn secret_lines(text: &str) -> impl Iterator<Item = usize> + '_ {
+/// The lines of `text` (from 1) that look like they hold a secret.
+pub(crate) fn secret_lines(text: &str) -> impl Iterator<Item = usize> + '_ {
     text.lines().enumerate().filter_map(|(i, line)| {
         let l = line.trim();
         let lower = l.to_ascii_lowercase();
