@@ -12,6 +12,7 @@ mod bitbucket;
 mod cli;
 pub(crate) mod cloud;
 pub(crate) use cli::tool_location;
+pub(crate) mod clone_free;
 pub(crate) mod discovery;
 mod forks;
 pub(crate) use cli::{ToolReport, tool_report};
@@ -379,7 +380,7 @@ pub(crate) use http::environment_proxy;
 mod routing;
 use routing::*;
 pub use routing::{detect, location, web_url};
-pub(crate) use routing::{detect_remotes, gitcraft_config};
+pub(crate) use routing::{detect_remotes, gitcraft_config, hosting_without_clone};
 
 mod followup;
 use followup::*;

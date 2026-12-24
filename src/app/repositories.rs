@@ -14,6 +14,11 @@ impl App {
         self.try_open_repo(path, ctx);
     }
 
+    /// Goes to the tab of the repository at `path` in another window, if one has it.
+    pub(super) fn focus_elsewhere(&mut self, path: &Path, ctx: &egui::Context) -> bool {
+        self.focus_tab_elsewhere(|tab| matches!(tab, Tab::Repo(r) if r.path == path), ctx)
+    }
+
     /// [`Self::open_repo`], saying whether it opened (or is being reached): `false` when the
     /// error is shown.
     pub(super) fn try_open_repo(&mut self, path: &Path, ctx: &egui::Context) -> bool {
@@ -31,7 +36,7 @@ impl App {
                 self.active = i;
                 return true;
             }
-            self.connect(path.to_owned(), None, ctx);
+            self.connect(path.to_owned(), None, None, ctx);
             return true;
         }
         match repo_root(path) {

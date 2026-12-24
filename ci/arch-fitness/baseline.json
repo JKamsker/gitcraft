@@ -985,6 +985,10 @@
         ],
         [
           "app",
+          "review"
+        ],
+        [
+          "app",
           "runtime"
         ],
         [
@@ -2811,8 +2815,8 @@
       "exported": 247
     },
     "app": {
-      "domains": 17,
-      "exported": 89
+      "domains": 18,
+      "exported": 91
     },
     "bisect": {
       "domains": 10,
@@ -2832,7 +2836,7 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 153
+      "exported": 156
     },
     "doctor": {
       "domains": 8,
@@ -2840,7 +2844,7 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 254
+      "exported": 259
     },
     "git": {
       "domains": 12,
@@ -2877,7 +2881,7 @@
     },
     "review": {
       "domains": 15,
-      "exported": 119
+      "exported": 120
     },
     "rewrite": {
       "domains": 14,

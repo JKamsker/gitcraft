@@ -564,5 +564,27 @@
     "reason": "Issue #194 moves RepoTab state into the features it belongs to, and RepoTab names each owner's type for its field. changes (+2): detail::CommitEditor and detail::Reword. diff (+3): DiffView (moved from the coordinator's state.rs), Reading and StructuralSlot. review (+3): PrList, PrDrafts and PrFocus. In exchange 100 cross-feature RepoTab mutation pairs go, and repo-core exports fewer items. No new domain edge or RepoTab mutation pair.",
     "owner": "@JKamsker",
     "remediation": "The types are visible only so RepoTab can hold them; when a feature groups its state in one struct, export that alone and ratchet the budget."
+  },
+  "173-6-clone-free-review": {
+    "changes": [
+      "budget/app/domains=18",
+      "budget/app/exported=91",
+      "budget/diff/exported=153",
+      "budget/forge/exported=259",
+      "budget/review/exported=118",
+      "cycles/edges/[\"app\",\"review\"]"
+    ],
+    "reason": "Issue #173 item 6 reviews a GitHub pull request in a tab of the window without any repository, so no RepoTab can host it. app -> review (policy: layered, allowed downwards): Tab::Review holds review's CloneFreeReview and carries out its Intent; the edge joins the existing cycle only because review already used app at adoption. app (+2): launch::open_link::review and check_out, which the window calls to resolve a link; launch and app share only the crate root. review (+2): CloneFreeReview and Intent. forge (+5): clone_free's Source, ReadError, FilesPage and ReviewFile, and hosting_without_clone, which finds a link's forge with no clone to ask. diff (+3): forge_patch and forge_patch_rows draw a patch given as text with its line numbers, sharing the drawing of interdiff_rows; file_text::show_text shows a file already read, for a caller whose failures are typed. No new forbidden edge, re-export or RepoTab mutation.",
+    "owner": "@JKamsker",
+    "remediation": "Remove review's legacy use of app, which takes app -> review out of the cycle, or let tabs without a repository implement a shell-owned trait so app names no feature type; then ratchet the budgets."
+  },
+  "194-plus-173-6": {
+    "changes": [
+      "budget/diff/exported=156",
+      "budget/review/exported=120"
+    ],
+    "reason": "Plain merge combines #194's owner types with #173 item 6's clone-free review: diff 150 -> 153 in both, 156 together; review 116 -> 119 and 116 -> 118, 120 together because one export fell away on dev meanwhile. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "As in 194-feature-owned-state and 173-6-clone-free-review: export one state type a feature, then ratchet the budget."
   }
 }

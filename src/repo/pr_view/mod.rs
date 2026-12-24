@@ -1,6 +1,7 @@
 //! A pull request in the big area: its description, build status, comments and commits. The
 //! right pane lists the files it changes, which open in the normal diff.
 
+pub(crate) mod clone_free;
 mod focus;
 mod list;
 mod packet;

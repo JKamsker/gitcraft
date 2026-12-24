@@ -121,6 +121,20 @@ pub(crate) fn gitcraft_config(repo: &Path) -> HashMap<String, String> {
     config
 }
 
+/// The hosting of the repository at `url`, of which nothing is here: only the global config of
+/// this machine can say which forge its host is. Reads git's config, so not on the window's
+/// thread.
+pub(crate) fn hosting_without_clone(url: &str) -> Option<Hosting> {
+    let global = ["config", "--global", "--get-regexp", r"^gitcraft\."];
+    let config =
+        parse_config(&crate::git::run_ok_codes(None, &global, &[0, 1]).unwrap_or_default());
+    let remote = Remote {
+        name: "origin".to_owned(),
+        url: url.to_owned(),
+    };
+    detect_remote(&remote, &config, &gitea::tea_servers())
+}
+
 pub(super) fn parse_config(out: &str) -> HashMap<String, String> {
     out.lines()
         .filter_map(|line| {
