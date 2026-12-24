@@ -89,7 +89,9 @@ pub(in crate::repo) const TRIED: &str = "\u{0}tried\u{0}";
 
 /// A step that runs `args` unattended (nobody is asked to sign in) and doesn't stop the
 /// operation when it fails: the status says `says` then. A fetch before starting from what it
-/// fetches, when what was fetched before will do (offline).
+/// fetches, when what was fetched before will do (offline). Producers write it with
+/// `OperationPlan::try_git`; the tests compare that with this.
+#[cfg(test)]
 pub(in crate::repo) fn try_step(args: &[&str], says: &str) -> Vec<String> {
     [TRY, says]
         .into_iter()
