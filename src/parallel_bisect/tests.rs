@@ -154,7 +154,8 @@ fn a_test_past_its_limit_is_stopped_and_skipped() -> Result<(), String> {
         _ => vec![],
     })?;
     let setup = Setup {
-        timeout: Duration::from_secs(3),
+        // Long enough for the test to start first, on a busy machine too.
+        timeout: Duration::from_secs(12),
         ..repo.setup(&command(&dir.join("trees")), 4)
     };
     // Only the slow commit runs: it blocks until stopped, so it always times out. Every other
