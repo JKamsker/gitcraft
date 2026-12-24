@@ -519,6 +519,8 @@ A feature may not depend on another, so it asks the `RepoTab` for that with
 `run_in_terminal(name, command)`, which the terminal domain implements in
 `custom_commands/run.rs`: that one method, split from the custom commands' own, is the only
 Rust code changed outside the feature.
+The [validation evidence](validation/architecture-194.md) has the counts before and after,
+what each doesn't say, and the speed comparison.
 
 The [validation evidence](validation/architecture-178.md) records that phase's
 before/after metrics, source equivalence, local checks, timing smoke results and

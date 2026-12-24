@@ -1,0 +1,74 @@
+# Issue #194: feature-owned `RepoTab` state, before and after
+
+Before is `2990cf6b` (`dev` when the work started); after is ``27474f98``. How the owners and
+seams are used is in [Architecture](../architecture.md#convention-for-new-feature-work).
+
+## State and writes
+
+Measured with `gitcraft-arch-fitness report` and `ci/architecture.py` at each revision.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Cross-feature `RepoTab` mutations, (domain, field) pairs | 208 | 108 |
+| Sites of those mutations | 708 | 445 |
+| Domains that make one | 16 | 16 |
+| `RepoTab` fields | 253 | 238 |
+| Constructor lines | 275 | 260 |
+| Dispatcher lines | 328 | 328 |
+| Root `Action` variants | 172 | 172 |
+| Items the coordinator exports | 180 | 177 |
+| Items `changes` / `diff` / `review` export | 106 / 150 / 116 | 108 / 153 / 119 |
+
+What each one does not say:
+
+- **Pairs and sites** come from a parser without type inference. It misses a write through an
+  untyped closure parameter (`tab` in a completion) and through a macro body it can't parse,
+  and counts some calls of a method that shares a mutating one's name. A pair says a domain
+  writes a field, not that the write is wrong. `repo-core` may write everything and isn't
+  counted. 25 of the 108 pairs left are `status` and `dialog`, which every feature sets.
+- **Fields** fell because related ones moved into one type. The count says nothing about who
+  may change them, and it isn't a goal of its own: `RepoTab` is the coordinator.
+- **Constructor and dispatcher lines** are physical lines, comments included.
+- **Exports** grew by the types `RepoTab` names for its new fields.
+
+## Touches of the central declarations
+
+A commit "touches" one when its first-parent diff changes a line inside it. Before the change
+the newest 69 first-parent commits touched one of the four in 14.5% of cases, the 69 before
+them in 36.2%, and the oldest 69 in 81.2%. The refactor's own commits touch them too, so the
+share after it is not evidence yet; compare the same window once 69 commits of later work
+are in. A touch doesn't say the commit had to make it.
+
+The worked example is the evidence there is. "Pin commit ranges and run a task context's
+commands" changes 11 files of `worktree_tab/task_context`, its two locale files and
+`custom_commands/run.rs`. It changes no line of the `RepoTab` struct, its constructor, the
+root `Action` or the dispatcher. It is one feature, written by the authors of the seams.
+
+## Behavior
+
+- `core_seams/central_area_table.rs` got rows for a reflog entry, the review document, a
+  storyboard card's code and another forge. They pass on the old production code.
+- The owners have tests for what loading, closing, a worktree or account switch, another
+  forge and a late answer do to them: `detail/commit_editor.rs`, `pr_view/list_tests.rs`,
+  `pr_view/focus.rs`, `diff/reading.rs`, `running/lifecycle_tests.rs`,
+  `navigate/reveal_tests.rs`, with the existing drafts, forge selection, settling and
+  timeline tests converted to them.
+- Real repositories and the headless window cover the changed flows: the surgery editors, the
+  drafts, the commit box with the keyboard, the pull request selection and the task context.
+
+## Speed
+
+`ci/bench-cpu.py` over its 118 cases, release builds of both revisions, Linux x86-64 in a
+shared 4-core container, the two versions run in turn with the same frozen inputs. The
+highlighted text and colours are the same.
+
+- Two runs of each: the median case takes 1.4% more CPU time after, while the same binary
+  differs from itself by 5.2% in the median case and by up to 80%.
+- Several document, diff and conflict cases looked 17% to 36% slower there. Repeated four times
+  each with 15 samples and alternating order, all 20 cases of those groups are between 7.6% less and
+  1.9% more CPU time. The first difference was noise.
+
+This finds a large regression in the work measured, not one of a few percent, and it doesn't
+measure frames, startup or memory.
+
+SSH, WSL, Windows, macOS and a native GPU window are unmeasured.
