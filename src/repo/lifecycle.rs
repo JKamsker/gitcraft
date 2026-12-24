@@ -57,6 +57,7 @@ impl Lifecycle {
     /// The tab is shown (or something asked for it to be read, as shown).
     pub fn shown(&mut self, now: Instant) -> Step {
         self.shown_at = now;
+        self.awaiting = None;
         let step = match self.phase {
             Phase::Deferred => Step::Start,
             Phase::Suspended => Step::Resume,
