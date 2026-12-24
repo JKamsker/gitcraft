@@ -32,6 +32,7 @@ impl RepoTab {
     }
 
     /// Lets go of the busy slot and the clock of the operation that ended; when it started.
+    /// Call `log_activity` before it, which reads the clock for how long the operation took.
     pub(in crate::repo) fn end_op(&mut self) -> Option<Instant> {
         self.busy_op = None;
         self.op_started.take()

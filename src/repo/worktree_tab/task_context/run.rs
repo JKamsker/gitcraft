@@ -7,10 +7,12 @@ use crate::repo::RepoTab;
 /// The command line for the commands typed (one per line): the next one runs only when the
 /// one before it worked. None when there is nothing to run.
 pub(super) fn script(commands: &str) -> Option<String> {
-    let lines: Vec<&str> = (commands.lines().map(str::trim))
+    // Each line's own status decides: `set -e` would go on after a failure left of `&&`.
+    let lines: Vec<String> = (commands.lines().map(str::trim))
         .filter(|c| !c.is_empty())
+        .map(|c| format!("eval {} || exit $?", crate::remote::sh_quote(c)))
         .collect();
-    (!lines.is_empty()).then(|| format!("set -e\n{}", lines.join("\n")))
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 impl RepoTab {

@@ -51,6 +51,9 @@ pub(in crate::repo) enum CentralPage {
     Diff,
     /// The interactive rebase editor.
     Rebase,
+    /// An editor that splits a commit, moves changes between commits or distributes fixes. It
+    /// opens only while no conflict is being resolved.
+    CommitEditor,
 }
 
 /// What a page closes, as a set.
@@ -152,6 +155,7 @@ impl CentralPage {
             Self::FileView => Closes::TOUR.and(Closes::DIFF).and(Closes::CONFLICT),
             Self::Diff => Closes::TOUR,
             Self::Rebase => Closes::DIFF.and(Closes::FILE_VIEW).and(Closes::CONFLICT),
+            Self::CommitEditor => Closes::DIFF.and(Closes::FILE_VIEW),
         }
     }
 }

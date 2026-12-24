@@ -40,11 +40,9 @@ impl RepoTab {
             }
             // Commit file presentation has its own preference in Settings.
         });
-        if stash.is_none() && self.detail_hash.is_some() {
-            if self.prompt_session_tabs(ui) {
-                self.prompt_session_panel(ui, acts);
-                return;
-            }
+        if stash.is_none() && self.detail_hash.is_some() && self.prompt_session_tabs(ui) {
+            self.prompt_session_panel(ui, acts);
+            return;
         }
         if let Some(stash) = &stash {
             stash_banner(ui, acts, stash, idle);

@@ -151,13 +151,15 @@ impl RepoTab {
         refresh: Refresh,
         ctx: &egui::Context,
     ) {
-        self.end_op();
+        self.let_go_busy();
         let ok = result.is_ok();
         let recorded = result
             .as_ref()
             .map(|()| String::new())
             .map_err(Clone::clone);
+        // Before the clock goes: the log says how long it took.
         self.log_activity(&label, &recorded, false, false, Vec::new());
+        self.end_op();
         // Untrusted prerequisite descriptions are never interpreted as an authentication
         // request or used to retry a previous operation.
         self.status = Some(crate::repo::Notice::plain(match result {
@@ -262,8 +264,12 @@ mod tests {
         tab.refs.head = "a".repeat(40);
         tab.waiting.push_back(Waiter::Push);
         tab.busy_op = Some("Export bundle".into());
-        tab.op_started = Some(Instant::now());
+        let long = std::time::Duration::from_millis(1500);
+        tab.op_started = Instant::now().checked_sub(long);
+        let timed = tab.op_started.is_some();
         tab.bundle_done("Export bundle".into(), Ok(()), Refresh::Status, &ctx);
+        assert!(tab.op_started.is_none() && tab.busy_op.is_none());
+        assert!(!timed || tab.activity.last().is_some_and(|e| e.took >= long));
         assert!(tab.waiting.is_empty());
         assert!(matches!(tab.dialog, Some(Dialog::GerritReview { .. })));
         assert!(

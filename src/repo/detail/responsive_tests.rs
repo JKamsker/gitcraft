@@ -121,7 +121,7 @@ fn responsive_composer_matrix_reserves_identity_and_keeps_one_toolbar() {
                 .get(
                     egui_kittest::kittest::By::new()
                         .role(egui::accesskit::Role::TextInput)
-                        .value(&h.state().0.commit_editor.summary()),
+                        .value(h.state().0.commit_editor.summary()),
                 )
                 .rect();
             assert!(

@@ -14,13 +14,11 @@ fn range(spec: &str) -> Result<Range, String> {
 
 /// The states read for the window's context.
 fn states(tab: &RepoTab) -> Vec<(String, State)> {
-    match tab
-        .task_context
-        .window
-        .as_ref()
-        .and_then(|w| w.read.as_ref())
-    {
-        Some(Ok(read)) => read.fresh.clone().map(|f| f.ranges).unwrap_or_default(),
+    let window = tab.task_context.window.as_ref();
+    match window.and_then(|w| w.read.as_ref()) {
+        Some(Ok(read)) => (read.fresh.iter().flat_map(|f| &f.ranges))
+            .map(|(range, state)| (range.spec.clone(), state.clone()))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -39,6 +37,7 @@ fn only_two_names_with_two_dots_are_a_range() {
         ("main..--all", false),
         ("a b..c", false),
         ("a..b..c", false),
+        ("^main..topic", false),
         ("", false),
     ] {
         assert_eq!(Range::typed(typed).is_some(), taken, "{typed:?}");
@@ -57,7 +56,7 @@ fn a_pinned_range_stays_on_its_commits_when_the_branch_is_rewritten() -> Result<
     let repo = TestRepo::new("task ranges")?;
     repo.branch("topic", "main")?;
     repo.commit("a.txt", "a\n", "a")?;
-    let end = repo.commit("b.txt", "b\n", "b")?.trim().to_owned();
+    repo.commit("b.txt", "b\n", "b")?;
     let ctx = egui::Context::default();
     let mut tab = opened(&repo, &ctx)?;
     act(&mut tab, TaskAct::Open(None), &ctx)?;
@@ -73,29 +72,70 @@ fn a_pinned_range_stays_on_its_commits_when_the_branch_is_rewritten() -> Result<
     assert_eq!(pinned.len(), 1);
     assert_eq!(pinned[0].from, repo.tip("main")?);
     assert_eq!(pinned[0].to, repo.tip("topic")?);
-    let commits = |count, on_branch| {
-        [(
-            "main..topic".to_owned(),
-            State::Commits { count, on_branch },
-        )]
-    };
-    assert_eq!(states(&tab), commits(2, Some(true)));
+    let commits = |count, left| [("main..topic".to_owned(), State::Commits { count, left })];
+    assert_eq!(states(&tab), commits(2, false));
 
     // Rewritten: the pin still names the two commits, and says the branch left them.
     repo.git(&["reset", "-q", "--hard", "main"])?;
     repo.commit("c.txt", "c\n", "c")?;
     act(&mut tab, TaskAct::Refresh, &ctx)?;
-    assert_eq!(states(&tab), commits(2, Some(false)));
+    assert_eq!(states(&tab), commits(2, true));
     // Saving again doesn't move it to what the names mean now.
     act(&mut tab, TaskAct::Save, &ctx)?;
     assert_eq!(kept(&tab)?, pinned);
-    assert!(pinned[0].to != repo.tip("topic")?, "{end}");
+    assert!(pinned[0].to != repo.tip("topic")?);
 
-    // The branch gone: whether it still has them isn't known.
+    // Unpinned and typed again is how it is moved. Reading, and a save refused for another
+    // range, leave it to be resolved; the save that works gives it the commits of now.
+    let window = tab.task_context.window.as_mut().ok_or("closed")?;
+    window.draft.ranges = vec![range("main..topic")?];
+    act(&mut tab, TaskAct::Refresh, &ctx)?;
+    assert_eq!(kept(&tab)?, [range("main..topic")?]);
+    let window = tab.task_context.window.as_mut().ok_or("closed")?;
+    window.draft.ranges.push(range("main..nowhere")?);
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    assert_eq!(kept(&tab)?[0], range("main..topic")?);
+    let window = tab.task_context.window.as_mut().ok_or("closed")?;
+    window.draft.ranges.pop();
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    assert_eq!(kept(&tab)?[0].to, repo.tip("topic")?);
+    assert_eq!(states(&tab), commits(1, false));
+
+    // The branch gone: the window says so, and nothing about its history.
     repo.checkout("main")?;
     repo.git(&["branch", "-q", "-D", "topic"])?;
     act(&mut tab, TaskAct::Refresh, &ctx)?;
-    assert_eq!(states(&tab), commits(2, None));
+    assert_eq!(states(&tab), commits(1, false));
+    Ok(())
+}
+
+/// A range that never was in the branch's history can't have left it, and `HEAD` is the
+/// context's branch, not the one checked out where the window is open.
+#[test]
+fn a_range_of_other_branches_is_not_said_to_have_left() -> Result<(), String> {
+    let repo = TestRepo::new("task range elsewhere")?;
+    repo.branch("other", "main")?;
+    repo.commit("o.txt", "o\n", "o")?;
+    repo.checkout("main")?;
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.ranges = vec![range("main..other")?];
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    let state = State::Commits {
+        count: 1,
+        left: false,
+    };
+    assert_eq!(states(&tab), [("main..other".to_owned(), state)]);
+
+    act(&mut tab, TaskAct::Open(Some("other".to_owned())), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.ranges = vec![range("HEAD~1..HEAD")?];
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    let window = tab.task_context.window.as_ref().ok_or("closed")?;
+    assert_eq!(window.draft.ranges[0].to, repo.tip("other")?);
+    assert_eq!(window.draft.ranges[0].from, repo.tip("main")?);
     Ok(())
 }
 
@@ -135,26 +175,60 @@ fn ends_that_are_no_hashes_are_not_given_to_git() -> Result<(), String> {
         spec: "a..b".into(),
         from: "--output=stolen".into(),
         to: tip.clone(),
+        on_branch: true,
     };
     let gone = Range {
         spec: "c..d".into(),
         from: tip.clone(),
         to: "0123456789".repeat(4),
+        on_branch: true,
     };
     let found = ranges::check(repo.path(), &[odd, gone], Some(&tip));
     assert!(found.iter().all(|(_, s)| *s == State::Missing), "{found:?}");
+    // Git writes that file even though it then refuses the command.
+    let written = std::fs::read_dir(repo.path())
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with("stolen"));
+    assert!(!written, "the option was given to Git");
+    let mut unresolved = [Range {
+        spec: "--default..main".into(),
+        ..Range::default()
+    }];
+    let refused = ranges::resolve(repo.path(), &refname("main"), Some(&tip), &mut unresolved);
+    assert!(refused.is_err());
     let without = serde_json::to_string(&Task::default()).map_err(|e| e.to_string())?;
     assert!(!without.contains("ranges"), "{without}");
     Ok(())
 }
 
+/// Run by a shell: a line that fails stops the ones after it, also when it fails left of
+/// `&&`, and its status is the script's.
+#[cfg(unix)]
 #[test]
-fn commands_run_one_after_the_other_until_one_fails() {
+fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
+    let ran = |commands: &str| -> Result<(String, Option<i32>), String> {
+        let script = run::script(commands).ok_or("nothing to run")?;
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok((
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            out.status.code(),
+        ))
+    };
     assert_eq!(
-        run::script(" cargo test a \n\n cargo test b").as_deref(),
-        Some("set -e\ncargo test a\ncargo test b")
+        ran(" echo 'a  b' \n\n# a note\n x=1\n echo $x")?,
+        ("a  b\n1\n".into(), Some(0))
     );
+    assert_eq!(
+        ran("echo a\nfalse && echo b\necho c")?,
+        ("a\n".into(), Some(1))
+    );
+    assert_eq!(ran("(exit 3)\necho c")?, (String::new(), Some(3)));
     assert_eq!(run::script(" \n "), None);
+    Ok(())
 }
 
 /// Run opens one terminal tab, with the commands' branch as its name, and only where that

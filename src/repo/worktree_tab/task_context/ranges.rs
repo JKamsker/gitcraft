@@ -26,6 +26,9 @@ pub(super) struct Range {
     pub from: String,
     #[serde(default)]
     pub to: String,
+    /// Whether the branch's history had its end then: only such a range can leave it.
+    #[serde(default)]
+    pub on_branch: bool,
 }
 
 impl Range {
@@ -36,7 +39,7 @@ impl Range {
         let (from, to) = spec.split_once("..")?;
         let name = |n: &str| {
             !n.is_empty()
-                && !n.starts_with(['-', '.'])
+                && !n.starts_with(['-', '.', '^'])
                 && !n.contains("..")
                 && !n.chars().any(|c| c.is_whitespace() || c.is_control())
         };
@@ -68,9 +71,9 @@ impl Range {
 /// How a pinned range stands in the repository now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum State {
-    /// It has this many commits. `on_branch`: the branch's history still has its end; not
-    /// known (none) while the branch is gone.
-    Commits { count: u64, on_branch: Option<bool> },
+    /// It has this many commits. `left`: the branch's history had its end when it was saved
+    /// and no longer does.
+    Commits { count: u64, left: bool },
     /// Its commits are no longer in the repository.
     Missing,
 }
@@ -86,24 +89,53 @@ pub(super) fn tidy(ranges: &[Range]) -> Vec<Range> {
     kept
 }
 
-/// Resolves those of `ranges` that aren't yet, against the repository as it is now. The error
-/// names the range whose ends aren't commits here.
-pub(super) fn resolve(repo: &Path, ranges: &mut [Range]) -> Result<(), String> {
+/// `name` as Git is asked for it: `HEAD` is the context's branch, whichever is checked out
+/// where the window is open.
+fn on_branch_of(name: &str, refname: &str) -> String {
+    match name.strip_prefix("HEAD") {
+        Some(rest) if rest.is_empty() || rest.starts_with(['~', '^', '@']) => {
+            format!("{refname}{rest}")
+        }
+        _ => name.to_owned(),
+    }
+}
+
+/// Resolves those of `ranges` that aren't yet, against the repository as it is now, for the
+/// context of the branch `refname`, at `tip`. The error names the range whose ends aren't
+/// commits here.
+pub(super) fn resolve(
+    repo: &Path,
+    refname: &str,
+    tip: Option<&str>,
+    ranges: &mut [Range],
+) -> Result<(), String> {
     for range in ranges.iter_mut().filter(|r| !r.resolved()) {
-        let ends = (range.spec.split_once(".."))
-            .and_then(|(from, to)| super::check::tip(repo, from).zip(super::check::tip(repo, to)));
+        // Checked again: a saved file can hold anything.
+        let typed = Range::typed(&range.spec);
+        let ends = (typed.as_ref().and_then(|r| r.spec.split_once(".."))).and_then(|(from, to)| {
+            let commit = |name| super::check::tip(repo, &on_branch_of(name, refname));
+            commit(from).zip(commit(to))
+        });
         let Some((from, to)) = ends else {
             return Err(crate::i18n::message(
                 "task-context-range-unknown",
                 &[("range", range.spec.clone().into())],
             ));
         };
+        range.on_branch = tip.is_some_and(|tip| contains(repo, tip, &to));
         (range.from, range.to) = (from, to);
     }
     Ok(())
 }
 
-/// Gives the ranges of a draft the ends they were saved with, once they are.
+/// Whether the history of `tip` has `commit`.
+fn contains(repo: &Path, tip: &str, commit: &str) -> bool {
+    let args = ["merge-base", "--is-ancestor", commit, tip];
+    git::run_ok_codes(Some(repo), &args, &[0]).is_ok()
+}
+
+/// Gives the ranges of a draft the ends they were just saved with. Only after a save: a range
+/// typed again after it was unpinned is to be resolved anew, not to get its old ends back.
 pub(super) fn adopt(draft: &mut [Range], saved: &[Range]) {
     for range in draft.iter_mut().filter(|r| !r.resolved()) {
         if let Some(saved) = saved.iter().find(|s| s.spec == range.spec) {
@@ -113,9 +145,9 @@ pub(super) fn adopt(draft: &mut [Range], saved: &[Range]) {
 }
 
 /// How each of `ranges` stands, the branch being at `tip` (none: it is gone).
-pub(super) fn check(repo: &Path, ranges: &[Range], tip: Option<&str>) -> Vec<(String, State)> {
+pub(super) fn check(repo: &Path, ranges: &[Range], tip: Option<&str>) -> Vec<(Range, State)> {
     (ranges.iter().take(MAX_RANGES))
-        .map(|range| (range.spec.clone(), state(repo, range, tip)))
+        .map(|range| (range.clone(), state(repo, range, tip)))
         .collect()
 }
 
@@ -130,19 +162,16 @@ fn state(repo: &Path, range: &Range, tip: Option<&str>) -> State {
     let Some(count) = count else {
         return State::Missing;
     };
-    let on_branch = tip.map(|tip| {
-        let args = ["merge-base", "--is-ancestor", &range.to, tip];
-        git::run_ok_codes(Some(repo), &args, &[0]).is_ok()
-    });
-    State::Commits { count, on_branch }
+    let left = range.on_branch && tip.is_some_and(|tip| !contains(repo, tip, &range.to));
+    State::Commits { count, left }
 }
 
 /// What the window says about a pinned range.
 pub(super) fn note(state: &State) -> (String, Tone) {
     match state {
-        State::Commits { count, on_branch } => {
+        State::Commits { count, left } => {
             let count = [("count", (*count).into())];
-            if *on_branch == Some(false) {
+            if *left {
                 let text = crate::i18n::message("task-context-range-left", &count);
                 (text, Tone::Warning)
             } else {
@@ -162,14 +191,15 @@ pub(super) fn note(state: &State) -> (String, Tone) {
 pub(super) fn show(
     ui: &mut Ui,
     window: &mut Window,
-    states: &[(String, State)],
+    states: &[(Range, State)],
     acts: &mut Vec<Action>,
     say: &dyn Fn(&mut Ui, &str, Tone),
 ) {
     ui.label(crate::i18n::text("task-context-ranges"));
     let mut remove = None;
     for (i, range) in window.draft.ranges.iter().enumerate() {
-        let state = (states.iter().find(|(spec, _)| *spec == range.spec)).map(|(_, state)| state);
+        // Nothing is known yet of one typed since, even if its names were pinned before.
+        let state = (states.iter().find(|(read, _)| read == range)).map(|(_, state)| state);
         ui.horizontal(|ui| {
             ui.monospace(&range.spec);
             if matches!(state, Some(State::Commits { .. }))

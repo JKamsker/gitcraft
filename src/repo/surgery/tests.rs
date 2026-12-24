@@ -77,8 +77,24 @@ pub(super) fn subjects(dir: &Path) -> Vec<String> {
 /// What the split editor gives each file and line of commit `rev` once it is open on it.
 fn open(tab: &mut RepoTab, ctx: &egui::Context, rev: &str) {
     let hash = git_out(&tab.path, &["rev-parse", rev]);
+    open_pages(tab);
     tab.open_split(hash, ctx);
     pump(tab, ctx, |t| t.split.is_some());
+    assert!(pages_closed(tab));
+}
+
+/// A diff and a file view shown when an editor is asked for: it takes their place.
+pub(super) fn open_pages(tab: &mut RepoTab) {
+    use crate::repo::file_view::{FileTab, FileView};
+    tab.diff = Some(crate::repo::DiffView::new(crate::repo::DiffKey::Commit {
+        hash: "f".repeat(40),
+        path: "shown.txt".into(),
+    }));
+    tab.file_view = Some(FileView::new("shown.txt", None, FileTab::File));
+}
+
+pub(super) fn pages_closed(tab: &RepoTab) -> bool {
+    tab.diff.is_none() && tab.file_view.is_none()
 }
 
 pub(super) fn check(tab: &mut RepoTab, ctx: &egui::Context) {

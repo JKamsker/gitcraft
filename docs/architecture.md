@@ -477,12 +477,15 @@ conflict. `diff_split::leave_pages` became `CentralPage::Graph`. Before the chan
 the pin did not change. The move removed 43 cross-feature `RepoTab` mutation pairs from the
 fitness baseline (251 to 208). Selecting a reflog entry, the forge selection's
 invalidation, the review document and a storyboard card's code followed later, each with
-its row pinned on the old code first. Still written by hand: the lenses that
-`prepare_repo_action` closes before some actions.
+its row pinned on the old code first, and then the editors that split a commit, move
+changes or distribute fixes. Still written by hand, by the coordinator: what opening a
+comparison closes (`RepoTab::compare`), and the lenses that `prepare_repo_action` closes
+before some actions.
 
 The same issue then gave these their owners. Their fields are private to their feature,
-except `DiffView`'s, which the rest of `repo` can still name to read them and the fitness
-gate keeps it from writing. The others go through the methods named here:
+except `DiffView`'s, which the rest of `repo` can still name to read them. The fitness gate
+refuses most writes from there, but not one through an untyped closure parameter (`tab` in
+a completion), which it cannot attribute. The others go through the methods named here:
 
 | Owner | What others call |
 | --- | --- |

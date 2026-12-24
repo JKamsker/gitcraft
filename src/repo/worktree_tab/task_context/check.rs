@@ -43,8 +43,8 @@ pub(super) struct Freshness {
     pub tip: Option<String>,
     /// Each pin, in the context's order.
     pub pins: Vec<(String, Pin)>,
-    /// Each pinned commit range, by how it was typed.
-    pub ranges: Vec<(String, super::ranges::State)>,
+    /// Each pinned commit range.
+    pub ranges: Vec<(super::ranges::Range, super::ranges::State)>,
 }
 
 /// The commit `refname` points at, none when it isn't there.

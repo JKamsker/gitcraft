@@ -77,7 +77,7 @@ pub(super) fn act(tab: &mut RepoTab, ctx: &egui::Context, action: Action) {
 
 pub(super) fn commit(tab: &mut RepoTab, ctx: &egui::Context, file: &str, summary: &str) -> String {
     let _ = std::fs::write(tab.path.join(file), format!("{summary}\n"));
-    tab.commit_editor.type_summary(&summary);
+    tab.commit_editor.type_summary(summary);
     act(tab, ctx, Action::Commit);
     git::head(&tab.path)
 }

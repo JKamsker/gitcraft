@@ -82,12 +82,6 @@ impl RepoTab {
                     window.draft = saved
                         .as_ref()
                         .map_or_else(Draft::default, |s| Draft::of(&s.task));
-                } else if let Ok(Read {
-                    saved: Ok(Some(saved)),
-                    ..
-                }) = &read
-                {
-                    ranges::adopt(&mut window.draft.ranges, &saved.task.ranges);
                 }
                 window.read = Some(read);
             },
@@ -110,8 +104,9 @@ impl RepoTab {
             let folder = store::folder(&repo)?;
             let name = refname(&branch);
             let tip = check::tip(&repo, &name);
-            ranges::resolve(&repo, &mut task.ranges)?;
-            store::save(&folder, &name, tip, &here, task, now()).map(|_| ())
+            ranges::resolve(&repo, &name, tip.as_deref(), &mut task.ranges)?;
+            let ranges = task.ranges.clone();
+            store::save(&folder, &name, tip, &here, task, now()).map(|_| ranges)
         });
     }
 
@@ -127,17 +122,17 @@ impl RepoTab {
         let branch = window.branch.clone();
         let repo = self.path.clone();
         self.write_task_context(ctx, "task-context-removed", move || {
-            store::delete(&store::folder(&repo)?, &refname(&branch))
+            store::delete(&store::folder(&repo)?, &refname(&branch)).map(|()| Vec::new())
         });
     }
 
-    /// Runs `write` in the background, then says how it went (`done` when it did), reads the
-    /// context again and lets the switcher's list be read again.
+    /// Runs `write` in the background, which answers the ranges it saved, then says how it went
+    /// (`done` when it did), reads the context again and lets the switcher's list be read again.
     fn write_task_context(
         &mut self,
         ctx: &egui::Context,
         done: &'static str,
-        write: impl FnOnce() -> Result<(), String> + Send + 'static,
+        write: impl FnOnce() -> Result<Vec<ranges::Range>, String> + Send + 'static,
     ) {
         self.task_context.requests += 1;
         let request = self.task_context.requests;
@@ -154,7 +149,10 @@ impl RepoTab {
             }
             window.pending = None;
             window.said = Some(match result {
-                Ok(()) => (crate::i18n::text(done).to_owned(), false),
+                Ok(saved) => {
+                    ranges::adopt(&mut window.draft.ranges, &saved);
+                    (crate::i18n::text(done).to_owned(), false)
+                }
                 Err(e) => (e, true),
             });
             tab.read_task_context(false, ctx);
