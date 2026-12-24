@@ -4,7 +4,7 @@
 //! taken from a report that can't be shown to be of the revision: those lines are unknown.
 
 use super::read::{find_reports, work_tree_files};
-use super::report::{self, committed_at, report_files};
+use super::report::{self, Loaded, committed_at, report_files};
 use super::*;
 
 /// The side of a diff the lines are numbered on.
@@ -49,7 +49,8 @@ impl LinesCoverage {
     }
 }
 
-/// What the first report in the usual places says of `lines` (numbers on `side`) of `path`.
+/// What the first report in the usual places (or, for a commit, the one downloaded from CI
+/// when that one can't be shown to be of it) says of `lines` (numbers on `side`) of `path`.
 pub fn of_lines(
     repo: &Path,
     side: &Side,
@@ -66,7 +67,16 @@ pub fn of_lines(
         git::resolve(repo, rev)?
     };
     let reports = find_reports(repo);
-    let Some(name) = reports.first() else {
+    let mut from = From::default();
+    let here = reports
+        .first()
+        .map(|name| here(repo, side, path, (&ask, &sha), (&reports, name), &mut from));
+    // The report CI made for a commit is of its files only, not of uncommitted changes.
+    let loaded = match side {
+        Side::Commit(_) => Loaded::best(here, &sha)?,
+        Side::WorkTree | Side::Index => here.transpose()?,
+    };
+    let Some(loaded) = loaded else {
         return Ok(LinesCoverage {
             found: None,
             sha,
@@ -76,33 +86,14 @@ pub fn of_lines(
             lines: lines.iter().map(|&n| (n, LineCov::Unknown)).collect(),
         });
     };
-    // The report is parsed again only when its file changed.
-    let read = report::read(repo, name)?;
-    // A report of a staged tree is of exactly the index's content, whatever HEAD and the
-    // working tree hold: it is current while the index holds that tree, and only then.
-    let staged = match (side, &read.tree) {
-        (Side::Index, Some(tree)) => Some(index_holds(repo, tree)?),
-        _ => None,
-    };
-    let (freshness, index_differs) = match (staged, &read.tree) {
-        (Some(holds), Some(tree)) => (report::judge_staged(tree, holds), false),
-        _ => (
-            judged(repo, &read, &reports, name, &ask, &sha)?,
-            *side == Side::Index && index_differs(repo, path)?,
-        ),
-    };
     let root = super::cache::toplevel(repo)?;
-    let loaded = report::Loaded {
-        found: read.found(name, freshness),
-        report: read.report,
-    };
     let entry = loaded.report.file(path, &root).map(|(f, _)| f);
     let mut out = LinesCoverage {
         found: Some(loaded.found),
         sha,
         in_report: entry.is_some(),
-        index_differs,
-        staged,
+        index_differs: from.index_differs,
+        staged: from.staged,
         lines: Vec::new(),
     };
     let evidence = out.evidence();
@@ -111,6 +102,45 @@ pub fn of_lines(
         .map(|&n| (n, mapping::classify(entry, n, evidence)))
         .collect();
     Ok(out)
+}
+
+/// What a report here says of the index ([`LinesCoverage::index_differs`] and
+/// [`LinesCoverage::staged`]).
+#[derive(Default)]
+struct From {
+    index_differs: bool,
+    staged: Option<bool>,
+}
+
+/// The report `name` (the first of `reports`) of the repository, judged for the lines of `path`
+/// on `side`, which `ask` compares at commit `sha`.
+fn here(
+    repo: &Path,
+    side: &Side,
+    path: &str,
+    (ask, sha): (&Ask, &str),
+    (reports, name): (&[String], &str),
+    from: &mut From,
+) -> Result<Loaded, String> {
+    // The report is parsed again only when its file changed.
+    let read = report::read(repo, name)?;
+    // A report of a staged tree is of exactly the index's content, whatever HEAD and the
+    // working tree hold: it is current while the index holds that tree, and only then.
+    from.staged = match (side, &read.tree) {
+        (Side::Index, Some(tree)) => Some(index_holds(repo, tree)?),
+        _ => None,
+    };
+    let freshness = match (from.staged, &read.tree) {
+        (Some(holds), Some(tree)) => report::judge_staged(tree, holds),
+        _ => {
+            from.index_differs = *side == Side::Index && index_differs(repo, path)?;
+            judged(repo, &read, reports, name, ask, sha)?
+        }
+    };
+    Ok(Loaded {
+        found: read.found(name, freshness),
+        report: read.report,
+    })
 }
 
 /// How far `read` (the report `name`, the first of `reports`) can be trusted for the lines of

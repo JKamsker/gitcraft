@@ -30,8 +30,8 @@ thread_local! {
 }
 
 /// The key of the report at `path` here, when its metadata can be read.
-fn key_of(repo: &Path, path: &Path) -> Option<Key> {
-    if crate::remote::is_remote(repo) {
+fn key_of(path: &Path) -> Option<Key> {
+    if crate::remote::is_remote(path) {
         return None;
     }
     let meta = std::fs::metadata(path).ok()?;
@@ -44,7 +44,19 @@ fn key_of(repo: &Path, path: &Path) -> Option<Key> {
 
 /// The report `name` at `path` parsed, from what was kept when its file hasn't changed.
 pub(super) fn parsed(repo: &Path, path: &Path, name: &str) -> Result<Arc<Report>, String> {
-    let key = key_of(repo, path);
+    kept(key_of(path), || read_and_parse(repo, path, name))
+}
+
+/// The reports of the import `source` identifies as one, as [`parsed`] keeps them.
+pub(super) fn imported(import: &Import, source: &Path) -> Result<Arc<Report>, String> {
+    kept(key_of(source), || ci_import::store::read(import, source))
+}
+
+/// The report kept for `key`, or what `make` reads, kept for the next time.
+fn kept(
+    key: Option<Key>,
+    make: impl FnOnce() -> Result<Report, String>,
+) -> Result<Arc<Report>, String> {
     if let Some(key) = &key
         && let Ok(mut kept) = KEPT_REPORTS.lock()
         && let Some(at) = kept.iter().position(|(k, _)| k == key)
@@ -54,7 +66,7 @@ pub(super) fn parsed(repo: &Path, path: &Path, name: &str) -> Result<Arc<Report>
         kept.insert(0, entry);
         return Ok(report);
     }
-    let report = Arc::new(read_and_parse(repo, path, name)?);
+    let report = Arc::new(make()?);
     if let Some(key) = key
         && let Ok(mut kept) = KEPT_REPORTS.lock()
     {

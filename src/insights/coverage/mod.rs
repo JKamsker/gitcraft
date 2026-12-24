@@ -10,10 +10,14 @@
 //! relationships come only from lcov's `TN:` sections, when they name at least two tests;
 //! Cobertura records none.
 //!
-//! Read-only: the report and its `.sha` are read, nothing is written or run.
+//! Read-only: the report and its `.sha` are read, nothing is written or run. A report CI
+//! uploaded is used once the user had it downloaded ([`ci_import`]); it is kept in gitcraft's
+//! data folder, not in the repository.
 
+pub mod ci_import;
 pub mod cobertura;
 pub mod lcov;
+mod merge;
 #[cfg(test)]
 mod tests;
 
@@ -233,6 +237,8 @@ pub fn judge(
     }
 }
 
+use ci_import::Import;
+
 mod mapping;
 pub use mapping::{Counts, FileReport, HunkCov, LineCov, map_file};
 
@@ -253,6 +259,8 @@ pub struct Found {
     pub freshness: Freshness,
     /// When it was written (seconds since the epoch), when that could be told.
     pub written: Option<i64>,
+    /// The CI run whose artifact it was taken from, for one that isn't a file here.
+    pub ci_run: Option<u64>,
 }
 
 /// What a test lane test said of the commit tested.

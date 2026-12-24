@@ -81,12 +81,19 @@ pub(super) fn trust(ui: &mut Ui, data: &Coverage) {
     };
     let mut lines = vec![format!("{word}: {}.", report.freshness.said)];
     if report.freshness.evidence == Evidence::Unknown {
-        lines.push(format!(
-            "What it says of the changed lines isn't taken: they show as unknown. Write the \
-             tested commit's id to {}{} to match it.",
-            report.path,
-            core::SIDECAR
-        ));
+        lines.push(match report.ci_run {
+            Some(_) => format!(
+                "What it says of the changed lines isn't taken: they show as unknown. Have CI \
+                 upload the tested commit's id beside the report, as <report>{}, to match it.",
+                core::SIDECAR
+            ),
+            None => format!(
+                "What it says of the changed lines isn't taken: they show as unknown. Write the \
+                 tested commit's id to {}{} to match it.",
+                report.path,
+                core::SIDECAR
+            ),
+        });
     }
     if report.per_test && report.freshness.evidence == Evidence::Unknown {
         lines.push(

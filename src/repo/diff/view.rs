@@ -179,7 +179,8 @@ impl RepoTab {
             }
         }
         super::coverage::request(view, settings.diff_coverage, acts);
-        super::coverage::banner(ui, &view.coverage, settings.diff_coverage);
+        let ci = self.may_import_coverage(&view.key);
+        super::coverage::banner(ui, &view.coverage, settings.diff_coverage, ci, acts);
         super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
         super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
         if let Some(open) = &view.moved {

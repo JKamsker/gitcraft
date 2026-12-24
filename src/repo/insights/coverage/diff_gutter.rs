@@ -40,6 +40,7 @@ pub(super) fn trust_of(cov: &LinesCoverage) -> Option<Trust> {
         None => match &found.recorded {
             // A report of a staged snapshot only, shown for anything but the index's lines.
             None if found.tree.is_some() => Trust::StagedOnly(tree()),
+            None if found.ci_run.is_some() => Trust::MergeRun,
             None => Trust::NoRevision,
             Some(r) if !cov.sha.starts_with(r.as_str()) => Trust::Other(r.clone()),
             Some(_) if found.freshness.stale.is_some() => Trust::EditedAfter,
@@ -71,6 +72,7 @@ pub(super) fn gutter_of(cov: &LinesCoverage) -> Option<Gutter> {
             .as_ref()
             .map(|f| f.path.clone())
             .unwrap_or_default(),
+        ci: cov.found.as_ref().is_some_and(|f| f.ci_run.is_some()),
         sha: cov.sha.clone(),
         trust,
         marks,
@@ -83,6 +85,7 @@ impl RepoTab {
         match act {
             CoverageAct::Toggle => self.toggle_diff_coverage(ctx),
             CoverageAct::Load => self.load_diff_coverage(ctx),
+            CoverageAct::Import(artifact) => self.import_diff_coverage(artifact, ctx),
         }
     }
 

@@ -9,6 +9,7 @@ fn gutter(trust: Trust) -> Gutter {
         report: "lcov.info".into(),
         sha: SHA.into(),
         trust,
+        ci: false,
         marks: HashMap::new(),
     }
 }

@@ -5,7 +5,11 @@
 //! diff's revision is never applied: its lines show unknown, under a conspicuous chip that
 //! says why. A staged diff's lines are of the index: a report whose `.sha` records the staged
 //! tree tested (`tree <id>`) applies to them while the index holds exactly that tree, and goes
-//! stale once anything is staged again. No report: no marks and no chip.
+//! stale once anything is staged again. No report: no marks, and no chip unless CI may have one
+//! for the commit ([`import`]).
+
+mod import;
+pub(in crate::repo) use import::Import;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,12 +23,14 @@ use crate::settings::Settings;
 use crate::theme::Tokens;
 
 /// What the coverage gutter is asked to do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CoverageAct {
     /// Show the marks in diffs, or stop (the setting).
     Toggle,
     /// Read what the report says of the diff shown.
     Load,
+    /// Get the report CI uploaded for the commit shown; from this artifact, from now on.
+    Import(Option<String>),
 }
 
 /// What is known of a changed line.
@@ -52,6 +58,9 @@ pub(in crate::repo) enum Trust {
     IndexDiffers,
     /// No `.sha` beside it records the commit tested.
     NoRevision,
+    /// It came from a pull request's CI run, which tests the merge with the base, and no
+    /// `.sha` records the commit.
+    MergeRun,
     /// Its `.sha` records the staged tree (this id) the index holds: current for staged lines.
     StagedTree(String),
     /// Its `.sha` records a staged tree (this id) the index doesn't hold: staged again since.
@@ -68,6 +77,8 @@ pub(in crate::repo) struct Gutter {
     /// The revision the diff's new side is of (HEAD for uncommitted changes).
     pub(in crate::repo) sha: String,
     pub(in crate::repo) trust: Trust,
+    /// It was got from CI.
+    pub(in crate::repo) ci: bool,
     /// By line number on the new side; a changed line not here isn't executable.
     pub(in crate::repo) marks: HashMap<u32, Mark>,
 }
@@ -91,6 +102,8 @@ pub(in crate::repo) struct Overlay {
     /// The gutter shown is the previous read's, kept while it is read again: its marks show
     /// unknown until the answer, so no verdict is shown that may no longer hold.
     pending: bool,
+    /// Getting the report from CI, for the commit shown.
+    import: Option<Import>,
 }
 
 impl Overlay {
@@ -135,6 +148,7 @@ impl Overlay {
             ticket,
             pending: kept.is_some(),
             gutter: kept,
+            import: self.import.take(),
         };
         ticket
     }
@@ -254,8 +268,8 @@ pub(super) fn paint_mark(ui: &mut Ui, rect: Rect, right: f32, mark: Mark, i: usi
 }
 
 /// The line over the diff saying which report the marks come from, or, conspicuously, why
-/// they say nothing.
-pub(super) fn banner(ui: &mut Ui, overlay: &Overlay, on: bool) {
+/// they say nothing. With `ci`, CI may have a report of the commit shown.
+pub(super) fn banner(ui: &mut Ui, overlay: &Overlay, on: bool, ci: bool, acts: &mut Vec<Action>) {
     if !on {
         return;
     }
@@ -273,6 +287,11 @@ pub(super) fn banner(ui: &mut Ui, overlay: &Overlay, on: bool) {
             e.clone(),
             true,
         ),
+        Some(Ok(None)) if ci => (
+            crate::i18n::text("diff-coverage-none").to_owned(),
+            crate::i18n::text("diff-coverage-setting-tip").to_owned(),
+            false,
+        ),
         // Not read yet, or no report: nothing to say.
         _ => return,
     };
@@ -286,8 +305,13 @@ pub(super) fn banner(ui: &mut Ui, overlay: &Overlay, on: bool) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let color = if warn { t.warning } else { t.text_dim };
-            ui.label(RichText::new(text).color(color).small())
-                .on_hover_text(tip);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(text).color(color).small())
+                    .on_hover_text(tip);
+                if ci {
+                    import::offer(ui, overlay, acts);
+                }
+            });
         });
 }
 
@@ -331,8 +355,14 @@ fn banner_text(g: &Gutter) -> (String, String, bool) {
         Trust::Undetermined => ("diff-coverage-undetermined", g.sha.as_str()),
         Trust::IndexDiffers => ("diff-coverage-stale-index", g.sha.as_str()),
         Trust::NoRevision => ("diff-coverage-no-revision", g.sha.as_str()),
+        Trust::MergeRun => ("diff-coverage-merge-run", g.sha.as_str()),
     };
-    (args(id, sha), args("diff-coverage-stale-tip", &g.sha), true)
+    let tip = if g.ci {
+        "diff-coverage-ci-tip"
+    } else {
+        "diff-coverage-stale-tip"
+    };
+    (args(id, sha), args(tip, &g.sha), true)
 }
 
 #[cfg(test)]

@@ -1,0 +1,104 @@
+//! The coverage reports in an artifact's archive, picked by their file names. Nothing is
+//! unpacked to a path the archive names: members are read into memory, within a budget.
+
+use std::io::{Cursor, Read};
+
+use super::super::read::read_sidecar;
+use super::super::{Format, MAX_REPORT, SIDECAR, parse};
+
+/// At most so many reports of one archive are taken (one per test project).
+const MAX_REPORTS: usize = 64;
+/// A `.sha` holds a line or two.
+const MAX_SIDECAR: u64 = 4096;
+
+/// A report of the archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Entry {
+    /// Its name in the archive.
+    pub name: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Unpacked {
+    /// All of one format.
+    pub reports: Vec<Entry>,
+    /// The commit the `.sha` files beside them record; one that isn't `sha` before one that is.
+    pub recorded: Option<String>,
+}
+
+/// The format a file named so is taken for, if it looks like a coverage report.
+fn format_of(name: &str) -> Option<Format> {
+    let base = name.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
+    if base.ends_with(".lcov")
+        || base.ends_with(".info") && (base.contains("lcov") || base.contains("coverage"))
+    {
+        return Some(Format::Lcov);
+    }
+    let xml = matches!(base.as_str(), "coverage.xml" | "cobertura.xml")
+        || base.ends_with(".xml") && base.contains("cobertura");
+    xml.then_some(Format::Cobertura)
+}
+
+/// The reports in the archive `bytes`: every lcov one, or without any every Cobertura one (the
+/// two usually say the same, so they aren't added up). Files that don't read as a report are
+/// left out.
+pub(super) fn reports(bytes: &[u8], sha: &str) -> Result<Unpacked, String> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut names: Vec<String> = zip
+        .file_names()
+        .filter(|n| format_of(n).is_some())
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    let mut left = MAX_REPORT;
+    let mut out = Unpacked::default();
+    for format in [Format::Lcov, Format::Cobertura] {
+        for name in names.iter().filter(|n| format_of(n) == Some(format)) {
+            if out.reports.len() == MAX_REPORTS {
+                return Err(format!("more than {MAX_REPORTS} coverage reports"));
+            }
+            let text = member(&mut zip, name, left)?;
+            left -= text.len() as u64;
+            let text = String::from_utf8_lossy(&text).into_owned();
+            if parse(name, &text).is_ok() {
+                out.reports.push(Entry {
+                    name: name.clone(),
+                    text,
+                });
+            }
+        }
+        if !out.reports.is_empty() {
+            break;
+        }
+    }
+    let recorded: Vec<String> = out
+        .reports
+        .iter()
+        .filter_map(|r| member(&mut zip, &format!("{}{SIDECAR}", r.name), MAX_SIDECAR).ok())
+        .filter_map(|text| read_sidecar(&String::from_utf8_lossy(&text)))
+        .collect();
+    out.recorded = recorded
+        .iter()
+        .find(|r| !sha.starts_with(r.as_str()))
+        .or(recorded.first())
+        .cloned();
+    Ok(out)
+}
+
+/// The member `name`, inflated, refused past `max` bytes whatever its header claims.
+fn member(
+    zip: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    max: u64,
+) -> Result<Vec<u8>, String> {
+    let file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(max + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{name}: {e}"))?;
+    if bytes.len() as u64 > max {
+        return Err(format!("{name}: too big to read"));
+    }
+    Ok(bytes)
+}

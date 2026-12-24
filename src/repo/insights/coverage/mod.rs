@@ -8,6 +8,9 @@
 mod presentation;
 use presentation::{controls, details, lane, legend, trust, uncovered};
 
+mod ci_import;
+#[cfg(test)]
+mod ci_import_tests;
 mod diff_gutter;
 #[cfg(test)]
 mod diff_gutter_tests;

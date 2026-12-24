@@ -1,5 +1,5 @@
 //! Discover coverage artifacts and assemble coverage for repository changes.
-use super::report::{committed_at, read_report, report_files, report_path};
+use super::report::{Loaded, committed_at, read_report, report_files, report_path};
 use super::*;
 
 /// An untracked file to count the lines of: a file here (not a link) no bigger than this.
@@ -185,35 +185,40 @@ pub fn analyze(repo: &Path, ask: &Ask, chosen: Option<&str>) -> Result<Coverage,
         files.truncate(MAX_FILES);
     }
 
-    let searched = if name.is_none() {
+    let root = git::run(Some(repo), &["rev-parse", "--show-toplevel"])?
+        .trim()
+        .to_owned();
+    let committed = committed_at(repo, &sha)?;
+    let changed: Vec<&str> = files
+        .iter()
+        .filter(|f| !f.deleted)
+        .map(|f| f.path.as_str())
+        .collect();
+    let here = name
+        .as_deref()
+        .map(|name| read_report(repo, name, ask, &sha, committed, &changed));
+    // A report picked by hand is the one shown, whatever CI has.
+    let loaded = match (ask, chosen) {
+        (Ask::Commit(_), None) => Loaded::best(here, &sha)?,
+        _ => here.transpose()?,
+    };
+
+    let searched = if loaded.is_none() {
         let mut s: Vec<String> = CONVENTIONAL.iter().map(|n| (*n).to_owned()).collect();
         s.push("*.lcov".to_owned());
         s
     } else {
         Vec::new()
     };
+    let (found_report, report) = match loaded {
+        Some(l) => (Some(l.found), Some(l.report)),
+        None => (None, None),
+    };
     let others = found
         .iter()
-        .filter(|f| Some(*f) != name.as_ref())
+        .filter(|f| found_report.as_ref().is_none_or(|r| r.path != **f))
         .cloned()
         .collect();
-    let root = git::run(Some(repo), &["rev-parse", "--show-toplevel"])?
-        .trim()
-        .to_owned();
-    let committed = committed_at(repo, &sha)?;
-
-    let mut report = None;
-    let mut found_report = None;
-    if let Some(name) = &name {
-        let changed: Vec<&str> = files
-            .iter()
-            .filter(|f| !f.deleted)
-            .map(|f| f.path.as_str())
-            .collect();
-        let loaded = read_report(repo, name, ask, &sha, committed, &changed)?;
-        found_report = Some(loaded.found);
-        report = Some(loaded.report);
-    }
     let evidence = found_report
         .as_ref()
         .map_or(Evidence::Unknown, |f| f.freshness.evidence);

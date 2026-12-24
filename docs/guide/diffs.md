@@ -229,6 +229,19 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   - HEAD's id, as for the working tree, when the staged file is what the working tree holds.
 - Otherwise every changed line shows unknown, under a chip that says why (another revision,
   files changed after it was measured, the index staged again, no `.sha`).
+- For a commit without a report here that is of it, _Get it from CI_ over the diff downloads the
+  one its CI runs uploaded (GitHub Actions artifacts and GitLab job artifacts). Nothing is
+  downloaded before you ask, and nothing in offline mode.
+  - The artifact is the one whose name has `coverage`, `lcov` or `cobertura` in it, or the one
+    set with `git config gitcraft.coverageArtifact <name>`. When none fits, _Choose the
+    artifact_ lists what the runs uploaded and sets it. Its lcov files
+    (`*.lcov`, and `*.info` with `lcov` or `coverage` in the name) are added up; without any,
+    its Cobertura files are.
+  - A `.sha` beside the report in the artifact says which commit was tested, as above, and a
+    report of another commit is stale. Without one, the report of a run started by a push, a
+    schedule or by hand is taken to be of the commit the run is listed under. A pull request's
+    run tests the merge with the base branch, so without a `.sha` its report isn't applied.
+  - Reports are kept in gitcraft's data folder (the 20 newest), never in the repository.
 - To measure exactly what is staged, let the command of
   [Test staged changes](committing.md#test-staged-changes) write the report and the tree it
   tests outside its disposable snapshot, for example

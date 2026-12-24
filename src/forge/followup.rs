@@ -19,6 +19,17 @@ impl Hosting {
         let tool = tool_name(self.forge)?;
         cli::run_capped(tool, self.forge.noun(), repo, self, args, limit)
     }
+
+    /// [`tool`], for an answer that is a file: its bytes, at most `limit` of them.
+    pub(crate) fn tool_bytes(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        limit: usize,
+    ) -> Result<Vec<u8>, String> {
+        let tool = tool_name(self.forge)?;
+        cli::run_bytes(tool, self.forge.noun(), repo, self, args, limit)
+    }
 }
 
 fn tool_name(forge: Forge) -> Result<&'static str, String> {
