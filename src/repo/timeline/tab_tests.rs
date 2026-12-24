@@ -95,5 +95,6 @@ fn keeper_exists(dir: &Path, id: u64) -> bool {
     .is_ok()
 }
 include!("tests/tab_persistence.rs");
+include!("tests/tab_closing.rs");
 include!("tests/tab_navigation.rs");
 include!("tests/tab_restore.rs");

@@ -210,8 +210,8 @@ windows as above; `changes` in the full report lists every feature change for au
 Only a commit's shape is seen: a refactor confined to one feature counts, and a
 feature delivered with a second feature's change does not. Before Nov 8 the first-parent
 history holds direct commits and feature integrations, later mostly pull requests, so
-compare windows with that in mind. Small windows hold few isolated changes (19, 10 and
-22 below).
+compare windows with that in mind. Small windows hold few isolated changes (22, 10 and
+19 below).
 
 At `2990cf6b`, by window, oldest first:
 
@@ -226,7 +226,7 @@ At `2990cf6b`, by window, oldest first:
 
 At `760c79bb` (with the same policy) the 207-commit medians were 8 files, 7
 production files and 3.5 outside, with 12 of 66 isolated changes (18%) confined.
-That window includes the project's first weeks of small direct commits, so it is not
+That window includes the project's first days of small direct commits, so it is not
 a like-for-like "before".
 
 ### Function length
@@ -570,8 +570,8 @@ lines. `palette/mod.rs` puts the selection's entries, the everyday commands, the
 and the keyboard commands before these, and drops a later entry whose label repeats an earlier one.
 Its everyday commands (`command_items`) are composed from contributors in the same way, some of
 them shared with `additional_palette_items` (reflog, submodules, LFS transfers, CI, the forge
-page); only the coordinator's own verbs, such as staging, committing, undo and stashing, are
-written there.
+page). The verbs bound to a key of their own (staging, committing, undo, redo, stashing, search,
+reload), the folder and new refs are still written there.
 
 To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
 feature's module, if it has none) and add one line where it belongs in

@@ -11,8 +11,8 @@ impl RepoTab {
         let Some(file) = store::ask(&self.path, Saved::of(&self.timeline, &self.path)) else {
             return;
         };
-        // Not in the tab's scope: closing or suspending the tab right after an operation would
-        // drop a write still queued, and the operation's undo with it.
+        // Not in the tab's scope: closing or suspending the tab now would drop a write still
+        // queued, and the undo of the operation just recorded with it.
         let mut tx = self.tx.clone();
         tx.cancel = crate::tasks::Cancellation::default();
         self.then_or_on(

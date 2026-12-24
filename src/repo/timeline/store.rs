@@ -77,6 +77,12 @@ pub(crate) fn load(folder: &Path) -> Result<Saved, String> {
     load_from(&path)
 }
 
+/// What the file of `folder` holds, whatever is still asked to be written.
+#[cfg(test)]
+pub(super) fn on_disk(folder: &Path) -> Result<Saved, String> {
+    load_from(&file(folder).unwrap_or_default())
+}
+
 pub(crate) fn load_from(path: &Path) -> Result<Saved, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -143,7 +149,8 @@ pub(super) fn write_asked(path: &Path) -> Result<(), String> {
     let Some((generation, saved)) = asked().get(path).cloned() else {
         return Ok(());
     };
-    let written = save_to(path, &saved, generation);
+    // Kept after a failure: it is still newer than the file, and quitting tries once more.
+    save_to(path, &saved, generation)?;
     let mut asked = asked();
     if asked
         .get(path)
@@ -151,7 +158,7 @@ pub(super) fn write_asked(path: &Path) -> Result<(), String> {
     {
         asked.remove(path);
     }
-    written
+    Ok(())
 }
 
 /// Writes everything asked for and not written: gitcraft is quitting, and its workers are gone.
