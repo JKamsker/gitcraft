@@ -70,13 +70,11 @@ impl RepoTab {
                     self.load_prs(ctx);
                 }
                 self.locks_after_push(&label, ctx);
-                if let Some((_, path)) = self.open_when_done.take_if(|(l, _)| *l == label) {
-                    self.open_request = Some(crate::repo::OpenRequest::Worktree(path));
-                }
+                self.worktree_op_ended(&label, true);
                 self.note_rewrite(&label, &kind, ctx);
             }
             Err(e) if cancelled => {
-                self.open_when_done.take_if(|(l, _)| *l == label);
+                self.worktree_op_ended(&label, false);
                 let left_locks = e.starts_with(&format!("{}, but", git::CANCELLED));
                 self.status = Some(crate::repo::Notice::operation(OperationStatus::Cancelled {
                     label: label.clone(),
@@ -107,7 +105,7 @@ impl RepoTab {
             }
             Err(e) => {
                 self.note_reused(Some(e));
-                self.open_when_done.take_if(|(l, _)| *l == label);
+                self.worktree_op_ended(&label, false);
                 self.focus_wip = e.contains("CONFLICT") || e.contains("could not apply");
                 // A failed undo stays undoable: the timeline stays where it was.
                 self.status = Some(crate::repo::Notice::operation(OperationStatus::Failed {
