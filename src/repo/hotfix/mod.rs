@@ -209,7 +209,7 @@ impl RepoTab {
                 let tag = label.trim_start_matches("Finish hotfix ").to_owned();
                 self.run_ops(
                     &format!("Push hotfix {tag}"),
-                    vec![push],
+                    super::operations::git_op(&push),
                     Refresh::All,
                     super::OpKind::plain(),
                     ctx,

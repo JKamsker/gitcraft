@@ -145,17 +145,10 @@ impl RepoTab {
                 return;
             }
         };
-        let mut args = pick.args().to_vec();
-        args.push(&patch);
-        let kind = if pick == diff::Pick::Discard {
-            // Applying the same patch forward brings the lines back.
-            let undo = Undo::Custom {
-                undo: ops(&[&["apply", &patch]]),
-                redo: ops(&[&args]),
-            };
-            OpKind::Normal(undo, self.refs.head.clone())
-        } else {
-            OpKind::plain()
+        let (steps, undo) = picked_patch_steps(pick, &patch);
+        let kind = match undo {
+            Undo::None => OpKind::plain(),
+            undo => OpKind::Normal(undo, self.refs.head.clone()),
         };
         self.run_prepared(
             label,
@@ -166,10 +159,29 @@ impl RepoTab {
                     crate::repo::messages::display_operation(label).into(),
                 )],
             ),
-            ops(&[&args]),
+            steps,
             Refresh::Status,
             kind,
             ctx,
         );
     }
 }
+
+/// Applying the patch file `patch` as `pick` says. Only discarding is undone: applying the same
+/// patch forward brings the lines back.
+fn picked_patch_steps(pick: diff::Pick, patch: &str) -> (Vec<Vec<String>>, Undo) {
+    let steps = crate::repo::operations::git_op(&[pick.args(), &[patch]].concat());
+    let undo = if pick == diff::Pick::Discard {
+        Undo::Custom {
+            undo: crate::repo::operations::git_op(&["apply", patch]),
+            redo: steps.clone(),
+        }
+    } else {
+        Undo::None
+    };
+    (steps, undo)
+}
+
+#[cfg(test)]
+#[path = "partial_patch_argv_tests.rs"]
+mod argv_tests;

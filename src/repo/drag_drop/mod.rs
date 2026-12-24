@@ -5,6 +5,8 @@
 //! name, so it asks, handles conflicts and undoes the same way.
 
 mod ancestry;
+#[cfg(test)]
+mod argv_tests;
 mod menu;
 #[cfg(test)]
 mod offer_tests;
@@ -19,9 +21,9 @@ use std::sync::Arc;
 use egui::{PointerButton, Response, Ui};
 
 use super::actions::{BranchRef, interactive_rebase_action};
-use super::operations::{expect_ref, expect_ref_at, expect_symref};
+use super::operations::{OperationPlan, git_op};
 use super::{
-    Action, Refresh, RepoTab, Undo, fast_forward_action, merge_action, ops, rebase_action, short,
+    Action, Refresh, RepoTab, Undo, fast_forward_action, merge_action, rebase_action, short,
 };
 use crate::repo::rewrite::RewriteAct;
 pub(crate) use ancestry::Reach;
@@ -291,7 +293,11 @@ fn on_checked_out(action: Action, checked_out: &str) -> Action {
             };
             Action::UndoableOps {
                 label,
-                ops: [vec![expect_symref("HEAD", &branch)], ops].concat(),
+                // The menu entry's own steps, only on the branch the drop was on.
+                ops: OperationPlan::default()
+                    .expect_symref("HEAD", &branch)
+                    .encoded(ops)
+                    .encode(),
                 refresh,
                 undo,
             }
@@ -304,7 +310,7 @@ fn on_checked_out(action: Action, checked_out: &str) -> Action {
 fn head_move(label: String, args: &[&str]) -> Action {
     Action::UndoableOps {
         label,
-        ops: ops(&[args]),
+        ops: git_op(args),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
     }
@@ -318,14 +324,21 @@ fn head_move(label: String, args: &[&str]) -> Action {
 /// this left it, under the same checks.
 fn fast_forward_branch(branch: &str, to: &Rev, to_tip: &str, from_tip: &str) -> Action {
     let full = format!("refs/heads/{branch}");
-    let force = |at: &str| ops(&[&["branch", "-f", "--end-of-options", branch, at]]);
+    let force = |plan: OperationPlan, at: &str| {
+        plan.git(&["branch", "-f", "--end-of-options", branch, at])
+            .encode()
+    };
+    let forward = force(
+        OperationPlan::default().expect_ref_at(&full, from_tip),
+        to_tip,
+    );
     Action::UndoableOps {
         label: format!("Fast-forward {branch} to {}", to.label()),
-        ops: [vec![expect_ref_at(&full, from_tip)], force(to_tip)].concat(),
+        ops: forward.clone(),
         refresh: Refresh::All,
         undo: Undo::Custom {
-            undo: [vec![expect_ref(&full)], force(from_tip)].concat(),
-            redo: [vec![expect_ref_at(&full, from_tip)], force(to_tip)].concat(),
+            undo: force(OperationPlan::default().expect_ref(&full), from_tip),
+            redo: forward,
         },
     }
 }

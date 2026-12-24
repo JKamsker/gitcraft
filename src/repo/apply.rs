@@ -22,7 +22,7 @@ use std::time::Instant;
 
 use super::detached::Leave;
 use super::{
-    Action, Compare, DiffKey, Msg, OpKind, OpenRequest, Refresh, RepoTab, Undo, diff, guide, ops,
+    Action, Compare, DiffKey, Msg, OpKind, OpenRequest, Refresh, RepoTab, Undo, diff, guide,
     spawn_or,
 };
 use crate::git;
@@ -50,7 +50,9 @@ impl RepoTab {
                     "DVC: Pull",
                     crate::i18n::text("repo-core-0143").into(),
                     crate::i18n::text("repo-core-0144"),
-                    git::dvc::pull_steps(),
+                    super::operations::OperationPlan::default()
+                        .git_all(git::dvc::pull_steps())
+                        .encode(),
                     None,
                 ));
             }
@@ -255,7 +257,7 @@ impl RepoTab {
             Action::ResolveInMergeTool(path) => self.resolve_in_merge_tool(path, ctx),
             Action::SetIdentity(name, email) => self.run_ops(
                 "Set identity",
-                ops(&[
+                super::operations::git_ops(&[
                     &["config", "--local", "user.name", &name],
                     &["config", "--local", "user.email", &email],
                 ]),

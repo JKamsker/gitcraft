@@ -76,11 +76,10 @@ pub(super) fn tag(name: &str, at: &str, message: &str, push_to: Option<&str>) ->
 /// Renaming the branch `old` to `new`. `children`: the layers of stacks based on it, which
 /// follow it to its new name (and back on undo).
 pub(super) fn rename_branch(old: &str, new: &str, children: &[String]) -> Planned {
-    // The stack's config steps are not built typed yet: kept as they encode them.
     let rename = |from: &str, to: &str| {
         OperationPlan::default()
             .git(&["branch", "-m", from, to])
-            .encoded(crate::git::stack::reparent_ops(children, to))
+            .git_all(crate::git::stack::reparent_ops(children, to))
     };
     Planned {
         ops: rename(old, new).encode(),

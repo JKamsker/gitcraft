@@ -104,7 +104,7 @@ impl RepoTab {
         add.extend(written);
         self.run_ops(
             MARK_RESOLVED,
-            vec![add],
+            crate::repo::operations::git_op(&add),
             Refresh::Status,
             OpKind::plain(),
             ctx,

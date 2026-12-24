@@ -30,6 +30,7 @@ use super::{Action, Refresh, RepoTab};
 use crate::git::doctor::config::{self, Origin, Scope};
 use crate::git::doctor::flags::{self, Flag, Flagged, Sparse};
 use crate::repo::navigate::CentralPage;
+use crate::repo::operations::OperationPlan;
 
 /// The doctor's sections, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,7 +226,8 @@ impl RepoTab {
                 self.apply(
                     Action::Ops {
                         label,
-                        ops,
+                        // The doctor's commands run Git and nothing else.
+                        ops: OperationPlan::default().git_all(ops).encode(),
                         refresh: Refresh::All,
                     },
                     ctx,

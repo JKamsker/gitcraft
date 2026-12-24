@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use super::file_text::FileText;
 use super::load::Loaded;
 use super::watch::Reread;
-use super::{CompareData, OpKind, Refresh, RepoTab, diff, file_view, ops, pr_review, quick_edit};
+use super::{CompareData, OpKind, Refresh, RepoTab, diff, file_view, pr_review, quick_edit};
 use crate::forge::{Hosting, PullRequest};
 use crate::git::{self, Commit, CommitDetail, WorkStatus};
 use crate::settings::Settings;
@@ -297,7 +297,7 @@ pub(super) enum Msg {
     QuickEditCommits {
         edit: quick_edit::Edit,
         hash: String,
-        branch_guard: Vec<String>,
+        branch_guard: String,
         result: Result<Vec<git::RebaseCommit>, String>,
     },
     OpDone {

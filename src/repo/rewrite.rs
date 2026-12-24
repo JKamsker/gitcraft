@@ -2,11 +2,11 @@
 
 mod act;
 pub(crate) use act::RewriteAct;
+pub(in crate::repo) mod plans;
 #[path = "core_seams/rebase_execution.rs"]
 mod rebase_execution;
 
-use super::operations::{expect_ref, expect_ref_at, expect_symref};
-use super::{Msg, Refresh, RepoTab, Undo, ops, rebase, short, spawn_or};
+use super::{Msg, Refresh, RepoTab, Undo, rebase, short, spawn_or};
 use crate::git;
 use crate::repo::navigate::CentralPage;
 
@@ -19,28 +19,12 @@ impl RepoTab {
         }
         self.reword = None;
         if hash == self.refs.head {
-            let (subject, body) = message.split_once("\n\n").unwrap_or((&message, ""));
-            let mut amend = vec![
-                "commit",
-                "--amend",
-                "--only",
-                "--allow-empty",
-                "-m",
-                subject,
-            ];
-            if !body.is_empty() {
-                amend.extend(["-m", body]);
-            }
-            // HEAD as the last read saw it: a commit made since (in the terminal) is not the
-            // one whose message this is, and must not get it.
-            let mut steps = ops(&[&amend]);
-            if self.gerrit.is_some() {
-                steps[0].insert(0, crate::gerrit::AMEND.to_owned());
-            }
-            let guarded = [self.same_branch(), expect_ref_at("HEAD", &hash)]
-                .into_iter()
-                .chain(steps)
-                .collect();
+            let guarded = plans::amend_message_steps(
+                &self.checked_out_ref(),
+                &hash,
+                &message,
+                self.gerrit.is_some(),
+            );
             self.run_undoable(
                 &format!("Edit the message of {}", short(&hash)),
                 guarded,
@@ -145,7 +129,7 @@ impl RepoTab {
             // The todo list replaces the commits read: not one made since.
             Ok((command, head)) => self.run_undoable(
                 &format!("Edit the message of {}", short(hash)),
-                vec![self.same_branch(), expect_ref_at("HEAD", &head), command],
+                plans::guarded_rewrite(&self.checked_out_ref(), &head, command),
                 Refresh::All,
                 Undo::HeadMove { mode: "--keep" },
                 ctx,
@@ -159,17 +143,15 @@ impl RepoTab {
         }
     }
 
-    /// A step refusing an operation unless the branch checked out is still the one this tab
-    /// last read (or HEAD still detached): another branch at the same commit passes a check of
-    /// HEAD's commit, and a rewrite would then rewrite that branch.
-    pub(super) fn same_branch(&self) -> Vec<String> {
-        let branch = self
-            .refs
+    /// The full ref of the branch checked out as this tab last read it, empty when HEAD is
+    /// detached. An operation on HEAD expects it (`expect_symref`): another branch at the same
+    /// commit passes a check of HEAD's commit, and a rewrite would then rewrite that branch.
+    pub(super) fn checked_out_ref(&self) -> String {
+        self.refs
             .current
             .as_deref()
             .map(|b| format!("refs/heads/{b}"))
-            .unwrap_or_default();
-        expect_symref("HEAD", &branch)
+            .unwrap_or_default()
     }
 
     /// Reads the commits after `onto`, for the interactive rebase editor.
@@ -238,7 +220,7 @@ impl RepoTab {
             Ok(commits) => {
                 self.take_central_area(CentralPage::Rebase);
                 let mut editor = rebase::RebaseEditor::new(onto, label, commits);
-                editor.branch_guard = Some(self.same_branch());
+                editor.branch_guard = Some(self.checked_out_ref());
                 self.rebase = Some(editor);
             }
             Err(e) => {
@@ -259,7 +241,7 @@ impl RepoTab {
         let requested = self.plain_rebase_request;
         let branch = self.refs.current.clone().unwrap_or_else(|| "HEAD".into());
         let head = self.refs.head.clone();
-        let guard = self.same_branch();
+        let guard = self.checked_out_ref();
         let upstream = self.upstream_ref(&branch);
         let repo = self.path.clone();
         self.then(
@@ -298,7 +280,8 @@ impl RepoTab {
                         return;
                     }
                 };
-                if tab.busy_op.is_some() || tab.refs.head != head || tab.same_branch() != guard {
+                if tab.busy_op.is_some() || tab.refs.head != head || tab.checked_out_ref() != guard
+                {
                     tab.status = Some(crate::repo::Notice::plain((
                         crate::i18n::text("repo-core-3330").into(),
                         true,
@@ -306,11 +289,7 @@ impl RepoTab {
                     return;
                 }
                 let ask = git::PreviewAsk::rebase(&branch, &head, &pinned, upstream);
-                let steps = vec![
-                    guard,
-                    expect_ref_at("HEAD", &head),
-                    vec!["rebase".into(), "--end-of-options".into(), pinned],
-                ];
+                let steps = plans::plain_rebase_steps(&guard, &head, &pinned);
                 tab.open_dialog(
                     super::Dialog::confirm(
                         &label,
@@ -334,7 +313,7 @@ impl RepoTab {
     }
 
     pub(super) fn ask_run_rebase(&mut self, ctx: &egui::Context) {
-        let guard = self.same_branch();
+        let guard = self.checked_out_ref();
         let Some(editor) = self.rebase.as_mut() else {
             return;
         };
@@ -402,7 +381,7 @@ impl RepoTab {
     }
 
     pub(super) fn confirmed_rebase(&mut self, id: u64, ctx: &egui::Context) {
-        let guard = self.same_branch();
+        let guard = self.checked_out_ref();
         if !self
             .rebase
             .as_ref()
@@ -421,29 +400,6 @@ impl RepoTab {
 /// A rebase ready to run: its command, the HEAD it starts from, and the branches it moves along
 /// (their commit before, the ref).
 type Ready = (Vec<String>, String, Vec<(String, String)>);
-
-/// How to undo a rebase that moved other branches along (`refs`: their commit before, the
-/// ref): HEAD's branch reset to `head`, each moved back, each refusing unless still where the
-/// rebase left it. Redo runs the same rebase again (`steps`), from where it started.
-fn moved_refs_undo(
-    branch_guard: Vec<String>,
-    head: &str,
-    refs: &[(String, String)],
-    steps: &[Vec<String>],
-) -> Undo {
-    let mut undo = vec![branch_guard, expect_ref("HEAD")];
-    undo.extend(refs.iter().map(|(_, name)| expect_ref(name)));
-    undo.extend(ops(&[&["reset", "-q", "--keep", head]]));
-    for (before, name) in refs {
-        undo.extend(ops(&[&["update-ref", name, before]]));
-    }
-    let mut redo: Vec<Vec<String>> = refs
-        .iter()
-        .map(|(before, name)| expect_ref_at(name, before))
-        .collect();
-    redo.extend(steps.iter().cloned());
-    Undo::Custom { undo, redo }
-}
 
 #[cfg(test)]
 #[path = "direct_tests/rewrite_tests.rs"]

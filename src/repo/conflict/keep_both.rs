@@ -340,7 +340,7 @@ pub fn stage_steps(plan: &Plan) -> Vec<Vec<String>> {
         &add,
         &["--literal-pathspecs", "rm", "-q", "-f", "--", &plan.path],
     ];
-    crate::repo::ops(&steps)
+    crate::repo::operations::git_ops(&steps)
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! Immutable input to the root push checklist, never an endpoint-send capability.
 use super::{Force, Snapshot};
+use crate::repo::operations::OperationPlan;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PushRoute {
@@ -61,7 +62,7 @@ impl PushRoute {
     }
 
     pub(crate) fn operations(&self) -> Vec<Vec<String>> {
-        let mut push = vec!["push".into(), "--porcelain".into()];
+        let mut push = vec!["push".to_owned(), "--porcelain".to_owned()];
         if let Some(lease) = &self.lease {
             push.push(format!("--force-with-lease={}:{}", self.destination, lease));
         }
@@ -70,13 +71,10 @@ impl PushRoute {
             self.remote.clone(),
             format!("{}:{}", self.commit, self.destination),
         ]);
-        vec![
-            crate::repo::operations::expect_ref_at(
-                &format!("refs/heads/{}", self.branch),
-                &self.commit,
-            ),
-            push,
-        ]
+        OperationPlan::default()
+            .expect_ref_at(&format!("refs/heads/{}", self.branch), &self.commit)
+            .git(&push)
+            .encode()
     }
 }
 

@@ -12,6 +12,8 @@ use std::path::Path;
 mod scan;
 #[path = "sentinel_table_tests.rs"]
 mod table;
+#[path = "sentinel_use_tests.rs"]
+mod usage;
 pub(super) use table::{INVENTORY, Role};
 
 /// `Plan::decode`'s classification of one step, as the inventory and fixtures name it.

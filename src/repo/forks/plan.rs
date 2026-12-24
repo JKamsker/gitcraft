@@ -12,7 +12,7 @@ use std::path::Path;
 use super::guard::{CheckoutDestination, Destination};
 use crate::forge::{ForkInfo, Hosting};
 use crate::git::{self, Remote};
-use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
+use crate::repo::operations::OperationPlan;
 
 /// The key that marks a remote gitcraft added for a fork: only those are offered for tidying.
 pub(crate) const MARK: &str = "gitcraftFork";
@@ -136,27 +136,28 @@ fn parse_setup(out: &str) -> Setup {
 
 /// Removing the fork remotes nothing uses, and adding them back.
 pub(crate) fn tidy(remotes: &[Remote], unused: &[String]) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-    let mut steps = Vec::new();
-    let mut undo = Vec::new();
+    let mut steps = OperationPlan::default();
+    let mut undo = OperationPlan::default();
     for name in unused {
         let Some(r) = remotes.iter().find(|r| r.name == *name) else {
             continue;
         };
-        steps.push(strings(&["remote", "remove", "--", name]));
-        undo.push(strings(&["remote", "add", "--", name, &r.url]));
-        undo.push(strings(&[
+        steps = steps.git(&["remote", "remove", "--", name]);
+        undo = undo.git(&["remote", "add", "--", name, &r.url]).git(&[
             "config",
             &format!("remote.{name}.{MARK}"),
             "true",
-        ]));
+        ]);
     }
-    (steps, undo)
+    (steps.encode(), undo.encode())
 }
 
 fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| (*a).to_owned()).collect()
 }
 
+#[cfg(test)]
+mod argv_tests;
 #[cfg(test)]
 mod tests;
 

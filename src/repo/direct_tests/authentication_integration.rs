@@ -236,7 +236,7 @@ fn a_drop_confirmed_while_busy_says_so() {
         Action::Rewrite(RewriteAct::QuickEdit {
             edit: Edit::Drop,
             hash: "0123456789abcdef".to_owned(),
-            branch_guard: crate::repo::operations::expect_symref("HEAD", "refs/heads/main"),
+            branch_guard: "refs/heads/main".to_owned(),
         }),
         &ctx,
     );

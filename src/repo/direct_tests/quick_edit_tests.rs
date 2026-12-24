@@ -1,19 +1,20 @@
 use super::*;
-use crate::repo::operations::expect_ref_at;
+use crate::repo::operations::{expect_ref_at, expect_symref};
 
 #[test]
 fn quick_rewrites_preserve_the_original_branch_guard_before_head_and_rebase() {
-    let captured = super::super::operations::expect_symref("HEAD", "refs/heads/original");
+    let captured = "refs/heads/original";
     let command = vec!["rebase".into(), "-i".into(), "base".into()];
-    let operations = guarded_commands(captured.clone(), "original-head", command.clone());
+    let operations = guarded_rewrite(captured, "original-head", command.clone());
     assert_eq!(
         operations,
-        vec![captured, expect_ref_at("HEAD", "original-head"), command]
+        vec![
+            expect_symref("HEAD", captured),
+            expect_ref_at("HEAD", "original-head"),
+            command
+        ]
     );
-    assert_ne!(
-        operations[0],
-        super::super::operations::expect_symref("HEAD", "refs/heads/other")
-    );
+    assert_ne!(operations[0], expect_symref("HEAD", "refs/heads/other"));
 }
 
 /// The exact argv a quick edit saves (#193), taken from the producer before it built typed
@@ -24,13 +25,13 @@ fn quick_rewrites_save_the_same_argv() {
     let guard = argv(&["\0expect-symref", "HEAD", "refs/heads/main"]);
     let command = argv(&["-c", "sequence.editor=x", "rebase", "-i", "c1^"]);
     assert_eq!(
-        guarded_commands(guard.clone(), "h1", command.clone()),
+        guarded_rewrite("refs/heads/main", "h1", command.clone()),
         vec![guard, argv(&["\0expect", "HEAD", "h1"]), command.clone()]
     );
-    // Detached when asked: the guard expects no branch, and is kept as it was given.
+    // Detached when asked: the guard expects no branch.
     let detached = argv(&["\0expect-symref", "HEAD", ""]);
     assert_eq!(
-        guarded_commands(detached.clone(), "", command.clone()),
+        guarded_rewrite("", "", command.clone()),
         vec![detached, argv(&["\0expect", "HEAD", ""]), command]
     );
 }
@@ -40,13 +41,12 @@ fn quick_rewrites_save_the_same_argv() {
 #[test]
 fn every_saved_quick_edit_step_reads_back_as_the_step_it_was_built_from() {
     use crate::repo::operations::{expected_ref, expected_symref, is_expectation};
-    let guard = super::super::operations::expect_symref("HEAD", "refs/heads/-x");
     let command = vec![
         "-c".into(),
         "sequence.editor=cp \0expect".into(),
         "rebase".into(),
     ];
-    let steps = guarded_commands(guard, "\0try", command);
+    let steps = guarded_rewrite("refs/heads/-x", "\0try", command);
     assert_eq!(
         expected_symref(&steps[0]),
         Some(("HEAD", "refs/heads/-x", None))

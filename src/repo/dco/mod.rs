@@ -3,9 +3,9 @@
 //! commits_ on a pull request, which rewrites them and pushes them back.
 
 mod preview;
-#[allow(unused_imports)] // Compatibility re-export.
-pub(crate) use preview::fix_preview;
-pub(crate) use preview::plan_fix;
+#[cfg(test)]
+use preview::fix_preview;
+use preview::plan_fix;
 use preview::{fix_dialog, fix_label};
 mod signoff;
 #[cfg(test)]

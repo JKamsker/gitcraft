@@ -5,8 +5,7 @@ use egui::{RichText, Sense, Stroke, Ui, vec2};
 
 use super::{Choice, ConflictEditor, Segment};
 use crate::icons;
-use crate::repo::diff::literal_path;
-use crate::repo::{Action, Refresh, RepoTab, ops, widgets};
+use crate::repo::{Action, Refresh, RepoTab, widgets};
 use crate::theme::{self, Tokens};
 
 impl RepoTab {
@@ -213,11 +212,7 @@ impl ConflictEditor {
             {
                 acts.push(Action::Ops {
                     label: format!("{label} for {}", self.path),
-                    ops: ops(&[
-                        // Not `--literal-pathspecs`: checkout runs the post-checkout hook.
-                        &["checkout", side, "--", &literal_path(&self.path)],
-                        &["--literal-pathspecs", "add", "--", &self.path],
-                    ]),
+                    ops: super::plans::take_side_steps(side, &self.path),
                     refresh: Refresh::Status,
                 });
             }

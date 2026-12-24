@@ -218,6 +218,7 @@ pub(crate) fn short(hash: &str) -> &str {
 }
 
 /// `&[&["checkout", "main"]]` → owned argument lists.
+#[cfg(test)]
 pub(crate) fn ops(list: &[&[&str]]) -> Vec<Vec<String>> {
     list.iter()
         .map(|args| args.iter().map(|a| (*a).to_owned()).collect())

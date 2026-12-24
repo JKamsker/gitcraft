@@ -134,7 +134,7 @@ impl RepoTab {
             self.last_fetch = Instant::now();
             self.run_ops_ex(
                 "Background fetch",
-                ops(&[&["fetch", "--all", "--prune", "--quiet"]]),
+                crate::repo::operations::git_op(&["fetch", "--all", "--prune", "--quiet"]),
                 Refresh::All,
                 OpKind::plain(),
                 true,
