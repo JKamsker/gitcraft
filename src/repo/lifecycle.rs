@@ -185,7 +185,7 @@ impl super::RepoTab {
             && !self.test_lane.running()
             && !self.rehearsing.going()
             && !self.interactions.going()
-            && !super::external_tools::is_open(&self.path)
+            && !self.external_tool_open()
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees

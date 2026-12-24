@@ -192,6 +192,15 @@ thread_local! {
     static RECORDED_JOBS: std::cell::RefCell<Option<Vec<RecordedJob>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// `job` as a test runs it: it ends with what would end it in the pool.
+#[cfg(test)]
+fn recorded(
+    cancel: crate::tasks::Cancellation,
+    job: impl FnOnce() -> Msg + Send + 'static,
+) -> RecordedJob {
+    Box::new(move || crate::tasks::with_cancellation(cancel, job))
+}
+
 /// Capture submissions on this test thread without executing their Git/process work.
 #[cfg(test)]
 pub(in crate::repo) fn record_jobs<T>(work: impl FnOnce() -> T) -> (T, Vec<RecordedJob>) {
@@ -254,10 +263,7 @@ pub(super) fn spawn_with(
 ) {
     #[cfg(test)]
     let (job, failed) = {
-        // Run by the test, it ends with what would end it in the pool.
-        let ends = cancel.clone();
-        let recorded = move || crate::tasks::with_cancellation(ends, job);
-        let mut submission = Some((Box::new(recorded) as RecordedJob, failed));
+        let mut submission = Some((recorded(cancel.clone(), job), failed));
         RECORDED_JOBS.with(|slot| {
             if let Some(jobs) = &mut *slot.borrow_mut()
                 && let Some((job, failed)) = submission.take()
@@ -336,7 +342,7 @@ pub(super) fn spawn_with(
 }
 
 /// What a panic said, as an error to show.
-pub(in crate::repo) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+pub(super) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     let said = payload
         .downcast_ref::<&str>()
         .map(|s| (*s).to_owned())

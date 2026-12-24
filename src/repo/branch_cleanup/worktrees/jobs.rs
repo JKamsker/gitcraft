@@ -2,6 +2,8 @@
 //! archive by hand, and restoring archives by themselves when the settings ask for it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::git::worktree_cleanup::Outcome;
 use crate::git::worktree_cleanup::archive::{Listed, RestoreReport, Store};
@@ -114,31 +116,27 @@ impl RepoTab {
         self.worktree_cleanup.auto_seen = Some(worktrees.clone());
         self.worktree_cleanup.auto_running = true;
         let repo = self.path.clone();
+        let started = Arc::new(AtomicBool::new(false));
+        let starts = started.clone();
         self.then(
             ctx,
             move || {
-                let restore = || auto_restore(&repo, &store, &worktrees);
-                let restored = std::panic::catch_unwind(std::panic::AssertUnwindSafe(restore));
-                Ok::<_, String>(restored.map_err(|p| crate::repo::messages::panic_text(&*p)))
+                starts.store(true, Ordering::Release);
+                Ok(auto_restore(&repo, &store, &worktrees))
             },
-            |tab, done, ctx| {
+            move |tab, done, ctx| {
                 tab.worktree_cleanup.auto_running = false;
                 let done = match done {
                     Ok(done) => done,
                     Err(e) => {
-                        // Lost before it looked: these worktrees are looked at again.
-                        tab.worktree_cleanup.auto_seen = None;
                         tab.status = Some(Notice::plain((e, true)));
-                        return;
-                    }
-                };
-                let done = match done {
-                    Ok(done) => done,
-                    Err(e) => {
-                        // Some may be back all the same. Not looked at again before the
-                        // worktrees change: it would end the same way.
-                        tab.status = Some(Notice::plain((e, true)));
-                        tab.reload_status(ctx);
+                        if started.load(Ordering::Acquire) {
+                            // Some may be back all the same. Not looked at again before the
+                            // worktrees change: it would end the same way.
+                            tab.reload_status(ctx);
+                        } else {
+                            tab.worktree_cleanup.auto_seen = None;
+                        }
                         return;
                     }
                 };

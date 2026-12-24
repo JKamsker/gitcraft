@@ -26,9 +26,8 @@ impl Drop for Open {
     }
 }
 
-/// Whether a diff or merge tool is open on `repo`, for as long as the user likes: its tab is
-/// not suspended, which would close the tool.
-pub(in crate::repo) fn is_open(repo: &Path) -> bool {
+/// Whether a diff or merge tool is open on `repo`.
+pub(super) fn is_open(repo: &Path) -> bool {
     OPEN.lock()
         .unwrap_or_else(|e| e.into_inner())
         .iter()

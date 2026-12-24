@@ -10,7 +10,6 @@ use crate::settings::Settings;
 
 mod open;
 pub(crate) use open::is_merging;
-pub(super) use open::is_open;
 #[cfg(all(test, unix))]
 pub(super) use open::merging;
 #[cfg(test)]
@@ -75,6 +74,12 @@ fn where_it_runs(repo: &Path) -> String {
 }
 
 impl RepoTab {
+    /// Whether a diff or merge tool is open on the repository, for as long as the user likes:
+    /// the tab is not suspended, which would close the tool.
+    pub(super) fn external_tool_open(&self) -> bool {
+        open::is_open(&self.path)
+    }
+
     /// Opens the file of `key` in the diff tool; the working tree is read again once it closes.
     pub(super) fn open_in_diff_tool(&mut self, key: DiffKey, ctx: &egui::Context) {
         let choice = Settings::get(ctx).diff_tool;
