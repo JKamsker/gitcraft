@@ -47,3 +47,31 @@ fn fetched_catalog_keeps_equal_tips_and_literal_head_branches() -> Result<(), St
     }
     Ok(())
 }
+
+/// Gitoxide doesn't read a reftable: `rev-parse --verify` of a ref in it would answer that
+/// there is none. Every such read is left to Git.
+#[test]
+fn a_repository_with_a_reftable_is_left_to_git() -> Result<(), String> {
+    let repo = Repo::new("native-reftable")?;
+    let base = repo.commit("base", &[("file", Some("hello"))])?;
+    assert_eq!(native::head(repo.path())?, base);
+    let migrate = ["refs", "migrate", "--ref-format=reftable"];
+    if repo.git(&migrate).is_err() {
+        eprintln!("this git can't migrate to a reftable: not checked");
+        return Ok(());
+    }
+    assert!(native::head(repo.path()).is_err());
+    assert!(native::refs(repo.path()).is_err());
+    for args in [
+        &["rev-parse", "--verify", "HEAD"][..],
+        &["rev-parse", "-q", "--verify", "refs/heads/main"],
+        &["symbolic-ref", "--short", "-q", "HEAD"],
+        &["for-each-ref", "--format=%(objectname)", "refs/heads"],
+        &["rev-list", "--count", "--all"],
+    ] {
+        assert_eq!(answer::answer(repo.path(), args), None, "{args:?}");
+    }
+    assert_eq!(repo.rev("HEAD")?, base);
+    assert_eq!(crate::git::refs(repo.path())?.head, base);
+    Ok(())
+}
