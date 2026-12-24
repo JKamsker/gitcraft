@@ -24,11 +24,12 @@ was fixed before it merged.
 | Run | PR | What failed | Class | Cause and fix |
 | --- | --- | --- | --- | --- |
 | 44802224672, 44808151139 | #266 | architecture `visibility-budget` (os domain) | deterministic, defect | fixed in the PR |
-| 44814615361, 44821076902, 48780104067, 48785295142 | #266 | its own `windows_policy` tests | deterministic, defect | fixed in the PR |
-| 48776498850 | #266 | `standalone::localization_tests::paired_standalone_catalogs_…` | deterministic, defect | fixed in the PR |
+| 44814615361, 44821076902 | #266 | its own `windows_policy` and `native_equivalence_tests`, and `file_comparison`, `standalone::save` and `standalone::ui` tests that copy a policy | deterministic, defect | fixed in the PR |
+| 48780104067, 48785295142 | #266 | its own `windows_policy` tests | deterministic, defect | fixed in the PR |
+| 48776498850 | #266 | `standalone::localization_tests::paired_standalone_catalogs_…` and `windows_policy::copy_tests::every_scope_copies_…` | deterministic, defect | fixed in the PR |
 | 48793732383 | #266 | its own two `native_equivalence_tests` | deterministic, defect | fixed in the PR |
 | 48772165802 | #274 | `palette_snapshot::composed_palette_matches_…` | deterministic, defect | fixed in the PR |
-| 48876862665 | #293 | Windows Clippy: a helper unused on Windows | deterministic, defect | fixed in the PR |
+| 48876862665 | #293 | Windows Clippy: a helper unused on Windows; Linux: the count of the real OpenSSH client checks | deterministic, defect | fixed in the PR |
 | 48796437832, attempt 1 | #274 | `resolver::flow_tests::a_merge_put_aside_…` (Linux) | flaky test | waited for a state the tab only passes through; #291 |
 | 48804612371 | push `c6931187` (#286) | `file_comparison::…intent_to_add_…` and `standalone::model::…existing_result_…`, both "process timed out" | flaky, product | a PowerShell process per file policy; in-process since #266 |
 | 48828381395, attempt 1 | #290 | `standalone::model::…existing_result_…` | flaky, product | as above; this run started before #266 merged |
@@ -46,7 +47,7 @@ run 51031120943 (2026-12-22, `97b9bb70`), in
 `git::repository_tools::sharing::tests::diamond_donors_remain_visible_and_allow_independence`
 ("os error 2"). It is a product bug: the target name of a Windows rename did not always
 end with a NUL, so one path length in twelve ran on into the memory after it. Fixed in
-`08c8da7`, merged with #304.
+`08c8da7`, merged with #302.
 
 ## Older intermittent failures looked at again
 
@@ -57,10 +58,11 @@ end with a NUL, so one path length in twelve ran on into the memory after it. Fi
   `processes::tests::drain::a_held_up_loop_is_not_mistaken_for_output_kept_open` holds the
   loop up while an ended child's output is about to close, and failed with this message
   in 10 of 10 runs of the old code. The window now counts only the time the loop was there
-  to read. The CI log does not show whether the loop was held up in that run, so this is
-  a cause that fits, not a proven one.
+  to read. This is a cause that fits, not a proven one: the CI log does not show whether
+  the loop was held up in that run, instrumented local runs for #282 did not see it
+  happen, and 240 concurrent pushes in the probe for #296 passed.
 - `repo::timeline::tab_tests::changes_made_elsewhere_show_up_named_from_the_reflog`
   (Linux, run 42424817219, #178): undo left `main` checked out instead of the branch. It
   is a product bug: closing a tab dropped the write of its last timeline change when that
   still waited for a worker, so the tab opened next did not know the branch had been
-  checked out. #305 fixes it.
+  checked out. #305 (open at the time of writing) has the fix.

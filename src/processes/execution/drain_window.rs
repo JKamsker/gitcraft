@@ -6,7 +6,7 @@ use super::*;
 /// other children), so nobody was reading these pipes meanwhile.
 const TICK_AT_MOST: Duration = POLL.saturating_mul(2);
 
-/// How many ticks a read can put the end of the window off. More than the ended child itself
+/// How many ticks a read or a hold-up can put the end of the window off. More than the ended child itself
 /// can have left in its two pipes (64 KiB each, read 8 KiB at a time, and their ends): what
 /// still comes after that is a descendant's.
 const PUT_OFF_AT_MOST: u32 = 32;
@@ -35,15 +35,17 @@ impl DrainWindow {
     }
 
     /// Whether the window is over, after `reads` reads of the pipes. One since the last tick
-    /// puts that off: the read after it was only just asked for.
+    /// puts that off: the read after it was only just asked for. So does a hold-up: what came
+    /// in meanwhile is still to be read.
     pub fn over(&mut self, now: Instant, reads: usize) -> bool {
-        self.watched += now.saturating_duration_since(self.last).min(TICK_AT_MOST);
+        let gap = now.saturating_duration_since(self.last);
+        self.watched += gap.min(TICK_AT_MOST);
         self.last = now;
         let progress = std::mem::replace(&mut self.reads, reads) != reads;
         if self.watched < self.limit {
             return false;
         }
-        if progress && self.put_off < PUT_OFF_AT_MOST {
+        if (progress || gap > TICK_AT_MOST) && self.put_off < PUT_OFF_AT_MOST {
             self.put_off += 1;
             return false;
         }
@@ -69,6 +71,12 @@ mod tests {
         let mut window = DrainWindow::new(Duration::from_secs(1), start, 0);
         assert!(!window.over(start + Duration::from_secs(30), 0));
         assert!(!window.over(start + Duration::from_secs(60), 0));
+
+        // Right at the end of the window too: what closed meanwhile is read first.
+        let mut window = DrainWindow::new(POLL * 2, start, 0);
+        assert!(!window.over(start + POLL, 0));
+        assert!(!window.over(start + Duration::from_secs(30), 0));
+        assert!(window.over(start + Duration::from_secs(30) + POLL, 0));
     }
 
     #[test]

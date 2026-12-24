@@ -4,7 +4,8 @@ use std::sync::atomic::AtomicBool;
 
 /// The I/O loop starts and reaps every child itself, which can hold it up for longer than an
 /// ended child's drain window. The end of its output is then seen late because nobody
-/// looked, not because something kept it open (#211: a Windows LFS push failed that way).
+/// looked, not because something kept it open (#211: a Windows LFS push failed with that
+/// message, perhaps for this reason).
 #[test]
 fn a_held_up_loop_is_not_mistaken_for_output_kept_open() -> Result<(), String> {
     let service = Service::new(7, 7).map_err(|e| e.to_string())?;
@@ -39,7 +40,9 @@ fn a_held_up_loop_is_not_mistaken_for_output_kept_open() -> Result<(), String> {
         };
         tasks.push(service.submit(command, options)?);
     }
-    until(|| effects.iter().all(|e| e.with_extension("ready").exists()))?;
+    let all_ready = || effects.iter().all(|e| e.with_extension("ready").exists());
+    // Twelve programs started: twice the usual time.
+    until(all_ready).or_else(|_| until(all_ready))?;
     // The loop sees them end, and is held up when their output closes.
     std::thread::sleep(Duration::from_millis(200));
     hold_up.store(true, Ordering::Relaxed);

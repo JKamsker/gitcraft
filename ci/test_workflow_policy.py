@@ -124,7 +124,7 @@ class CiJobTests(unittest.TestCase):
         matrix = nested(nested(test, "strategy", 6), "matrix", 8)
         self.assertEqual(scalar(matrix, "os"), "[ubuntu-22.04, ubuntu-latest]")
         self.assertNotIn("matrix.os ==", test["steps"][1])
-        # One process runs the whole suite: no test is skipped or moved to its own step
+        # One `cargo test` runs the whole suite: no test is skipped or moved to its own step
         # (the palette and bisect timeout isolations' causes are fixed, #211).
         self.assertIn("cargo test --locked -- --nocapture\n", test["steps"][1])
         self.assertNotIn("--skip", test["steps"][1])

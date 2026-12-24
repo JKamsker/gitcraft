@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::graph;
-use crate::repo::{RepoTab, WIP_HASH};
+use crate::repo::{Action, RepoTab, WIP_HASH};
 
 /// How long the row is still looked for once the reload is in: a view that filters the
 /// history adds its rows a little later, and one that hides the row never does.
@@ -39,9 +39,33 @@ impl Reveal {
 }
 
 impl RepoTab {
-    /// The user went to a row of their own choice: the one waited for doesn't take it away.
-    pub(in crate::repo) fn resolver_keep_selection(&mut self) {
+    /// Another row was gone to: the one waited for doesn't take it away.
+    pub(in crate::repo) fn resolver_forget_row(&mut self) {
         self.resolver.reveal = None;
+    }
+
+    /// The user goes to a place of their own choice. Not so the changes row while a merge is
+    /// put aside: that row goes with the reload, and the merge's own takes its place.
+    pub(in crate::repo) fn resolver_went_elsewhere(&mut self, action: &Action) {
+        let changes = match action {
+            Action::Select(row) => self.is_wip(*row),
+            Action::FocusCommit => true,
+            _ => false,
+        };
+        let parked = matches!(&self.resolver.reveal, Some(r) if matches!(r.row, Row::Parked(_)));
+        if !(changes && parked) {
+            self.resolver_forget_row();
+        }
+    }
+
+    #[cfg(test)]
+    pub(in crate::repo) fn resolver_wait_for_changes(&mut self) {
+        self.resolver.reveal = Some(Reveal::changes());
+    }
+
+    #[cfg(test)]
+    pub(in crate::repo) fn resolver_waits_for_row(&self) -> bool {
+        self.resolver.reveal.is_some()
     }
 
     /// Selects and shows the row waited for, once the graph read after the change has it.
@@ -123,15 +147,16 @@ mod tests {
         tab.selected = None;
         tab.scroll_to = None;
         tab.resolver.reveal = Some(Reveal::changes());
-        tab.select_graph_row(0, false, &ctx);
+        tab.apply(Action::Select(0), &ctx);
         assert!(tab.resolver.reveal.is_none());
-        // Also one that Back or Forward went to.
-        tab.resolver.reveal = Some(Reveal::changes());
-        tab.restore_commit_selection(0, &ctx);
+
+        // The changes row goes once the merge is put aside: the merge's row is still shown.
+        tab.resolver.reveal = Some(Reveal::parked("aside"));
+        tab.apply(Action::Select(0), &ctx);
+        tab.apply(Action::FocusCommit, &ctx);
+        assert!(tab.resolver.reveal.is_some());
+        tab.apply(Action::SelectStash(0), &ctx);
         assert!(tab.resolver.reveal.is_none());
-        tab.scroll_to = None;
-        tab.resolver_reveal(&ctx);
-        assert_eq!(tab.scroll_to, None);
         Ok(())
     }
 

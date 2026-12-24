@@ -62,7 +62,7 @@ baseline whole-job tail is core 546s, git-a-m 406s, repo-d-f 381s, repo-g-m 166s
 The estimated rebalanced tail is about 410s, subject to runner variance.
 
 Later (#211, unit 211-2) these tests left their serial and isolated processes:
-their causes were fixed. They still run on repo-g-m, in its parallel process, and
+their causes were fixed, or none was ever recorded. They still run on repo-g-m, in its parallel process, and
 only the tests that start the PowerShell reference reader stay serial. See
 [Isolated and serial Windows tests](ci.md#isolated-and-serial-windows-tests).
 

@@ -426,6 +426,13 @@ mod startup_and_mutations;
 /// of the repository reads it, then shows the file's blame scrolled to and marking line 2.
 #[test]
 fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
+    crate::repo::hang_diagnostics::bounded(
+        "the_command_line_opens_a_file_s_blame_at_a_line",
+        blame_from_the_command_line,
+    )
+}
+
+fn blame_from_the_command_line() -> Result<(), String> {
     use std::time::{Duration, Instant};
     let dir = repo("launch blame ü");
     std::fs::create_dir_all(dir.join("sub dir")).map_err(|e| e.to_string())?;

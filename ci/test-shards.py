@@ -53,11 +53,12 @@ ISOLATED = {}
 
 # Test groups that run one test at a time in their own libtest process, per shard.
 SERIAL_GROUPS = {
-    # Of the tests CI runs, only these still start PowerShell: the test-only reference reader
-    # they compare the native policy protocol with (`windows_metadata/script.rs`). Each run
-    # compiles its policy type with Add-Type under a 20-second child bound, which loaded runners
-    # exceeded (#211, run 44774004162), once even in a serial run (docs/ci-speed.md), so no other
-    # test thread may load the runner meanwhile. The rest of standalone:: is in-process (#266).
+    # Of the tests CI runs, only these start the PowerShell reference reader they compare the
+    # native policy protocol with (`windows_metadata/script.rs`). Each run compiles its policy
+    # type with Add-Type under a 20-second child bound. The production helper that did the same
+    # until #266 exceeded it on loaded runners (#211, run 44774004162), and in serial runs too
+    # (docs/ci.md), so no other test thread may load the runner meanwhile. The rest of
+    # standalone:: is in-process (#266).
     "repo-g-m": [
         "standalone::windows_metadata::native_equivalence_tests::",
         "standalone::windows_metadata::native_refusal_tests::",

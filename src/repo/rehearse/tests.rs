@@ -146,6 +146,13 @@ fn both_rehearsed_with_their_conflicts() -> Result<(), String> {
 /// A clean rehearsal done for real: the branch is rebased, and Ctrl+Z can undo it.
 #[test]
 fn applying_does_it_for_real_and_it_can_be_undone() -> Result<(), String> {
+    crate::repo::hang_diagnostics::bounded(
+        "applying_does_it_for_real_and_it_can_be_undone",
+        apply_and_undo,
+    )
+}
+
+fn apply_and_undo() -> Result<(), String> {
     let progress = |phase: &str| {
         if std::env::var_os("GITCRAFT_TEST_PROCESS_TRACE").as_deref()
             == Some(std::ffi::OsStr::new("1"))

@@ -151,9 +151,9 @@ repeat names the step it stopped in.
 
 ### Isolated and serial Windows tests
 
-Every test runs in its shard's parallel libtest process, and the Linux suite runs
-as one `cargo test` with no `--skip`: one process per test target. `ci/test-shards.py` can run a test alone
-(`ISOLATED`) or a group one test at a time (`SERIAL_GROUPS`), each in its own
+Every test runs in its shard's parallel libtest process, except those listed below, and
+the Linux suite runs as one `cargo test` with no `--skip`: one process per test target.
+`ci/test-shards.py` can run a test alone (`ISOLATED`) or a group one test at a time (`SERIAL_GROUPS`), each in its own
 process of the shard, under the same watchdog. An entry needs a documented cause
 that still holds, written next to it. It is never a substitute for a fix: once
 the cause is fixed, the test goes back. `ci/test_shard_inventory.py` pins the
@@ -165,9 +165,10 @@ What remains (#211, unit 211-2):
   and `standalone::windows_metadata::native_refusal_tests::`. They compare the
   native policy protocol with the test-only PowerShell reference reader
   (`windows_metadata/script.rs`). Each reader run compiles its policy type with
-  Add-Type under a 20-second child bound, which loaded runners exceeded (run
-  44774004162), once even in a serial run ([docs/ci-speed.md](ci-speed.md)).
-  Production code starts no PowerShell since #266.
+  Add-Type under a 20-second child bound. The production helper that did the same until
+  #266 exceeded that bound on loaded runners (run 44774004162), and in serial runs too
+  (runs 48804612371 and 48828381395, [docs/ci-speed.md](ci-speed.md)). No file policy
+  is read or written through PowerShell in production since #266.
 - Nothing is isolated.
 
 These went back into the parallel processes:
@@ -180,8 +181,8 @@ These went back into the parallel processes:
 | `repo::reflog::tests::closing_the_view_stops_its_scan`, `repo::reflog::tests::a_commit_lost_in_the_terminal_comes_back_as_a_branch` (repo-q-r), `repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back` (repo-s) | hung among parallel fixtures | The notify watcher deadlock in `remove_dir_all` (above). notify 8.2.2, and the tests drain their tabs (#296). |
 | `repo::rehearse::tests::applying_does_it_for_real_and_it_can_be_undone` (repo-q-r), `repo::tests::the_command_line_opens_a_file_s_blame_at_a_line` (repo-rest) | hung among parallel fixtures, with no trace of where | The same steps as the hangs #296 fixed: drop a live tab, then remove the repository. notify 8.2.2, and both tests now drain their tab (`hang_diagnostics::live_tab`) before the removal. |
 | `parallel_bisect::tests::finds_the_first_bad_commit_with_any_parallelism` | slow (42s alone) | No failure was recorded. A slow test needs no process of its own; Linux always ran it in the main suite. |
-| `app::palette::tests::thousands_of_branches_open_and_filter_quickly` (also a Linux step) | a 20-second wall-clock budget | Replaced by counts of catalog builds and ranking passes (28c36923). |
-| `parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped` (a Linux step) | quick steps could also pass the 3-second limit on a busy runner | Only the blocking step runs; every other answer comes from the cache (#282). Windows already ran it in parallel. |
+| `app::palette::tests::thousands_of_branches_open_and_filter_quickly` (also a Linux step) | a 20-second wall-clock budget | Replaced by counts of catalog builds and ranking passes (28c36923). The counts are taken again when a background read changes what the catalog is made from. |
+| `parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped` (a Linux step) | quick steps could also pass the 3-second limit on a busy runner | Only the blocking step runs; every other answer comes from the cache (#282). Its limit is 12 seconds, so that it starts first on a busy runner too. |
 
 If a returned test fails again, read its report and find the cause; do not
 isolate it again on a guess.

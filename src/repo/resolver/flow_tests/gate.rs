@@ -7,7 +7,10 @@ pub(super) struct Gate(PathBuf);
 
 impl Gate {
     pub fn beside(repo: &Repo) -> Self {
-        Self(repo.path().with_extension("agent-may-end"))
+        let gate = repo.path().with_extension("agent-may-end");
+        // One left behind by a run that was killed.
+        let _ = std::fs::remove_file(&gate);
+        Self(gate)
     }
 
     /// [`stand_in`], once the gate is open. It gives up on its own after about ten minutes,
