@@ -145,13 +145,14 @@ impl App {
             .collect()
     }
 
-    pub(in crate::app) fn focus_elsewhere(&mut self, path: &Path, ctx: &egui::Context) -> bool {
+    /// Goes to the tab that `is_it` picks in another window, if one has it.
+    pub(in crate::app) fn focus_tab_elsewhere(
+        &mut self,
+        is_it: impl Fn(&Tab) -> bool,
+        ctx: &egui::Context,
+    ) -> bool {
         for (&id, w) in &mut self.windows.parked {
-            if let Some(i) = w
-                .tabs
-                .iter()
-                .position(|t| repo_path(t).as_deref() == Some(path))
-            {
+            if let Some(i) = w.tabs.iter().position(&is_it) {
                 w.active = i;
                 self.windows.focused_elsewhere = true;
                 show(ctx, id);
@@ -172,8 +173,7 @@ impl App {
                 } else {
                     w.tabs
                         .get(w.active)
-                        .and_then(repo_path)
-                        .map(|p| p.display().to_string())
+                        .and_then(tab_title)
                         .unwrap_or_else(|| crate::i18n::text("interaction-tabs-new-tab").into())
                 };
                 (id, label)

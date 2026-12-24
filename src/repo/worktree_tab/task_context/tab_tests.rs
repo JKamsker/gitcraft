@@ -10,7 +10,7 @@ use crate::git::stack::test_repo::TestRepo;
 use crate::repo::{Action, RepoTab};
 
 /// Takes in what the tab's background work sends until `done` holds and it is idle.
-fn settle(
+pub(super) fn settle(
     tab: &mut RepoTab,
     ctx: &egui::Context,
     done: impl Fn(&RepoTab) -> bool,
@@ -29,11 +29,11 @@ fn settle(
 }
 
 /// The window's read is in and nothing is under way.
-fn read_in(tab: &RepoTab) -> bool {
+pub(super) fn read_in(tab: &RepoTab) -> bool {
     (tab.task_context.window.as_ref()).is_some_and(|w| w.read.is_some() && w.pending.is_none())
 }
 
-fn act(tab: &mut RepoTab, act: TaskAct, ctx: &egui::Context) -> Result<(), String> {
+pub(super) fn act(tab: &mut RepoTab, act: TaskAct, ctx: &egui::Context) -> Result<(), String> {
     tab.apply(Action::TaskContext(act), ctx);
     settle(tab, ctx, read_in)
 }
@@ -145,6 +145,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
         refname: refname("topic"),
         tip: Some("a".repeat(40)),
         saved: 1_000,
+        renamed: None,
         worktree: "/code/acme".to_owned(),
         task: Task::default(),
     };
@@ -156,6 +157,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
                 tip: None,
                 pins: Vec::new(),
             }),
+            followed: Ok(Default::default()),
         };
         status(&Ok(read), 1_060)
     };
@@ -179,6 +181,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
         let read = Read {
             saved: Err(problem),
             fresh: None,
+            followed: Ok(Default::default()),
         };
         status(&Ok(read), 0)
     };

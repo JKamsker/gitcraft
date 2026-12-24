@@ -109,7 +109,7 @@ impl RepoTab {
         } else {
             (
                 // Picked last by the rebase, which went through: out of the commits, staged.
-                vec![["reset", "--soft", "HEAD^"].map(str::to_owned).to_vec()],
+                crate::repo::surgery::plans::unstack_moved(),
                 // Back with the moved changes staged again in their old commit's place:
                 // HEAD's tree before is HEAD's now with them.
                 Undo::HeadMove { mode: "--soft" },

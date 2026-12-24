@@ -74,7 +74,7 @@ impl RepoTab {
             return;
         };
         let ticket = state.request(scope, owner::Update::Published);
-        let control = self.follow_op(&crate::repo::ops(&[&["push"]]), false, ctx);
+        let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
         self.busy_op = Some("Publish group".into());
         self.op_started = Some(std::time::Instant::now());
         self.last_op = None;

@@ -41,8 +41,8 @@ impl DesktopApp {
                     let title = w
                         .tabs
                         .get(w.active)
-                        .and_then(repo_path)
-                        .map(|p| format!("{} — gitcraft", p.display()))
+                        .and_then(tab_title)
+                        .map(|title| format!("{title} — gitcraft"))
                         .unwrap_or_else(|| "gitcraft".into());
                     let size = bounded_size(
                         w.size.unwrap_or(egui::vec2(1200.0, 800.0)),

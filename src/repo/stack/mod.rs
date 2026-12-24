@@ -7,6 +7,8 @@ mod graph;
 mod model;
 mod publish;
 mod restack;
+#[cfg(test)]
+mod restack_argv_tests;
 mod section;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -15,6 +17,7 @@ use std::collections::BTreeMap;
 
 use crate::git::stack::{self, Layer, Recorded};
 
+use super::operations::OperationPlan;
 use super::{RepoTab, Undo};
 pub(crate) use dialog::BasedOn;
 pub(crate) use model::{Tree, chain, dependents, looped, to_restack, trees};
@@ -269,6 +272,8 @@ impl RepoTab {
         undo: Vec<Vec<String>>,
         ctx: &egui::Context,
     ) {
+        // Config changes the Git layer wrote, which run Git and nothing else.
+        let [steps, undo] = [steps, undo].map(|s| OperationPlan::default().git_all(s).encode());
         if let Some(busy) = &self.busy_op {
             self.status = Some(crate::repo::Notice::plain((
                 format!("{label}: run it again once {busy} is done"),

@@ -18,7 +18,7 @@ pub(super) fn gutter_width(side: Side) -> f32 {
 }
 
 /// The painted line's identity, change kind, and content are available without hovering.
-pub(super) fn line_label(line: &super::super::DiffLine) -> String {
+pub(in crate::repo::diff) fn line_label(line: &super::super::DiffLine) -> String {
     let kind = match line.kind {
         Kind::Add => crate::i18n::text("repo-core-1702"),
         Kind::Del => crate::i18n::text("repo-core-2319"),
@@ -56,7 +56,12 @@ pub(super) fn line_label(line: &super::super::DiffLine) -> String {
     )
 }
 
-pub(super) fn map_keyboard(ui: &Ui, offset: f32, page: f32, total: f32) -> Option<f32> {
+pub(in crate::repo::diff) fn map_keyboard(
+    ui: &Ui,
+    offset: f32,
+    page: f32,
+    total: f32,
+) -> Option<f32> {
     use egui::Key;
     for (key, value) in [
         (Key::Home, 0.0),

@@ -42,29 +42,35 @@ impl Finish {
     pub(crate) fn steps(&self, c: &Choices) -> Vec<Vec<String>> {
         let h = &self.hotfix;
         let hotfix_ref = format!("refs/heads/{}", h.name);
-        let mut steps = vec![
-            expect_symref("HEAD", &hotfix_ref),
-            expect_ref_at(&hotfix_ref, &h.head),
-        ];
-        for t in self.targets(c) {
-            steps.push(expect_ref_at(&format!("refs/heads/{}", t.name), &t.head));
-        }
+        let mut steps = self.unfinished(c);
         // Into the development branch first, so that it ends on the main one.
         for t in self.targets(c).into_iter().rev() {
-            steps.push(strings(&["checkout", &t.name, "--"]));
-            steps.push(strings(&[
+            let message = merge_message(&h.name, &t.name, &self.main.name);
+            steps = steps.git(&["checkout", &t.name, "--"]).git(&[
                 "merge",
                 "--no-ff",
                 "-m",
-                &merge_message(&h.name, &t.name, &self.main.name),
+                &message,
                 &hotfix_ref,
-            ]));
+            ]);
         }
-        steps.push(self.tag_step(c));
+        steps = steps.git(&self.tag_step(c));
         if c.delete {
-            steps.push(strings(&["branch", "-D", "--", &h.name]));
+            steps = steps.git(&["branch", "-D", "--", &h.name]);
         }
-        steps
+        steps.encode()
+    }
+
+    /// Only while the hotfix is checked out, and every branch is where the plan saw it.
+    fn unfinished(&self, c: &Choices) -> OperationPlan {
+        let h = &self.hotfix;
+        let hotfix_ref = format!("refs/heads/{}", h.name);
+        let hotfix = OperationPlan::default()
+            .expect_symref("HEAD", &hotfix_ref)
+            .expect_ref_at(&hotfix_ref, &h.head);
+        self.targets(c).iter().fold(hotfix, |plan, t| {
+            plan.expect_ref_at(&format!("refs/heads/{}", t.name), &t.head)
+        })
     }
 
     /// The tag, on the main branch's merge (as git-flow tags it): signed only when asked, even
@@ -96,30 +102,24 @@ impl Finish {
     /// merged into back where they were, the tag gone; only while they are as it left them.
     pub(crate) fn undo(&self, c: &Choices) -> Vec<Vec<String>> {
         let h = &self.hotfix;
-        let mut undo = vec![expect_symref(
-            "HEAD",
-            &format!("refs/heads/{}", self.main.name),
-        )];
+        let mut undo = OperationPlan::default()
+            .expect_symref("HEAD", &format!("refs/heads/{}", self.main.name));
         for t in self.targets(c) {
-            undo.push(expect_ref(&format!("refs/heads/{}", t.name)));
+            undo = undo.expect_ref(&format!("refs/heads/{}", t.name));
         }
-        undo.push(expect_ref(&format!("refs/tags/{}", c.tag.trim())));
+        undo = undo.expect_ref(&format!("refs/tags/{}", c.tag.trim()));
         if c.delete {
             // Not made again since.
-            undo.push(expect_ref_at(&format!("refs/heads/{}", h.name), ""));
-            undo.push(strings(&["branch", &h.name, &h.head]));
-            undo.extend(upstream_back(h));
+            undo = undo
+                .expect_ref_at(&format!("refs/heads/{}", h.name), "")
+                .git(&["branch", &h.name, &h.head])
+                .then(upstream_back(h));
         }
-        undo.push(strings(&["checkout", &h.name, "--"]));
+        undo = undo.git(&["checkout", &h.name, "--"]);
         for t in self.targets(c) {
-            undo.push(strings(&[
-                "update-ref",
-                &format!("refs/heads/{}", t.name),
-                &t.head,
-            ]));
+            undo = undo.git(&["update-ref", &format!("refs/heads/{}", t.name), &t.head]);
         }
-        undo.push(strings(&["tag", "-d", c.tag.trim()]));
-        undo
+        undo.git(&["tag", "-d", c.tag.trim()]).encode()
     }
 
     /// How redoing puts back what finishing made (the same merges, the same tag) rather than
@@ -131,17 +131,8 @@ impl Finish {
         merged: &[(String, String)],
         tag: &str,
     ) -> Vec<Vec<String>> {
-        let h = &self.hotfix;
-        let hotfix_ref = format!("refs/heads/{}", h.name);
-        let mut redo = vec![
-            expect_symref("HEAD", &hotfix_ref),
-            expect_ref_at(&hotfix_ref, &h.head),
-        ];
-        for t in self.targets(c) {
-            redo.push(expect_ref_at(&format!("refs/heads/{}", t.name), &t.head));
-        }
         let tag_ref = format!("refs/tags/{}", c.tag.trim());
-        redo.push(expect_ref_at(&tag_ref, ""));
+        let mut redo = self.unfinished(c).expect_ref_at(&tag_ref, "");
         for (name, at) in merged {
             let old = self
                 .targets(c)
@@ -149,19 +140,15 @@ impl Finish {
                 .find(|t| &t.name == name)
                 .map(|t| t.head.clone())
                 .unwrap_or_default();
-            redo.push(strings(&[
-                "update-ref",
-                &format!("refs/heads/{name}"),
-                at,
-                &old,
-            ]));
+            redo = redo.git(&["update-ref", &format!("refs/heads/{name}"), at, &old]);
         }
-        redo.push(strings(&["update-ref", &tag_ref, tag, ""]));
-        redo.push(strings(&["checkout", &self.main.name, "--"]));
+        redo =
+            redo.git(&["update-ref", &tag_ref, tag, ""])
+                .git(&["checkout", &self.main.name, "--"]);
         if c.delete {
-            redo.push(strings(&["branch", "-D", "--", &h.name]));
+            redo = redo.git(&["branch", "-D", "--", &self.hotfix.name]);
         }
-        redo
+        redo.encode()
     }
 
     /// The push of the branches merged into and the tag, all or nothing.

@@ -16,6 +16,7 @@ use super::stash_picks::{mark_picked, stash_menu_items};
 use crate::git::{Area, InProgress, StatusFile};
 use crate::icons;
 use crate::repo::diff::{literal_path, unstage_args};
+use crate::repo::operations::git_op;
 use crate::repo::partial_stash::row_problem;
 use crate::repo::surgery::SurgeryAct;
 use crate::repo::widgets::{self, RowExtra};
@@ -316,7 +317,7 @@ impl RepoTab {
                 RowClick::Open => acts.push(Action::OpenDiff(DiffKey::Work(f.clone()))),
                 RowClick::Button(_) => acts.push(Action::Ops {
                     label: "Unstage".to_owned(),
-                    ops: vec![unstage_args(head, &f.path)],
+                    ops: git_op(&unstage_args(head, &f.path)),
                     refresh: Refresh::Status,
                 }),
                 RowClick::None | RowClick::Pick => {}

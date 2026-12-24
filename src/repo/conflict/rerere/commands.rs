@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::git::{self, InProgress};
 use crate::repo::diff::literal_path;
-use crate::repo::ops;
+use crate::repo::operations::{git_op, git_ops};
 
 /// How rerere is set up in a repository.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,9 +102,9 @@ pub fn forget_ops(path: &str, forget: bool) -> Vec<Vec<String>> {
     // Not `--literal-pathspecs` for checkout: it runs the post-checkout hook.
     let redo = ["checkout", "-m", "--", path.as_str()];
     if forget {
-        ops(&[&["rerere", "forget", "--", path.as_str()], &redo])
+        git_ops(&[&["rerere", "forget", "--", path.as_str()], &redo])
     } else {
-        ops(&[&redo])
+        git_op(&redo)
     }
 }
 

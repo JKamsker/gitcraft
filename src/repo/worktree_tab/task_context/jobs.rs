@@ -1,11 +1,13 @@
-//! The task context's background work: reading a branch's context and checking it against
-//! the repository, saving and removing it, and reading the next steps the worktree switcher
-//! shows. Answers to an earlier request than the window's latest are dropped.
+//! The task context's background reads: a branch's context, checked against the repository, and
+//! the next steps the worktree switcher shows. The first lets the contexts follow the branches
+//! renamed meanwhile; so does the other when it finds one whose branch it doesn't know. Answers to an earlier request than the window's latest are dropped.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use super::{Draft, INDEX_FOR, Read, Window, check, now, refname, store};
+use super::held::hold;
+use super::{Draft, INDEX_FOR, Read, Window, check, follow, now, refname, store};
 use crate::repo::RepoTab;
 
 impl RepoTab {
@@ -22,135 +24,89 @@ impl RepoTab {
         let Some(branch) = branch.or_else(|| self.refs.current.clone()) else {
             return;
         };
+        self.leave_task_context();
+        if let Some(left) = self.left_task_context(&branch) {
+            let reading = left.pending.is_some();
+            self.task_context.window = Some(left);
+            if !reading {
+                self.read_task_context(ctx);
+            }
+            return;
+        }
         let unavailable = crate::remote::is_remote(&self.path);
         self.task_context.window = Some(Window {
             branch,
+            since: now(),
+            was: None,
             draft: Draft::default(),
+            base: Ok(None),
             read: None,
             pending: None,
+            saving: false,
             said: None,
             new_pin: String::new(),
             unavailable,
         });
         if !unavailable {
-            self.read_task_context(true, ctx);
+            self.read_task_context(ctx);
         }
     }
 
-    /// Reads the window's context again and checks it against the repository; what is typed is
-    /// replaced only when `replace_draft`.
-    pub(super) fn read_task_context(&mut self, replace_draft: bool, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
+    /// Reads the window's context again and checks it against the repository; what is typed
+    /// stays.
+    pub(super) fn read_task_context(&mut self, ctx: &egui::Context) {
+        let Some(window) = &mut self.task_context.window else {
             return;
         };
         if window.unavailable {
             return;
         }
-        let branch = window.branch.clone();
-        let worktree = self.task_worktree(&branch);
-        let repo = self.path.clone();
         self.task_context.requests += 1;
         let request = self.task_context.requests;
-        if let Some(window) = &mut self.task_context.window {
-            window.pending = Some(request);
-        }
-        self.then(
+        (window.pending, window.saving) = (Some(request), false);
+        let (branch, since) = (window.branch.clone(), window.since);
+        let worktree = self.task_worktree(&branch);
+        let repo = self.path.clone();
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || {
                 let folder = store::folder(&repo)?;
-                let saved = store::load(&folder, &refname(&branch));
+                let asked = refname(&branch);
+                let followed = hold(&folder)
+                    .and_then(|held| follow::follow(&repo, &folder, &asked, since, &held));
+                let name = followed.as_ref().map_or(&asked, |f| &f.name);
+                let saved = store::load(&folder, name);
                 let fresh = match &saved {
                     Ok(Some(saved)) => Some(check::check(&repo, saved, worktree.as_deref())),
                     _ => None,
                 };
-                Ok(Read { saved, fresh })
+                Ok(Read {
+                    saved,
+                    fresh,
+                    followed,
+                })
             },
             move |tab, read: Result<Read, String>, _| {
-                let Some(window) = &mut tab.task_context.window else {
+                let Some(window) = tab.asking_task_context(request) else {
                     return;
                 };
-                if window.pending != Some(request) {
-                    return;
-                }
                 window.pending = None;
-                if replace_draft
-                    && let Ok(Read {
-                        saved: Ok(saved), ..
-                    }) = &read
-                {
-                    window.draft = saved
-                        .as_ref()
-                        .map_or_else(Draft::default, |s| Draft::of(&s.task));
+                let mut moved = false;
+                if let Ok(read) = &read {
+                    if let Ok(followed) = &read.followed {
+                        window.known_as(followed);
+                        moved = !followed.moved.is_empty();
+                    }
+                    window.take_in(&read.saved);
                 }
                 window.read = Some(read);
+                if moved {
+                    tab.task_context.index_read = None;
+                }
             },
         );
-    }
-
-    /// Saves what the window holds (removes the context when it holds nothing).
-    pub(super) fn save_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
-            return;
-        };
-        if window.pending.is_some() || window.unavailable {
-            return;
-        }
-        let branch = window.branch.clone();
-        let task = window.draft.task();
-        let repo = self.path.clone();
-        let here = self.path.clone();
-        self.write_task_context(ctx, "task-context-saved", move || {
-            let folder = store::folder(&repo)?;
-            let name = refname(&branch);
-            let tip = check::tip(&repo, &name);
-            store::save(&folder, &name, tip, &here, task, now()).map(|_| ())
-        });
-    }
-
-    /// Removes the window's context.
-    pub(super) fn delete_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &mut self.task_context.window else {
-            return;
-        };
-        if window.pending.is_some() || window.unavailable {
-            return;
-        }
-        window.draft = Draft::default();
-        let branch = window.branch.clone();
-        let repo = self.path.clone();
-        self.write_task_context(ctx, "task-context-removed", move || {
-            store::delete(&store::folder(&repo)?, &refname(&branch))
-        });
-    }
-
-    /// Runs `write` in the background, then says how it went (`done` when it did), reads the
-    /// context again and lets the switcher's list be read again.
-    fn write_task_context(
-        &mut self,
-        ctx: &egui::Context,
-        done: &'static str,
-        write: impl FnOnce() -> Result<(), String> + Send + 'static,
-    ) {
-        self.task_context.requests += 1;
-        let request = self.task_context.requests;
-        if let Some(window) = &mut self.task_context.window {
-            window.pending = Some(request);
-        }
-        self.then(ctx, write, move |tab, result, ctx| {
-            tab.task_context.index_read = None;
-            let Some(window) = &mut tab.task_context.window else {
-                return;
-            };
-            if window.pending != Some(request) {
-                return;
-            }
-            window.pending = None;
-            window.said = Some(match result {
-                Ok(()) => (crate::i18n::text(done).to_owned(), false),
-                Err(e) => (e, true),
-            });
-            tab.read_task_context(false, ctx);
-        });
     }
 
     /// Reads the next steps the switcher and _Worktree storage_ show when they are due: while
@@ -170,13 +126,36 @@ impl RepoTab {
         }
         self.task_context.index_read = Some((Instant::now(), key.clone()));
         let repo = self.path.clone();
+        let known: BTreeSet<String> = self.refs.local.iter().map(|b| refname(&b.name)).collect();
+        let settled = self.task_context.index_settled.clone();
         self.then(
             ctx,
-            move || store::folder(&repo).map(|folder| store::list(&folder)),
-            move |tab, index, _| {
-                let same = (tab.task_context.index_read.as_ref()).is_some_and(|(_, k)| *k == key);
-                if let (true, Ok(index)) = (same, index) {
-                    tab.task_context.index = index;
+            move || {
+                let folder = store::folder(&repo)?;
+                let index = store::list(&folder);
+                if index.keys().all(|name| known.contains(name)) {
+                    return Ok((index, None));
+                }
+                let now = (known, index.keys().cloned().collect());
+                if settled.as_ref() == Some(&now) {
+                    return Ok((index, settled));
+                }
+                let followed =
+                    hold(&folder).and_then(|held| follow::follow(&repo, &folder, "", 0, &held));
+                let index = store::list(&folder);
+                // The names can be read without it; it is tried again, and the window says why
+                // it failed.
+                if followed.is_err() {
+                    return Ok((index, None));
+                }
+                let settled = (now.0, index.keys().cloned().collect());
+                Ok((index, Some(settled)))
+            },
+            move |tab, read: Result<_, String>, _| {
+                let state = &mut tab.task_context;
+                let same = state.index_read.as_ref().is_some_and(|(_, k)| *k == key);
+                if let (true, Ok((index, settled))) = (same, read) {
+                    (state.index, state.index_settled) = (index, settled);
                 }
             },
         );

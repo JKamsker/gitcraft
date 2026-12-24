@@ -580,5 +580,18 @@
     "reason": "Issue #173 item 10 adds workspace manifests to the worktrees domain (across::manifest), beside the workspaces they are made of. Its dialogs are in the application shell like the workspaces' cards, so the model they draw (Manifest, Repository, Address, Submodule, Pinned, Found, LABELS, FILE_NAME) and the steps they run (read, write, pin, assemble, resolve, check, create) cross the boundary; parsing, validation and URL handling stay private. git (+1): recorded_submodules, the submodule commits a commit's tree records. No domain edge is added.",
     "owner": "@JKamsker",
     "remediation": "Move the start page's workspaces and manifest dialogs beside their model once the shell can host a feature's own dialogs, then ratchet the budgets."
+  },
+  "173-6-clone-free-review": {
+    "changes": [
+      "budget/app/domains=18",
+      "budget/app/exported=91",
+      "budget/diff/exported=153",
+      "budget/forge/exported=259",
+      "budget/review/exported=118",
+      "cycles/edges/[\"app\",\"review\"]"
+    ],
+    "reason": "Issue #173 item 6 reviews a GitHub pull request in a tab of the window without any repository, so no RepoTab can host it. app -> review (policy: layered, allowed downwards): Tab::Review holds review's CloneFreeReview and carries out its Intent; the edge joins the existing cycle only because review already used app at adoption. app (+2): launch::open_link::review and check_out, which the window calls to resolve a link; launch and app share only the crate root. review (+2): CloneFreeReview and Intent. forge (+5): clone_free's Source, ReadError, FilesPage and ReviewFile, and hosting_without_clone, which finds a link's forge with no clone to ask. diff (+3): forge_patch and forge_patch_rows draw a patch given as text with its line numbers, sharing the drawing of interdiff_rows; file_text::show_text shows a file already read, for a caller whose failures are typed. No new forbidden edge, re-export or RepoTab mutation.",
+    "owner": "@JKamsker",
+    "remediation": "Remove review's legacy use of app, which takes app -> review out of the cycle, or let tabs without a repository implement a shell-owned trait so app names no feature type; then ratchet the budgets."
   }
 }

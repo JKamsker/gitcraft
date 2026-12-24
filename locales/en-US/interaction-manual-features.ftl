@@ -78,7 +78,7 @@ interaction-manual-feature-terminal-file-manager-01 = gitcraft . opens the repos
 
 interaction-manual-feature-terminal-file-manager-02 = gitcraft log <file> opens the file's history, gitcraft blame <file>:<line> its blame scrolled to that line, gitcraft show <rev> a commit and gitcraft compare a..b (or a...b, since they diverged) the files that differ. gitcraft --help lists them. While gitcraft is running, each goes to its window.
 
-interaction-manual-feature-terminal-file-manager-03 = Links from the browser: a gitcraft://open?url=<link> link (or the link itself pasted into the palette, the start page or given to gitcraft) opens a pull request, commit or file#L40 of GitHub, GitLab, Gitea / Forgejo or Bitbucket in the clone you have of that repository, among the open tabs and recent repositories; with none, it offers to clone it.
+interaction-manual-feature-terminal-file-manager-03 = Links from the browser: a gitcraft://open?url=<link> link (or the link itself pasted into the palette, the start page or given to gitcraft) opens a pull request, commit or file#L40 of GitHub, GitLab, Gitea / Forgejo or Bitbucket in the clone you have of that repository, among the open tabs and recent repositories; with none, a GitHub pull request opens to read without a clone, and for anything else it offers to clone it.
 
 interaction-manual-feature-terminal-file-manager-04 = Files have History in gitcraft and Blame in gitcraft in their right-click menu: in Explorer when the installer adds them, in Dolphin from the .deb and .rpm packages, and in Finder (Quick Actions) and Files (Scripts) once Settings → General adds them there.
 
