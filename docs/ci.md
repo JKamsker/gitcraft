@@ -25,10 +25,12 @@ cancelled job is reported as cancelled, not as a test failure, and never as gree
 
 There is one exception. When a pull request's run is cancelled, these two jobs are
 skipped, because a job that waits for a runner keeps the run of the newer push waiting
-too. They then appear under another name, such as `CI result (cancelled)`. The required
-`CI result` stays missing for that commit, which blocks merging as a failure would. A
-job that hits its time limit also counts as cancelled: on a pull request, `CI result
-(cancelled)` then runs and fails. Push again or re-run the jobs to get `CI result`.
+too. They then never appear under their required names: GitHub lists a job it did not
+start with the unevaluated `name:` expression, which looks odd but is expected. The
+required `CI result` stays missing for that commit, which blocks merging as a failure
+would. A job that hits its time limit also counts as cancelled: on a pull request,
+`CI result (cancelled)` then runs and fails. Push again or re-run the jobs to get
+`CI result`.
 
 A newer push to a pull request cancels the older commit's run. Merge-queue
 candidates, pushes, nightlies and manual runs each get their own concurrency group

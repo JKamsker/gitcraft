@@ -311,7 +311,8 @@ jobs:
   # The one exception: when a pull request's run is cancelled, waiting for a runner here would
   # hold the concurrency group, and with it the run of the newer push. So the job is skipped
   # then. A skipped required check counts as passing, so whenever it can be skipped its name is
-  # not `CI result`: the required check stays missing, which blocks merging.
+  # not `CI result`: the required check stays missing, which blocks merging. (GitHub lists a
+  # job it never started with this expression itself as its name.)
   ci-result:
     name: ${{ (github.event_name != 'pull_request' || needs.rust-file-size.result && !contains(needs.*.result, 'cancelled')) && 'CI result' || 'CI result (cancelled)' }}
     needs: [rust-file-size, lint, test, recovery-recording, windows-clippy, windows-tests, windows-test-result, package-version, package-smoke, changes, forges]
