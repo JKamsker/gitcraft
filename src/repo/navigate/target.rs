@@ -34,8 +34,59 @@ impl PendingGoto {
     }
 }
 
+/// Whether the user goes to a place of their own choice with `action`.
+fn goes_elsewhere(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Select(_)
+            | Action::SelectBranchTip(_)
+            | Action::SelectHash(_)
+            | Action::SelectBranch(_)
+            | Action::SelectStash(_)
+            | Action::SelectPr(_)
+            | Action::FocusCommit
+            | Action::ActivityCommit(_)
+            | Action::OpenCommitChanges(_)
+            | Action::OpenDiff(_)
+            | Action::FileView(FileViewAct::DiffOfLines { .. })
+            | Action::CloseDiff
+            | Action::FileView(FileViewAct::Open { .. })
+            | Action::FileView(FileViewAct::LineHistory { .. })
+            | Action::FileView(FileViewAct::BlameAt { .. })
+            | Action::OpenPinnedFileLine(_)
+            | Action::OpenLineDossier(_)
+            | Action::OpenSymbolBiography(_)
+            | Action::Symbols(_)
+            | Action::OpenPr(_)
+            | Action::OpenCi { .. }
+            | Action::Insights(InsightsAct::Open(_))
+            | Action::OpenDoctor(_)
+            | Action::OpenTour
+            | Action::Comparison(ComparisonAct::Open(_))
+            | Action::Compare { .. }
+            | Action::Story(StoryAct::OpenCode { .. })
+            | Action::Review(ReviewAct::Open(_))
+            | Action::Surgery(SurgeryAct::OpenSplit(_))
+            | Action::Surgery(SurgeryAct::OpenMove(_))
+            | Action::Surgery(SurgeryAct::OpenAbsorb)
+            | Action::Rewrite(RewriteAct::InteractiveRebase { .. })
+            | Action::Versions(
+                VersionsAct::Rewrite(_) | VersionsAct::Branches { .. } | VersionsAct::PrSince(_)
+            )
+            | Action::Bake(BakeAct::Compare(_))
+            | Action::Resolver(ResolverAct::Review(_))
+            | Action::ToggleTimeline
+            | Action::Reflog(ReflogAct::Show(_) | ReflogAct::FindLost | ReflogAct::Select(_))
+            | Action::Comparison(ComparisonAct::NormalPatch)
+            | Action::Navigate(_)
+    )
+}
+
 impl RepoTab {
     pub(in crate::repo) fn retire_navigation_restore(&mut self, action: &Action) {
+        if goes_elsewhere(action) {
+            self.resolver_went_elsewhere(action);
+        }
         // A row, pill, stash or pull request picked directly supersedes any link still paging
         // history toward its target: that page must not take the selection away later.
         if matches!(
@@ -52,54 +103,7 @@ impl RepoTab {
             .pending_goto
             .as_ref()
             .is_some_and(PendingGoto::restoring)
-            && matches!(
-                action,
-                Action::Select(_)
-                    | Action::SelectBranchTip(_)
-                    | Action::SelectHash(_)
-                    | Action::SelectBranch(_)
-                    | Action::SelectStash(_)
-                    | Action::SelectPr(_)
-                    | Action::FocusCommit
-                    | Action::ActivityCommit(_)
-                    | Action::OpenCommitChanges(_)
-                    | Action::OpenDiff(_)
-                    | Action::FileView(FileViewAct::DiffOfLines { .. })
-                    | Action::CloseDiff
-                    | Action::FileView(FileViewAct::Open { .. })
-                    | Action::FileView(FileViewAct::LineHistory { .. })
-                    | Action::FileView(FileViewAct::BlameAt { .. })
-                    | Action::OpenPinnedFileLine(_)
-                    | Action::OpenLineDossier(_)
-                    | Action::OpenSymbolBiography(_)
-                    | Action::Symbols(_)
-                    | Action::OpenPr(_)
-                    | Action::OpenCi { .. }
-                    | Action::Insights(InsightsAct::Open(_))
-                    | Action::OpenDoctor(_)
-                    | Action::OpenTour
-                    | Action::Comparison(ComparisonAct::Open(_))
-                    | Action::Compare { .. }
-                    | Action::Story(StoryAct::OpenCode { .. })
-                    | Action::Review(ReviewAct::Open(_))
-                    | Action::Surgery(SurgeryAct::OpenSplit(_))
-                    | Action::Surgery(SurgeryAct::OpenMove(_))
-                    | Action::Surgery(SurgeryAct::OpenAbsorb)
-                    | Action::Rewrite(RewriteAct::InteractiveRebase { .. })
-                    | Action::Versions(
-                        VersionsAct::Rewrite(_)
-                            | VersionsAct::Branches { .. }
-                            | VersionsAct::PrSince(_)
-                    )
-                    | Action::Bake(BakeAct::Compare(_))
-                    | Action::Resolver(ResolverAct::Review(_))
-                    | Action::ToggleTimeline
-                    | Action::Reflog(
-                        ReflogAct::Show(_) | ReflogAct::FindLost | ReflogAct::Select(_)
-                    )
-                    | Action::Comparison(ComparisonAct::NormalPatch)
-                    | Action::Navigate(_)
-            )
+            && goes_elsewhere(action)
         {
             self.pending_goto = None;
         }

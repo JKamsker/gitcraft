@@ -42,7 +42,7 @@ fn synthetic_fixture_overrides_are_scoped_and_unwind_removes_only_the_owner() {
     let b = Path::new("synthetic/resolver/b");
     let _a = register(a, stand_in());
     let unwound = std::panic::catch_unwind(|| {
-        let _b = register(b, slow_stand_in(9));
+        let _b = register(b, stand_in());
         assert!(command_for(a).is_some());
         assert!(command_for(b).is_some());
         assert!(command_for(Path::new("synthetic/unrelated")).is_none());
