@@ -1,0 +1,62 @@
+# Generierte Dateien im Vergleich mit dem vorgemerkten Stand (#173, Punkt 11).
+
+generators-title = Generierte Dateien
+generators-open = Generierte Dateien prüfen…
+generators-open-tip = Die Generatoren dieses Repositorys mit den vorgemerkten Dateien ausführen und das Ergebnis mit dem vorgemerkten Stand vergleichen
+generators-palette-hint = generatoren codegen openapi protobuf veraltet vorgemerkt ausgabe
+generators-intro = Generatoren laufen in einem Wegwerf-Snapshot der vorgemerkten Dateien. Deine Dateien und dein Index bleiben unverändert, bis du ein Ergebnis vormerkst.
+generators-none = Es sind keine Generatoren vorgemerkt. Beschreibe sie in { $file } und merke die Datei vor, zum Beispiel:
+generators-read-again = Erneut lesen
+generators-ask = Diese Befehle stammen aus { $file }, wie die Datei vorgemerkt ist. Wer sie geschrieben hat, bestimmt, was sie tun. Erlaube sie nur, wenn du ihnen vertraust: Sie laufen unter deinem Konto und können auf alles zugreifen, was du erreichst.
+generators-ask-limits = Deine Zustimmung wird in deinen Einstellungen gespeichert und gilt genau für diesen Text und die genannten Dateien. Ändert sich etwas davon, wirst du erneut gefragt. Anderer Code, den die Befehle ausführen, etwa Pakete oder Build-Dateien, ist nicht abgedeckt.
+generators-covered = Ebenfalls abgedeckt: { $files }
+generators-allow = Erlauben und ausführen
+generators-refuse = Nicht erlauben
+generators-allowed = { $count ->
+        [one] { $count } Generator, von dir erlaubt
+       *[other] { $count } Generatoren, von dir erlaubt
+    }
+generators-withdraw = Zustimmung zurückziehen
+generators-withdraw-tip = Die Generatoren laufen erst wieder, wenn du sie erneut erlaubst
+generators-pinned = Benötigt Version { $version }
+generators-outputs = Schreibt: { $paths }
+generators-run = Generatoren ausführen
+generators-running = Generatoren laufen im vorgemerkten Snapshot…
+generators-stop = Abbrechen
+generators-stale-result = Die vorgemerkten Dateien oder die Umgebung haben sich seit diesem Lauf geändert. Führe die Generatoren erneut aus.
+generators-up-to-date = Aktuell
+generators-stale = { $count ->
+        [one] Veraltet: { $count } Datei weicht vom vorgemerkten Stand ab
+       *[other] Veraltet: { $count } Dateien weichen vom vorgemerkten Stand ab
+    }
+generators-missing-tool = Das Werkzeug fehlt, daher wurde nichts verglichen. Installiere es und führe die Generatoren erneut aus.
+generators-wrong-version = Benötigt Version { $expected }, gefunden wurde „{ $found }“. Es wurde nichts verglichen.
+generators-failed = Fehlgeschlagen (Exit { $code }), daher wurde nichts verglichen.
+generators-no-output = Unter { $paths } wurde nichts geschrieben, und dort ist nichts vorgemerkt. Prüfe die angegebenen Ausgaben.
+generators-output = Ausgabe (letzte 200 Zeilen)
+generators-diff = Diff, vorgemerkt → generiert
+generators-diff-large = Die Datei ist zu groß, um ihren Diff anzuzeigen.
+generators-stage = { $count ->
+        [one] { $count } ausgewählte Datei vormerken
+       *[other] { $count } ausgewählte Dateien vormerken
+    }
+generators-stage-tip = Übernimmt die generierten Inhalte in den Index. Die Dateien in deinem Arbeitsverzeichnis bleiben unverändert.
+generators-operation-stage = { $count ->
+        [one] { $count } generierte Datei
+       *[other] { $count } generierte Dateien
+    } in den Index übernehmen
+generators-not-allowed = Die vorgemerkten Generatoren sind nicht die, die du erlaubt hast. Es wurde nichts ausgeführt.
+generators-not-a-file = .gitcraft/generators.json muss eine gewöhnliche Datei sein.
+generators-unreadable = .gitcraft/generators.json kann nicht gelesen werden: { $error }
+generators-too-many = .gitcraft/generators.json enthält mehr als 50 Generatoren.
+generators-invalid = .gitcraft/generators.json, „{ $name }“: { $problem }
+generators-incomplete = Name, Befehl und mindestens eine Ausgabe sind erforderlich{ $what }
+generators-hidden = enthält unsichtbare oder die Textrichtung ändernde Zeichen: { $what }
+generators-path = „{ $what }“ ist kein Pfad innerhalb des Repositorys (mit „/“ und relativ zum Hauptordner angeben)
+generators-overlap = die Ausgaben überschneiden sich mit „{ $what }“ eines anderen Eintrags
+generators-script-missing = das Skript „{ $what }“ ist nicht vorgemerkt
+generators-nested = Ein Generator hat { $path } zu einem eigenen Git-Repository gemacht, das nicht verglichen werden kann.
+generators-too-much = Mehr als 5.000 generierte Dateien weichen ab. Prüfe, ob die Ausgaben nur generierte Dateien nennen.
+generators-settings-title = Repository-Generatoren
+generators-settings-intro = Ein Repository kann in .gitcraft/generators.json beschreiben, wie seine generierten Dateien entstehen. Sie laufen erst, nachdem du sie gelesen und erlaubt hast. Bei jeder Änderung wirst du erneut gefragt.
+generators-settings-none = Es sind keine Generatoren eines Repositorys erlaubt

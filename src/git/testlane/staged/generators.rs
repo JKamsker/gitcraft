@@ -1,0 +1,209 @@
+//! Runs a repository's generators in a snapshot of the index and compares what they write with
+//! what is staged (#173 item 11). They run only when the snapshot's own definitions are the
+//! ones consented to, so nothing staged in between is ever run. The user's index and files are
+//! never written; what the generators wrote is kept as Git objects, to be staged from.
+
+mod compare;
+mod consent;
+mod definitions;
+#[cfg(test)]
+mod tests;
+
+use super::{RunStop, StagedKey, command_end, scrub};
+use crate::git::KEPT_LINES;
+use compare::Outputs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+pub(crate) use compare::{GeneratedFile, generated_diff};
+pub use consent::AllowedGenerators;
+pub(crate) use consent::{allow_generators, generators_allowed};
+pub(crate) use definitions::{
+    Definitions, FILE as GENERATORS_FILE, Generator, read as read_generators,
+};
+
+/// Every generator of a check together.
+const TIMEOUT: Duration = Duration::from_secs(20 * 60);
+
+/// What a generator's run says about the staged files. Only the first two do: after any other
+/// outcome it is not known whether they are stale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum GeneratorOutcome {
+    UpToDate,
+    Stale,
+    /// The shell found no such command.
+    MissingTool,
+    /// The pinned tool printed another version.
+    WrongVersion {
+        expected: String,
+        found: String,
+    },
+    /// Its exit code; none when a signal ended it.
+    Failed(Option<i32>),
+    /// It succeeded, but these outputs exist neither staged nor written.
+    NoOutput(Vec<String>),
+    Error(String),
+}
+
+pub(crate) struct GeneratorReport {
+    pub name: String,
+    pub outcome: GeneratorOutcome,
+    /// The last lines it printed.
+    pub lines: Vec<String>,
+    pub elapsed: Duration,
+    /// The outputs that differ from the staged ones.
+    pub files: Vec<GeneratedFile>,
+}
+
+pub(crate) struct GeneratorCheck {
+    pub key: StagedKey,
+    /// The staged tree with what the generators wrote.
+    pub generated: String,
+    pub reports: Vec<GeneratorReport>,
+}
+
+/// Checks the generators staged in `repo`, which must be the ones of the digest `allowed`.
+pub(crate) fn check_generators(
+    repo: &Path,
+    allowed: &str,
+    stop: &RunStop,
+) -> Result<GeneratorCheck, String> {
+    super::bounded_run(stop, TIMEOUT, || {
+        let (scratch, key) = super::prepare(repo, allowed, stop)?;
+        let checked = in_snapshot(&scratch.path, key, allowed, stop);
+        scratch.remove_retrying(3, Duration::from_millis(50))?;
+        checked
+    })
+}
+
+fn in_snapshot(
+    root: &Path,
+    key: StagedKey,
+    allowed: &str,
+    stop: &RunStop,
+) -> Result<GeneratorCheck, String> {
+    let definitions = definitions::read(root)?
+        .filter(|d| d.digest == allowed)
+        .ok_or_else(|| crate::i18n::text("generators-not-allowed").to_owned())?;
+    let outputs = Outputs::new(root, &key.tree)?;
+    let reports = definitions
+        .generators
+        .iter()
+        .map(|g| report(root, g, &outputs, stop))
+        .collect();
+    outputs.relink();
+    // What was not run says nothing, so a stopped check has no reports at all.
+    if stop.stopped() {
+        return Err(cancelled());
+    }
+    Ok(GeneratorCheck {
+        generated: outputs.tree()?,
+        key,
+        reports,
+    })
+}
+
+fn report(root: &Path, g: &Generator, outputs: &Outputs, stop: &RunStop) -> GeneratorReport {
+    let started = Instant::now();
+    let mut lines = Vec::new();
+    let mut files = Vec::new();
+    let outcome = match generate(root, g, &mut lines, stop) {
+        Err(outcome) => outcome,
+        Ok(()) => match outputs.take(&g.outputs) {
+            Err(error) => GeneratorOutcome::Error(scrub(&error)),
+            Ok(Err(missing)) => GeneratorOutcome::NoOutput(missing),
+            Ok(Ok(changed)) if changed.is_empty() => GeneratorOutcome::UpToDate,
+            Ok(Ok(changed)) => {
+                files = changed;
+                GeneratorOutcome::Stale
+            }
+        },
+    };
+    GeneratorReport {
+        name: g.name.clone(),
+        outcome,
+        lines,
+        elapsed: started.elapsed(),
+        files,
+    }
+}
+
+/// Checks the generator's tool, then runs it: what went wrong, if it didn't succeed.
+fn generate(
+    root: &Path,
+    g: &Generator,
+    lines: &mut Vec<String>,
+    stop: &RunStop,
+) -> Result<(), GeneratorOutcome> {
+    if let Some(tool) = &g.tool {
+        let printed = run(root, &tool.check, lines, stop)?;
+        if !printed
+            .iter()
+            .any(|line| names_version(line, &tool.version))
+        {
+            return Err(GeneratorOutcome::WrongVersion {
+                expected: tool.version.trim().to_owned(),
+                found: (printed.iter().map(|line| line.trim()))
+                    .find(|line| !line.is_empty())
+                    .unwrap_or("—")
+                    .to_owned(),
+            });
+        }
+    }
+    run(root, &g.command, lines, stop).map(|_| ())
+}
+
+/// Runs `command` in the snapshot: what it printed, also added to `lines`.
+fn run(
+    root: &Path,
+    command: &str,
+    lines: &mut Vec<String>,
+    stop: &RunStop,
+) -> Result<Vec<String>, GeneratorOutcome> {
+    if stop.stopped() {
+        return Err(GeneratorOutcome::Error(cancelled()));
+    }
+    let (ended, printed) = super::super::runner::run_command_timed(
+        root,
+        command,
+        &stop.command_stopper(),
+        Some(TIMEOUT),
+    );
+    let printed: Vec<String> = printed.iter().map(|line| scrub(line)).collect();
+    lines.extend(printed.iter().cloned());
+    lines.drain(..lines.len().saturating_sub(KEPT_LINES));
+    let (ended, error) = command_end(ended);
+    match (error, ended.code) {
+        (Some(error), _) => Err(GeneratorOutcome::Error(error)),
+        _ if ended.stopped => Err(GeneratorOutcome::Error(cancelled())),
+        (None, Some(0)) => Ok(printed),
+        // What POSIX shells exit with when they find no such command.
+        (None, Some(127)) => Err(GeneratorOutcome::MissingTool),
+        (None, code) => Err(GeneratorOutcome::Failed(code)),
+    }
+}
+
+fn cancelled() -> String {
+    crate::i18n::text("staged-cancelled").into()
+}
+
+/// Whether `line` names `version`, and not one it is only a part of (`5.1` in `25.1` or
+/// `5.10`).
+fn names_version(line: &str, version: &str) -> bool {
+    let version = version.trim();
+    line.match_indices(version).any(|(at, _)| {
+        let before = line[..at].chars().next_back();
+        let mut after = line[at + version.len()..].chars();
+        let next = after.next();
+        let more = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        !more(before)
+            && before != Some('.')
+            && !more(next)
+            && !(next == Some('.') && more(after.next()))
+    })
+}
+
+/// Whether the index and environment are still the ones `check` ran on.
+pub(crate) fn generators_current(repo: &Path, allowed: &str, key: &StagedKey) -> bool {
+    super::staged_fingerprint(repo, allowed).is_ok_and(|now| now == key.fingerprint)
+}

@@ -46,7 +46,7 @@ mod versions;
 mod working_drafts;
 
 pub(in crate::repo::messages) const ROWS: &[crate::repo::messages::TemplateSpec] =
-    &crate::repo::messages::workflow::ordered::<_, 332>(&[
+    &crate::repo::messages::workflow::ordered::<_, 333>(&[
         atlas::ROWS,
         history_activity::ROWS,
         line_dossier::ROWS,

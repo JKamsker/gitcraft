@@ -85,6 +85,51 @@ unmarked or mismatched paths are left untouched. Gitcraft never enumerates host 
 for cleanup; it only queries the recorded owner. A reused live PID conservatively retains
 the allocation when no boot identity is available.
 
+## Check generated files
+
+_Check generated files…_ in the flask's popup, or in the palette, tells whether staged generated
+files (API clients, protobuf code, serializers, documentation) are what the staged sources
+generate. A repository describes its generators in `.gitcraft/generators.json`:
+
+```json
+{ "generators": [ {
+  "name": "API client",
+  "command": "protoc --go_out=client api.proto",
+  "outputs": ["client"],
+  "tool": { "check": "protoc --version", "version": "25.1" },
+  "scripts": ["tools/codegen"]
+} ] }
+```
+
+- `outputs`: the files and folders it writes, relative to the repository's root. Only these are
+  compared, and two generators can't share one.
+- `tool` (optional): a command that prints the tool's version, and the version it must print.
+- `scripts` (optional): files or folders of the repository that the command runs without naming
+  them.
+
+**Consent.** The definitions are read from the index. Nothing in them runs, the version check
+included, until you have seen the commands and picked _Allow and run_. The consent is kept in
+gitcraft's settings, not in the repository, for exactly the text shown plus the scripts it covers:
+the ones listed, and the files the commands name that are executable or have a script's extension
+or none. When any of them is staged
+differently, for example after checking out someone's pull request, you are asked again. The run
+checks this once more in the snapshot itself. Consent does not cover other code the commands reach,
+such as `package.json` scripts or build files; list those under `scripts`. Take a consent back in
+the window or under Settings → Custom commands.
+
+**Result.** The generators run in order in one disposable snapshot of the index, under the limits
+of [Test staged changes](#test-staged-changes). Your index and files are not touched. Each
+generator is reported on its own:
+
+- _Up to date_ or _Stale_, with the files that differ and their diffs. Files are compared as
+  `git add` would stage them: line endings are normalized and new ignored files are left out.
+- _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
+  files are not called stale. A missing tool is recognized by the shell's exit code 127; one that
+  is missing deeper inside a script or `make` shows as a failure.
+
+Tick the files you want and stage them. This changes the index only (your working files stay as
+they are), is refused when something was staged since the run, and can be undone with Ctrl+Z.
+
 ## Templates, trailers and issue links
 
 - The commit box starts from the repository's `commit.template` (`~` and relative paths as git

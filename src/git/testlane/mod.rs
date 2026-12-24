@@ -7,7 +7,12 @@ mod notes;
 mod runner;
 mod scratch;
 mod staged;
-pub(crate) use staged::{StagedResult, staged_fingerprint, test_staged};
+pub use staged::AllowedGenerators;
+pub(crate) use staged::{
+    Definitions, GENERATORS_FILE, GeneratedFile, Generator, GeneratorCheck, GeneratorOutcome,
+    GeneratorReport, StagedResult, allow_generators, check_generators, generated_diff,
+    generators_allowed, generators_current, read_generators, staged_fingerprint, test_staged,
+};
 #[cfg(test)]
 mod tests;
 

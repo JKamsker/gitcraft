@@ -1,0 +1,62 @@
+# Generated files checked against the staged snapshot (#173 item 11).
+
+generators-title = Generated files
+generators-open = Check generated files…
+generators-open-tip = Run this repository's generators on the staged files and compare what they write with what is staged
+generators-palette-hint = generators codegen openapi protobuf stale staged outputs
+generators-intro = Generators run in a disposable snapshot of the staged files. Your files and index stay as they are until you stage a result.
+generators-none = No generators are staged. Describe them in { $file } and stage that file, for example:
+generators-read-again = Read again
+generators-ask = These commands come from { $file } as it is staged. Whoever wrote it decides what they do. Allow them only if you trust them: they run as you, with access to everything you can reach.
+generators-ask-limits = Your consent is kept in your settings, for exactly this text and the files listed. You are asked again when any of it changes. Other code these commands run, such as packages or build files, is not covered.
+generators-covered = Also covered: { $files }
+generators-allow = Allow and run
+generators-refuse = Don't allow
+generators-allowed = { $count ->
+        [one] { $count } generator, allowed by you
+       *[other] { $count } generators, allowed by you
+    }
+generators-withdraw = Withdraw consent
+generators-withdraw-tip = Its generators don't run until you allow them again
+generators-pinned = Needs version { $version }
+generators-outputs = Writes: { $paths }
+generators-run = Run generators
+generators-running = Running the generators on the staged snapshot…
+generators-stop = Stop
+generators-stale-result = The staged files or the environment changed since this run. Run the generators again.
+generators-up-to-date = Up to date
+generators-stale = { $count ->
+        [one] Stale: { $count } file differs from what is staged
+       *[other] Stale: { $count } files differ from what is staged
+    }
+generators-missing-tool = Tool missing, so nothing was compared. Install it, then run again.
+generators-wrong-version = Needs version { $expected }, but found “{ $found }”. Nothing was compared.
+generators-failed = Failed (exit { $code }), so nothing was compared.
+generators-no-output = It wrote nothing at { $paths }, and nothing is staged there. Check its outputs.
+generators-output = Output (last 200 lines)
+generators-diff = Diff, staged → generated
+generators-diff-large = The file is too large to show its diff.
+generators-stage = { $count ->
+        [one] Stage { $count } selected file
+       *[other] Stage { $count } selected files
+    }
+generators-stage-tip = Puts the generated contents in the index. Files in your working folder stay as they are.
+generators-operation-stage = Take { $count ->
+        [one] { $count } generated file
+       *[other] { $count } generated files
+    } into the index
+generators-not-allowed = The staged generators are not the ones you allowed. Nothing was run.
+generators-not-a-file = .gitcraft/generators.json must be an ordinary file.
+generators-unreadable = .gitcraft/generators.json can't be read: { $error }
+generators-too-many = .gitcraft/generators.json lists more than 50 generators.
+generators-invalid = .gitcraft/generators.json, “{ $name }”: { $problem }
+generators-incomplete = it needs a name, a command and at least one output{ $what }
+generators-hidden = it contains invisible or text-reordering characters: { $what }
+generators-path = “{ $what }” is not a path inside the repository (write it with “/”, relative to its root)
+generators-overlap = its outputs overlap “{ $what }”, which another entry also lists
+generators-script-missing = the script “{ $what }” is not staged
+generators-nested = A generator made { $path } a Git repository of its own, which can't be compared.
+generators-too-much = More than 5,000 generated files differ. Check that the outputs list only generated files.
+generators-settings-title = Repository generators
+generators-settings-intro = A repository can describe in .gitcraft/generators.json how its generated files are made. They run once you have read and allowed them, and you are asked again whenever they change.
+generators-settings-none = No repository's generators are allowed
