@@ -1,13 +1,13 @@
-//! The window: the definitions and the consent they need, the run, and each generator's files
-//! that differ from the staged ones, with their diffs and a tick to stage them.
+//! The window: the definitions and the consent they need, and the run. See `results` for what
+//! came of it.
 
 use egui::{Color32, RichText, Ui};
 
+use super::results::results;
 use super::{Generators, action};
-use crate::git::{
-    Definitions, GENERATORS_FILE, GeneratedFile, Generator, GeneratorOutcome, GeneratorReport,
-};
+use crate::git::{Definitions, GENERATORS_FILE, Generator};
 use crate::i18n::{message, text};
+use crate::repo::popout::shorten;
 use crate::repo::{Action, RepoTab};
 use crate::theme::{self, Tokens};
 
@@ -21,8 +21,10 @@ const EXAMPLE: &str = r#"{ "generators": [ {
   "tool": { "check": "protoc --version", "version": "25.1" }
 } ] }"#;
 
-/// The most files named of those a generator left alone.
-const LEFT_NAMED: usize = 3;
+/// The most files listed of those a consent covers or not: a repository can have any number.
+const LISTED: usize = 20;
+/// The most characters shown of a path.
+const PATH_SHOWN: usize = 240;
 
 impl RepoTab {
     pub(in crate::repo) fn generators_window(
@@ -30,6 +32,7 @@ impl RepoTab {
         ctx: &egui::Context,
         acts: &mut Vec<Action>,
     ) {
+        self.stop_forbidden_run(ctx);
         if !self.test_lane.generators.open {
             return;
         }
@@ -54,11 +57,38 @@ impl RepoTab {
     }
 }
 
-fn say(ui: &mut Ui, text: impl Into<String>, color: Color32) {
+pub(super) fn say(ui: &mut Ui, text: impl Into<String>, color: Color32) {
     ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
 }
 
-fn code(ui: &mut Ui, text: &str) {
+/// `path` on one line, with what would mislead written out.
+pub(super) fn path_shown(path: &str) -> String {
+    let mut shown = String::new();
+    for c in shorten(path, PATH_SHOWN).chars() {
+        match c {
+            '\'' | '"' => shown.push(c),
+            _ => shown.extend(c.escape_debug()),
+        }
+    }
+    shown
+}
+
+/// `said`, then the first of `files`, one to a line, and how many more there are.
+fn listed(ui: &mut Ui, said: &'static str, files: &[String], color: Color32) {
+    if files.is_empty() {
+        return;
+    }
+    say(ui, text(said), color);
+    let first = files.iter().take(LISTED);
+    let lines: Vec<String> = first.map(|file| path_shown(file)).collect();
+    code(ui, &lines.join("\n"));
+    if files.len() > LISTED {
+        let more = [("count", (files.len() - LISTED).into())];
+        say(ui, message("generators-more", &more), color);
+    }
+}
+
+pub(super) fn code(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).font(theme::mono(12.0))).wrap());
 }
 
@@ -134,9 +164,8 @@ fn consent(ui: &mut Ui, definitions: &Definitions, busy: bool, acts: &mut Vec<Ac
     ui.add_space(4.0);
     say(ui, text("generators-ask-limits"), t.text_dim);
     ui.horizontal(|ui| {
-        let any = !definitions.generators.is_empty();
         let allow = egui::Button::new(text("generators-allow"));
-        if ui.add_enabled(any && !busy, allow).clicked() {
+        if ui.add_enabled(!busy, allow).clicked() {
             acts.push(action(Act::Allow(definitions.digest.clone())));
         }
         if ui.button(text("generators-refuse")).clicked() {
@@ -150,22 +179,10 @@ fn shown(ui: &mut Ui, definitions: &Definitions) {
     for generator in &definitions.generators {
         definition(ui, generator);
     }
-    if !definitions.covered.is_empty() {
-        let files = definitions.covered.join(", ");
-        say(
-            ui,
-            message("generators-covered", &[("files", files.into())]),
-            t.text_dim,
-        );
-    }
-    if !definitions.open.is_empty() {
-        let files = definitions.open.join(", ");
-        say(
-            ui,
-            message("generators-open-files", &[("files", files.into())]),
-            t.warning,
-        );
-    }
+    let color = t.text_dim;
+    listed(ui, "generators-covered", &definitions.covered, color);
+    let color = t.warning;
+    listed(ui, "generators-open-files", &definitions.open, color);
 }
 
 fn definition(ui: &mut Ui, generator: &Generator) {
@@ -202,152 +219,4 @@ fn running(ui: &mut Ui, acts: &mut Vec<Action>) {
             acts.push(action(Act::Stop));
         }
     });
-}
-
-fn results(ui: &mut Ui, state: &mut Generators, idle: bool, acts: &mut Vec<Action>) {
-    let t = Tokens::get(ui.ctx());
-    let current = !state.stale && !state.outdated;
-    let busy = state.busy();
-    let checked = match &state.result {
-        None => return,
-        Some(Err(error)) => {
-            ui.separator();
-            say(ui, error, t.danger);
-            return;
-        }
-        Some(Ok(checked)) => checked,
-    };
-    ui.separator();
-    if !current {
-        let key = if state.outdated {
-            "staged-verifying"
-        } else {
-            "generators-stale-result"
-        };
-        say(ui, text(key), t.warning);
-    }
-    for report in &checked.check.reports {
-        outcome(ui, report);
-        for file in &report.files {
-            let mut picked = state.picked.contains(&file.path);
-            let label = format!("{}  {}", file.change, file.path);
-            if ui.checkbox(&mut picked, label).changed() {
-                if picked {
-                    state.picked.insert(file.path.clone());
-                } else {
-                    state.picked.remove(&file.path);
-                }
-            }
-            diff(ui, file, state.diffs.get(&file.path), acts);
-        }
-        if !report.lines.is_empty() {
-            egui::CollapsingHeader::new(text("generators-output"))
-                .id_salt(("generator-output", &report.name))
-                .show(ui, |ui| code(ui, &report.lines.join("\n")));
-        }
-        ui.add_space(6.0);
-    }
-    if checked.check.reports.iter().all(|r| r.files.is_empty()) {
-        return;
-    }
-    let button = egui::Button::new(message(
-        "generators-stage",
-        &[("count", state.picked.len().into())],
-    ));
-    let can = current && idle && !busy && !state.picked.is_empty();
-    if ui
-        .add_enabled(can, button)
-        .on_hover_text(text("generators-stage-tip"))
-        .clicked()
-    {
-        acts.push(action(Act::Stage));
-    }
-}
-
-fn outcome(ui: &mut Ui, report: &GeneratorReport) {
-    let t = Tokens::get(ui.ctx());
-    let (said, color) = match &report.outcome {
-        GeneratorOutcome::UpToDate => (text("generators-up-to-date").to_owned(), t.success),
-        GeneratorOutcome::Stale => (
-            message("generators-stale", &[("count", report.files.len().into())]),
-            t.danger,
-        ),
-        GeneratorOutcome::LeftAlone(files) => {
-            let mut named = files[..files.len().min(LEFT_NAMED)].join(", ");
-            if files.len() > LEFT_NAMED {
-                named.push_str(", …");
-            }
-            let values = [("count", files.len().into()), ("files", named.into())];
-            (message("generators-left-alone", &values), t.warning)
-        }
-        GeneratorOutcome::MissingTool => (text("generators-missing-tool").to_owned(), t.warning),
-        GeneratorOutcome::WrongVersion { expected, found } => (
-            message(
-                "generators-wrong-version",
-                &[
-                    ("expected", expected.clone().into()),
-                    ("found", found.clone().into()),
-                ],
-            ),
-            t.warning,
-        ),
-        GeneratorOutcome::Failed(code) => (
-            message(
-                "generators-failed",
-                &[(
-                    "code",
-                    code.map_or_else(|| "—".to_owned(), |c| c.to_string())
-                        .into(),
-                )],
-            ),
-            t.warning,
-        ),
-        GeneratorOutcome::NoOutput(paths) => (
-            message(
-                "generators-no-output",
-                &[("paths", paths.join(", ").into())],
-            ),
-            t.warning,
-        ),
-        GeneratorOutcome::Error(error) => (error.clone(), t.warning),
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&report.name).strong());
-        ui.label(RichText::new(said).color(color));
-        let seconds = format!("{:.1} s", report.elapsed.as_secs_f64());
-        ui.label(RichText::new(seconds).color(t.text_faint));
-    });
-}
-
-/// The file's diff, read when it is first unfolded.
-fn diff(ui: &mut Ui, file: &GeneratedFile, read: Option<&super::Diff>, acts: &mut Vec<Action>) {
-    let t = Tokens::get(ui.ctx());
-    let unfolded = egui::CollapsingHeader::new(text("generators-diff"))
-        .id_salt(("generated-diff", &file.path))
-        .show(ui, |ui| match read {
-            None | Some(None) => {
-                ui.add(crate::spinner::Spinner::new());
-            }
-            Some(Some(Err(error))) => say(ui, error, t.text_dim),
-            Some(Some(Ok(lines))) => {
-                let height = ui.text_style_height(&egui::TextStyle::Monospace);
-                egui::ScrollArea::both()
-                    .id_salt(("generated-diff-lines", &file.path))
-                    .max_height(260.0)
-                    .show_rows(ui, height, lines.len(), |ui, rows| {
-                        for line in lines.get(rows).unwrap_or_default() {
-                            let color = match line.as_bytes().first() {
-                                Some(b'+') => t.success,
-                                Some(b'-') => t.danger,
-                                _ => t.text_dim,
-                            };
-                            let line = RichText::new(line).monospace().color(color);
-                            ui.add(egui::Label::new(line).extend());
-                        }
-                    });
-            }
-        });
-    if unfolded.openness > 0.0 && read.is_none() {
-        acts.push(action(Act::Diff(file.path.clone())));
-    }
 }

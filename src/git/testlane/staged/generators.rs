@@ -7,6 +7,7 @@ mod compare;
 mod consent;
 mod definitions;
 mod diff;
+mod stage;
 #[cfg(test)]
 mod tests;
 
@@ -23,6 +24,7 @@ pub(crate) use definitions::{
     Definitions, FILE as GENERATORS_FILE, Generator, read as read_generators,
 };
 pub(crate) use diff::generated_diff;
+pub(crate) use stage::tree_with_generated;
 
 /// Every generator of a check together.
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -72,6 +74,8 @@ pub(crate) struct GeneratorCheck {
     /// The staged tree with what the generators wrote.
     pub generated: String,
     pub reports: Vec<GeneratorReport>,
+    /// Why the snapshot couldn't be removed, if it couldn't.
+    pub leftover: Option<String>,
 }
 
 /// Checks the generators staged in `repo`, which must be the ones of the digest `allowed`.
@@ -80,12 +84,20 @@ pub(crate) fn check_generators(
     allowed: &str,
     stop: &RunStop,
 ) -> Result<GeneratorCheck, String> {
-    super::bounded_run(stop, TIMEOUT, || {
+    let checked = super::bounded_run(stop, TIMEOUT, || {
         let (scratch, key) = super::prepare(repo, allowed, stop)?;
         let checked = in_snapshot(&scratch.path, key, allowed, stop);
-        scratch.remove_retrying(3, Duration::from_millis(50))?;
-        checked
-    })
+        // What is left over doesn't make the result another one.
+        let removed = scratch.remove_retrying(3, Duration::from_millis(50));
+        checked.map(|checked| GeneratorCheck {
+            leftover: removed.err().map(|error| scrub(&error)),
+            ..checked
+        })
+    });
+    if stop.stopped() {
+        return Err(cancelled());
+    }
+    checked
 }
 
 fn in_snapshot(
@@ -133,6 +145,7 @@ fn in_snapshot(
         generated: outputs.tree,
         key,
         reports,
+        leftover: None,
     })
 }
 
@@ -234,12 +247,16 @@ fn run(
         (None, Some(0)) => Ok(printed),
         // What POSIX shells exit with when they find no such command.
         (None, Some(127)) => Err(GeneratorOutcome::MissingTool),
+        // What Windows has in place of a Python that isn't installed.
+        (None, Some(49)) if printed.iter().any(|l| l.contains("Python was not found")) => {
+            Err(GeneratorOutcome::MissingTool)
+        }
         (None, code) => Err(GeneratorOutcome::Failed(code)),
     }
 }
 
 fn cancelled() -> String {
-    crate::i18n::text("staged-cancelled").into()
+    crate::i18n::text("generators-cancelled").into()
 }
 
 /// Whether `line` names `version`, and not one it is only a part of (`5.1` in `25.1` or

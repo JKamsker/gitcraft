@@ -56,6 +56,29 @@ const RUNNERS: [&str; 50] = [
     "zsh",
 ];
 
+/// The files in which a build tool finds the commands it runs, in the folder it is started in.
+const BUILDS: [(&[&str], &[&str]); 11] = [
+    (&["make", "gmake", "nmake"], &["makefile", "gnumakefile"]),
+    (&["npm", "pnpm", "yarn", "bun"], &["package.json"]),
+    (&["just"], &["justfile", ".justfile"]),
+    (&["task"], &["taskfile.yml", "taskfile.yaml"]),
+    (&["rake"], &["rakefile"]),
+    (
+        &["gradle", "gradlew"],
+        &[
+            "build.gradle",
+            "build.gradle.kts",
+            "settings.gradle",
+            "settings.gradle.kts",
+        ],
+    ),
+    (&["mvn", "mvnw"], &["pom.xml"]),
+    (&["cmake"], &["cmakelists.txt"]),
+    (&["cargo"], &["cargo.toml", "build.rs"]),
+    (&["deno"], &["deno.json", "deno.jsonc"]),
+    (&["buf"], &["buf.gen.yaml", "buf.yaml"]),
+];
+
 /// Paths in lower case, without leading `./` or `../`.
 #[derive(Default)]
 pub(super) struct Named {
@@ -66,6 +89,8 @@ pub(super) struct Named {
     pub stems: Words,
     /// A command may run, or name by a wildcard, what is in the repository's own folder.
     pub root: bool,
+    /// The names of what is run.
+    tools: BTreeSet<String>,
     /// Folders run as a program, or whose files are by a wildcard.
     folders: Words,
     /// Where the command last changed to.
@@ -209,6 +234,17 @@ impl Named {
             self.path(&value.replace('.', "/"), false);
             return is;
         }
+        if matches!(is, Next::Command | Next::Run) {
+            let tool = word
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(word)
+                .to_lowercase();
+            let end = [".exe", ".cmd", ".bat"]
+                .iter()
+                .find_map(|end| tool.strip_suffix(end));
+            self.tools.insert(end.unwrap_or(&tool).to_owned());
+        }
         // The tool itself, not a file of the repository: `go`, but not `./run` or `node start`.
         if is == Next::Command && is_runner(word) {
             return Next::Run;
@@ -293,6 +329,16 @@ impl Named {
             }
         }
         path
+    }
+
+    /// Whether a build tool that is run finds its commands in `path`: at the root or in a folder
+    /// that is named.
+    pub fn builds(&self, path: &str) -> bool {
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let makes = |tools: &[&str]| tools.iter().any(|tool| self.tools.contains(*tool));
+        let found = (BUILDS.iter()).any(|(tools, files)| files.contains(&name) && makes(tools))
+            || (name.ends_with(".mk") && makes(BUILDS[0].0));
+        found && (folder.is_empty() || self.words.folder(folder))
     }
 
     /// Whether `path` is in a folder that is run.

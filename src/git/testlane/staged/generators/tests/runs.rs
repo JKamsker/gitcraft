@@ -233,3 +233,20 @@ fn a_generator_that_removes_the_git_file_does_not_move_the_next() -> Result<(), 
     );
     Ok(())
 }
+
+#[test]
+fn a_snapshot_that_cannot_be_removed_does_not_lose_the_result() -> Result<(), String> {
+    let repo = Repo::new("gen-leftover")?;
+    // Without its marker the folder isn't known to be the check's own.
+    let command = "pwd; echo 2 > out/a; rm ../gitcraft-owner.json";
+    stage(
+        &repo,
+        &[(GENERATORS_FILE, &definition(command)), ("out/a", "1\n")],
+    )?;
+    let checked = check(&repo)?;
+    assert_eq!(checked.reports[0].outcome, GeneratorOutcome::Stale);
+    assert!(checked.leftover.is_some());
+    let snapshot = std::path::Path::new(&checked.reports[0].lines[0]);
+    let _ = std::fs::remove_dir_all(snapshot.parent().ok_or("no folder")?);
+    Ok(())
+}

@@ -8,9 +8,10 @@ generators-intro = Generators run in a disposable snapshot of the staged files. 
 generators-none = No generators are staged. Describe them in { $file } and stage that file, for example:
 generators-read-again = Read again
 generators-ask = These commands come from { $file } as it is staged. Whoever wrote it decides what they do. Allow them only if you trust them: they run as you, with access to everything you can reach.
-generators-ask-limits = Your consent is kept in your settings, for exactly this text and the files covered. You are asked again when any of it changes. Other code these commands run, such as packages or build files, is not covered.
-generators-covered = Also covered: { $files }
-generators-open-files = Not covered, though the commands name them: { $files }. They may change without you being asked again, so check that the commands don't run any of it.
+generators-ask-limits = Your consent is kept in your settings, for exactly this text and the files covered. You are asked again when any of it changes. Other code these commands run, such as packages or what a build file includes, is not covered.
+generators-covered = Also covered:
+generators-more = and { $count } more
+generators-open-files = Not covered, though the commands name them. They may change without you being asked again, so check that the commands don't run any of it:
 generators-allow = Allow and run
 generators-refuse = Don't allow
 generators-allowed = { $count ->
@@ -24,7 +25,8 @@ generators-outputs = Writes: { $paths }
 generators-run = Run generators
 generators-running = Running the generators on the staged snapshot…
 generators-stop = Stop
-generators-stale-result = The staged files or the environment changed since this run. Run the generators again.
+generators-cancelled = Stopped. Nothing was compared.
+generators-stale-result = The staged files or the environment changed since this run, for example because you staged generated files. Run the generators again to stage more.
 generators-up-to-date = Up to date
 generators-stale = { $count ->
         [one] Stale: { $count } file differs from what is staged
@@ -42,24 +44,32 @@ generators-no-output = It wrote nothing at { $paths }, or only ignored files, an
 generators-output = Output (last 200 lines)
 generators-diff = Diff, staged → generated
 generators-diff-large = The file is too large to show its diff.
+generators-files = { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    }
 generators-stage = { $count ->
         [one] Stage { $count } selected file
        *[other] Stage { $count } selected files
     }
 generators-stage-tip = Puts the generated contents in the index. Files in your working folder stay as they are.
+generators-pick-all = Pick all
+generators-pick-none = Pick none
 generators-operation-stage = Take { $count ->
         [one] { $count } generated file
        *[other] { $count } generated files
     } into the index
 generators-not-allowed = The staged generators are not the ones you allowed. Nothing was run.
-generators-not-a-file = .gitcraft/generators.json must be an ordinary file.
+generators-not-a-file = .gitcraft/generators.json must be a regular file.
 generators-unreadable = .gitcraft/generators.json can't be read: { $error }
-generators-too-many = .gitcraft/generators.json lists more than 50 generators.
+generators-empty = .gitcraft/generators.json lists no generators.
+generators-too-many = .gitcraft/generators.json lists more than 50 generators, or more than 500 outputs and scripts.
 generators-invalid = .gitcraft/generators.json, “{ $name }”: { $problem }
-generators-incomplete = it needs a name, a command and at least one output{ $what }
-generators-hidden = it contains invisible or text-reordering characters: { $what }
+generators-incomplete = it needs a name, a command and at least one output; a tool needs both check and version{ $what }
+generators-too-long = its command or its outputs are longer than 12 KiB{ $what }
+generators-hidden = it contains characters that are invisible, unusual spaces or change the order of the text: { $what }
 generators-path = “{ $what }” is not a path inside the repository (write it with “/”, relative to its root)
-generators-overlap = its outputs overlap “{ $what }”, which another entry also lists
+generators-overlap = its outputs overlap “{ $what }”, which is already listed as an output
 generators-below-file = its outputs are inside “{ $what }”, which is staged as a file
 generators-script-missing = the script “{ $what }” is not staged
 generators-nested = A generator made { $path } a Git repository of its own, which can't be compared.

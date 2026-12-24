@@ -4,6 +4,7 @@
 //! what differs then can be staged, file by file. See `git::check_generators` for the run.
 
 mod jobs;
+mod results;
 mod stage;
 #[cfg(test)]
 mod tests;
@@ -45,6 +46,8 @@ pub(super) struct Generators {
     reading: bool,
     runs: u64,
     stop: Option<RunStop>,
+    /// The digest of the definitions that run.
+    running: String,
     result: Option<Result<Checked, String>>,
     /// The result is of another index or environment than the current one.
     stale: bool,
@@ -122,6 +125,18 @@ impl RepoTab {
         let settings = Settings::get(ctx);
         git::generators_allowed(&settings.allowed_generators, &self.generator_repo(), digest)
             .then(|| digest.clone())
+    }
+
+    /// Stops a run whose consent was taken back meanwhile, here or in the settings.
+    fn stop_forbidden_run(&self, ctx: &egui::Context) {
+        let state = &self.test_lane.generators;
+        if state.stop.is_none() {
+            return;
+        }
+        let allowed = &Settings::get(ctx).allowed_generators;
+        if !git::generators_allowed(allowed, &self.generator_repo(), &state.running) {
+            state.stop_run();
+        }
     }
 
     pub(super) fn generator_act(&mut self, act: GeneratorAct, ctx: &egui::Context) {

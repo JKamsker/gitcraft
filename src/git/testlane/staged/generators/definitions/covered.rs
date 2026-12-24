@@ -28,7 +28,9 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
     let mut named = Named::default();
     for g in generators {
         for script in &g.scripts {
-            let mut files = index.keys().filter(|p| within(p, script)).peekable();
+            let from = index.range(script.clone()..).map(|(path, _)| path);
+            let same = from.take_while(|path| path.starts_with(script.as_str()));
+            let mut files = same.filter(|path| within(path, script)).peekable();
             if files.peek().is_none() {
                 return Err(invalid(&g.name, "generators-script-missing", script));
             }
@@ -46,6 +48,7 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
         let program = mode == "100755" || !DATA.contains(&end);
         let called = named.words.file(&folded) || named.stems.file(stem);
         if named.run.file(&folded)
+            || named.builds(&folded)
             || (program && (named.runs_in(&folded) || (called && !written(path))))
         {
             covered.files.insert(path.clone());

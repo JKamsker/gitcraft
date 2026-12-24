@@ -3,11 +3,18 @@
 use super::{Checked, Generators};
 use crate::git::{self, GeneratorOutcome, RunStop};
 use crate::repo::RepoTab;
+use crate::repo::highlight::cap_line;
 
 impl Generators {
     /// Takes in a finished check: every file that differs is picked to be staged.
-    pub(super) fn finish(&mut self, result: Result<Checked, String>) {
+    pub(super) fn finish(&mut self, mut result: Result<Checked, String>) {
         self.stop = None;
+        // Its lines are laid out in every frame they show.
+        for report in result.iter_mut().flat_map(|c| &mut c.check.reports) {
+            for line in &mut report.lines {
+                cap_line(line, None);
+            }
+        }
         self.diffs.clear();
         self.picked = (result.iter())
             .flat_map(|checked| &checked.check.reports)
@@ -62,6 +69,7 @@ impl RepoTab {
         let run = state.runs;
         let stop = RunStop::default();
         state.stop = Some(stop.clone());
+        state.running.clone_from(&allowed);
         let path = self.path.clone();
         self.then_or(
             ctx,
@@ -128,7 +136,13 @@ impl RepoTab {
             ctx,
             false,
             Err,
-            move || git::generated_diff(&path, &staged, &generated, &name),
+            move || {
+                let mut lines = git::generated_diff(&path, &staged, &generated, &name)?;
+                for line in &mut lines {
+                    cap_line(line, None);
+                }
+                Ok(lines)
+            },
             move |tab, diff, _| {
                 let state = &mut tab.test_lane.generators;
                 if state.runs == run {

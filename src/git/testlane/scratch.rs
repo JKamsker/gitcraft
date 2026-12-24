@@ -160,7 +160,8 @@ fn remove_uncancelled(
         return Err("scratch ownership could not be verified".into());
     }
     let there = remote::git_path(path);
-    let mut args = vec!["worktree", "remove"];
+    // Programs that ran in it may have written paths longer than Git for Windows removes.
+    let mut args = vec!["-c", "core.longpaths=true", "worktree", "remove"];
     if force {
         args.push("--force");
     }
@@ -168,6 +169,16 @@ fn remove_uncancelled(
     match run(Some(repo), &args) {
         Ok(_) => owner.finish(allocation),
         Err(_) if !is_listed(repo, path) && !remote::try_is_dir(path).unwrap_or(true) => {
+            owner.finish(allocation)
+        }
+        // Git forgets a worktree even when it can't remove all of it, and then refuses to try
+        // again: the rest is this run's own.
+        Err(_)
+            if force
+                && !remote::is_remote(path)
+                && !is_listed(repo, path)
+                && std::fs::remove_dir_all(path).is_ok() =>
+        {
             owner.finish(allocation)
         }
         Err(e) => Err(crate::i18n::message(

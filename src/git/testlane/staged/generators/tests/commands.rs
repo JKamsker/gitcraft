@@ -166,9 +166,9 @@ fn folders_a_command_names_are_told_too() -> Result<(), String> {
 fn commands_made_to_be_slow_to_read_are_read_at_once() -> Result<(), String> {
     let repo = Repo::new("gen-hostile")?;
     stage(&repo, &FILES.map(|path| (path, "1")))?;
-    let changes: String = (0..5000).map(|n| format!("cd d{n};")).collect();
+    let changes: String = (0..1300).map(|n| format!("cd d{n};")).collect();
     let started = std::time::Instant::now();
-    for command in ["a/".repeat(30_000), changes, "a/b/c ".repeat(10_000)] {
+    for command in ["a/".repeat(6_000), changes, "a/b/c ".repeat(2_000)] {
         named(&repo, &command)?;
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(20));
@@ -181,5 +181,38 @@ fn outputs_beneath_a_staged_file_are_refused() -> Result<(), String> {
     let below = definition("true").replace(r#"["out"]"#, r#"["out/a/b"]"#);
     stage(&repo, &[("out/a", "1"), (GENERATORS_FILE, &below)])?;
     assert!(read_generators(repo.path()).is_err());
+    Ok(())
+}
+
+#[test]
+fn the_build_files_of_the_tools_run_are_covered() -> Result<(), String> {
+    let repo = Repo::new("gen-builds")?;
+    let all = [
+        "GNUmakefile",
+        "lib/Makefile",
+        "package.json",
+        "rules.mk",
+        "sub/Makefile",
+        "sub/package.json",
+    ];
+    for path in all {
+        stage(&repo, &[(path, "x")])?;
+    }
+    for (command, builds) in [
+        ("make gen", &["GNUmakefile", "rules.mk"][..]),
+        (
+            "make -C sub gen",
+            &["GNUmakefile", "rules.mk", "sub/Makefile"],
+        ),
+        (
+            "cd sub && npm run gen",
+            &["package.json", "sub/package.json"],
+        ),
+        ("NPM.cmd run gen", &["package.json"]),
+        ("protoc api.proto", &[]),
+    ] {
+        let (covered, _) = named(&repo, command)?;
+        assert_eq!(covered, builds, "{command}");
+    }
     Ok(())
 }

@@ -4,12 +4,15 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 
-use super::stage::{chosen, stage_steps};
+use super::stage::{stage_steps, step};
 use super::*;
 use crate::git::fixture::Repo;
-use crate::git::{GENERATORS_FILE, GeneratedFile, GeneratorOutcome, GeneratorReport};
+use crate::git::{GENERATORS_FILE, GeneratedFile};
 use crate::repo::hang_diagnostics as diag;
 
 const COPY: &str = r#"{"generators":[{"name":"client","command":"cp schema client.txt","outputs":["client.txt"]}]}"#;
@@ -149,89 +152,125 @@ fn a_result_of_an_older_index_is_not_staged() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn the_steps_stage_exactly_the_paths_and_refuse_ones_staged_since() -> Result<(), String> {
-    let repo = Repo::new("generators-steps")?;
-    repo.commit(
-        "base",
-        &[("[x]", Some("1")), ("gone", Some("1")), ("x", Some("1"))],
-    )?;
-    let from = repo.git(&["write-tree"])?.trim().to_owned();
-    repo.git(&["rm", "-q", "--cached", "gone"])?;
-    for (path, text) in [("[x]", "2"), ("new", "2"), ("x", "2")] {
-        std::fs::write(repo.path().join(path), text).map_err(|e| e.to_string())?;
+/// Two trees of one repository, the index at the first, with `files` as the first has them.
+fn trees(
+    repo: &Repo,
+    from: &[(&str, &str)],
+    to: &[(&str, &str)],
+) -> Result<(String, String), String> {
+    let mut made = Vec::new();
+    for files in [to, from] {
+        repo.git(&["read-tree", "--empty"])?;
+        for (path, text) in files {
+            std::fs::write(repo.path().join("blob"), text).map_err(|e| e.to_string())?;
+            let blob = repo.git(&["hash-object", "-w", "blob"])?;
+            let entry = format!("100644,{},{path}", blob.trim());
+            repo.git(&["update-index", "--add", "--cacheinfo", &entry])?;
+        }
+        made.push(repo.git(&["write-tree"])?.trim().to_owned());
     }
-    repo.git(&["add", "-A"])?;
-    repo.git(&["rm", "-q", "--cached", "--ignore-unmatch", "gone"])?;
-    let to = repo.git(&["write-tree"])?.trim().to_owned();
-    repo.git(&["read-tree", &from])?;
-    let files = changes(&[('M', "[x]"), ('D', "gone"), ('A', "new")]);
+    let from = made.pop().ok_or("no tree")?;
+    Ok((from, made.pop().ok_or("no tree")?))
+}
+
+/// The tree that staging `files` of the tree `to` makes, and the steps to it.
+fn picked(
+    repo: &Repo,
+    (from, to): (&str, &str),
+    files: &[(char, &str)],
+) -> Result<(String, Vec<Vec<String>>), String> {
+    let fingerprint = git::staged_fingerprint(repo.path(), "allowed")?;
+    let key = git::StagedKey {
+        tree: from.to_owned(),
+        fingerprint,
+    };
+    let files = changes(files);
+    let made = git::tree_with_generated(repo.path(), "allowed", (&key, to), &files)?;
+    let made = made.ok_or("the index is another one")?;
+    let steps = stage_steps(from, &made.tree, &made.announced);
+    Ok((made.tree, steps))
+}
+
+#[test]
+fn staging_takes_exactly_the_files_picked_and_nothing_when_one_was_staged_since()
+-> Result<(), String> {
+    let repo = Repo::new("generators-steps")?;
+    let (from, to) = trees(
+        &repo,
+        &[("[x]", "1"), ("gone", "1"), ("rest", "1"), ("x", "1")],
+        &[("[x]", "2"), ("new", "2"), ("rest", "2"), ("x", "2")],
+    )?;
     // Announced, but not staged: nothing would be lost.
+    std::fs::write(repo.path().join("new"), "mine").map_err(|e| e.to_string())?;
     repo.git(&["add", "-N", "new"])?;
-    run_steps(&repo, stage_steps(&from, &to, &files, 'D'))?;
+    let files = [('M', "[x]"), ('D', "gone"), ('A', "new")];
+    let (tree, steps) = picked(&repo, (&from, &to), &files)?;
+    // Staged meanwhile, but none of what was picked: it stays.
+    let blob = repo.git(&["hash-object", "-w", "new"])?;
+    let mine = |path: &str| format!("100644,{},{path}", blob.trim());
+    repo.git(&["update-index", "--add", "--cacheinfo", &mine("other")])?;
+    run_steps(&repo, steps)?;
     // `[x]` is a name here, not a pattern: `x` stays.
-    assert_eq!(staged(&repo, "x")?, "1");
-    assert_eq!(staged(&repo, "[x]")?, "2");
-    assert_eq!(staged(&repo, "new")?, "2");
+    for (path, text) in [("x", "1"), ("rest", "1"), ("[x]", "2"), ("new", "2")] {
+        assert_eq!(staged(&repo, path)?, text, "{path}");
+    }
     assert!(staged(&repo, "gone").is_err());
-    run_steps(&repo, stage_steps(&to, &from, &files, 'A'))?;
-    assert_eq!(repo.git(&["write-tree"])?.trim(), from);
-    repo.git(&["update-index", "--add", "new"])?;
-    assert!(run_steps(&repo, stage_steps(&from, &to, &files, 'D')).is_err());
+    run_steps(&repo, step(&tree, &from).encode())?;
+    assert!(staged(&repo, "new").is_err());
+    assert_eq!(staged(&repo, "gone")?, "1");
+    assert_eq!(staged(&repo, "other")?, "mine");
+    // One of them staged by hand since: none is taken.
+    repo.git(&["update-index", "--add", "--cacheinfo", &mine("new")])?;
+    assert!(run_steps(&repo, step(&from, &tree).encode()).is_err());
     assert_eq!(staged(&repo, "[x]")?, "1");
+    assert_eq!(staged(&repo, "new")?, "mine");
     Ok(())
 }
 
-/// An index can't hold both `out/a` and `out/a/b`, so neither way may drop one unasked.
+/// An index can't hold both `out/a` and `out/a/b`: picking one takes the place of the other.
 #[test]
 fn a_file_that_became_a_folder_is_staged_and_taken_back_whole() -> Result<(), String> {
     let repo = Repo::new("generators-folder")?;
-    repo.commit("base", &[("out/a", Some("1")), ("other", Some("1"))])?;
-    let from = repo.git(&["write-tree"])?.trim().to_owned();
-    std::fs::remove_file(repo.path().join("out/a")).map_err(|e| e.to_string())?;
-    std::fs::create_dir(repo.path().join("out/a")).map_err(|e| e.to_string())?;
-    std::fs::write(repo.path().join("out/a/b"), "2").map_err(|e| e.to_string())?;
-    repo.git(&["add", "-A"])?;
-    let to = repo.git(&["write-tree"])?.trim().to_owned();
-    let both = changes(&[('D', "out/a"), ('A', "out/a/b")]);
-    let back = changes(&[('A', "out/a"), ('D', "out/a/b")]);
-    for (files, before, after) in [(both, &from, &to), (back, &to, &from)] {
-        repo.git(&["read-tree", before])?;
-        let report = GeneratorReport {
-            name: "g".into(),
-            outcome: GeneratorOutcome::Stale,
-            lines: Vec::new(),
-            elapsed: Duration::ZERO,
-            files: files.clone(),
-        };
-        let new = files.iter().find(|file| file.change == 'A');
-        let picked = new.map(|file| file.path.clone()).into_iter().collect();
-        let files = chosen(&[report], &picked);
-        assert_eq!(files.len(), 2);
-        run_steps(&repo, stage_steps(before, after, &files, 'D'))?;
-        assert_eq!(repo.git(&["write-tree"])?.trim(), after);
-        run_steps(&repo, stage_steps(after, before, &files, 'A'))?;
-        assert_eq!(repo.git(&["write-tree"])?.trim(), before);
+    let file = [("other", "1"), ("out/a", "1")];
+    let folder = [("other", "1"), ("out/a/b", "2")];
+    for (from, to, new) in [(&file, &folder, "out/a/b"), (&folder, &file, "out/a")] {
+        let (from, to) = trees(&repo, from, to)?;
+        let (tree, steps) = picked(&repo, (&from, &to), &[('A', new)])?;
+        assert_eq!(tree, to);
+        run_steps(&repo, steps)?;
+        assert_eq!(repo.git(&["write-tree"])?.trim(), to);
+        run_steps(&repo, step(&to, &from).encode())?;
+        assert_eq!(repo.git(&["write-tree"])?.trim(), from);
     }
     Ok(())
 }
 
+/// More paths than one command line holds.
 #[test]
-fn many_paths_are_split_over_commands() {
-    let paths: Vec<String> = (0..2000)
-        .map(|n| format!("generated/file-{n:05}"))
-        .collect();
-    let files: Vec<(char, &str)> = paths.iter().map(|path| ('M', path.as_str())).collect();
-    let steps = stage_steps("a", "b", &changes(&files), 'D');
-    let restored: usize = (steps.iter())
-        .filter(|s| s[1] == "restore")
-        .map(|s| s.len() - 5)
-        .sum();
-    assert_eq!(restored, paths.len());
-    assert!(steps.len() > 2);
+fn thousands_of_files_are_staged_at_once() -> Result<(), String> {
+    let repo = Repo::new("generators-many")?;
+    let folder = "a-folder-of-generated-files".repeat(3);
+    let paths: Vec<String> = (0..600).map(|n| format!("{folder}/{n:05}")).collect();
+    std::fs::create_dir(repo.path().join(&folder)).map_err(|e| e.to_string())?;
+    repo.git(&["read-tree", "--empty"])?;
+    let from = repo.git(&["write-tree"])?.trim().to_owned();
+    for path in &paths {
+        std::fs::write(repo.path().join(path), path).map_err(|e| e.to_string())?;
+    }
+    repo.git(&["add", "-A"])?;
+    let to = repo.git(&["write-tree"])?.trim().to_owned();
+    repo.git(&["read-tree", &from])?;
+    repo.git(&["add", "-N", "."])?;
+    let files: Vec<(char, &str)> = paths.iter().map(|path| ('A', path.as_str())).collect();
+    let (tree, steps) = picked(&repo, (&from, &to), &files)?;
+    assert_eq!(tree, to);
+    assert!(steps.len() > 3);
     for step in &steps {
         assert!(step.iter().map(|a| a.len() + 3).sum::<usize>() < 20 * 1024);
     }
+    run_steps(&repo, steps)?;
+    assert_eq!(repo.git(&["write-tree"])?.trim(), to);
+    Ok(())
 }
 
 /// A run goes on when the definitions staged meanwhile aren't allowed, so it can be stopped then.
@@ -265,6 +304,57 @@ fn a_run_can_be_stopped_whatever_the_window_shows() -> Result<(), String> {
     drop(harness);
     tab.apply(action(GeneratorAct::Withdraw), &ctx);
     assert!(stop.stopped(), "taking the consent back stops the run");
+    Ok(())
+}
+
+#[test]
+fn a_consent_forgotten_in_the_settings_stops_the_run() -> Result<(), String> {
+    let repo = stale_repo("generators-forget")?;
+    let ctx = context();
+    let mut tab = open(&repo, &ctx)?;
+    let key = tab.generator_repo();
+    let stop = RunStop::default();
+    tab.test_lane.generators.stop = Some(stop.clone());
+    tab.test_lane.generators.running = "digest".into();
+    let mut settings = Settings::get(&ctx);
+    git::allow_generators(&mut settings.allowed_generators, &key, Some("digest"));
+    settings.put_for_test(&ctx);
+    tab.stop_forbidden_run(&ctx);
+    assert!(!stop.stopped());
+    Settings::default().put_for_test(&ctx);
+    tab.stop_forbidden_run(&ctx);
+    assert!(stop.stopped());
+    Ok(())
+}
+
+/// Whoever writes the definitions chooses how many files they cover, and their names.
+#[test]
+fn a_consent_to_very_many_files_lists_only_some() -> Result<(), String> {
+    let repo = stale_repo("generators-hostile")?;
+    let ctx = context();
+    let mut tab = open(&repo, &ctx)?;
+    let state = &mut tab.test_lane.generators;
+    let Some(Ok(Some(definitions))) = &mut state.definitions else {
+        return Err("no definitions".into());
+    };
+    definitions.covered = (0..100_000).map(|n| format!("tools/{n}")).collect();
+    definitions.covered[1] = format!("a\nb\u{202e}{}", "c".repeat(100_000));
+    let mut harness = Harness::new_ui_state(
+        |ui, tab: &mut &mut RepoTab| {
+            Settings::default().put_for_test(ui.ctx());
+            tab.generators_window(ui.ctx(), &mut Vec::new());
+        },
+        &mut *tab,
+    );
+    for _ in 0..3 {
+        harness.step();
+    }
+    let more = crate::i18n::message("generators-more", &[("count", 99_980.into())]);
+    harness.get_by_label(&more);
+    let list = harness.get_by_label_contains("tools/19");
+    let list = list.accesskit_node().value().unwrap_or_default();
+    assert_eq!(list.lines().count(), 20);
+    assert!(list.contains("a\\nb\\u{202e}cc") && list.len() < 2000);
     Ok(())
 }
 

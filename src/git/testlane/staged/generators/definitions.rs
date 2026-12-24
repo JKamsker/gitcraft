@@ -14,6 +14,10 @@ pub(crate) const FILE: &str = ".gitcraft/generators.json";
 /// A larger file isn't read: no list of generators is that long.
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_GENERATORS: usize = 50;
+/// Outputs and scripts, of all generators together.
+const MAX_PATHS: usize = 500;
+/// A command, or a generator's outputs together: Windows takes 32 KiB on a command line.
+const MAX_TEXT: usize = 12 * 1024;
 
 /// The tool a generator needs, pinned to a version.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -135,7 +139,13 @@ fn index(dir: &Path) -> Result<Index, String> {
 pub(super) fn parse(text: &str) -> Result<Vec<Generator>, String> {
     let contents: Contents = serde_json::from_str(text).map_err(|e| unreadable(&e.to_string()))?;
     let mut generators = contents.generators;
-    if generators.len() > MAX_GENERATORS {
+    if generators.is_empty() {
+        return Err(say("generators-empty"));
+    }
+    let paths: usize = (generators.iter())
+        .map(|g| g.outputs.len() + g.scripts.len())
+        .sum();
+    if generators.len() > MAX_GENERATORS || paths > MAX_PATHS {
         return Err(say("generators-too-many"));
     }
     let mut written: Vec<String> = Vec::new();
@@ -152,9 +162,20 @@ pub(super) fn parse(text: &str) -> Result<Vec<Generator>, String> {
             return Err(invalid(&called, "generators-incomplete", ""));
         }
         // What is allowed is what was read: nothing in it may be invisible or reorder it.
-        if let Some(text) = shown.iter().find(|text| text.chars().any(hidden)) {
+        let one_line = [Some(&g.name), g.tool.as_ref().map(|tool| &tool.version)];
+        let mut one_line = one_line.into_iter().flatten();
+        let bad = one_line
+            .find(|text| text.chars().any(hidden))
+            .or_else(|| shown.into_iter().find(|text| hides(text)));
+        if let Some(text) = bad {
             let text: String = text.escape_debug().collect();
             return Err(invalid(&called, "generators-hidden", &text));
+        }
+        let commands = [Some(&g.command), g.tool.as_ref().map(|tool| &tool.check)];
+        let outputs: usize = g.outputs.iter().map(|path| path.len() + 3).sum();
+        let mut lengths = commands.into_iter().flatten().map(String::len);
+        if outputs > MAX_TEXT || lengths.any(|length| length > MAX_TEXT) {
+            return Err(invalid(&called, "generators-too-long", ""));
         }
         for path in g.outputs.iter_mut().chain(&mut g.scripts) {
             *path = inside(path).ok_or_else(|| invalid(&called, "generators-path", path))?;
@@ -173,13 +194,23 @@ pub(super) fn parse(text: &str) -> Result<Vec<Generator>, String> {
     Ok(generators)
 }
 
-/// A character that shows as nothing, or changes how those around it show.
+/// Whether a command, which may have several lines, has a character that misleads.
+fn hides(command: &str) -> bool {
+    command
+        .chars()
+        .any(|c| !matches!(c, '\n' | '\t') && hidden(c))
+}
+
+/// A character that shows as nothing or as another kind of space, or changes how those around
+/// it show.
 fn hidden(c: char) -> bool {
-    (c.is_control() && c != '\n' && c != '\t')
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
         || matches!(c,
-            '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
-            | '\u{e0000}'..='\u{e007f}')
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// `path` relative to the root, `/` between names; none when it leaves the repository, is all of

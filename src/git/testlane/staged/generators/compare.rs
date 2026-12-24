@@ -90,6 +90,8 @@ impl Outputs {
             LITERAL_PATHS,
             "-c",
             "core.safecrlf=false",
+            "-c",
+            "core.longpaths=true",
         ];
         all.extend(args);
         let ended = git::run_captured(&self.root, &all, input)?;
@@ -145,7 +147,8 @@ impl Outputs {
             let folders = file.path.match_indices('/').map(|(at, _)| &file.path[..at]);
             paths.extend(folders.filter(|f| outputs.iter().any(|output| within(f, output))));
         }
-        for path in paths {
+        // A folder after what is in it.
+        for path in paths.into_iter().rev() {
             let file = self.root.join(path);
             // Gone, or a link to somewhere else by now.
             let Ok(meta) = std::fs::symlink_metadata(&file) else {
@@ -170,24 +173,14 @@ impl Outputs {
             return Ok(());
         }
         for output in outputs {
-            let mut path = self.root.clone();
-            for name in output.split('/') {
-                path.push(name);
-                let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                    break;
-                };
-                // Anything in the way of the output, too: a link would lead out of here.
-                let removed = if path == self.root.join(output) && meta.is_dir() {
-                    std::fs::remove_dir_all(&path)
-                } else if meta.is_dir() {
-                    continue;
-                } else {
-                    // Windows removes a link to a folder as a folder.
-                    std::fs::remove_file(&path)
-                        .or_else(|e| std::fs::remove_dir(&path).map_err(|_| e))
-                };
-                removed.map_err(|e| format!("{output}: {e}"))?;
-                break;
+            // A program that just ended may hold a file a moment longer on Windows.
+            let mut tries = 1;
+            while let Err(e) = self.clear(output) {
+                if tries == 4 {
+                    return Err(format!("{output}: {e}"));
+                }
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50));
             }
         }
         preflight::rewrite(&self.root, &self.staged, |path| {
@@ -206,6 +199,27 @@ impl Outputs {
         }
         let rows = listed.split('\0').filter(|row| !row.is_empty());
         Ok(rows.map(str::to_owned).collect())
+    }
+
+    /// Removes what is at `output`, or in its way: a link would lead out of here.
+    fn clear(&self, output: &str) -> std::io::Result<()> {
+        let whole = self.root.join(output);
+        let mut path = self.root.clone();
+        for name in output.split('/') {
+            path.push(name);
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                break;
+            };
+            if !meta.is_dir() {
+                // Windows removes a link to a folder as a folder.
+                return std::fs::remove_file(&path)
+                    .or_else(|e| std::fs::remove_dir(&path).map_err(|_| e));
+            }
+            if path == whole {
+                return std::fs::remove_dir_all(&path);
+            }
+        }
+        Ok(())
     }
 
     /// The staged files whose bytes or mode are no longer the staged ones.

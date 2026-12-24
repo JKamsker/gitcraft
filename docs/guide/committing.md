@@ -113,11 +113,13 @@ included, until you have seen the commands and picked _Allow and run_. The conse
 gitcraft's settings, not in the repository, for exactly the text shown plus the scripts it covers:
 the ones listed, and the files the commands run or name. When any of them is staged differently, for
 example after checking out someone's pull request, you are asked again. The run checks this once
-more in the snapshot itself. A data file that a command only names (such as `api.proto`) and the
-outputs are not covered, as they change all the time; the window lists the
-files and folders named but not covered, so check that the commands don't run any of it. Consent does not cover other code the commands reach,
-such as `package.json` scripts or build files; list those under `scripts`. Take a consent back in
-the window or under Settings → Custom commands.
+more in the snapshot itself. For `make`, `npm`, `just`, `gradle` and similar tools that includes the
+build file at the root or in a folder the command names (`Makefile`, `package.json` and so on). A
+data file that a command only names (such as `api.proto`) and the outputs are not covered, as they
+change all the time; the window lists the files and folders named but not covered, so check that the
+commands don't run any of it. Consent does not cover other code the commands reach, such as
+packages or what a build file includes; list the repository's own under `scripts`. Take a consent
+back in the window or under Settings → Custom commands; that also stops a run.
 
 **Result.** The generators run in order in one disposable snapshot of the index, under the limits
 of [Test staged changes](#test-staged-changes). Your index and files are not touched. Each
@@ -136,7 +138,9 @@ them again:
   is missing deeper inside a script or `make` shows as a failure.
 
 Tick the files you want and stage them. This changes the index only (your working files stay as
-they are), is refused when something was staged since the run, and can be undone with Ctrl+Z.
+they are), is refused when something was staged since the run, and can be undone with Ctrl+Z. All of them are
+staged or none is. Staging ends the result: run again to stage more. On Windows and macOS a
+generated name that differs from the staged one only in upper and lower case isn't noticed.
 
 ## Templates, trailers and issue links
 

@@ -557,9 +557,9 @@
   },
   "173-staged-generators-api": {
     "changes": [
-      "budget/git/exported=1024"
+      "budget/git/exported=1025"
     ],
-    "reason": "Issue #173 item 11 runs a repository's generators in the staged snapshot of git::testlane::staged. Its window is in the bisect domain (repo::test_lane::generators), so what it shows and calls crosses the boundary: the definitions and their file name, the run and its report types, the diff and freshness reads, and the consent record that the settings keep. The snapshot, index parsing, digest and comparison stay private to git::testlane::staged.",
+    "reason": "Issue #173 item 11 runs a repository's generators in the staged snapshot of git::testlane::staged. Its window is in the bisect domain (repo::test_lane::generators), so what it shows and calls crosses the boundary: the definitions and their file name, the run and its report types, the diff and freshness reads, the tree to stage, and the consent record that the settings keep. The snapshot, index parsing, digest and comparison stay private to git::testlane::staged.",
     "owner": "@JKamsker",
     "remediation": "Move the staged test lane and its generators behind one narrower facade when git::testlane is split from its views, then ratchet the budget."
   },

@@ -300,6 +300,10 @@ fn definitions_that_mislead_or_leave_the_repository_are_refused() {
         with("g", "make \u{202e}neg", "a"),
         with("g", "make\u{200b}", "a"),
         with("g", "make\r", "a"),
+        with("g", "make\u{3164}gen", "a"),
+        with("g", "make\u{a0}gen", "a"),
+        with("g\n1.0", "make", "a"),
+        with("g", &"m".repeat(13_000), "a"),
         with("g", "make", "/etc"),
         with("g", "make", "a/../../b"),
         with("g", "make", "."),
@@ -311,6 +315,10 @@ fn definitions_that_mislead_or_leave_the_repository_are_refused() {
         r#"{"generators":[{"name":"g","command":"make","outputs":["a"]},
             {"name":"h","command":"make","outputs":["a/b"]}]}"#
             .to_owned(),
+        serde_json::json!({"generators": [{"name": "g", "command": "make", "outputs": ["a"],
+            "scripts": vec!["b"; 500]}]})
+        .to_string(),
+        r#"{"generators":[]}"#.to_owned(),
         "[]".to_owned(),
     ] {
         assert!(parse(&text).is_err(), "{text}");

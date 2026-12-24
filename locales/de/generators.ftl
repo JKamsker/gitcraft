@@ -8,9 +8,10 @@ generators-intro = Generatoren laufen in einem Wegwerf-Snapshot der vorgemerkten
 generators-none = Es sind keine Generatoren vorgemerkt. Beschreibe sie in { $file } und merke die Datei vor, zum Beispiel:
 generators-read-again = Erneut lesen
 generators-ask = Diese Befehle stammen aus { $file }, wie die Datei vorgemerkt ist. Wer sie geschrieben hat, bestimmt, was sie tun. Erlaube sie nur, wenn du ihnen vertraust: Sie laufen unter deinem Konto und können auf alles zugreifen, was du erreichst.
-generators-ask-limits = Deine Zustimmung wird in deinen Einstellungen gespeichert und gilt genau für diesen Text und die abgedeckten Dateien. Ändert sich etwas davon, wirst du erneut gefragt. Anderer Code, den die Befehle ausführen, etwa Pakete oder Build-Dateien, ist nicht abgedeckt.
-generators-covered = Ebenfalls abgedeckt: { $files }
-generators-open-files = Nicht abgedeckt, obwohl die Befehle sie nennen: { $files }. Sie können sich ändern, ohne dass du erneut gefragt wirst. Prüfe daher, dass die Befehle nichts davon ausführen.
+generators-ask-limits = Deine Zustimmung wird in deinen Einstellungen gespeichert und gilt genau für diesen Text und die abgedeckten Dateien. Ändert sich etwas davon, wirst du erneut gefragt. Anderer Code, den die Befehle ausführen, etwa Pakete oder was eine Build-Datei einbindet, ist nicht abgedeckt.
+generators-covered = Ebenfalls abgedeckt:
+generators-more = und { $count } weitere
+generators-open-files = Nicht abgedeckt, obwohl die Befehle sie nennen. Sie können sich ändern, ohne dass du erneut gefragt wirst. Prüfe daher, dass die Befehle nichts davon ausführen:
 generators-allow = Erlauben und ausführen
 generators-refuse = Nicht erlauben
 generators-allowed = { $count ->
@@ -24,7 +25,8 @@ generators-outputs = Schreibt: { $paths }
 generators-run = Generatoren ausführen
 generators-running = Generatoren laufen im vorgemerkten Snapshot…
 generators-stop = Abbrechen
-generators-stale-result = Die vorgemerkten Dateien oder die Umgebung haben sich seit diesem Lauf geändert. Führe die Generatoren erneut aus.
+generators-cancelled = Abgebrochen. Es wurde nichts verglichen.
+generators-stale-result = Die vorgemerkten Dateien oder die Umgebung haben sich seit diesem Lauf geändert, etwa weil du generierte Dateien vorgemerkt hast. Führe die Generatoren erneut aus, um weitere vorzumerken.
 generators-up-to-date = Aktuell
 generators-stale = { $count ->
         [one] Veraltet: { $count } Datei weicht vom vorgemerkten Stand ab
@@ -42,24 +44,32 @@ generators-no-output = Unter { $paths } wurde nichts oder nur Ignoriertes geschr
 generators-output = Ausgabe (letzte 200 Zeilen)
 generators-diff = Diff, vorgemerkt → generiert
 generators-diff-large = Die Datei ist zu groß, um ihren Diff anzuzeigen.
+generators-files = { $count ->
+        [one] { $count } Datei
+       *[other] { $count } Dateien
+    }
 generators-stage = { $count ->
         [one] { $count } ausgewählte Datei vormerken
        *[other] { $count } ausgewählte Dateien vormerken
     }
 generators-stage-tip = Übernimmt die generierten Inhalte in den Index. Die Dateien in deinem Arbeitsverzeichnis bleiben unverändert.
+generators-pick-all = Alle auswählen
+generators-pick-none = Keine auswählen
 generators-operation-stage = { $count ->
         [one] { $count } generierte Datei
        *[other] { $count } generierte Dateien
     } in den Index übernehmen
 generators-not-allowed = Die vorgemerkten Generatoren sind nicht die, die du erlaubt hast. Es wurde nichts ausgeführt.
-generators-not-a-file = .gitcraft/generators.json muss eine gewöhnliche Datei sein.
+generators-not-a-file = .gitcraft/generators.json muss eine reguläre Datei sein.
 generators-unreadable = .gitcraft/generators.json kann nicht gelesen werden: { $error }
-generators-too-many = .gitcraft/generators.json enthält mehr als 50 Generatoren.
+generators-empty = .gitcraft/generators.json enthält keine Generatoren.
+generators-too-many = .gitcraft/generators.json enthält mehr als 50 Generatoren oder mehr als 500 Ausgaben und Skripte.
 generators-invalid = .gitcraft/generators.json, „{ $name }“: { $problem }
-generators-incomplete = Name, Befehl und mindestens eine Ausgabe sind erforderlich{ $what }
-generators-hidden = enthält unsichtbare oder die Textrichtung ändernde Zeichen: { $what }
+generators-incomplete = Name, Befehl und mindestens eine Ausgabe sind erforderlich, bei „tool“ auch „check“ und „version“{ $what }
+generators-too-long = der Befehl oder die Ausgaben sind länger als 12 KiB{ $what }
+generators-hidden = enthält Zeichen, die unsichtbar sind, ungewöhnliche Leerzeichen oder solche, die die Reihenfolge des Textes ändern: { $what }
 generators-path = „{ $what }“ ist kein Pfad innerhalb des Repositorys (mit „/“ und relativ zum Hauptordner angeben)
-generators-overlap = die Ausgaben überschneiden sich mit „{ $what }“ eines anderen Eintrags
+generators-overlap = die Ausgaben überschneiden sich mit „{ $what }“, das bereits als Ausgabe angegeben ist
 generators-below-file = die Ausgaben liegen in „{ $what }“, das als Datei vorgemerkt ist
 generators-script-missing = das Skript „{ $what }“ ist nicht vorgemerkt
 generators-nested = Ein Generator hat { $path } zu einem eigenen Git-Repository gemacht, das nicht verglichen werden kann.
