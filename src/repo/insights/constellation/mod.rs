@@ -83,6 +83,8 @@ pub(crate) enum Act {
     Deselect,
     Measure(String),
     Preview(String),
+    /// Clean up or hibernate the worktree at this path, in the window made for it.
+    Storage(String),
     StopResources,
 }
 
@@ -245,6 +247,10 @@ impl RepoTab {
             self.constellation_resources(ctx, path.clone(), true);
             return;
         }
+        if let Act::Storage(path) = act {
+            self.ask_worktree_storage(path.into());
+            return;
+        }
         let Some(view) = self.insights.as_mut() else {
             return;
         };
@@ -275,7 +281,7 @@ impl RepoTab {
                     state.other = Some(node);
                 }
             }
-            Act::Measure(_) | Act::Preview(_) => {}
+            Act::Measure(_) | Act::Preview(_) | Act::Storage(_) => {}
             Act::StopResources => state.stop_resources(),
             Act::Deselect => {
                 state.selected = None;

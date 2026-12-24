@@ -5,8 +5,10 @@
 //! here. Local repositories only: nothing runs on another machine.
 
 pub(crate) mod archive;
+pub(crate) mod build_output;
 mod execute;
 mod files;
+pub(crate) mod hibernation;
 mod inspect;
 mod recovery;
 
@@ -24,6 +26,9 @@ pub(crate) enum Proof {
     PatchEquivalent,
     /// A pull request into the base proposed it at its tip or later, and was merged.
     PullRequest(u64),
+    /// Not merged as far as this says: the worktree is only put away ([`hibernation`]) and its
+    /// branch, checked to be at the tip, keeps the commits.
+    BranchKept,
 }
 
 /// Why a worktree is offered: its branch was found merged, at `tip`, into `base_ref`.
@@ -121,6 +126,16 @@ pub(crate) enum Blocker {
     Unpublished(usize),
     /// On another machine: not supported.
     Remote,
+    /// No `target` folder Cargo made, or nothing in it that is recognized as its output.
+    NoBuildOutput,
+    /// Git tracks (or would add) files in the build folder.
+    BuildNotIgnored(usize),
+    /// Cargo holds the build folder's lock, or it can't be taken.
+    Building,
+    /// There is more in it than is looked at.
+    Unfinished,
+    /// No branch is checked out in it, only a commit.
+    Detached,
 }
 
 impl Blocker {
@@ -154,6 +169,15 @@ impl Blocker {
             Blocker::NotArchivable(n) => count("worktree-cleanup-blocker-not-archivable", *n),
             Blocker::Unpublished(n) => count("worktree-cleanup-blocker-unpublished", *n),
             Blocker::Remote => crate::i18n::text("worktree-cleanup-blocker-remote").to_owned(),
+            Blocker::NoBuildOutput => {
+                crate::i18n::text("worktree-cleanup-blocker-no-build").to_owned()
+            }
+            Blocker::BuildNotIgnored(n) => count("worktree-cleanup-blocker-build-tracked", *n),
+            Blocker::Building => crate::i18n::text("worktree-cleanup-blocker-building").to_owned(),
+            Blocker::Unfinished => {
+                crate::i18n::text("worktree-cleanup-blocker-unfinished").to_owned()
+            }
+            Blocker::Detached => crate::i18n::text("worktree-cleanup-blocker-detached").to_owned(),
         }
     }
 }

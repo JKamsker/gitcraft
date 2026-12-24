@@ -69,6 +69,44 @@ impl Purge {
     }
 }
 
+/// A folder held open with its ancestry: entries of it are removed, never through a reparse
+/// point.
+pub(in crate::git::worktree_cleanup) struct Folder {
+    path: PathBuf,
+    _held: Vec<File>,
+}
+
+impl Folder {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        if !path.is_absolute() {
+            return Err("The folder must be absolute".into());
+        }
+        let mut held = Vec::new();
+        for ancestor in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+            held.push(open_dir(ancestor)?);
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            _held: held,
+        })
+    }
+
+    /// Removes the entry `name` and all it holds.
+    pub fn remove(&self, name: &std::ffi::OsStr) -> Result<(), String> {
+        let path = self.path.join(name);
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        super::boundary(0, 0, meta.file_attributes())?;
+        if !meta.is_dir() {
+            return std::fs::remove_file(&path).map_err(|e| e.to_string());
+        }
+        let held = open_dir(&path)?;
+        walk(&path, false, false, 0)?;
+        walk(&path, true, false, 0)?;
+        drop(held);
+        std::fs::remove_dir(&path).map_err(|e| e.to_string())
+    }
+}
+
 fn walk(path: &Path, delete: bool, top: bool, depth: usize) -> Result<(), String> {
     if depth > 256 {
         return Err("Purge nesting limit exceeded".into());

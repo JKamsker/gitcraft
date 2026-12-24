@@ -50,6 +50,7 @@ impl RepoTab {
         items.extend(self.insights_palette_items());
         items.push(self.deploy_markers_palette_item());
         items.extend(self.task_context_palette_item());
+        items.push(self.worktree_storage_palette_item());
         items.extend(crate::repo::owners::palette::items(&self.owners));
         items.extend(crate::repo::conflict::rerere::palette::items(&self.rerere));
         items.extend(self.decision_palette_items());

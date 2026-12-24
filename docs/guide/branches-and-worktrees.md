@@ -119,6 +119,23 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   coding agent_ optionally runs `claude -p` (or `codex exec`) here with the task and the paths,
   no file contents, for a second opinion.
 
+- Worktree storage (a linked worktree's menu → _Storage…_, _Worktree storage_ in the palette, or
+  _Clean up or hibernate…_ on a worktree in the constellation's resources) gives back the space of
+  worktrees you aren't working in, on this computer. Nothing is done before you look at what it
+  found and agree to it, and it is all checked again just before: if anything changed, nothing is
+  touched. The main worktree, the one shown, locked ones and those open in another tab or terminal
+  are left alone.
+  - _Delete build output_ removes what Cargo made in the worktree's `target` folder: only entries
+    named the way Cargo names them, only when git ignores the folder and Cargo marked it as its
+    own, and never while a build runs. Anything else in `target` stays and is counted. The next
+    build makes it again. Uncommitted changes don't matter to it.
+  - _Hibernate_ puts a clean worktree away whole, ignored files included, and keeps its branch.
+    One with uncommitted or untracked files, an operation in progress or no branch is refused.
+    Its _next step_, if you saved one, stays with it. _Restore_ brings it back to the same place;
+    when its branch moved, was deleted or is checked out elsewhere, it comes back detached at the
+    commit it had, and says so. Hibernating alone frees nothing: _Delete the kept folder…_ does,
+    for good, after which _Restore_ checks the commit out again without the ignored files.
+
 ## Submodules
 
 - Submodules (shown when the repository has any): each with its commit and whether it is

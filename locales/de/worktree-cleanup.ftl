@@ -28,6 +28,14 @@ worktree-cleanup-blocker-unpublished = { $count ->
        *[other] { $count } Commits sind weder in der Basis noch auf einem Remote
     }
 worktree-cleanup-blocker-remote = Arbeitsverzeichnisse auf einem anderen Rechner werden von hier nicht aufgeräumt
+worktree-cleanup-blocker-no-build = in seinem target-Ordner wurde keine Build-Ausgabe von Cargo erkannt
+worktree-cleanup-blocker-build-tracked = { $count ->
+        [one] Git verfolgt { $count } Datei in seinem target-Ordner oder würde sie hinzufügen
+       *[other] Git verfolgt { $count } Dateien in seinem target-Ordner oder würde sie hinzufügen
+    }
+worktree-cleanup-blocker-building = Cargo baut dort gerade, oder seine Sperre ist nicht zu bekommen
+worktree-cleanup-blocker-unfinished = er enthält mehr, als geprüft werden kann
+worktree-cleanup-blocker-detached = kein Branch ist darin ausgecheckt, nur ein Commit
 worktree-cleanup-archive-bad-key = Kein Archiv dieses Speichers
 worktree-cleanup-archive-quota = Mit dem Archiv kämen die Archive auf { $needed }, über die Grenze von { $quota }. Nichts wurde entfernt. Lösche alte Archive oder erhöhe die Grenze unter Einstellungen → Git.
 worktree-cleanup-archive-no-name = Kein freier Name für das Archiv gefunden
@@ -164,3 +172,5 @@ resources-remote = SSH/WSL: nur Git-Metadaten; Größen, Prozesszuordnung und Be
 resources-busy = Kapazität belegt; nach Ende laufender Messungen erneut versuchen.
 resources-protected-data = Blockiert: sonstige ignorierte oder unklassifizierte Dateien können Benutzerdaten enthalten.
 resources-detail-truncated = Unbekannte Pfade nach 32 Einträgen gekürzt; das gesamte Stammverzeichnis bleibt unsicher.
+resources-storage = Aufräumen oder in den Ruhezustand versetzen…
+resources-storage-tip = Öffnet den Arbeitsverzeichnis-Speicher für dieses Arbeitsverzeichnis: Build-Ausgabe löschen oder es weglegen und später zurückholen. Es wird dafür erneut geprüft.

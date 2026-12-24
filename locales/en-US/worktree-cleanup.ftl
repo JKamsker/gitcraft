@@ -28,6 +28,14 @@ worktree-cleanup-blocker-unpublished = { $count ->
        *[other] { $count } commits are neither in the base nor on a remote
     }
 worktree-cleanup-blocker-remote = worktrees on another machine are not cleaned up from here
+worktree-cleanup-blocker-no-build = no build output of Cargo is recognized in its target folder
+worktree-cleanup-blocker-build-tracked = { $count ->
+        [one] Git tracks or would add { $count } file in its target folder
+       *[other] Git tracks or would add { $count } files in its target folder
+    }
+worktree-cleanup-blocker-building = Cargo is building there, or its lock can't be taken
+worktree-cleanup-blocker-unfinished = it holds more than can be checked
+worktree-cleanup-blocker-detached = no branch is checked out in it, only a commit
 worktree-cleanup-archive-bad-key = Not an archive of this store
 worktree-cleanup-archive-quota = The archive would bring archive storage to { $needed }, over the limit of { $quota }. Nothing was removed. Delete old archives or raise the limit in Settings → Git.
 worktree-cleanup-archive-no-name = Could not find a free name for the archive
@@ -164,3 +172,5 @@ resources-remote = SSH/WSL: Git metadata only; sizing, process association and c
 resources-busy = Resource measurement capacity occupied; retry after running jobs exit.
 resources-protected-data = Blocked: other ignored or unclassified files may contain user data.
 resources-detail-truncated = Unknown path detail truncated after 32 entries; the entire root remains uncertain.
+resources-storage = Clean up or hibernate…
+resources-storage-tip = Opens Worktree storage on this worktree: delete its build output, or put it away and bring it back later. It looks at the worktree again by itself.

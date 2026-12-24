@@ -96,6 +96,8 @@ pub(crate) enum Action {
     Devcontainer(super::devcontainer::Act),
     /// Something asked of a branch's task context (its next step, commands and pins).
     TaskContext(super::worktree_tab::TaskAct),
+    /// Something asked of the _Worktree storage_ window (deleting build output, hibernating).
+    WorktreeStorage(super::worktree_tab::StorageAct),
     /// Something done in the reflog view (opening it on a reflog, or on the lost commits).
     Reflog(reflog::ReflogAct),
     CloseReflog,

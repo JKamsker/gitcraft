@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Target;
 use super::archive::{self, Store};
+pub(super) use purge::Folder;
 
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -24,7 +25,7 @@ pub(super) struct Capture {
     _operation: lock::Operation,
 }
 
-fn root(repo: &Path) -> Result<PathBuf, String> {
+pub(super) fn root(repo: &Path) -> Result<PathBuf, String> {
     let common = archive::repository(repo)?.common_dir;
     let common = PathBuf::from(common);
     let root = common.join("gitcraft/recovery");
@@ -38,12 +39,12 @@ fn root(repo: &Path) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn vacant(path: &Path) -> bool {
+pub(super) fn vacant(path: &Path) -> bool {
     path.symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
-fn plain_dir(path: &Path) -> bool {
+pub(super) fn plain_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 

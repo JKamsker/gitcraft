@@ -178,6 +178,8 @@ pub struct RepoTab {
     pub(in crate::repo) devcontainer: devcontainer::State,
     /// The task context window of a branch, and the next steps the worktree switcher shows.
     pub(in crate::repo) task_context: super::worktree_tab::TaskContext,
+    /// The window that deletes worktrees' build output, and hibernates and restores them.
+    pub(in crate::repo) worktree_storage: super::worktree_tab::Storage,
     /// The reflog (or the lost commits) shown above the graph.
     pub(in crate::repo) reflog: Option<reflog::ReflogView>,
     /// Two versions of a series of commits compared, the rewrites kept and the pull requests'

@@ -255,7 +255,7 @@
     "changes": [
       "budget/git/exported=1025"
     ],
-    "reason": "Combine #238\u2019s corrected re-export visibility measurement (1019) with the six independently declared #233 tracking API items (+6) during a plain dev merge. Existing declarations are preserved unchanged.",
+    "reason": "Combine #238’s corrected re-export visibility measurement (1019) with the six independently declared #233 tracking API items (+6) during a plain dev merge. Existing declarations are preserved unchanged.",
     "owner": "@JKamsker",
     "remediation": "Consolidate tracking operation dispatch and narrow existing Git re-exports before ratcheting the budget."
   },
@@ -263,7 +263,7 @@
     "changes": [
       "budget/doctor/exported=41"
     ],
-    "reason": "Combine #238\u2019s corrected re-export visibility measurement (40) with the independently declared #233 picker Form (+1) during a plain dev merge. Existing declarations are preserved unchanged.",
+    "reason": "Combine #238’s corrected re-export visibility measurement (40) with the independently declared #233 picker Form (+1) during a plain dev merge. Existing declarations are preserved unchanged.",
     "owner": "@JKamsker",
     "remediation": "Keep picker state private and reduce the Form boundary when dialogs become feature-owned."
   },
@@ -524,7 +524,7 @@
       "budget/review/exported=116",
       "budget/rewrite/exported=123"
     ],
-    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 \u00a74). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
+    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 §4). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
@@ -554,5 +554,22 @@
     "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
+  },
+  "173-worktree-storage-backend-api": {
+    "changes": [
+      "budget/git/exported=1026"
+    ],
+    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1010 -> 1026.",
+    "owner": "@JKamsker",
+    "remediation": "Give worktree cleanup, archive, recovery, build output and hibernation one typed facade, then ratchet the budget."
+  },
+  "173-worktree-storage-state": {
+    "changes": [
+      "budget/worktrees/exported=74",
+      "budget/repo-core/symbols=644"
+    ],
+    "reason": "Issue #173 item 5's window adds the RepoTab field type worktree_tab::Storage and its typed action StorageAct, nested in the root Action like the task context's: two exports and two coordinator references. The sidebar, the palette and the constellation reach it through RepoTab methods; no domain edge or cross-feature RepoTab mutation is added.",
+    "owner": "@JKamsker",
+    "remediation": "Hold feature tab state and actions behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budgets."
   }
 }

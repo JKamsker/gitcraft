@@ -67,6 +67,34 @@ impl Purge {
     }
 }
 
+/// A folder held open: entries of it are removed through its descriptor, never through a link
+/// or across a mount.
+pub(in crate::git::worktree_cleanup) struct Folder(OwnedFd);
+
+impl Folder {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let held = open_root(path)?;
+        #[cfg(target_os = "linux")]
+        super::mounts::check(path)?;
+        Ok(Self(held))
+    }
+
+    /// Removes the entry `name` and all it holds; a link itself, never what it points to.
+    pub fn remove(&self, name: &std::ffi::OsStr) -> Result<(), String> {
+        let stat =
+            fs::statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| e.to_string())?;
+        let flags = if FileType::from_raw_mode(stat.st_mode) == FileType::Directory {
+            let opened = child(&self.0, name)?;
+            walk(&opened, false, false, 0)?;
+            walk(&opened, true, false, 0)?;
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
+        fs::unlinkat(&self.0, name, flags).map_err(|e| e.to_string())
+    }
+}
+
 fn walk(fd: &OwnedFd, delete: bool, top: bool, depth: usize) -> Result<(), String> {
     if depth > 256 {
         return Err("Purge nesting limit exceeded".into());

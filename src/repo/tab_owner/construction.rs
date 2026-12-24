@@ -142,6 +142,7 @@ impl RepoTab {
             email: Default::default(),
             devcontainer: Default::default(),
             task_context: Default::default(),
+            worktree_storage: Default::default(),
             reflog: None,
             versions: Default::default(),
             doctor: None,
