@@ -7,6 +7,7 @@ use super::binding::Binding;
 use super::{Answer, Badge, RepoTab};
 use crate::analysis::Target;
 use crate::analysis::gate::{ServerGate, Stale, Unavailable, Verdict};
+use crate::repo::Action;
 use crate::theme::Tokens;
 
 fn t(id: &'static str) -> &'static str {
@@ -93,7 +94,7 @@ fn when(raw: &str) -> String {
 
 impl RepoTab {
     /// The chip after the branch in the toolbar; hidden without any Sonar configuration.
-    pub(in crate::repo) fn quality_gate_chip(&mut self, ui: &mut Ui) {
+    pub(in crate::repo) fn quality_gate_chip(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
         self.poll_quality_gate(ui.ctx(), false);
         let Some(badge) = self.quality_gate_badge(ui.ctx()) else {
             return;
@@ -113,7 +114,7 @@ impl RepoTab {
             .width(420.0)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                refresh = self.gate_details(ui, &badge);
+                refresh = self.gate_details(ui, &badge, acts);
                 ui.separator();
                 self.binding_editor(ui);
             });
@@ -123,7 +124,7 @@ impl RepoTab {
     }
 
     /// Returns whether a refresh was asked for.
-    fn gate_details(&self, ui: &mut Ui, badge: &Badge) -> bool {
+    fn gate_details(&self, ui: &mut Ui, badge: &Badge, acts: &mut Vec<Action>) -> bool {
         ui.strong(word(badge));
         if let Some(text) = detail(badge) {
             ui.label(text);
@@ -153,7 +154,7 @@ impl RepoTab {
                 refresh = true;
             }
         });
-        self.new_code_details(ui, badge, answer.as_ref());
+        self.new_code_details(ui, badge, answer.as_ref(), acts);
         refresh
     }
 

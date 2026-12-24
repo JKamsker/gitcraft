@@ -26,8 +26,8 @@ fn fetched_ref_in_a_custom_destination_sets_its_actual_remote() -> Result<(), St
     assert_eq!(choice.remote, "origin");
     assert_eq!(choice.path, "origin/topic");
     assert_eq!(choice.source, "refs/heads/topic");
-    let plan = view.plan(Some(&choice.full))?;
-    run(&repo, &plan.ops)?;
+    let plan = view.requests(Some(&choice.full))?;
+    run(&repo, &plan.apply)?;
     assert_eq!(values(repo.path(), "main")?.remote, ["origin"]);
     assert_eq!(values(repo.path(), "main")?.merge, ["refs/heads/topic"]);
     run(&repo, &plan.undo)?;
@@ -55,7 +55,7 @@ fn overlapping_remote_mappings_have_no_selectable_owner_in_either_config_order()
                 .iter()
                 .any(|c| c.full.starts_with("refs/remotes/cache/"))
         );
-        assert!(view.plan(Some("refs/remotes/cache/topic")).is_err());
+        assert!(view.requests(Some("refs/remotes/cache/topic")).is_err());
         assert!(!view.has_tracking);
         repo.git(&[
             "config",
@@ -83,13 +83,13 @@ fn automatic_rebase_setup_never_changes_pull_behavior_during_tracking_edits() ->
             repo.git(&["config", "branch.main.rebase", value])?;
         }
         let before = local_values(repo.path(), "branch.main.rebase")?;
-        let plan = read(repo.path(), "main")?.plan(Some("refs/remotes/alice/topic"))?;
-        for ops in [&plan.ops, &plan.undo, &plan.redo] {
+        let plan = read(repo.path(), "main")?.requests(Some("refs/remotes/alice/topic"))?;
+        for ops in [&plan.apply, &plan.undo, &plan.redo] {
             run(&repo, ops)?;
             assert_eq!(local_values(repo.path(), "branch.main.rebase")?, before);
         }
-        let unset = read(repo.path(), "main")?.plan(None)?;
-        for ops in [&unset.ops, &unset.undo, &unset.redo] {
+        let unset = read(repo.path(), "main")?.requests(None)?;
+        for ops in [&unset.apply, &unset.undo, &unset.redo] {
             run(&repo, ops)?;
             assert_eq!(local_values(repo.path(), "branch.main.rebase")?, before);
         }
@@ -111,16 +111,16 @@ fn literal_head_branch_is_rejected_before_git_and_never_changes_current_branch()
     repo.git(&["config", "branch.HEAD.merge", "refs/heads/main"])?;
     let view = read(repo.path(), "HEAD")?;
     for target in [Some("refs/remotes/origin/topic"), None] {
-        let plan = view.plan(target)?;
+        let plan = view.requests(target)?;
         let before = config(repo.path())?;
         assert_eq!(
-            run(&repo, &plan.ops).err().as_deref(),
+            run(&repo, &plan.apply).err().as_deref(),
             Some(crate::i18n::text("tracking-reserved-head"))
         );
         assert_eq!(config(repo.path())?, before);
         // A nonexistent repository would fail check-ref-format: the guard runs first.
         assert_eq!(
-            execute(&repo.path().join("absent"), &plan.ops[0][1], None)
+            execute(&repo.path().join("absent"), &plan.apply, None)
                 .err()
                 .as_deref(),
             Some(crate::i18n::text("tracking-reserved-head"))

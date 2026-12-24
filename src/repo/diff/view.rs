@@ -12,7 +12,7 @@ use super::notebook::notebook_bar;
 use super::remerge;
 use super::rows::Rows;
 use super::structural;
-use super::{DiffData, Kind, Pick, old_name, picked_in_file, unstage_args};
+use super::{DiffData, Kind, Pick, old_name, picked_in_file, whole_file_steps};
 use super::{rendered, rich};
 use crate::forge::links::Target;
 use crate::git::{Area, StatusFile};
@@ -24,7 +24,7 @@ use crate::repo::popout::{self, Panel};
 use crate::repo::pr_review::{self, PrDraft};
 use crate::repo::pr_view::{self, PrView};
 use crate::repo::{
-    Action, DiffKey, DiffView, Refresh, RepoTab, file_text, folding, ops, short, widgets,
+    Action, DiffKey, DiffView, Refresh, RepoTab, file_text, folding, short, widgets,
 };
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
@@ -55,6 +55,7 @@ impl RepoTab {
                 view.restore = None;
             }
             view.coverage.sync(settings.diff_coverage);
+            view.findings.sync(settings.diff_findings);
             // The choice for its file type changed elsewhere (another tab, the settings).
             let algorithm = super::algorithm_for(&settings, view.key.path());
             if view.algorithm != algorithm {
@@ -179,6 +180,8 @@ impl RepoTab {
         }
         super::coverage::request(view, settings.diff_coverage, acts);
         super::coverage::banner(ui, &view.coverage, settings.diff_coverage);
+        super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
+        super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
         if let Some(open) = &view.moved {
             super::moved_view::panel(ui, &t, data, open, acts);
         }
@@ -204,6 +207,7 @@ impl RepoTab {
             .with_find(&self.find, reveal);
         rows.links = links.as_ref();
         rows.coverage = settings.diff_coverage.then_some(&view.coverage);
+        rows.findings = settings.diff_findings.then_some(&view.findings);
         let sel = rows.show(ui, &path, acts);
         let text_started = rows.text_started;
         let (clicked, offset, jumped, seen) = (rows.clicked, rows.offset, rows.jumped, rows.seen);

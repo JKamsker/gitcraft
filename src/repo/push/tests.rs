@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use super::check::{self, Checked, Question, Rejection, Shape, Target};
 use super::porcelain::{self, RefLine, Refusal};
-use super::{Attempt, Chain, force_push_ops, publish_args, pull_from, refused_target};
+use super::{
+    Attempt, Chain, force_push_ops, publish_ops, pull_from, refused_target, tracked_push_ops,
+};
 use crate::git;
 use crate::repo::operations::run_steps;
 use crate::repo::pull::PullMode;

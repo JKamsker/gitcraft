@@ -3,6 +3,7 @@
 
 use super::coverage::CoverageAct;
 use super::encrypted::JsonEncoding;
+use super::findings::FindingsAct;
 use super::rich::RichKind;
 use crate::repo::RepoTab;
 
@@ -39,6 +40,8 @@ pub(crate) enum DiffAct {
     SvgSource(bool),
     Wrap(bool),
     Coverage(CoverageAct),
+    /// SonarQube findings in the gutter.
+    Findings(FindingsAct),
     DecryptedEncoding(JsonEncoding),
     /// Scroll the diff to the next change (`1`) or the previous one (`-1`).
     Step(i32),
@@ -75,6 +78,7 @@ impl RepoTab {
             DiffAct::GoToLine { old, new } => self.diff_go_to_line(old, new),
             DiffAct::Wrap(on) => self.wrap_diff(on, ctx),
             DiffAct::Coverage(act) => self.diff_coverage(act, ctx),
+            DiffAct::Findings(act) => self.diff_findings(act, ctx),
             DiffAct::SvgSource(on) => {
                 if let Some(view) = &mut self.diff {
                     view.svg_source = on;
