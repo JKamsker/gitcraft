@@ -57,8 +57,8 @@ only after the user has read the file and trusted it:
 - Exit with `0` after writing an answer. With any other exit code the answer isn't read, and the
   end of the standard error output is shown as the reason. Standard error is otherwise ignored,
   so progress can go there.
-- At most 8 MiB of output are read, standard error included. An analyzer that writes more is
-  ended, or its answer refused once it is done.
+- An answer is taken only when the output, standard error included, is at most 8 MiB. An analyzer
+  that writes more is ended, or its answer refused once it is done.
 
 ## Request
 
