@@ -162,3 +162,44 @@ fn a_damaged_branch_does_not_keep_the_others_from_being_saved() -> Result<(), St
     f.tab.apply(Action::TaskContext(TaskAct::Close), &f.ctx);
     Ok(())
 }
+
+#[test]
+fn what_is_typed_while_a_context_is_taken_over_does_not_replace_it_unseen() -> Result<(), String> {
+    let mut f = Fixture::new("task write adopt")?;
+    f.elsewhere("b", "left over")?;
+    f.repo.git(&["branch", "-D", "b"])?;
+    f.open("a")?;
+    f.tab
+        .apply(Action::TaskContext(TaskAct::Adopt(refname("b"))), &f.ctx);
+    f.type_step("typed meanwhile")?;
+    settle(&mut f.tab, &f.ctx, super::tab_tests::read_in)?;
+    assert_eq!(f.window()?.1, "typed meanwhile");
+    f.act(TaskAct::Save)?;
+    let (_, _, said, failed) = f.window()?;
+    assert!(failed && said.contains("left over"), "{said}");
+    assert_eq!(f.step("a")?.as_deref(), Some("left over"));
+    Ok(())
+}
+
+#[test]
+fn a_refusal_shows_all_that_is_there_instead() -> Result<(), String> {
+    let mut f = Fixture::new("task write whole")?;
+    let task = store::Task {
+        commands: vec!["cargo test header".to_owned()],
+        ..Default::default()
+    };
+    let folder = store::folder(f.repo.path())?;
+    f.open("a")?;
+    f.type_step("typed")?;
+    store::save(&folder, &refname("a"), None, f.repo.path(), task, now())?;
+    f.act(TaskAct::Save)?;
+    assert!(f.window()?.2.contains("cargo test header"));
+    // With nothing typed, the fields show it.
+    f.open("a")?;
+    f.elsewhere("a", "later")?;
+    f.act(TaskAct::Delete)?;
+    assert_eq!((f.window()?.1, f.window()?.3), ("later", true));
+    f.act(TaskAct::Delete)?;
+    assert_eq!(f.step("a")?, None);
+    Ok(())
+}

@@ -34,7 +34,7 @@ struct Entry {
 pub(super) struct Followed {
     /// The full ref name the branch asked about has now.
     pub name: String,
-    /// Since when it is known to have it: what it was asked with, or when it was renamed.
+    /// Since when it is known to have it: what it was asked with, or right after it was renamed.
     pub since: i64,
     /// The contexts that were moved: from which ref name to which.
     pub moved: Vec<(String, String)>,
@@ -128,7 +128,8 @@ impl Logs<'_> {
         Ok(Logs { repo, entries })
     }
 
-    /// What the branch called `name` at the time `since` is called now, and since when; none
+    /// What the branch called `name` at the time `since` is called now, and since when: the
+    /// second after the rename, as another rename in that very second may precede it. None
     /// when it wasn't renamed, or the reflogs don't say for certain which branch it became.
     /// `there`: a branch of that name exists (perhaps a new one, made after the rename).
     fn name_now(&self, name: &str, since: i64, there: bool) -> Option<(String, i64)> {
@@ -136,7 +137,7 @@ impl Logs<'_> {
             .filter(|(_, entries)| was_called(entries, name, since, there))
             .filter(|(branch, _)| self.oldest(branch).is_some_and(|at| at <= since));
         let (to, entries) = found.next()?;
-        let renamed = entries.first()?.at;
+        let renamed = entries.first()?.at + 1;
         (found.next().is_none() && to != name).then(|| (to.clone(), renamed))
     }
 

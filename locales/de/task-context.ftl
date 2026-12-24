@@ -47,7 +47,7 @@ task-context-unreadable = { $count ->
         [one] { $count } gespeicherter Kontext dieses Repositorys ist nicht lesbar und blieb unverändert.
        *[other] { $count } gespeicherte Kontexte dieses Repositorys sind nicht lesbar und blieben unverändert.
     }
-task-context-changed = Nicht ausgeführt: { $branch } hat einen anderen Kontext als hier gezeigt, inzwischen gespeichert oder mit dem Branch umgezogen: „{ $step }“. Ein erneuter Versuch ersetzt oder entfernt ihn.
+task-context-changed = Nicht ausgeführt: { $branch } hat einen anderen Kontext als hier gezeigt, inzwischen gespeichert oder mit dem Branch umgezogen: „{ $text }“. Ein erneuter Versuch ersetzt oder entfernt ihn.
 task-context-changed-none = Nicht ausgeführt: Der Kontext von { $branch } wurde inzwischen entfernt. Erneutes Speichern behält, was hier eingegeben ist.
 task-context-changed-unreadable = Nicht ausgeführt: Der Kontext von { $branch } wurde inzwischen durch einen nicht lesbaren ersetzt. Ein erneuter Versuch ersetzt oder entfernt ihn.
 task-context-leftover-changed = Nichts wurde geändert: Den Branch gibt es wieder, oder sein Kontext ist nicht mehr der gezeigte.

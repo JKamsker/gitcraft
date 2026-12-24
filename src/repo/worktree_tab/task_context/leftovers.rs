@@ -115,8 +115,8 @@ fn row(ui: &mut Ui, window: &Window, saved: &Saved, acts: &mut Vec<Action>) {
     }
 }
 
-/// Everything a context holds, to see before it is removed.
-fn whole(saved: &Saved) -> String {
+/// Everything a context holds, to see before it is removed or replaced.
+pub(super) fn whole(saved: &Saved) -> String {
     let task = &saved.task;
     (std::iter::once(&task.next_step))
         .chain(&task.commands)

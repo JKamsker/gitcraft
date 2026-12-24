@@ -47,7 +47,7 @@ task-context-unreadable = { $count ->
         [one] { $count } saved context of this repository can't be read and was left as it is.
        *[other] { $count } saved contexts of this repository can't be read and were left as they are.
     }
-task-context-changed = Not done: { $branch } has another context than was shown here, saved meanwhile or moved along with the branch: “{ $step }”. Doing it again replaces or removes that one.
+task-context-changed = Not done: { $branch } has another context than was shown here, saved meanwhile or moved along with the branch: “{ $text }”. Doing it again replaces or removes that one.
 task-context-changed-none = Not done: the context of { $branch } was removed meanwhile. Saving again keeps what is typed here.
 task-context-changed-unreadable = Not done: the context of { $branch } was replaced meanwhile by one that can't be read. Doing it again replaces or removes that one.
 task-context-leftover-changed = Nothing was changed: that branch exists again, or its context isn't the one shown any more.

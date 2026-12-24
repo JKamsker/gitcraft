@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::follow::{self, Followed};
 use super::held::hold;
+use super::leftovers::whole;
 use super::store::{self, Saved};
 use super::{Draft, Stored, check, now, refname, same_save, short_name};
 use crate::repo::RepoTab;
@@ -19,6 +20,19 @@ struct Place<'a> {
     followed: &'a Followed,
     /// What is saved for the window's branch.
     stored: Option<Saved>,
+}
+
+/// What a write is about, and what it means for the window's draft.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The draft was saved.
+    Save,
+    /// The context and the draft go.
+    Remove,
+    /// Another branch's context came: the draft is filled in from it.
+    Adopt,
+    /// Another branch's context went: nothing to do with the draft.
+    Discard,
 }
 
 /// What came of a write.
@@ -37,7 +51,7 @@ impl RepoTab {
         };
         let task = window.draft.task();
         let here = self.path.clone();
-        self.write_task_context(ctx, "task-context-saved", false, true, move |place| {
+        self.write_task_context(ctx, "task-context-saved", Kind::Save, move |place| {
             let name = &place.followed.name;
             let tip = check::tip(place.repo, name);
             store::save(place.folder, name, tip, &here, task, now())
@@ -46,7 +60,7 @@ impl RepoTab {
 
     /// Removes the window's context, and what is typed with it.
     pub(super) fn delete_task_context(&mut self, ctx: &egui::Context) {
-        self.write_task_context(ctx, "task-context-removed", true, true, move |place| {
+        self.write_task_context(ctx, "task-context-removed", Kind::Remove, move |place| {
             store::delete(place.folder, &place.followed.name)?;
             Ok(None)
         });
@@ -58,7 +72,7 @@ impl RepoTab {
         let Some(saved) = window.filter(|w| w.adopts()).and_then(|w| w.leftover(from)) else {
             return;
         };
-        self.write_task_context(ctx, "task-context-adopted", false, true, move |place| {
+        self.write_task_context(ctx, "task-context-adopted", Kind::Adopt, move |place| {
             place.still_left_over(&saved)?;
             let occupied = || crate::i18n::text("task-context-adopt-occupied").to_owned();
             store::rename(place.folder, &saved, &place.followed.name, now())?
@@ -73,7 +87,7 @@ impl RepoTab {
         let Some(saved) = window.and_then(|w| w.leftover(from)) else {
             return;
         };
-        self.write_task_context(ctx, "task-context-removed", false, false, move |place| {
+        self.write_task_context(ctx, "task-context-removed", Kind::Discard, move |place| {
             place.still_left_over(&saved)?;
             store::delete(place.folder, &saved.refname)?;
             Ok(place.stored)
@@ -82,15 +96,13 @@ impl RepoTab {
 
     /// Runs `write` in the background unless something is under way, then says how it went
     /// (`done` when it did), reads the context again and lets the switcher's list be read
-    /// again. `write` answers with what is saved for the window's branch then. `clear`: what is
-    /// typed goes too. `own`: it is about the window's own context, and refused when that isn't
-    /// what the user was shown.
+    /// again. `write` answers with what is saved for the window's branch then. All but
+    /// [`Kind::Discard`] are refused when that isn't what the user was shown before.
     fn write_task_context(
         &mut self,
         ctx: &egui::Context,
         done: &'static str,
-        clear: bool,
-        own: bool,
+        kind: Kind,
         write: impl FnOnce(Place<'_>) -> Result<Option<Saved>, String> + Send + 'static,
     ) {
         self.task_context.requests += 1;
@@ -104,7 +116,7 @@ impl RepoTab {
         }
         window.pending = Some(request);
         let (name, since) = (refname(&window.branch), window.since);
-        let base = own.then(|| window.base.clone());
+        let base = (kind != Kind::Discard).then(|| window.base.clone());
         let typed = window.draft.clone();
         let work = move || run(&repo, &name, since, base.as_ref(), write);
         self.then(ctx, work, move |tab, result, ctx| {
@@ -120,16 +132,17 @@ impl RepoTab {
                 Ok(Outcome::Done(followed, saved)) => {
                     (window.branch, window.since) =
                         (short_name(&followed.name).to_owned(), followed.since);
-                    if clear && window.draft == typed {
-                        window.draft = Draft::default();
-                        window.base = Ok(saved);
-                    } else if own {
-                        if window.untouched() {
-                            window.draft = saved
-                                .as_ref()
-                                .map_or_else(Draft::default, |s| Draft::of(&s.task));
+                    match kind {
+                        Kind::Save => window.base = Ok(saved),
+                        Kind::Remove => {
+                            if window.draft == typed {
+                                window.draft = Draft::default();
+                            }
+                            window.base = Ok(saved);
                         }
-                        window.base = Ok(saved);
+                        // What was typed meanwhile stays, and a save of it is refused first.
+                        Kind::Adopt => window.take_in(&Ok(saved)),
+                        Kind::Discard => {}
                     }
                     (crate::i18n::text(done).to_owned(), false)
                 }
@@ -137,7 +150,8 @@ impl RepoTab {
                     (window.branch, window.since) =
                         (short_name(&followed.name).to_owned(), followed.since);
                     let text = changed_line(&window.branch, &stored);
-                    // Told now: doing it again replaces it.
+                    // Shown now, in the fields or the text: doing it again replaces it.
+                    window.take_in(&stored);
                     window.base = stored;
                     (text, true)
                 }
@@ -203,8 +217,7 @@ fn changed_line(branch: &str, stored: &Stored) -> String {
     let branch = ("branch", branch.to_owned().into());
     match stored {
         Ok(Some(saved)) => {
-            let step = saved.task.next_step.clone();
-            let args = [branch, ("step", step.into())];
+            let args = [branch, ("text", whole(saved).into())];
             crate::i18n::message("task-context-changed", &args)
         }
         Ok(None) => crate::i18n::message("task-context-changed-none", &[branch]),

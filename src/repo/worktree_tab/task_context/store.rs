@@ -58,7 +58,7 @@ pub(super) struct Saved {
     pub tip: Option<String>,
     /// When it was saved (seconds since the epoch).
     pub saved: i64,
-    /// When the branch got this name, if it was renamed since it was saved.
+    /// Since when the branch is known by this name, if it was renamed since it was saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renamed: Option<i64>,
     /// The worktree it was saved in.
@@ -254,7 +254,7 @@ fn read_any(folder: &Path, path: &Path) -> Option<Saved> {
     parse(&bytes, &head.refname).ok()
 }
 
-/// Makes `saved` the context of `to` instead, which got that name `at` then, otherwise as it
+/// Makes `saved` the context of `to` instead, which is known by that name since `at`, otherwise as it
 /// was saved. None, with nothing changed, when `to` has a context of its own (even one that
 /// can't be read). The contexts are to be held.
 pub(super) fn rename(

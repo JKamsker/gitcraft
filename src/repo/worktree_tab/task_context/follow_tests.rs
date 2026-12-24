@@ -50,20 +50,31 @@ impl Fixture {
     /// Makes `branch`, as if an hour ago.
     fn branch(&self, branch: &str) -> Result<(), String> {
         self.git(&["branch", branch])?;
-        self.age(branch)
+        self.age(branch, 3600)
     }
 
-    /// Dates what the reflog of `branch` holds an hour ago.
-    fn age(&self, branch: &str) -> Result<(), String> {
+    /// Dates what the reflog of `branch` holds `ago` seconds ago.
+    fn age(&self, branch: &str, ago: i64) -> Result<(), String> {
         let log = self.repo.path().join(".git/logs/refs/heads").join(branch);
         let text = std::fs::read_to_string(&log).map_err(|e| e.to_string())?;
         let mut aged = String::new();
         for line in text.lines() {
             let (who, rest) = line.split_once("> ").ok_or("no identity")?;
             let (_, rest) = rest.split_once(' ').ok_or("no time")?;
-            aged.push_str(&format!("{who}> {} {rest}\n", now() - 3600));
+            aged.push_str(&format!("{who}> {} {rest}\n", now() - ago));
         }
         std::fs::write(&log, aged).map_err(|e| e.to_string())
+    }
+
+    /// Dates the renames in the reflog of `branch` 30 seconds ago.
+    fn age_renames(&self, branch: &str) -> Result<(), String> {
+        let log = self.repo.path().join(".git/logs/refs/heads").join(branch);
+        let created = std::fs::read_to_string(&log).map_err(|e| e.to_string())?;
+        let created = created.lines().next().ok_or("no entry")?.to_owned();
+        self.age(branch, 30)?;
+        let aged = std::fs::read_to_string(&log).map_err(|e| e.to_string())?;
+        let rest: Vec<&str> = aged.lines().skip(1).collect();
+        std::fs::write(&log, format!("{created}\n{}\n", rest.join("\n"))).map_err(|e| e.to_string())
     }
 
     fn git(&self, args: &[&str]) -> Result<(), String> {
@@ -82,6 +93,7 @@ fn a_context_follows_its_branch_through_renames_and_back() -> Result<(), String>
     f.save("old", "inspect", 60)?;
     f.git(&["branch", "-m", "old", "mid"])?;
     f.git(&["branch", "-m", "mid", "topic/new"])?;
+    f.age_renames("topic/new")?;
     let followed = f.follow("old")?;
     assert_eq!(followed.name, refname("topic/new"));
     assert_eq!(followed.moved, [(refname("old"), refname("topic/new"))]);
@@ -215,14 +227,52 @@ fn a_context_settles_when_two_branches_swap_names() -> Result<(), String> {
     for (from, to) in [("a", "tmp"), ("b", "a"), ("tmp", "b")] {
         f.git(&["branch", "-m", from, to])?;
     }
+    // All in one second, a while ago.
+    f.age_renames("a")?;
+    f.age_renames("b")?;
     assert_eq!(f.follow("main")?.moved, [(refname("a"), refname("b"))]);
     assert_eq!(f.follow("main")?.moved, []);
     assert_eq!(f.step("b")?.as_deref(), Some("inspect"));
-    // It still follows the branch it is on now (once a second went by since the swap).
-    f.age("a")?;
+    // It still follows the branch it is on now.
     f.git(&["branch", "-m", "b", "c"])?;
     f.follow("main")?;
     assert_eq!(f.step("c")?.as_deref(), Some("inspect"));
+    // Nor does it go to the branch it swapped names with once its own is gone.
+    f.git(&["branch", "-m", "c", "b"])?;
+    f.git(&["branch", "-D", "b"])?;
+    f.follow("main")?;
+    assert_eq!(f.step("a")?, None);
+    Ok(())
+}
+
+#[test]
+fn a_branch_deleted_after_a_swap_does_not_leave_its_context_to_the_other() -> Result<(), String> {
+    let f = Fixture::new("task follow swap gone")?;
+    f.branch("a")?;
+    f.branch("b")?;
+    f.save("a", "inspect", 60)?;
+    for (from, to) in [("a", "tmp"), ("b", "a"), ("tmp", "b")] {
+        f.git(&["branch", "-m", from, to])?;
+    }
+    f.age_renames("a")?;
+    f.age_renames("b")?;
+    f.follow("main")?;
+    f.git(&["branch", "-D", "b"])?;
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved, []);
+    assert_eq!(names(&followed.leftovers), [refname("b")]);
+    Ok(())
+}
+
+#[test]
+fn a_reflog_that_does_not_reach_back_to_the_save_moves_nothing() -> Result<(), String> {
+    let f = Fixture::new("task follow expired")?;
+    f.branch("old")?;
+    f.save("old", "inspect", 7200)?;
+    f.git(&["branch", "-m", "old", "new"])?;
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved, []);
+    assert_eq!(names(&followed.leftovers), [refname("old")]);
     Ok(())
 }
 
@@ -285,7 +335,7 @@ fn of_two_contexts_of_one_branch_the_latest_goes_along() -> Result<(), String> {
     let f = Fixture::new("task follow latest")?;
     f.branch("a")?;
     f.git(&["branch", "-m", "a", "b"])?;
-    f.age("b")?;
+    f.age("b", 3600)?;
     f.save("b", "latest", 30)?;
     // Left under the first name by a version that didn't follow renames.
     f.save("a", "stale", 3600)?;
