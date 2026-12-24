@@ -33,9 +33,16 @@ fn read_in(tab: &RepoTab) -> bool {
     (tab.task_context.window.as_ref()).is_some_and(|w| w.read.is_some() && w.pending.is_none())
 }
 
-fn act(tab: &mut RepoTab, act: TaskAct, ctx: &egui::Context) -> Result<(), String> {
+pub(super) fn act(tab: &mut RepoTab, act: TaskAct, ctx: &egui::Context) -> Result<(), String> {
     tab.apply(Action::TaskContext(act), ctx);
     settle(tab, ctx, read_in)
+}
+
+/// A tab on `repo`, read.
+pub(super) fn opened(repo: &TestRepo, ctx: &egui::Context) -> Result<RepoTab, String> {
+    let mut tab = RepoTab::new(repo.path().to_path_buf(), ctx);
+    settle(&mut tab, ctx, |t| !t.opening())?;
+    Ok(tab)
 }
 
 #[test]
@@ -155,6 +162,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
                 branch,
                 tip: None,
                 pins: Vec::new(),
+                ranges: Vec::new(),
             }),
         };
         status(&Ok(read), 1_060)

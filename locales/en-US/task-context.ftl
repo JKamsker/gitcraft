@@ -33,6 +33,21 @@ task-context-pin-remove = Unpin
 task-context-pin-uncommitted = not committed yet
 task-context-pin-renamed = renamed to { $to } since this was saved
 task-context-pin-missing = no longer at the branch's tip
+task-context-run = Run in terminal
+task-context-run-tip = Runs them in a terminal tab here, one after the other, until one fails
+task-context-ranges = Pinned commit ranges
+task-context-range-hint = Two branches, tags or commits, e.g. main..topic
+task-context-range-compare = Compare
+task-context-range-commits = { $count ->
+        [one] { $count } commit
+       *[other] { $count } commits
+    }
+task-context-range-left = { $count ->
+        [one] { $count } commit, no longer in the branch's history
+       *[other] { $count } commits, no longer in the branch's history
+    }
+task-context-range-missing = its commits are no longer in this repository
+task-context-range-unknown = Not saved: { $range } isn't between two commits of this repository.
 task-context-save = Save
 task-context-open-issue = Open link
 task-context-check-again = Check again

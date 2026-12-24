@@ -15,6 +15,7 @@ fn task(pins: &[&str]) -> Task {
         commands: vec!["cargo test parser::header".to_owned()],
         pins: pins.iter().map(|p| (*p).to_owned()).collect(),
         issue: "https://example.com/issues/12".to_owned(),
+        ..Task::default()
     }
 }
 
@@ -236,6 +237,7 @@ fn pins_and_commands_are_tidied_when_saved() {
         commands: "cargo test a\n\n  cargo test b  \n".to_owned(),
         pins: vec!["src/a.rs".into(), "./src/a.rs".into(), "..".into()],
         issue: " https://example.com/1 ".to_owned(),
+        ..Draft::default()
     };
     let task = draft.task();
     assert_eq!(task.next_step, "look at ReadHeader");

@@ -1,5 +1,5 @@
 //! A branch's task context (#173 item 12): the next step, the commands that reproduce or test
-//! the problem, pinned paths and a link to the issue, kept per branch for every worktree of the
+//! the problem, pinned paths and commit ranges and a link to the issue, kept per branch for every worktree of the
 //! repository (see `store`), so that coming back to a branch picks the investigation up where
 //! it was left. It is not part of Git's history. Opening it says whether the branch moved since
 //! it was saved and which pinned paths are no longer there (see `check`).
@@ -8,6 +8,10 @@ mod act;
 mod check;
 mod jobs;
 mod pins;
+mod ranges;
+#[cfg(test)]
+mod ranges_tests;
+mod run;
 mod store;
 #[cfg(test)]
 mod tab_tests;
@@ -60,6 +64,8 @@ struct Window {
     said: Option<(String, bool)>,
     /// A path being typed to pin.
     new_pin: String,
+    /// A commit range being typed to pin.
+    new_range: String,
     /// Why this repository has no task contexts (it is on another machine).
     unavailable: bool,
 }
@@ -71,6 +77,7 @@ struct Draft {
     /// One command per line.
     commands: String,
     pins: Vec<String>,
+    ranges: Vec<ranges::Range>,
     issue: String,
 }
 
@@ -80,6 +87,7 @@ impl Draft {
             next_step: task.next_step.clone(),
             commands: task.commands.join("\n"),
             pins: task.pins.clone(),
+            ranges: task.ranges.clone(),
             issue: task.issue.clone(),
         }
     }
@@ -101,6 +109,7 @@ impl Draft {
             next_step: self.next_step.trim().to_owned(),
             commands,
             pins,
+            ranges: ranges::tidy(&self.ranges),
             issue: self.issue.trim().to_owned(),
         }
     }

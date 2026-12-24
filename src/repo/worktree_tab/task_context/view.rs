@@ -1,5 +1,6 @@
 //! The task context's window: how the saved context stands (branch moved or gone, unreadable),
-//! the issue link, the next step, the commands, the pinned paths (see `pins`), and _Save_ /
+//! the issue link, the next step, the commands, the pinned paths and commit ranges (see `pins` and
+//! `ranges`), and _Save_ /
 //! _Remove_ / _Check again_.
 
 use egui::{RichText, Ui};
@@ -179,13 +180,16 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
         }
     }
     ui.add_space(8.0);
-    fields(ui, &mut window.draft);
+    fields(ui, &mut window.draft, here, acts);
     ui.add_space(6.0);
     let fresh = match &window.read {
         Some(Ok(read)) => read.fresh.clone(),
         _ => None,
     };
     super::pins::show(ui, window, fresh.as_ref(), here, acts, &say);
+    ui.add_space(6.0);
+    let ranges = fresh.map(|f| f.ranges).unwrap_or_default();
+    super::ranges::show(ui, window, &ranges, acts, &say);
     ui.add_space(10.0);
     buttons(ui, window, acts);
     if let Some((text, failed)) = &window.said {
@@ -193,7 +197,7 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     }
 }
 
-fn fields(ui: &mut Ui, draft: &mut Draft) {
+fn fields(ui: &mut Ui, draft: &mut Draft, here: bool, acts: &mut Vec<Action>) {
     ui.label(crate::i18n::text("task-context-next-step"));
     ui.add(
         egui::TextEdit::multiline(&mut draft.next_step)
@@ -213,6 +217,16 @@ fn fields(ui: &mut Ui, draft: &mut Draft) {
             .clicked()
         {
             ui.ctx().copy_text(draft.commands.trim().to_owned());
+        }
+        // Where the branch is checked out: elsewhere they would run on other files.
+        let run = egui::Button::new(crate::i18n::text("task-context-run"));
+        if here
+            && ui
+                .add_enabled(any, run)
+                .on_hover_text(crate::i18n::text("task-context-run-tip"))
+                .clicked()
+        {
+            acts.push(Action::TaskContext(TaskAct::Run));
         }
     });
     ui.add(

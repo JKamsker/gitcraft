@@ -1,0 +1,184 @@
+//! Pinned commit ranges and running the commands, on real repositories: a pin stays on the
+//! commits it was saved with, and the commands run only where the branch is checked out.
+
+use super::ranges::{self, Range, State};
+use super::store::{self, Task};
+use super::tab_tests::{act, opened};
+use super::{TaskAct, refname, run};
+use crate::git::stack::test_repo::TestRepo;
+use crate::repo::{Action, RepoTab};
+
+fn range(spec: &str) -> Result<Range, String> {
+    Range::typed(spec).ok_or_else(|| format!("{spec} not taken"))
+}
+
+/// The states read for the window's context.
+fn states(tab: &RepoTab) -> Vec<(String, State)> {
+    match tab
+        .task_context
+        .window
+        .as_ref()
+        .and_then(|w| w.read.as_ref())
+    {
+        Some(Ok(read)) => read.fresh.clone().map(|f| f.ranges).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn only_two_names_with_two_dots_are_a_range() {
+    for (typed, taken) in [
+        ("main..topic", true),
+        ("  v1.2..HEAD~3 ", true),
+        ("origin/main..feature/x.y", true),
+        ("main...topic", false),
+        ("main..", false),
+        ("..topic", false),
+        ("main", false),
+        ("--output=x..main", false),
+        ("main..--all", false),
+        ("a b..c", false),
+        ("a..b..c", false),
+        ("", false),
+    ] {
+        assert_eq!(Range::typed(typed).is_some(), taken, "{typed:?}");
+    }
+    let same = [Range::typed("a..b"), Range::typed("a..b")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(ranges::tidy(&same).len(), 1);
+}
+
+/// Saved through the window: the pin takes the commits its names meant then, keeps them when
+/// the branch is rewritten, and says so.
+#[test]
+fn a_pinned_range_stays_on_its_commits_when_the_branch_is_rewritten() -> Result<(), String> {
+    let repo = TestRepo::new("task ranges")?;
+    repo.branch("topic", "main")?;
+    repo.commit("a.txt", "a\n", "a")?;
+    let end = repo.commit("b.txt", "b\n", "b")?.trim().to_owned();
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.ranges = vec![range("main..topic")?];
+    act(&mut tab, TaskAct::Save, &ctx)?;
+
+    let kept = |tab: &RepoTab| -> Result<Vec<Range>, String> {
+        let window = tab.task_context.window.as_ref().ok_or("closed")?;
+        Ok(window.draft.ranges.clone())
+    };
+    let pinned = kept(&tab)?;
+    assert_eq!(pinned.len(), 1);
+    assert_eq!(pinned[0].from, repo.tip("main")?);
+    assert_eq!(pinned[0].to, repo.tip("topic")?);
+    let commits = |count, on_branch| {
+        [(
+            "main..topic".to_owned(),
+            State::Commits { count, on_branch },
+        )]
+    };
+    assert_eq!(states(&tab), commits(2, Some(true)));
+
+    // Rewritten: the pin still names the two commits, and says the branch left them.
+    repo.git(&["reset", "-q", "--hard", "main"])?;
+    repo.commit("c.txt", "c\n", "c")?;
+    act(&mut tab, TaskAct::Refresh, &ctx)?;
+    assert_eq!(states(&tab), commits(2, Some(false)));
+    // Saving again doesn't move it to what the names mean now.
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    assert_eq!(kept(&tab)?, pinned);
+    assert!(pinned[0].to != repo.tip("topic")?, "{end}");
+
+    // The branch gone: whether it still has them isn't known.
+    repo.checkout("main")?;
+    repo.git(&["branch", "-q", "-D", "topic"])?;
+    act(&mut tab, TaskAct::Refresh, &ctx)?;
+    assert_eq!(states(&tab), commits(2, None));
+    Ok(())
+}
+
+/// A name that is no commit here is refused by name, and what was saved before stays.
+#[test]
+fn a_range_of_unknown_names_is_not_saved() -> Result<(), String> {
+    let repo = TestRepo::new("task range unknown")?;
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.next_step = "kept".to_owned();
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.ranges = vec![range("main..nowhere")?];
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    let said = (tab.task_context.window.as_ref()).and_then(|w| w.said.clone());
+    let (text, failed) = said.ok_or("nothing said")?;
+    assert!(failed && text.contains("main..nowhere"), "{text}");
+    let folder = store::folder(repo.path())?;
+    let saved = store::load(&folder, &refname("main")).map_err(|p| format!("{p:?}"))?;
+    let task = saved.ok_or("gone")?.task;
+    assert_eq!(
+        (task.next_step.as_str(), task.ranges.len()),
+        ("kept", 0),
+        "the one saved before"
+    );
+    Ok(())
+}
+
+/// A file edited by hand can't pass an option to Git, and one without ranges reads as before.
+#[test]
+fn ends_that_are_no_hashes_are_not_given_to_git() -> Result<(), String> {
+    let repo = TestRepo::new("task range damaged")?;
+    let tip = repo.tip("main")?;
+    let odd = Range {
+        spec: "a..b".into(),
+        from: "--output=stolen".into(),
+        to: tip.clone(),
+    };
+    let gone = Range {
+        spec: "c..d".into(),
+        from: tip.clone(),
+        to: "0123456789".repeat(4),
+    };
+    let found = ranges::check(repo.path(), &[odd, gone], Some(&tip));
+    assert!(found.iter().all(|(_, s)| *s == State::Missing), "{found:?}");
+    let without = serde_json::to_string(&Task::default()).map_err(|e| e.to_string())?;
+    assert!(!without.contains("ranges"), "{without}");
+    Ok(())
+}
+
+#[test]
+fn commands_run_one_after_the_other_until_one_fails() {
+    assert_eq!(
+        run::script(" cargo test a \n\n cargo test b").as_deref(),
+        Some("set -e\ncargo test a\ncargo test b")
+    );
+    assert_eq!(run::script(" \n "), None);
+}
+
+/// Run opens one terminal tab, with the commands' branch as its name, and only where that
+/// branch is checked out.
+#[cfg(unix)]
+#[test]
+fn commands_run_in_a_terminal_only_where_the_branch_is_checked_out() -> Result<(), String> {
+    let repo = TestRepo::new("task run")?;
+    repo.git(&["branch", "other"])?;
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    let run = |tab: &mut RepoTab, branch: &str| -> Result<usize, String> {
+        act(tab, TaskAct::Open(Some(branch.to_owned())), &ctx)?;
+        let window = tab.task_context.window.as_mut().ok_or("not open")?;
+        window.draft.commands = "true\n".to_owned();
+        tab.apply(Action::TaskContext(TaskAct::Run), &ctx);
+        Ok(tab.terminals.len())
+    };
+    assert_eq!(run(&mut tab, "other")?, 0, "not checked out here");
+    let opened = run(&mut tab, "main")?;
+    let label = tab.terminals.shells().last().map(|t| t.shell.clone());
+    let error = tab.terminals.error().map(str::to_owned);
+    tab.terminals.clear();
+    assert_eq!((opened, error), (1, None));
+    assert_eq!(label.as_deref(), Some("main"));
+    Ok(())
+}

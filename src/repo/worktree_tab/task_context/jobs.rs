@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use super::{Draft, INDEX_FOR, Read, Window, check, now, refname, store};
+use super::{Draft, INDEX_FOR, Read, Window, check, now, ranges, refname, store};
 use crate::repo::RepoTab;
 
 impl RepoTab {
@@ -30,6 +30,7 @@ impl RepoTab {
             pending: None,
             said: None,
             new_pin: String::new(),
+            new_range: String::new(),
             unavailable,
         });
         if !unavailable {
@@ -81,6 +82,12 @@ impl RepoTab {
                     window.draft = saved
                         .as_ref()
                         .map_or_else(Draft::default, |s| Draft::of(&s.task));
+                } else if let Ok(Read {
+                    saved: Ok(Some(saved)),
+                    ..
+                }) = &read
+                {
+                    ranges::adopt(&mut window.draft.ranges, &saved.task.ranges);
                 }
                 window.read = Some(read);
             },
@@ -96,13 +103,14 @@ impl RepoTab {
             return;
         }
         let branch = window.branch.clone();
-        let task = window.draft.task();
+        let mut task = window.draft.task();
         let repo = self.path.clone();
         let here = self.path.clone();
         self.write_task_context(ctx, "task-context-saved", move || {
             let folder = store::folder(&repo)?;
             let name = refname(&branch);
             let tip = check::tip(&repo, &name);
+            ranges::resolve(&repo, &mut task.ranges)?;
             store::save(&folder, &name, tip, &here, task, now()).map(|_| ())
         });
     }

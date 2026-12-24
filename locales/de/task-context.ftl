@@ -33,6 +33,21 @@ task-context-pin-remove = Lösen
 task-context-pin-uncommitted = noch nicht committet
 task-context-pin-renamed = seit dem Speichern umbenannt in { $to }
 task-context-pin-missing = nicht mehr an der Spitze des Branches
+task-context-run = Im Terminal ausführen
+task-context-run-tip = Führt sie hier in einem Terminal-Tab nacheinander aus, bis einer fehlschlägt
+task-context-ranges = Angeheftete Commit-Bereiche
+task-context-range-hint = Zwei Branches, Tags oder Commits, z. B. main..topic
+task-context-range-compare = Vergleichen
+task-context-range-commits = { $count ->
+        [one] { $count } Commit
+       *[other] { $count } Commits
+    }
+task-context-range-left = { $count ->
+        [one] { $count } Commit, nicht mehr in der Historie des Branches
+       *[other] { $count } Commits, nicht mehr in der Historie des Branches
+    }
+task-context-range-missing = die Commits sind nicht mehr in diesem Repository
+task-context-range-unknown = Nicht gespeichert: { $range } liegt nicht zwischen zwei Commits dieses Repositorys.
 task-context-save = Speichern
 task-context-open-issue = Link öffnen
 task-context-check-again = Erneut prüfen
