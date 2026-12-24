@@ -40,7 +40,7 @@ pub(super) fn chosen(reports: &[GeneratorReport], picked: &BTreeSet<String>) -> 
     (reports.iter().flat_map(|report| &report.files))
         .filter(|file| {
             let replaced = |other: &&str| below(other, &file.path) || below(&file.path, other);
-            picked.contains(&file.path) || (file.change == 'D' && put.iter().any(|p| replaced(&p)))
+            picked.contains(&file.path) || (file.change == 'D' && put.iter().any(replaced))
         })
         .cloned()
         .collect()

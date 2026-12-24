@@ -26,6 +26,10 @@ pub(crate) struct GeneratedFile {
 pub(super) struct Outputs {
     root: PathBuf,
     staged: String,
+    /// The files of the staged tree.
+    files: Vec<Staged>,
+    /// The staged tree with everything taken so far.
+    pub tree: String,
     /// The snapshot's Git folder, found before any generator ran: one that removes the
     /// snapshot's `.git` must not have Git take another repository around it for its own.
     git_dir: String,
@@ -37,13 +41,21 @@ pub(super) struct Outputs {
 impl Outputs {
     pub fn new(root: &Path, staged: &str) -> Result<Self, String> {
         let git_dir = git::run(Some(root), &["rev-parse", "--absolute-git-dir"])?;
-        Ok(Self {
+        let mut outputs = Self {
             root: root.to_owned(),
             staged: staged.to_owned(),
+            files: Vec::new(),
+            tree: staged.to_owned(),
             git_dir: git_dir.trim().to_owned(),
             worktree: git::bundle_git_path(root)?,
             link: std::fs::read(root.join(".git")).map_err(|e| e.to_string())?,
-        })
+        };
+        let listed = outputs.list(&["ls-tree", "-r", "-z", staged], &[])?;
+        let files = listed.iter().map(|row| Staged::read(row));
+        outputs.files = files
+            .collect::<Option<_>>()
+            .ok_or_else(|| crate::i18n::text("staged-paths"))?;
+        Ok(outputs)
     }
 
     /// Puts the snapshot's `.git` file back if a generator removed or replaced it: without it
@@ -90,34 +102,65 @@ impl Outputs {
         }
     }
 
-    /// The staged tree with everything taken so far.
-    pub fn tree(&self) -> Result<String, String> {
-        Ok(self.git(&["write-tree"])?.trim().to_owned())
+    /// The staged files of `outputs`.
+    fn staged(&self, outputs: &[String]) -> Vec<&Staged> {
+        (self.files.iter())
+            .filter(|file| outputs.iter().any(|output| within(&file.path, output)))
+            .collect()
     }
 
-    /// Makes the staged `outputs` and their folders older than everything else, as the order
-    /// they were written in says nothing: a generator that goes by time would leave stale ones
-    /// as they are.
+    /// Before the generator of `outputs` runs: makes them and their folders older than all it
+    /// could make them from, as the order they were written in says nothing. One that goes by
+    /// time, as `make` does, would leave stale ones as they are.
     pub fn age(&self, outputs: &[String]) -> Result<(), String> {
-        let files = self.staged(outputs)?;
+        self.set_times(outputs, |_| Some(SystemTime::UNIX_EPOCH + LONG_AGO))
+    }
+
+    /// After it ran: what it left as it was is as new as what it wrote, for the generators that
+    /// go by its outputs.
+    pub fn renew(&self, outputs: &[String]) -> Result<(), String> {
+        let now = SystemTime::now();
+        self.set_times(outputs, |modified| {
+            // Filesystems round: nothing else is anywhere near that old.
+            (modified < SystemTime::UNIX_EPOCH + LONG_AGO * 2).then_some(now)
+        })
+    }
+
+    fn set_times(
+        &self,
+        outputs: &[String],
+        time: impl Fn(SystemTime) -> Option<SystemTime>,
+    ) -> Result<(), String> {
         let mut paths = BTreeSet::new();
-        for file in &files {
+        for file in self.staged(outputs) {
             paths.insert(file.path.as_str());
             let folders = file.path.match_indices('/').map(|(at, _)| &file.path[..at]);
             paths.extend(folders.filter(|f| outputs.iter().any(|output| within(f, output))));
         }
-        let long_ago = SystemTime::UNIX_EPOCH + LONG_AGO;
         for path in paths {
-            open_times(&self.root.join(path))
-                .and_then(|opened| opened.set_modified(long_ago))
-                .map_err(|e| format!("{path}: {e}"))?;
+            let file = self.root.join(path);
+            // Gone, or a link to somewhere else by now.
+            let Ok(meta) = std::fs::symlink_metadata(&file) else {
+                continue;
+            };
+            let modified = meta.modified().map_err(|e| format!("{path}: {e}"))?;
+            if let Some(time) = time(modified).filter(|_| !meta.is_symlink()) {
+                open_times(&file)
+                    .and_then(|opened| opened.set_modified(time))
+                    .map_err(|e| format!("{path}: {e}"))?;
+            }
         }
         Ok(())
     }
 
-    /// Puts the staged `outputs` back after a generator that failed, so that the next one
-    /// doesn't read what is left of them.
+    /// Puts the staged `outputs` back after a generator that wasn't compared, so that the next
+    /// one doesn't read what is left of them.
     pub fn restore(&self, outputs: &[String]) -> Result<(), String> {
+        self.git(&["read-tree", &self.tree])?;
+        let written = self.list(&["ls-files", "--others", "-z"], outputs)?;
+        if written.is_empty() && self.rewritten(&self.staged(outputs))?.is_empty() {
+            return Ok(());
+        }
         for output in outputs {
             let mut path = self.root.clone();
             for name in output.split('/') {
@@ -131,7 +174,9 @@ impl Outputs {
                 } else if meta.is_dir() {
                     continue;
                 } else {
+                    // Windows removes a link to a folder as a folder.
                     std::fs::remove_file(&path)
+                        .or_else(|e| std::fs::remove_dir(&path).map_err(|_| e))
                 };
                 removed.map_err(|e| format!("{output}: {e}"))?;
                 break;
@@ -139,23 +184,7 @@ impl Outputs {
         }
         preflight::rewrite(&self.root, &self.staged, |path| {
             outputs.iter().any(|output| within(path, output))
-        })?;
-        self.age(outputs)
-    }
-
-    fn staged(&self, outputs: &[String]) -> Result<Vec<Staged>, String> {
-        let listed = self.list(&["ls-files", "--stage", "-z"], outputs)?;
-        let rows = listed.iter().map(|row| {
-            let (entry, path) = row.split_once('\t')?;
-            let mut entry = entry.split(' ');
-            Some(Staged {
-                program: entry.next()? == "100755",
-                blob: entry.next()?.to_owned(),
-                path: path.to_owned(),
-            })
-        });
-        rows.collect::<Option<_>>()
-            .ok_or_else(|| crate::i18n::text("staged-paths").into())
+        })
     }
 
     fn list(&self, args: &[&str], outputs: &[String]) -> Result<Vec<String>, String> {
@@ -172,11 +201,12 @@ impl Outputs {
     }
 
     /// The staged files whose bytes or mode are no longer the staged ones.
-    fn rewritten(&self, staged: &[Staged]) -> Result<Vec<String>, String> {
-        let (files, mut changed): (Vec<&Staged>, Vec<&Staged>) = staged.iter().partition(|file| {
-            std::fs::symlink_metadata(self.root.join(&file.path))
-                .is_ok_and(|meta| meta.is_file() && file.program == program(&meta, file))
-        });
+    fn rewritten(&self, staged: &[&Staged]) -> Result<Vec<String>, String> {
+        let (files, mut changed): (Vec<&Staged>, Vec<&Staged>) =
+            staged.iter().copied().partition(|file| {
+                std::fs::symlink_metadata(self.root.join(&file.path))
+                    .is_ok_and(|meta| meta.is_file() && file.program == program(&meta, file))
+            });
         let paths: String = files
             .iter()
             .map(|file| format!("{}\n", file.path))
@@ -197,10 +227,12 @@ impl Outputs {
     /// Takes `outputs` in: the files that differ from the staged ones, or the outputs at which
     /// nothing is staged and nothing was written that could be.
     pub fn take(
-        &self,
+        &mut self,
         outputs: &[String],
     ) -> Result<Result<Vec<GeneratedFile>, Vec<String>>, String> {
-        let staged = self.staged(outputs)?;
+        // Whatever the generator, or a comparison that failed, did to the snapshot's index.
+        self.git(&["read-tree", &self.tree])?;
+        let staged = self.staged(outputs);
         let new = self.list(
             &["ls-files", "--others", "--exclude-standard", "-z"],
             outputs,
@@ -236,7 +268,7 @@ impl Outputs {
             ],
             Some(paths.as_bytes()),
         )?;
-        let tree = self.tree()?;
+        let tree = self.git(&["write-tree"])?.trim().to_owned();
         let mut compare = vec![
             "diff-tree",
             "-r",
@@ -248,15 +280,30 @@ impl Outputs {
             "--",
         ];
         compare.extend(outputs.iter().map(String::as_str));
-        parse(&self.git(&compare)?).map(Ok)
+        let changed = parse(&self.git(&compare)?)?;
+        self.tree = tree;
+        Ok(Ok(changed))
     }
 }
 
-/// A file of the snapshot's index.
+/// A file of the staged tree.
 struct Staged {
     program: bool,
     blob: String,
     path: String,
+}
+
+impl Staged {
+    /// `<mode> <type> <blob>\t<path>`.
+    fn read(row: &str) -> Option<Self> {
+        let (entry, path) = row.split_once('\t')?;
+        let mut entry = entry.split(' ');
+        Some(Self {
+            program: entry.next()? == "100755",
+            blob: entry.nth(1)?.to_owned(),
+            path: path.to_owned(),
+        })
+    }
 }
 
 /// Opens a file or folder to set its times.

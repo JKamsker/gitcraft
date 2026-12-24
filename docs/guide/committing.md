@@ -113,8 +113,8 @@ gitcraft's settings, not in the repository, for exactly the text shown plus the 
 the ones listed, and the files the commands run or name. When any of them is staged differently, for
 example after checking out someone's pull request, you are asked again. The run checks this once
 more in the snapshot itself. A data file that a command only names (such as `api.proto`) and the
-outputs are not covered, as they change all the time; the window lists the ones named, so check that
-the commands really only read or write them. Consent does not cover other code the commands reach,
+outputs are not covered, as they change all the time; the window lists the
+files and folders named but not covered, so check that the commands don't run any of it. Consent does not cover other code the commands reach,
 such as `package.json` scripts or build files; list those under `scripts`. Take a consent back in
 the window or under Settings → Custom commands.
 

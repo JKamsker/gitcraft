@@ -111,6 +111,84 @@ fn what_a_failed_generator_wrote_is_not_read_by_the_next() -> Result<(), String>
     Ok(())
 }
 
+/// `make client/api`, whose source another generator writes.
+#[test]
+fn an_output_is_older_than_the_outputs_it_is_made_from() -> Result<(), String> {
+    let repo = Repo::new("gen-chained")?;
+    let copies = "if [ client/api -ot spec/api ]; then cp spec/api client/api; fi";
+    let missing = "gitcraft-no-such-tool";
+    stage(&repo, &[("spec/api", "v2"), ("client/api", "v1")])?;
+    for (spec, outcome) in [
+        // It leaves what is up to date alone.
+        ("true", GeneratorOutcome::UpToDate),
+        (missing, GeneratorOutcome::MissingTool),
+        (
+            "echo x > spec/api; exit 2",
+            GeneratorOutcome::Failed(Some(2)),
+        ),
+    ] {
+        let staged = definitions(&[("spec", spec), ("client", copies)]);
+        stage(&repo, &[(GENERATORS_FILE, &staged)])?;
+        assert_eq!(
+            outcomes(&repo)?,
+            [outcome, GeneratorOutcome::Stale],
+            "{spec}"
+        );
+    }
+    let staged = definitions(&[("client", copies), ("spec", "true")]);
+    stage(&repo, &[(GENERATORS_FILE, &staged)])?;
+    assert_eq!(
+        outcomes(&repo)?,
+        [GeneratorOutcome::Stale, GeneratorOutcome::UpToDate]
+    );
+    Ok(())
+}
+
+/// Nothing a generator does to the snapshot's index counts, nor hides the others' results.
+#[test]
+fn a_generator_that_stages_is_judged_by_what_it_wrote() -> Result<(), String> {
+    let repo = Repo::new("gen-stages")?;
+    let staged = definitions(&[
+        ("a", "echo 2 > a/new; git add a; exit 4"),
+        ("b", "echo 2 > b/b; git add b; echo 1 > b/b"),
+        ("c", "echo 2 > c/new; git add c"),
+    ]);
+    stage(
+        &repo,
+        &[
+            (GENERATORS_FILE, &staged),
+            ("a/a", "1\n"),
+            ("b/b", "1\n"),
+            ("c/c", "1\n"),
+        ],
+    )?;
+    let checked = check(&repo)?;
+    let outcomes: Vec<_> = checked.reports.iter().map(|r| &r.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [
+            &GeneratorOutcome::Failed(Some(4)),
+            &GeneratorOutcome::UpToDate,
+            &GeneratorOutcome::Stale
+        ]
+    );
+    assert_eq!(files(&checked.reports[2]), [('A', "c/new")]);
+    let tree = repo.git(&[
+        "ls-tree",
+        "-r",
+        "--name-only",
+        &checked.generated,
+        "a",
+        "b",
+        "c",
+    ])?;
+    assert_eq!(
+        tree.lines().collect::<Vec<_>>(),
+        ["a/a", "b/b", "c/c", "c/new"]
+    );
+    Ok(())
+}
+
 /// Git runs commands at the top of the repository it finds, which would be the one around the
 /// snapshot.
 #[test]

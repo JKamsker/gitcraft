@@ -2,18 +2,21 @@
 
 use super::*;
 
-const FILES: [&str; 12] = [
+const FILES: [&str; 15] = [
     "api.yaml",
     "cmd/gen/main.go",
     "cmd/gen/names.tmpl",
     "cmd/gen/schema.json",
+    "codegen/__main__.py",
     "out/api.ts",
+    "out/gen/main.go",
     "out/run.sh",
     "tools/api.yaml",
     "tools/build",
     "tools/gen.go",
     "tools/gen.sh",
     "tools/gen.txt",
+    "tools/my gen.sh",
     "unrelated.sh",
 ];
 
@@ -46,9 +49,36 @@ fn what_a_command_runs_is_covered_however_it_is_named() -> Result<(), String> {
         ("out/run.sh", &["out/run.sh"]),
         (
             "sh tools/*.sh",
-            &["tools/build", "tools/gen.go", "tools/gen.sh"],
+            &[
+                "tools/build",
+                "tools/gen.go",
+                "tools/gen.sh",
+                "tools/my gen.sh",
+            ],
         ),
         ("go run ./cmd/gen", &folder),
+        ("cd cmd/gen && go run .", &folder),
+        // `gen` could be a script's name too.
+        (
+            "cd cmd && go run ./gen/",
+            &[
+                "cmd/gen/main.go",
+                "cmd/gen/names.tmpl",
+                "tools/gen.go",
+                "tools/gen.sh",
+            ],
+        ),
+        ("go run ./out/gen", &["out/gen/main.go"]),
+        ("python codegen", &["codegen/__main__.py"]),
+        ("python -m codegen", &["codegen/__main__.py"]),
+        ("python3 -m tools.gen", &["tools/gen.go", "tools/gen.sh"]),
+        ("node tools/gen", &["tools/gen.go", "tools/gen.sh"]),
+        ("node -r./tools/gen.go x", &["tools/gen.go"]),
+        ("node -rtools/gen.go x", &["tools/gen.go"]),
+        ("sh 'tools/my gen.sh'", &["tools/my gen.sh"]),
+        (r"sh tools/my\ gen.sh", &["tools/my gen.sh"]),
+        (r#"sh tools/g""en.sh"#, &["tools/gen.sh"]),
+        ("sh -c 'cd tools; sh gen.sh'", &["tools/gen.sh"]),
         ("make unrelated", &[]),
     ] {
         assert_eq!(named(&repo, command)?.0, covered, "{command}");
@@ -70,6 +100,29 @@ fn data_and_outputs_a_command_names_are_told_but_not_covered() -> Result<(), Str
     assert_eq!(digest(&repo)?, before);
     repo.git(&["update-index", "--chmod=+x", "api.yaml"])?;
     assert_eq!(named(&repo, command)?.0, ["api.yaml"]);
+    Ok(())
+}
+
+#[test]
+fn folders_a_command_names_are_told_too() -> Result<(), String> {
+    let repo = Repo::new("gen-folders")?;
+    stage(&repo, &FILES.map(|path| (path, "1")))?;
+    for (command, open) in [
+        ("x --plugin ./cmd/gen", &["cmd/gen/"][..]),
+        ("x -Icmd", &["cmd/"]),
+        (r#"for f in tools/*.sh; do sh "$f"; done"#, &["tools/"]),
+        ("cat tools/$NAME.sh", &["tools/"]),
+        ("cd codegen && npm run it", &["codegen/"]),
+        ("python3 .", &["./"]),
+        // Where it writes is shown anyway.
+        ("x out", &[]),
+    ] {
+        assert_eq!(
+            named(&repo, command)?,
+            (vec![], open.iter().map(|o| (*o).to_owned()).collect()),
+            "{command}"
+        );
+    }
     Ok(())
 }
 

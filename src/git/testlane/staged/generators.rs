@@ -94,31 +94,56 @@ fn in_snapshot(
     let definitions = definitions::read(root)?
         .filter(|d| d.digest == allowed)
         .ok_or_else(|| crate::i18n::text("generators-not-allowed").to_owned())?;
-    let outputs = Outputs::new(root, &key.tree)?;
-    for g in &definitions.generators {
-        outputs.age(&g.outputs)?;
-    }
+    let mut outputs = Outputs::new(root, &key.tree)?;
     let mut reports = Vec::new();
-    for g in &definitions.generators {
-        let report = report(root, g, &outputs, stop);
+    let mut left: Option<String> = None;
+    let mut generators = definitions.generators.iter().peekable();
+    while let Some(g) = generators.next() {
+        if let Some(problem) = &left {
+            reports.push(not_run(g, problem));
+            continue;
+        }
+        let report = report(root, g, &mut outputs, stop);
         outputs.relink();
         // What was not run says nothing, so a stopped check has no reports at all.
         if stop.stopped() {
             return Err(cancelled());
         }
-        if !report.outcome.compared() {
-            outputs.restore(&g.outputs)?;
+        if generators.peek().is_some() {
+            let restored = if report.outcome.compared() {
+                Ok(())
+            } else {
+                outputs.restore(&g.outputs)
+            };
+            let ready = restored.and_then(|()| outputs.renew(&g.outputs));
+            left = ready.err().map(|error| {
+                let of = [
+                    ("name", g.name.clone().into()),
+                    ("error", scrub(&error).into()),
+                ];
+                crate::i18n::message("generators-left-behind", &of)
+            });
         }
         reports.push(report);
     }
     Ok(GeneratorCheck {
-        generated: outputs.tree()?,
+        generated: outputs.tree,
         key,
         reports,
     })
 }
 
-fn report(root: &Path, g: &Generator, outputs: &Outputs, stop: &RunStop) -> GeneratorReport {
+fn not_run(g: &Generator, problem: &str) -> GeneratorReport {
+    GeneratorReport {
+        name: g.name.clone(),
+        outcome: GeneratorOutcome::Error(problem.to_owned()),
+        lines: Vec::new(),
+        elapsed: Duration::ZERO,
+        files: Vec::new(),
+    }
+}
+
+fn report(root: &Path, g: &Generator, outputs: &mut Outputs, stop: &RunStop) -> GeneratorReport {
     let started = Instant::now();
     let mut lines = Vec::new();
     let mut files = Vec::new();
@@ -168,6 +193,8 @@ fn generate(
             });
         }
     }
+    let aged = outputs.age(&g.outputs);
+    aged.map_err(|error| GeneratorOutcome::Error(scrub(&error)))?;
     run(root, &g.command, lines, stop).map(|_| ())
 }
 
