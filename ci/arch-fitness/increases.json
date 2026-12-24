@@ -355,6 +355,15 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-cherry-plan-patch-ledger": {
+    "changes": [
+      "budget/insights/exported=371",
+      "budget/repo-core/symbols=643"
+    ],
+    "reason": "Issue #173 items 14 and 16 add the cherry-pick planner and the patch ledger. insights (+30): its data lives in gitcraft::insights and its views in gitcraft::repo::insights, which share only the crate root, so what the views read (the plan with its clues and gaps, the rehearsal and its outcome, the ledger's entries, changes and report) must be pub; most of it is enums and structs drawn field by field. git is unchanged: blame_ranges is new, and dossier::quoted_path is private again, as blame gives names unquoted. repo-core (+1): the RepoTab field insight_drafts: insights::drafts::Drafts, which keeps what was written or ticked while the page is closed (opening a commit from it closes it), as review_purpose does. No new domain edge or RepoTab mutation pair: the graph's menu and the lifecycle call RepoTab methods, and dialogs open through open_dialog.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain a single module root for data and views, then narrow these to pub(in that root) and ratchet the budget; fold blame_ranges into blame_plain when its callers take several ranges."
+  },
   "173-file-metadata-backend-api": {
     "changes": [
       "budget/git/exported=1008"

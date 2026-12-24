@@ -231,25 +231,23 @@ impl RepoTab {
                     .style(crate::theme::menu_style)
                     .show(|ui| {
                         if !line.uncommitted()
-                            && let Ok(path) = git::investigations::dossier::quoted_path(&line.file)
                             && ui.button(crate::i18n::text("repo-core-2325")).clicked()
                         {
                             acts.push(Action::OpenLineDossier(Some(
                                 git::investigations::dossier::Seed {
                                     commit: line.hash.clone(),
-                                    path,
+                                    path: line.file.clone(),
                                     line: line.orig as usize,
                                 },
                             )));
                         }
                         if !line.uncommitted()
-                            && let Ok(path) = git::investigations::dossier::quoted_path(&line.file)
                             && ui.button(crate::i18n::text("repo-core-2326")).clicked()
                         {
                             acts.push(Action::OpenSymbolBiography(Some(
                                 git::investigations::dossier::Seed {
                                     commit: line.hash.clone(),
-                                    path,
+                                    path: line.file.clone(),
                                     line: line.orig as usize,
                                 },
                             )));
