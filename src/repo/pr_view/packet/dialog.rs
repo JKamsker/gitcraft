@@ -47,7 +47,6 @@ impl RepoTab {
             .default_width(520.0)
             .resizable([true, false])
             .collapsible(false)
-            .vscroll(true)
             .show(ctx, |ui| save = body(ui, view));
         if !open || !view.packet.open {
             view.packet.close();
