@@ -15,6 +15,7 @@ pub(super) use central_area::CentralPage;
 #[path = "core_seams/central_area_tests.rs"]
 mod central_area_tests;
 
+mod reveal;
 mod target;
 pub(super) use target::PendingGoto;
 

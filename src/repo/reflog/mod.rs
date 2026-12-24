@@ -214,8 +214,7 @@ impl RepoTab {
             .copied();
         match row {
             Some(row) => {
-                self.select(row, ctx);
-                self.scroll_to = Some(row);
+                self.reveal_row(row, ctx);
             }
             None => {
                 self.detail = None;
@@ -389,14 +388,13 @@ impl RepoTab {
         let Some(pick) = view.pick(i) else { return };
         view.selected = Some(i);
         self.take_central_area(CentralPage::ReflogEntry);
-        self.stash_view = None;
+        self.leave_stash();
         match self.index.get(&pick.hash).copied() {
             Some(row) => {
-                self.select(row, ctx);
-                self.scroll_to = Some(row);
+                self.reveal_row(row, ctx);
             }
             None => {
-                self.selected = None;
+                self.select_no_row();
                 self.close_diff();
                 if self.detail_hash.as_deref() != Some(pick.hash.as_str()) {
                     self.load_detail(pick.hash, ctx);

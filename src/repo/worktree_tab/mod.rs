@@ -245,7 +245,7 @@ impl RepoTab {
             self.watch(ctx);
         }
         self.reload(ctx);
-        self.scroll_to = self.selected;
+        self.scroll_to_row(self.selected);
     }
 
     /// The worktrees with work going on in the background, and what that work is.

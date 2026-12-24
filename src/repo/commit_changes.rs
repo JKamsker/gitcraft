@@ -36,8 +36,7 @@ impl RepoTab {
             return;
         }
         self.take_central_area(CentralPage::CommitChanges);
-        self.nav_jump = true;
-        self.pending_goto = None;
+        self.start_navigation_step();
         // Works outside a filtered/bounded graph, without loading the entire history.
         self.activity_commit(hash, ctx);
         reveal_details(ctx);

@@ -134,8 +134,7 @@ impl RepoTab {
         };
         if let Some(row) = row {
             self.resolver.reveal = None;
-            self.select(row, ctx);
-            self.scroll_to = Some(row);
+            self.reveal_row(row, ctx);
         }
     }
 

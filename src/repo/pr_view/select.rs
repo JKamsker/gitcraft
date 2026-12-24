@@ -33,9 +33,8 @@ impl RepoTab {
             return;
         };
         self.take_central_area(CentralPage::PrComparison);
-        self.nav_jump = true;
-        self.pending_goto = None;
-        self.focus_pr_head(&target);
+        self.start_navigation_step();
+        self.mark_commit(&target);
 
         // The remote's base is what the pull request goes into; a local main can have
         // unpublished commits. Pages below replace both endpoints with the forge's OIDs.
@@ -108,14 +107,6 @@ impl RepoTab {
         );
     }
 
-    fn focus_pr_head(&mut self, hash: &str) {
-        if let Some(row) = self.index.get(hash).copied() {
-            self.selected = Some(row);
-            self.scroll_to = Some(row);
-        }
-        self.stash_view = None;
-    }
-
     fn pr_selection_arrived(&mut self, request: u64, result: Result<Selection, String>) {
         self.pr_focus.resolved(request);
         let Some(compare) = self.compare.as_mut().filter(|c| c.request == request) else {
@@ -129,7 +120,7 @@ impl RepoTab {
                 compare.data = Some(Ok(selection.data));
                 self.pr_focus.set_head(Some(Arc::new(selection.head)));
                 self.rebuild_rows();
-                self.focus_pr_head(&hash);
+                self.mark_commit(&hash);
             }
             Err(why) => compare.data = Some(Err(why)),
         }
@@ -180,7 +171,7 @@ impl RepoTab {
             let selected = self.selected_hash();
             self.pr_focus.set_head(None);
             self.rebuild_rows();
-            self.selected = selected.and_then(|hash| self.index.get(&hash).copied());
+            self.follow_selected(selected.as_deref());
         }
     }
 }
