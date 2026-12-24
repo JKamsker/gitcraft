@@ -308,11 +308,11 @@ jobs:
   # succeed; only the conditional forge lane may be skipped. It runs after a failed, cancelled or
   # skipped dependency too, and fails on it. It also summarizes and classifies every recorded
   # test failure (ci/ci_summary.py).
-  # The one exception: when a pull request's run is cancelled, waiting for a runner here would
-  # hold the concurrency group, and with it the run of the newer push. So the job is skipped
-  # then. A skipped required check counts as passing, so whenever it can be skipped its name is
-  # not `CI result`: the required check stays missing, which blocks merging. (GitHub lists a
-  # job it never started with this expression itself as its name.)
+  # The one exception: when a pull request's run is cancelled before the needed jobs finished,
+  # waiting for a runner here would hold the concurrency group, and with it the run of the newer
+  # push. So the job is skipped then. A skipped required check counts as passing, so whenever it
+  # can be skipped its name is not `CI result`: this run then reports no required check at all.
+  # (GitHub lists a job it never started with this expression itself as its name.)
   ci-result:
     name: ${{ (github.event_name != 'pull_request' || needs.rust-file-size.result && !contains(needs.*.result, 'cancelled')) && 'CI result' || 'CI result (cancelled)' }}
     needs: [rust-file-size, lint, test, recovery-recording, windows-clippy, windows-tests, windows-test-result, package-version, package-smoke, changes, forges]

@@ -23,12 +23,16 @@ dependency, and fail on it: a required check that is *skipped* counts as passing
 cancelled job is reported as cancelled, not as a test failure, and never as green.
 `ci/require_results.py` implements this and `ci/test_ci_gates.py` tests it.
 
-There is one exception. When a pull request's run is cancelled, these two jobs are
-skipped, because a job that waits for a runner keeps the run of the newer push waiting
-too. They then never appear under their required names: GitHub lists a job it did not
-start with the unevaluated `name:` expression, which looks odd but is expected. The
-required `CI result` stays missing for that commit, which blocks merging as a failure
-would. A job that hits its time limit also counts as cancelled: on a pull request,
+There is one exception. When a pull request's run is cancelled before the jobs they need
+have finished, these two jobs do not start, because a job that waits for a runner keeps
+the run of the newer push waiting too. GitHub then lists them as cancelled, with the
+unevaluated `name:` expression as their name. That looks odd, but it is intended: the
+cancelled run reports no `CI result`, neither passed nor skipped, so the commit cannot
+be merged on the strength of it. If an earlier run of the same commit was green, that
+run's `CI result` still counts, as it does for any commit that was tested against an
+older `dev`. The merge queue or "require branches to be up to date" covers that.
+
+A job that hits its time limit also counts as cancelled. On a pull request,
 `CI result (cancelled)` then runs and fails. Push again or re-run the jobs to get
 `CI result`.
 
