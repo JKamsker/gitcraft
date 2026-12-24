@@ -221,6 +221,7 @@ impl RepoTab {
                         }
                     });
                     if let Some(row) = chosen {
+                        self.resolver_keep_selection();
                         self.select(row, ui.ctx());
                         self.scroll_to = Some(row);
                     }

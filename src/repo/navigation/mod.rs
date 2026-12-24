@@ -374,6 +374,7 @@ impl RepoTab {
     /// diff remains that place even when its selected commit arrives on a later page.
     pub(super) fn restore_commit_selection(&mut self, row: usize, ctx: &egui::Context) {
         self.keyboard_clear_cursor();
+        self.resolver_keep_selection();
         let shown = self.diff.take();
         self.select(row, ctx);
         self.diff = shown;

@@ -14,9 +14,10 @@ impl Gate {
     /// longer than any wait of these tests, so a failed one leaves nothing running for good.
     pub fn stand_in(&self) -> CommandLine {
         let gate = self.0.display();
+        let quoted = crate::remote::sh_quote(&gate.to_string());
         after(
             &format!(
-                "i=0; while [ ! -e '{gate}' ] && [ $i -lt 6000 ]; do i=$((i+1)); sleep 0.1; done; "
+                "i=0; while [ ! -e {quoted} ] && [ $i -lt 6000 ]; do i=$((i+1)); sleep 0.1; done; "
             ),
             &format!(
                 "(for /L %i in (1,1,600) do @if not exist \"{gate}\" ping -n 2 127.0.0.1 >NUL) & "

@@ -152,7 +152,7 @@ repeat names the step it stopped in.
 ### Isolated and serial Windows tests
 
 Every test runs in its shard's parallel libtest process, and the Linux suite runs
-in one process with no `--skip`. `ci/test-shards.py` can run a test alone
+as one `cargo test` with no `--skip`: one process per test target. `ci/test-shards.py` can run a test alone
 (`ISOLATED`) or a group one test at a time (`SERIAL_GROUPS`), each in its own
 process of the shard, under the same watchdog. An entry needs a documented cause
 that still holds, written next to it. It is never a substitute for a fix: once

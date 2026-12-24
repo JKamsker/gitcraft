@@ -125,6 +125,11 @@ mod tests {
         tab.resolver.reveal = Some(Reveal::changes());
         tab.select_graph_row(0, false, &ctx);
         assert!(tab.resolver.reveal.is_none());
+        // Also one that Back or Forward went to.
+        tab.resolver.reveal = Some(Reveal::changes());
+        tab.restore_commit_selection(0, &ctx);
+        assert!(tab.resolver.reveal.is_none());
+        tab.scroll_to = None;
         tab.resolver_reveal(&ctx);
         assert_eq!(tab.scroll_to, None);
         Ok(())
