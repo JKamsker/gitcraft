@@ -488,7 +488,13 @@ Then:
   the manifest to P11b, and from the `Restoring` receipt to R7;
 - Drop to branch then works, with every file's bytes on a branch that has its description.
 
-**[observed: Linux 6.18, Git 2.56.1; ext4, xfs and btrfs]** @@CUTS@@
+**[observed: Linux 6.18, Git 2.56.1; ext4, xfs and btrfs]** 100 cuts on each, all recovered
+from. Bring back was whole after every cut from the flush of the cleared worktree (P11b) on,
+and from the flush of the restored one (R7) on. It was refused, with the archive kept, for the 5
+cuts between the manifest and P11b (the merge is still in progress) and for 12 or 13 between
+the `Restoring` receipt and R7. Such a cut can leave the index torn: an earlier form of
+`pins::check` read it, and then refused Drop to branch on xfs and btrfs, which these cuts
+found; the check now never reads the live index (`a_torn_index_does_not_stop_a_drop`).
 With the changes for G7 taken out again (an earlier run, with fewer cuts), 63 of 82 lost
 the snapshot, on ext4 and on btrfs: every cut from the manifest on.
 

@@ -162,10 +162,6 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         ["diff-tree", rest @ ..] if rest.contains(&"--diff-filter=A") => {
             with_refs(repo, |r| r.get("fake:added").cloned().unwrap_or_default())
         }
-        ["diff-tree", rest @ ..] if rest.contains(&"--raw") => {
-            assert!(rest.ends_with(&["head", "snapshot"]));
-            ":100644 100644 old blob M\0file\0".into()
-        }
         ["diff-tree", ..] => String::new(),
         ["diff-index", ..] | ["diff-files", ..] => String::new(),
         ["status", ..] => String::new(),
@@ -208,6 +204,11 @@ pub fn run_with_index(repo: &Path, index: &str, args: &[&str]) -> Result<String,
         ["write-tree"] => {
             let _ = (repo, index);
             Ok("tree".into())
+        }
+        // Without the index, which may be torn.
+        ["diff-tree", rest @ ..] if rest.contains(&"--raw") => {
+            assert!(rest.ends_with(&["head", "snapshot"]) && !Path::new(index).exists());
+            Ok(":100644 100644 old blob M\0file\0".into())
         }
         _ => Err(format!("fake index {args:?}")),
     }

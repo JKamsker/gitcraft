@@ -252,7 +252,11 @@ pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
         &head,
         snapshot,
     ];
-    let differing = run(repo, &differing)?;
+    // `diff-tree` reads the index, only for the attributes files may have there. A power cut
+    // during Bring back can have torn it, and Drop is then the way out: it gets none.
+    let none = located(repo, "gitcraft/no-index")?;
+    let none = none.to_str().ok_or("The repository's path isn't Unicode")?;
+    let differing = git::run_with_index(repo, none, &differing)?;
     // `:<mode> <mode> <id> <id> <status>`, then the path; a file it doesn't have is mode 0.
     for entry in differing.split('\0').step_by(2) {
         let fields: Vec<&str> = entry.split(' ').collect();

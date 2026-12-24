@@ -143,6 +143,21 @@ fn a_damaged_snapshot_is_refused_before_any_write() -> Result<(), String> {
 
 /// Git's garbage collection doesn't know the kept index, so it may remove a conflict's base
 /// that is in no commit, and the tree of its own merge: the rest is brought back all the same.
+/// Git doesn't flush the index it writes while a merge is brought back: a power cut can leave
+/// it cut short, and every git that reads it then fails.
+#[test]
+fn a_torn_index_does_not_stop_a_drop() -> Result<(), String> {
+    let repo = mid_merge("park-torn-index")?;
+    let parked = park(repo.path(), "t1", &["a.txt".to_owned()])?;
+    let index = git_dir(repo.path())?.join("index");
+    std::fs::write(&index, b"DIRC").map_err(|e| e.to_string())?;
+    assert!(repo.git(&["ls-files"]).is_err());
+    let branch = drop_to_branch(repo.path(), &parked)?;
+    let tip = repo.git(&["rev-parse", &format!("refs/heads/{branch}")])?;
+    assert_eq!(tip.trim(), parked.snapshot);
+    Ok(())
+}
+
 #[test]
 fn a_version_only_the_index_names_is_no_reason_to_refuse() -> Result<(), String> {
     let (repo, parked, before) = unpacked("park-pins-base", "k8")?;
@@ -257,7 +272,9 @@ fn a_file_the_reset_only_wrote_again_is_flushed() -> Result<(), String> {
         let repo = mid_merge(name)?;
         repo.git(&["reset", "-q", "--hard"])?;
         repo.commit("other", &[("other.txt", Some("other\n"))])?;
+        // All the merge leaves alone, or the fixture's own writes would count.
         age(&repo.path().join("other.txt"))?;
+        age(&repo.path().join("notes.txt"))?;
         assert!(repo.git(&["merge", "-q", "side"]).is_err());
         repo.git(&["update-index", "-q", "--refresh"]).ok();
         if touched {
