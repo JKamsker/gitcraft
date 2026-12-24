@@ -78,7 +78,8 @@ repository and clears old forge views so identical PR/issue numbers cannot mix.
   every changed file with 3 to 100 lines around each change; discussions show on their lines,
   and a list links to each file. The file is a snapshot: it says at its top when it was read
   and saved, and never updates or loads anything (it has no script, and images are links).
-  Comments of your pending review are never in it. Before saving, the window lists the places
+  Comments of your pending review are never in it, and once you leave a discussion out, those
+  that come later stay out too until you pick them. Before saving, the window lists the places
   that may hold a secret and asks you to look at them. Only common patterns are known, so look
   yourself too: whoever gets the file can read all of it. Binary files, files with more than
   10,000 changed lines, and whatever comes after 100,000 lines in all are named, not shown.

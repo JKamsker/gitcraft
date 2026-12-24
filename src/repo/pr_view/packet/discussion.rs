@@ -61,6 +61,21 @@ impl<'a> Item<'a> {
             .chain(thread.into_iter().flat_map(sent).map(|c| c.body.as_str()))
     }
 
+    /// All of it that a packet has: what was said, by whom and where.
+    pub fn written(self) -> impl Iterator<Item = &'a str> {
+        let (entry, thread) = match self {
+            Item::Entry(entry) => (Some(entry), None),
+            Item::Thread(thread) => (None, Some(thread)),
+        };
+        let around = entry
+            .into_iter()
+            .flat_map(|entry| [entry.author.as_str(), entry.url.as_str()]);
+        let on_line = thread
+            .into_iter()
+            .flat_map(|t| std::iter::once(t.path.as_str()).chain(sent(t).map(|c| &*c.author)));
+        self.texts().chain(around).chain(on_line)
+    }
+
     pub fn resolved(self) -> bool {
         matches!(self, Item::Thread(thread) if thread.resolved)
     }

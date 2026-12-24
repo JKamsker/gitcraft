@@ -230,6 +230,10 @@ fn hidden_characters_are_shown_by_their_codes() {
     let page = page_of(&d, vec![patch(file('M', "a.rs"), hidden)], &HashSet::new());
     assert!(page.contains("safe[U+202E]txt.exe"));
     assert!(page.contains("if a[U+2066] == b[U+200B] {[U+001B][0m"));
+    assert_eq!(
+        text::escape("a\u{ad}\u{61c}\u{e0041}"),
+        "a[U+00AD][U+061C][U+E0041]"
+    );
     // An emoji's joiner is no trick.
     assert_eq!(text::escape("👩\u{200d}💻"), "👩\u{200d}💻");
 }
@@ -325,10 +329,25 @@ fn secrets_are_named_by_place_and_only_for_what_goes_in() {
         |d, t| d.commits[0].headline = t,
         |d, t| d.checks[0].detail = t,
         |d, t| d.checks[0].url = t,
+        |d, t| d.checks[0].name = t,
+        |d, t| d.commits[0].author = t,
+        |d, t| d.author = t,
+        |d, t| d.head_branch = t,
+        |d, t| d.base_branch = t,
+        |d, t| d.labels[0] = t,
     ] {
         let mut d = details();
         set(&mut d, token.clone());
         assert_eq!(findings(&d, &[]), [Finding::About]);
+    }
+    for set in [
+        (|d, t| d.timeline[0].author = t) as fn(&mut PrDetails, String),
+        |d, t| d.extras.threads[0].path = t,
+        |d, t| d.extras.threads[0].comments[0].author = t,
+    ] {
+        let mut d = details();
+        set(&mut d, token.clone());
+        assert!(matches!(&findings(&d, &[])[..], [Finding::Said { .. }]));
     }
 }
 
@@ -366,6 +385,27 @@ fn times_are_utc_and_only_given_when_known() {
         "<time datetime=\"2023-11-14T22:13Z\">2023-11-14 22:13 UTC</time>"
     );
     assert!(page(&details()).contains("<td>not given</td>"));
+}
+
+#[test]
+fn the_base_branch_has_no_commit_the_forge_did_not_give() {
+    let mut d = details();
+    assert!(page(&d).contains(&format!("main <code>{}</code>", "b".repeat(40))));
+    // GitLab and Azure name the merge base in its place.
+    d.base_oid = "a".repeat(40);
+    assert!(!page(&d).contains("main <code>"));
+}
+
+#[test]
+fn what_is_said_later_stays_out_once_something_is_left_out() {
+    let keys = |keys: &[&str]| keys.iter().map(|k| (*k).to_owned()).collect::<HashSet<_>>();
+    let mut state = State::default();
+    state.offer(keys(&["a"]));
+    state.offer(keys(&["a", "b"]));
+    assert!(state.left_out.is_empty(), "nothing had been decided");
+    state.left_out = keys(&["a"]);
+    state.offer(keys(&["a", "b", "c"]));
+    assert_eq!(state.left_out, keys(&["a", "c"]));
 }
 
 #[test]

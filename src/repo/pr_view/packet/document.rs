@@ -57,6 +57,7 @@ pub(super) fn html(packet: &Packet) -> String {
          style-src 'sha256-{hash}'; base-uri 'none'; form-action 'none'\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"referrer\" content=\"no-referrer\">\n\
+         <meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">\n\
          <meta name=\"robots\" content=\"noindex\">\n\
          <title>{title}</title>\n<style>{style}</style>\n</head>\n<body>\n",
         lang = i18n::language().tag(),
@@ -131,19 +132,24 @@ fn header(out: &mut String, packet: &Packet) {
     let repository = pr::repo_of_url(&d.url)
         .map(|(host, path)| format!("{host}/{path}"))
         .unwrap_or_default();
-    let commit = |branch: &str, oid: &str| {
-        let branch = escape(branch);
-        format!("{branch} <code>{}</code>", escape(oid))
+    let commit = |branch: &str, oid: Option<&str>| {
+        let oid = oid.map(|oid| format!(" <code>{}</code>", escape(oid)));
+        escape(branch) + &oid.unwrap_or_default()
     };
+    // GitLab and Azure give the merge base alone: that isn't where the branch is now.
+    let base = Some(d.base_oid.as_str()).filter(|oid| *oid != packet.files.from);
     for (label, value) in [
         ("review-packet-repository", escape(&repository)),
         ("review-packet-author", escape(&d.author)),
         (
             "review-packet-head",
-            commit(&d.head_branch, &packet.files.to),
+            commit(&d.head_branch, Some(&packet.files.to)),
         ),
-        ("review-packet-base", commit(&d.base_branch, &d.base_oid)),
-        ("review-packet-merge-base", commit("", &packet.files.from)),
+        ("review-packet-base", commit(&d.base_branch, base)),
+        (
+            "review-packet-merge-base",
+            commit("", Some(&packet.files.from)),
+        ),
         ("review-packet-created", time(d.created_at)),
         ("review-packet-updated", time(d.updated_at)),
     ] {

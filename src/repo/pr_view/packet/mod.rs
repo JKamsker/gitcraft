@@ -42,10 +42,13 @@ pub(super) struct State {
     context: u32,
     /// The discussions not to put in, by key.
     left_out: HashSet<String>,
+    /// The discussions there were to pick from, by key.
+    offered: HashSet<String>,
     reading: Option<Reading>,
     /// The places that may hold secrets have been looked at.
     accepted: bool,
-    saving: bool,
+    /// The save going on for this window.
+    saving: Option<Arc<()>>,
     error: Option<String>,
 }
 
@@ -57,9 +60,10 @@ impl Default for State {
             read_at: 0,
             context: CONTEXT,
             left_out: HashSet::new(),
+            offered: HashSet::new(),
             reading: None,
             accepted: false,
-            saving: false,
+            saving: None,
             error: None,
         }
     }
@@ -94,7 +98,18 @@ impl State {
         self.open = false;
         self.reading = None;
         self.accepted = false;
+        self.saving = None;
         self.error = None;
+    }
+
+    /// `keys` are the discussions to pick from now. Once some are left out, what was said since
+    /// is too: it wasn't there to be decided on.
+    fn offer(&mut self, keys: HashSet<String>) {
+        if !self.left_out.is_empty() {
+            self.left_out
+                .extend(keys.difference(&self.offered).cloned());
+        }
+        self.offered = keys;
     }
 
     /// The changes, once read as they'd be saved now.
@@ -143,14 +158,17 @@ impl RepoTab {
         let Some((details, files)) = view.settled() else {
             return;
         };
+        let keys = discussion::items(details).map(|item| item.key()).collect();
         let (details, files, context) = (details.clone(), files.clone(), key.1);
         let (done, stop) = (Arc::new(AtomicUsize::new(0)), Cancellation::default());
+        let this = done.clone();
         view.packet.reading = Some(Reading {
             key,
             done: done.clone(),
             stop: stop.clone(),
             result: None,
         });
+        view.packet.offer(keys);
         // What was looked at was another packet.
         view.packet.accepted = false;
         view.packet.error = None;
@@ -161,7 +179,7 @@ impl RepoTab {
             move || read::prepare(&path, &details, &files, context, &done, &stop).map(Arc::new),
             move |tab, result, _| {
                 let reading = tab.pr_view.as_mut().and_then(|v| v.packet.reading.as_mut());
-                if let Some(reading) = reading.filter(|r| r.key == key) {
+                if let Some(reading) = reading.filter(|r| Arc::ptr_eq(&r.done, &this)) {
                     reading.result = Some(result);
                 }
             },
@@ -200,8 +218,8 @@ impl RepoTab {
         };
         let (details, files, prepared) = (details.clone(), files.clone(), prepared.clone());
         let (left_out, read_at) = (view.packet.left_out.clone(), view.packet.read_at);
-        let number = view.number;
-        view.packet.saving = true;
+        let this = Arc::new(());
+        view.packet.saving = Some(this.clone());
         view.packet.error = None;
         let work = move || {
             let page = document::html(&Packet {
@@ -214,18 +232,20 @@ impl RepoTab {
             });
             write(&file, page.as_bytes()).map(|()| file)
         };
-        self.then_or(ctx, true, Err, work, move |tab, result, _| {
-            tab.packet_saved(number, result);
+        // Not kept waiting by a fetch or push: it doesn't touch the repository.
+        self.then_or(ctx, false, Err, work, move |tab, result, _| {
+            tab.packet_saved(&this, result);
         });
     }
 
-    fn packet_saved(&mut self, number: u64, result: Result<PathBuf, String>) {
-        let view = self.pr_view.as_mut().filter(|view| view.number == number);
-        let packet = view.map(|view| &mut view.packet);
+    /// `save` is done. Its window may have been closed since, and another opened.
+    fn packet_saved(&mut self, save: &Arc<()>, result: Result<PathBuf, String>) {
+        let packet = self.pr_view.as_mut().map(|view| &mut view.packet);
+        let is_its = |p: &&mut State| p.saving.as_ref().is_some_and(|s| Arc::ptr_eq(s, save));
+        let packet = packet.filter(is_its);
         let notice = match result {
             Ok(file) => {
                 if let Some(packet) = packet {
-                    packet.saving = false;
                     packet.close();
                 }
                 let file = file.display().to_string();
@@ -235,7 +255,7 @@ impl RepoTab {
             Err(e) => {
                 let said = crate::i18n::message("review-packet-failed", &[("error", e.into())]);
                 if let Some(packet) = packet {
-                    packet.saving = false;
+                    packet.saving = None;
                     packet.error = Some(said.clone());
                 }
                 (said, true)
@@ -274,6 +294,8 @@ fn write(file: &Path, bytes: &[u8]) -> Result<(), String> {
     new.persist(file).map(drop).map_err(|e| e.error.to_string())
 }
 
+#[cfg(test)]
+mod read_tests;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]

@@ -155,7 +155,7 @@ fn the_changes_are_read_checked_and_saved() -> Result<(), String> {
     let target = repo.path().join("packet.html");
     std::fs::write(&target, "an earlier one").map_err(|e| e.to_string())?;
     tab.write_packet(target.clone(), &ctx);
-    settle(&mut tab, &ctx, |packet| !packet.saving)?;
+    settle(&mut tab, &ctx, |packet| packet.saving.is_none())?;
     let page = std::fs::read_to_string(&target).map_err(|e| e.to_string())?;
     assert!(page.starts_with("<!DOCTYPE html>") && page.ends_with("</html>\n"));
     for text in [
@@ -173,7 +173,7 @@ fn the_changes_are_read_checked_and_saved() -> Result<(), String> {
     tab.read_packet(&ctx);
     settle(&mut tab, &ctx, read_in)?;
     tab.write_packet(repo.path().join("none").join("packet.html"), &ctx);
-    settle(&mut tab, &ctx, |packet| !packet.saving)?;
+    settle(&mut tab, &ctx, |packet| packet.saving.is_none())?;
     let view = tab.pr_view.as_ref().ok_or("no page")?;
     assert!(view.packet.error.is_some());
     Ok(())
@@ -216,6 +216,35 @@ fn a_new_reading_of_the_pull_request_starts_over() -> Result<(), String> {
     assert_eq!(renamed.map(|p| p.lines.len()), Some(1 + 3 + 2 + 3));
     assert!(tab.close_pr_layer().is_none());
     assert!(matches!(tab.close_pr_layer(), Some(Action::ClosePr)));
+    Ok(())
+}
+
+#[test]
+fn what_a_closed_window_started_leaves_the_next_one_alone() -> Result<(), String> {
+    let repo = repository("packet reopened")?;
+    let _root = hang_diagnostics::FixtureRoot(repo.path().to_path_buf());
+    let ctx = hang_diagnostics::context();
+    let mut tab =
+        hang_diagnostics::live_tab(RepoTab::new_deferred(repo.path().to_path_buf(), &ctx));
+    show(&mut tab, &repo, details(&repo)?)?;
+    // Closed and opened again: a second reading of the same, the first one stopped.
+    for _ in 0..3 {
+        tab.pr_view.as_mut().ok_or("no page")?.packet.close();
+        tab.read_packet(&ctx);
+    }
+    settle(&mut tab, &ctx, read_in)?;
+    prepared(&tab)?;
+
+    let target = repo.path().join("packet.html");
+    tab.write_packet(target.clone(), &ctx);
+    let packet = &mut tab.pr_view.as_mut().ok_or("no page")?.packet;
+    let first = packet.saving.clone().ok_or("not saving")?;
+    packet.close();
+    packet.open = true;
+    tab.packet_saved(&first, Ok(target));
+    let view = tab.pr_view.as_ref().ok_or("no page")?;
+    assert!(view.packet.open, "closed by the save of the one before");
+    assert!(tab.status.is_some());
     Ok(())
 }
 

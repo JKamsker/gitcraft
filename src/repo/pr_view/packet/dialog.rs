@@ -107,10 +107,14 @@ fn context(ui: &mut Ui, packet: &mut State) {
 
 fn discussions(ui: &mut Ui, details: &PrDetails, packet: &mut State) {
     let t = Tokens::get(ui.ctx());
-    let items: Vec<Item> = discussion::items(details).collect();
-    let before = packet.left_out.clone();
+    let items: Vec<(String, Item)> = discussion::items(details)
+        .map(|item| (item.key(), item))
+        .collect();
+    let mut changed = false;
     if !items.is_empty() {
-        let shown = items.iter().filter(|item| !before.contains(&item.key()));
+        let shown = items
+            .iter()
+            .filter(|(key, _)| !packet.left_out.contains(key));
         let title = i18n::message(
             "review-packet-discussions",
             &[
@@ -121,18 +125,18 @@ fn discussions(ui: &mut Ui, details: &PrDetails, packet: &mut State) {
         egui::CollapsingHeader::new(title)
             .id_salt("review-packet-discussions")
             .show(ui, |ui| {
-                ui.horizontal(|ui| pick_many(ui, &items, packet));
+                changed |= ui.horizontal(|ui| pick_many(ui, &items, packet)).inner;
                 egui::ScrollArea::vertical()
                     .id_salt("review-packet-items")
                     .max_height(180.0)
                     .show(ui, |ui| {
-                        for item in &items {
-                            pick(ui, *item, packet);
+                        for (key, item) in &items {
+                            changed |= pick(ui, key, *item, packet);
                         }
                     });
             });
     }
-    if packet.left_out != before {
+    if changed {
         packet.accepted = false;
     }
     let pending = details.extras.pending_comments().count();
@@ -142,24 +146,32 @@ fn discussions(ui: &mut Ui, details: &PrDetails, packet: &mut State) {
     }
 }
 
-fn pick_many(ui: &mut Ui, items: &[Item], packet: &mut State) {
+/// Whether something was picked, as of `pick`.
+fn pick_many(ui: &mut Ui, items: &[(String, Item)], packet: &mut State) -> bool {
+    let keys = |out: fn(&Item) -> bool| {
+        let left = items.iter().filter(move |(_, item)| out(item));
+        left.map(|(key, _)| key.clone()).collect()
+    };
+    let mut changed = false;
     if ui.button(i18n::text("review-packet-pick-all")).clicked() {
         packet.left_out.clear();
+        changed = true;
     }
     if ui.button(i18n::text("review-packet-pick-none")).clicked() {
-        packet.left_out = items.iter().map(|item| item.key()).collect();
+        packet.left_out = keys(|_| true);
+        changed = true;
     }
-    if items.iter().any(|item| item.resolved())
+    if items.iter().any(|(_, item)| item.resolved())
         && ui.button(i18n::text("review-packet-pick-open")).clicked()
     {
-        let resolved = items.iter().filter(|item| item.resolved());
-        packet.left_out = resolved.map(|item| item.key()).collect();
+        packet.left_out = keys(|item| item.resolved());
+        changed = true;
     }
+    changed
 }
 
-fn pick(ui: &mut Ui, item: Item, packet: &mut State) {
-    let key = item.key();
-    let mut picked = !packet.left_out.contains(&key);
+fn pick(ui: &mut Ui, key: &str, item: Item, packet: &mut State) -> bool {
+    let mut picked = !packet.left_out.contains(key);
     let mut hover: String = item
         .texts()
         .next()
@@ -170,17 +182,17 @@ fn pick(ui: &mut Ui, item: Item, packet: &mut State) {
     if hover.is_empty() {
         hover = item.label();
     }
-    if ui
-        .checkbox(&mut picked, item.label())
+    let label = item.label();
+    let changed = ui
+        .checkbox(&mut picked, label)
         .on_hover_text(hover)
-        .changed()
-    {
-        if picked {
-            packet.left_out.remove(&key);
-        } else {
-            packet.left_out.insert(key);
-        }
+        .changed();
+    if changed && picked {
+        packet.left_out.remove(key);
+    } else if changed {
+        packet.left_out.insert(key.to_owned());
     }
+    changed
 }
 
 /// What the check for secrets found, and the buttons. Whether to save.
@@ -261,11 +273,12 @@ fn secrets(ui: &mut Ui, found: &[&Finding], accepted: &mut bool) {
 fn buttons(ui: &mut Ui, packet: &mut State, ready: bool) -> bool {
     ui.horizontal(|ui| {
         let label = i18n::text("review-packet-save");
-        let save = widgets::primary_button(ui, label, ready && !packet.saving, 100.0).clicked();
+        let save =
+            widgets::primary_button(ui, label, ready && packet.saving.is_none(), 100.0).clicked();
         if ui.button(i18n::text("review-packet-cancel")).clicked() {
             packet.open = false;
         }
-        if packet.saving {
+        if packet.saving.is_some() {
             ui.add(crate::spinner::Spinner::new());
         }
         save

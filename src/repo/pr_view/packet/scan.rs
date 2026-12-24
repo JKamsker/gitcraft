@@ -66,7 +66,7 @@ pub(super) fn findings(details: &PrDetails, patches: &[FilePatch]) -> Vec<Findin
         found.push(Finding::About);
     }
     for item in discussion::items(details) {
-        if item.texts().any(suspicious) {
+        if item.written().any(suspicious) {
             found.push(Finding::Said {
                 key: item.key(),
                 author: item.author().to_owned(),
@@ -89,9 +89,19 @@ fn about(details: &PrDetails) -> impl Iterator<Item = &str> {
         .checks
         .iter()
         .flat_map(|check| [&check.name, &check.detail, &check.url]);
-    let commits = details.commits.iter().map(|commit| &commit.headline);
-    [&details.title, &details.body, &details.head_branch]
-        .into_iter()
+    let commits = details
+        .commits
+        .iter()
+        .flat_map(|commit| [&commit.headline, &commit.author]);
+    let own = [
+        &details.title,
+        &details.body,
+        &details.author,
+        &details.head_branch,
+        &details.base_branch,
+        &details.url,
+    ];
+    own.into_iter()
         .chain(&details.labels)
         .chain(checks)
         .chain(commits)

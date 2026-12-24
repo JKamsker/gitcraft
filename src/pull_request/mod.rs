@@ -35,8 +35,8 @@ pub struct Check {
     /// The workflow it belongs to or the status's description; may be empty.
     pub detail: String,
     pub url: String,
-    /// When it ended or was last reported on, else when it started; `None` when the forge
-    /// doesn't say.
+    /// When it was last reported on: it ended, or started while it runs. `None` when the
+    /// forge doesn't say.
     pub at: Option<i64>,
 }
 

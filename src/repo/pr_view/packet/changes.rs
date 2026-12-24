@@ -118,6 +118,12 @@ fn file(
                 say("review-packet-file-binary")
             ));
         }
+        Some(Omitted::Unread) => {
+            out.push_str(&format!(
+                "<p class=\"warn\">{}</p>\n",
+                say("review-packet-file-unread")
+            ));
+        }
         Some(Omitted::TooLong) => too_long(out, packet, patch),
         None if patch.lines.is_empty() => {}
         None => {
