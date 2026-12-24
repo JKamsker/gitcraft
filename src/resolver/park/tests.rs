@@ -465,6 +465,6 @@ fn a_tracked_file_the_merge_makes_a_folder_comes_back() -> Result<(), String> {
 include!("tests/raw_bytes.rs");
 
 mod forget;
-mod pins;
 #[cfg(target_os = "linux")]
 mod power_cut;
+mod snapshot_pins;

@@ -166,6 +166,41 @@ fn an_empty_or_lost_ref_is_written_again() -> Result<(), String> {
     Ok(())
 }
 
+/// A lock file of its ref that a stopped Git left is removed once no Git can hold it any more;
+/// a fresh one is respected.
+#[test]
+fn an_old_lock_of_its_own_ref_does_not_stop_recovery() -> Result<(), String> {
+    let repo = mid_merge("park-pins-lock")?;
+    let before = state(&repo)?;
+    let parked = park(repo.path(), "k7", &["a.txt".to_owned()])?;
+    let recovery = format!("refs/gitcraft/parked-recovery/{}", parked.id);
+    let lock = repo.path().join(".git").join(format!("{recovery}.lock"));
+    std::fs::create_dir_all(lock.parent().ok_or("no parent")?).map_err(|e| e.to_string())?;
+    std::fs::write(&lock, b"").map_err(|e| e.to_string())?;
+    let refused = bring_back(repo.path(), &parked);
+    assert!(
+        refused.as_ref().is_err_and(|e| e.contains(".lock")),
+        "{refused:?}"
+    );
+    assert!(lock.is_file(), "maybe a running Git's");
+    age(&lock)?;
+    assert_eq!(list(repo.path())?, vec![parked.clone()]);
+    assert!(!lock.exists());
+    assert_eq!(repo.rev(&recovery)?, parked.snapshot);
+    assert_eq!(state(&repo)?, before);
+    Ok(())
+}
+
+/// Makes `file` a minute older.
+pub(super) fn age(file: &Path) -> Result<(), String> {
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(file)
+        .and_then(|f| f.set_modified(then))
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
 /// A repository whose refs are in a reftable has no file for a ref.
 #[test]
 fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {

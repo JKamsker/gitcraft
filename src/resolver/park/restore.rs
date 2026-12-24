@@ -131,6 +131,7 @@ pub fn bring_back(repo: &Path, parked: &Parked) -> Result<(), String> {
             return Err(transaction::guidance(&dir));
         }
     }
+    pins::check(repo, parked, &dir)?;
     if let Some(why) = blocker_locked(repo, parked) {
         return Err(why);
     }
@@ -141,7 +142,6 @@ pub fn bring_back(repo: &Path, parked: &Parked) -> Result<(), String> {
     let current = run(repo, &["symbolic-ref", "-q", "--short", "HEAD"])
         .ok()
         .map(trimmed);
-    pins::check(repo, parked, &dir)?;
     durability::capture_untouched(repo, &gd, &dir, parked)?;
     // Ignored files where the branch's go stop it too: git would write over those.
     journal::record(&dir, journal::Phase::Restoring)?;

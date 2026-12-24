@@ -60,16 +60,28 @@ pub(super) fn flush(repo: &Path, name: &str) -> Result<(), String> {
     flush_entries(&path, name)
 }
 
-/// Removes the file of `reference` when a power cut left it empty or all zeros. Git calls
-/// such a ref broken and neither writes nor deletes it; the file says nothing that is lost.
-fn clear_torn(repo: &Path, reference: &str) -> Result<(), String> {
+/// How old a ref's lock file is at least when no Git can still be holding it: writing one ref
+/// takes far less.
+const STALE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Removes what a power cut (or a kill of Git) can leave of writing `reference`, either of
+/// which has Git refuse to write or delete it from then on: its file empty or all zeros,
+/// which says nothing that is lost, and an old lock file. Only for a ref nothing but this
+/// archive's owner writes, always at the one snapshot, so no other write can be cut short.
+fn clear_left_over(repo: &Path, reference: &str) -> Result<(), String> {
     let path = located(repo, reference)?;
-    match std::fs::read(&path) {
-        Ok(bytes) if bytes.iter().all(|b| *b == 0) => {
-            std::fs::remove_file(&path).map_err(|e| format!("remove {}: {e}", path.display()))
-        }
-        _ => Ok(()),
+    let remove = |path: &Path| {
+        std::fs::remove_file(path).map_err(|e| format!("remove {}: {e}", path.display()))
+    };
+    if std::fs::read(&path).is_ok_and(|bytes| bytes.iter().all(|b| *b == 0)) {
+        remove(&path)?;
     }
+    let lock = located(repo, &format!("{reference}.lock"))?;
+    let modified = std::fs::metadata(&lock).and_then(|m| m.modified());
+    if modified.is_ok_and(|at| at.elapsed().is_ok_and(|age| age >= STALE)) {
+        remove(&lock)?;
+    }
+    Ok(())
 }
 
 /// Packs what is loose of `snapshot`: its commit, those of its parents (the commit checked
@@ -102,7 +114,7 @@ fn pack(repo: &Path, snapshot: &str) -> Result<(), String> {
 /// Points the new ref `reference` at `snapshot`, both durable once this returns.
 pub(super) fn pin(repo: &Path, reference: &str, snapshot: &str) -> Result<(), String> {
     pack(repo, snapshot)?;
-    clear_torn(repo, reference)?;
+    clear_left_over(repo, reference)?;
     run_flushed(repo, &["update-ref", reference, snapshot, ""])?;
     flush(repo, reference)?;
     effects::boundary("snapshot-pinned")
@@ -111,7 +123,7 @@ pub(super) fn pin(repo: &Path, reference: &str, snapshot: &str) -> Result<(), St
 /// Deletes `reference`, if it is there (and, when `at` is given, still at that commit),
 /// durably: it doesn't come back once what named it is gone too.
 pub(super) fn unpin(repo: &Path, reference: &str, at: Option<&str>) -> Result<(), String> {
-    clear_torn(repo, reference)?;
+    clear_left_over(repo, reference)?;
     let delete = ["update-ref", "-d", reference];
     run_flushed(repo, &delete.into_iter().chain(at).collect::<Vec<_>>())?;
     flush(repo, reference)
@@ -141,9 +153,10 @@ pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
         snapshot,
     ];
     let listed = run(repo, &list)?;
-    let ids: String = listed
-        .lines()
-        .filter_map(|l| l.split(' ').next())
+    // The snapshot by name too: Git leaves a commit that is gone out of the list, saying
+    // nothing.
+    let ids: String = std::iter::once(snapshot)
+        .chain(listed.lines().filter_map(|l| l.split(' ').next()))
         .map(|id| format!("{id}\n"))
         .collect();
     let call = git::Call {

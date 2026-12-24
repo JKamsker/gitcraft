@@ -47,6 +47,22 @@ fn kind(label: &str) -> &str {
     label.get(..words.len()).unwrap_or(label)
 }
 
+/// Whether the step before the boundary `label` can have changed the disk: a read of Git's
+/// can't, so a cut after it is the one before it again.
+fn writes(label: &str) -> bool {
+    label.strip_prefix("git:").is_none_or(|command| {
+        [
+            "update-ref",
+            "config branch.",
+            "reset",
+            "checkout",
+            "read-tree",
+        ]
+        .iter()
+        .any(|w| command.starts_with(w))
+    })
+}
+
 fn sync(args: &[&Path]) -> Result<(), String> {
     let done = std::process::Command::new("sync").args(args).status();
     match done {
@@ -116,6 +132,9 @@ fn cut() -> Result<(), String> {
         drop(repo);
         let mut wanted = BTreeSet::new();
         for (n, label) in labels.iter().enumerate() {
+            if !writes(label) {
+                continue;
+            }
             let same = |l: &&String| kind(l) == kind(label);
             let first = !labels[..n].iter().any(|l| same(&l));
             if first || !labels[n + 1..].iter().any(|l| same(&l)) {
@@ -189,6 +208,21 @@ fn restart() -> Result<(), String> {
         serde_json::from_slice(&std::fs::read(work()?).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
     let repo = expected.repo.as_path();
+    // A machine takes a while to come back.
+    for refs in [
+        "gitcraft/parked",
+        "gitcraft/parked-recovery",
+        "heads/parked",
+    ] {
+        let Ok(entries) = std::fs::read_dir(repo.join(".git/refs").join(refs)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if entry.path().extension().is_some_and(|e| e == "lock") {
+                super::snapshot_pins::age(&entry.path())?;
+            }
+        }
+    }
     let (listed, incomplete) = list_all(repo)?;
     let Some(parked) = listed.first().cloned() else {
         // Before the archive was whole: the worktree was never touched.

@@ -70,9 +70,11 @@ def restart(options, binary, work, disk, image):
     label = image.with_suffix(".label").read_text(encoding="utf-8")
     env = {"GITCRAFT_POWER_CUT": work / f"{action}.json"}
     passed, output = run(mounted(options, image, disk, test(binary, "restart"), env), 120)
-    outcome = next((line for line in output.splitlines() if line.startswith("outcome: ")), "")
+    # libtest prints its own "test … ..." in front of it.
+    outcome = next((line.split("outcome: ", 1)[1] for line in output.splitlines() if "outcome: " in line), None)
     image.unlink()
-    return passed, f"{image.stem} after {label.splitlines()[0][:70]}: {outcome or output}"
+    said = outcome if passed and outcome else output
+    return passed, f"{image.stem} after {label.splitlines()[0][:70]}: {said}"
 
 
 def main(argv=None):

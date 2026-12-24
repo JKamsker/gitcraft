@@ -50,7 +50,10 @@ The three-pane conflict editor, Mergiraf, conflict warnings before you act, exte
   marked assume-unchanged or left out of a sparse checkout, and merges that change
   submodules, aren't put aside (they are resolved in place). A rebase, or a cherry-pick of several commits, isn't put aside: it is resolved in place.
   The merge's files are kept as a commit under `refs/gitcraft/parked/`, the rest under
-  `.git/gitcraft/parked/` and `.git/gitcraft/resolver/`.
+  `.git/gitcraft/parked/` and `.git/gitcraft/resolver/`. All of it is on the disk before the
+  worktree changes, so a crash or a power cut loses none of it. Should git ever have lost part
+  of that commit, both actions stop before changing anything and name the folder the files are
+  in.
 - The agent works in a private copy of the checkout: a scratch worktree in the temporary
   folder, not listed among the worktrees and removed when the run ends (or, after a crash, the
   next time gitcraft makes one). The operation is replayed there so it sees all of it, and each
