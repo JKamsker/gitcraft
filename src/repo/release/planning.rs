@@ -116,3 +116,7 @@ pub(super) fn still_there(repo: &std::path::Path, plan: &Plan, done: &Done) -> O
     }
     None
 }
+
+#[cfg(test)]
+#[path = "planning_argv_tests.rs"]
+mod argv_tests;

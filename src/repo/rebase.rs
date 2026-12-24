@@ -109,16 +109,17 @@ pub(crate) struct RebaseEditor {
     /// Move the branches on the commits rewritten along with them (`--update-refs`): the lower
     /// layers of a stack rebased from its top.
     pub update_refs: bool,
-    /// Captured when the editor is opened; approval never rebinds it to a later
-    /// branch at the same commit. None keeps non-UI command builders compatible.
-    pub branch_guard: Option<Vec<String>>,
+    /// The ref checked out (`RepoTab::checked_out_ref`) when the editor was opened; approval
+    /// never rebinds it to a later branch at the same commit. None keeps non-UI command
+    /// builders compatible.
+    pub branch_guard: Option<String>,
     approval: Option<Approval>,
     weather: weather::Weather,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 struct Approval {
-    branch: Vec<String>,
+    branch: String,
     head: String,
     onto: String,
     no_ff: bool,
@@ -180,9 +181,9 @@ impl RebaseEditor {
         }
     }
 
-    fn approval_key(&self, branch: &[String]) -> Approval {
+    fn approval_key(&self, branch: &str) -> Approval {
         Approval {
-            branch: branch.to_vec(),
+            branch: branch.to_owned(),
             head: self.head.clone(),
             onto: self.onto.clone(),
             no_ff: self.no_ff,
@@ -194,7 +195,7 @@ impl RebaseEditor {
                 .collect(),
         }
     }
-    pub fn approve(&mut self, branch: &[String]) -> Result<(), String> {
+    pub fn approve(&mut self, branch: &str) -> Result<(), String> {
         if self
             .branch_guard
             .as_ref()
@@ -202,11 +203,11 @@ impl RebaseEditor {
         {
             return Err(crate::i18n::text("repo-core-3208").into());
         }
-        self.branch_guard = Some(branch.to_vec());
+        self.branch_guard = Some(branch.to_owned());
         self.approval = Some(self.approval_key(branch));
         Ok(())
     }
-    pub fn approved(&self, branch: &[String], head: &str) -> bool {
+    pub fn approved(&self, branch: &str, head: &str) -> bool {
         self.head == head
             && self.branch_guard.as_deref() == Some(branch)
             && self

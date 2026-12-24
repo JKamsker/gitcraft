@@ -352,3 +352,7 @@ mod tests {
         assert_eq!(finish_tag("hotfix/urgent", "hotfix/", None, None), "urgent");
     }
 }
+
+#[cfg(test)]
+#[path = "plan/argv_tests.rs"]
+mod argv_tests;

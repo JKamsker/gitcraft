@@ -158,6 +158,8 @@ fn strings(args: &[&str]) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod argv_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

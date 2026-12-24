@@ -7,6 +7,8 @@ mod graph;
 mod model;
 mod publish;
 mod restack;
+#[cfg(test)]
+mod restack_argv_tests;
 mod section;
 #[cfg(test)]
 pub(crate) mod tests;

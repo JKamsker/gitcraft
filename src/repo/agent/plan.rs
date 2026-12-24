@@ -116,6 +116,8 @@ pub(crate) fn plan(repo: &Path, op: &WriteOp) -> Result<Plan, String> {
 }
 
 #[cfg(test)]
+mod argv_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

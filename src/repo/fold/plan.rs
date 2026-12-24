@@ -366,3 +366,7 @@ fn soft_reset(to: &str) -> Vec<String> {
 #[cfg(test)]
 #[path = "plan/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan/argv_tests.rs"]
+mod argv_tests;

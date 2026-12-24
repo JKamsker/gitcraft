@@ -5,6 +5,8 @@
 //! name, so it asks, handles conflicts and undoes the same way.
 
 mod ancestry;
+#[cfg(test)]
+mod argv_tests;
 mod menu;
 #[cfg(test)]
 mod offer_tests;

@@ -227,7 +227,7 @@ pub(super) enum Msg {
     QuickEditCommits {
         edit: quick_edit::Edit,
         hash: String,
-        branch_guard: Vec<String>,
+        branch_guard: String,
         result: Result<Vec<git::RebaseCommit>, String>,
     },
     OpDone {

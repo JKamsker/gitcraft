@@ -495,3 +495,7 @@ fn strings(args: &[&str]) -> Vec<String> {
 #[cfg(test)]
 #[path = "signoff/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "signoff/argv_tests.rs"]
+mod argv_tests;

@@ -179,6 +179,9 @@ fn menu(
 }
 
 #[cfg(test)]
+#[path = "stashes_argv_tests.rs"]
+mod argv_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 

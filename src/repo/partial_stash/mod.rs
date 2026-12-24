@@ -9,6 +9,8 @@ mod cleanup;
 pub(crate) use cleanup::*;
 mod execution;
 pub(crate) use execution::*;
+mod plans;
+use plans::*;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
