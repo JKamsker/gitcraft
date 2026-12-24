@@ -80,6 +80,7 @@ fn parse_statuses(json: &str, shas: &[&String]) -> Result<HashMap<String, Status
             state,
             detail: at(&pipeline, "/ref").to_owned(),
             url: at(&pipeline, "/web_url").to_owned(),
+            at: crate::pull_request::first_time(&pipeline, &["/updated_at", "/created_at"]),
         };
         let status = Status {
             state,
