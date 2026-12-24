@@ -98,16 +98,24 @@ impl State {
         if wanted != Some(&loading.wanted) {
             loading.cancel.cancel();
         }
-        if loading.started.elapsed() < LOST_AFTER {
+        false
+    }
+
+    /// Gives up on a read whose answer never came: a timeout, so that it is backed off from
+    /// like one. Whether what is shown may have changed.
+    pub(super) fn give_up_lost(&mut self) -> bool {
+        let Some(loading) = self
+            .loading
+            .as_ref()
+            .filter(|l| l.started.elapsed() >= LOST_AFTER && !l.tab.is_cancelled())
+        else {
             return false;
-        }
-        // Counted as a timeout, so that it is backed off from like one.
-        let (number, wanted) = (loading.number, loading.wanted.clone());
-        let lost = Answer::failed(wanted, Failure::Timeout);
-        let cancel = loading.cancel.clone();
-        self.arrived(number, lost);
+        };
+        let (number, cancel) = (loading.number, loading.cancel.clone());
+        let lost = Answer::failed(loading.wanted.clone(), Failure::Timeout);
+        let changed = self.arrived(number, lost);
         cancel.cancel();
-        true
+        changed
     }
 
     /// Notes a read of `wanted` that starts now; its number, for [`Self::arrived`].
@@ -177,13 +185,22 @@ impl State {
         if limit.is_some() {
             self.doubt_kept();
         }
+        let limited = limit.is_some();
         match limit {
             Some(limit) => self.schedule.answered(answer.at, &Err(limit)),
             None if loading.cancel.is_cancelled() => {}
             None => self.schedule.answered(answer.at, &answer.result),
         }
         if loading.cancel.is_cancelled() {
-            return false;
+            // Its results are not wanted, but what it says of the connection counts: nothing
+            // shown is confirmed any more.
+            let told = limited || answer.refused();
+            if told {
+                self.doubt_kept();
+                self.forget_refused(&answer);
+                self.answer = None;
+            }
+            return told;
         }
         let changed = self
             .current(&answer.query, &answer.connection)
@@ -225,18 +242,21 @@ impl State {
             Err(failure) if revoked(failure) => None,
             _ => before.map(|b| Kept { answer: None, ..b }),
         };
-        if answer.result.as_ref().is_err_and(revoked)
-            || matches!(&answer.report, Some(Err(failure)) if revoked(failure))
-        {
-            // Access is to the whole project, not to one branch.
+        self.forget_refused(answer);
+        if answer.result.is_err() {
+            self.doubt_kept();
+        }
+        self.keep(kept);
+    }
+
+    /// Refused access is to the whole project, not to one branch: nothing of it stays known.
+    fn forget_refused(&mut self, answer: &Answer) {
+        if answer.refused() {
             self.kept.retain(|k| {
                 k.saved.connection != answer.connection
                     || k.saved.query.project != answer.query.project
             });
-        } else if answer.result.is_err() {
-            self.doubt_kept();
         }
-        self.keep(kept);
     }
 
     /// A server that fails for one branch confirms nothing about the others: their results are

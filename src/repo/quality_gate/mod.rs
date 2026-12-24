@@ -137,6 +137,9 @@ impl RepoTab {
                 self.then(ctx, move || store.tidy(), |_, (), _| {});
             }
         }
+        if self.quality_gate.give_up_lost() {
+            self.gate_answer_changed();
+        }
         let free = self.quality_gate.slot(wanted.as_ref());
         let Some(wanted) = wanted else {
             self.quality_gate.asked = false;

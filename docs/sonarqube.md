@@ -112,8 +112,8 @@ project and branch or pull request.
 - They hold what the popup shows: gate, metrics, and the findings' messages, rules, paths and
   links. Never the token, and no source files. On Linux and macOS only your user can read them.
 - All results of a project are deleted when the server refuses access (no or a refused token, no
-  Browse permission, project not found, another organization) and when you remove the binding or bind another
-  project.
+  Browse permission, project not found, another organization). Those of the profile in use are
+  also deleted when you remove the binding or bind another project.
 
 ## New code: metrics and findings
 

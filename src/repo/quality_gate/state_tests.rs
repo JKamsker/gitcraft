@@ -253,12 +253,16 @@ fn a_failing_server_confirms_no_other_branch_either() {
     let cancel = Cancellation::default();
     let number = state.start(wanted("feature"), cancel.clone(), Cancellation::default());
     cancel.cancel();
-    state.arrived(number, limited);
-    // Main's is still the latest answer; after another one it is not shown any more.
+    assert!(
+        state.arrived(number, limited),
+        "marks on a diff must go too"
+    );
+    assert!(!shown(&state) && known(&state), "nor the latest answer");
     let now = Instant::now();
     assert!(state.limited(now) && !state.limited(now + Duration::from_secs(3_601)));
     good(&mut state, "other");
     assert!(!shown(&state) && known(&state) && !state.limited(now));
+    good(&mut state, "main");
     // Refused access is to the whole project, whichever part of the read met it.
     let forbidden = Answer {
         report: Some(Err(Failure::Forbidden)),
@@ -269,8 +273,15 @@ fn a_failing_server_confirms_no_other_branch_either() {
         Cancellation::default(),
         Cancellation::default(),
     );
-    state.arrived(number, forbidden);
+    state.arrived(number, forbidden.clone());
     assert!(!known(&state));
+    // Also when that read was stopped.
+    good(&mut state, "main");
+    let cancel = Cancellation::default();
+    let number = state.start(wanted("feature"), cancel.clone(), Cancellation::default());
+    cancel.cancel();
+    assert!(state.arrived(number, forbidden));
+    assert!(!shown(&state) && !known(&state));
     good(&mut state, "main");
     arrive(&mut state, "feature", Err(Failure::Unauthorized));
     assert!(!shown(&state) && !known(&state));
@@ -297,8 +308,8 @@ fn a_lost_read_is_a_timeout_and_a_suspended_tabs_frees_its_slot_at_once() {
         && let Some(long_ago) = loading.started.checked_sub(LOST_AFTER)
     {
         loading.started = long_ago;
+        assert!(state.give_up_lost() && cancel.is_cancelled());
         assert!(state.slot(Some(&wanted("main"))));
-        assert!(cancel.is_cancelled());
         let shown = state.current(&query("main"), "c").map(|a| a.result.clone());
         assert_eq!(shown, Some(Err(Failure::Timeout)));
         assert!(state.schedule.not_before.is_some(), "backed off from");
@@ -307,6 +318,7 @@ fn a_lost_read_is_a_timeout_and_a_suspended_tabs_frees_its_slot_at_once() {
     let tab = Cancellation::default();
     state.start(wanted("main"), tab.child(), tab.clone());
     tab.cancel();
+    assert!(!state.give_up_lost());
     assert!(state.slot(Some(&wanted("main"))));
     assert!(state.schedule.not_before.is_none() && state.answer.is_none());
 }

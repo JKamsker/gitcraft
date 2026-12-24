@@ -295,7 +295,7 @@ fn transient_failures_keep_what_is_known_and_revoked_access_deletes_it() {
 }
 
 #[test]
-fn a_cancelled_read_answers_cancelled_and_keeps_nothing_but_a_rate_limit() {
+fn a_cancelled_read_keeps_nothing_and_tells_only_of_limits_and_refusals() {
     let setup = Setup::new("cancelled");
     let now = crate::git::now();
     let cancel = Cancellation::default();
@@ -305,12 +305,13 @@ fn a_cancelled_read_answers_cancelled_and_keeps_nothing_but_a_rate_limit() {
     assert_eq!(answer.result, Err(Failure::Cancelled));
     assert!(answer.report.is_none() && setup.saved().is_none());
     // The server's Retry-After must be honored even by the read that replaces this one.
-    let cancel = Cancellation::default();
-    let limited = Failure::RateLimited(Some(90));
-    let mut fake = setup.fake(Ok(observation("AX-1")));
-    fake.cancel = Some(cancel.clone());
-    fake.new_code = Err(limited.clone());
-    let answer = with_cancellation(cancel, || setup.read(fake, HEAD, false, now));
-    assert_eq!(answer.report, Some(Err(limited)));
-    assert!(setup.saved().is_none());
+    for told in [Failure::RateLimited(Some(90)), Failure::Forbidden] {
+        let cancel = Cancellation::default();
+        let mut fake = setup.fake(Ok(observation("AX-1")));
+        fake.cancel = Some(cancel.clone());
+        fake.new_code = Err(told.clone());
+        let answer = with_cancellation(cancel, || setup.read(fake, HEAD, false, now));
+        assert_eq!(answer.report, Some(Err(told)));
+        assert!(setup.saved().is_none());
+    }
 }

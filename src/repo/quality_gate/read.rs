@@ -54,6 +54,12 @@ impl Answer {
         }
     }
 
+    /// Whether access was refused, to the gate or to the findings.
+    pub(super) fn refused(&self) -> bool {
+        self.result.as_ref().is_err_and(revoked)
+            || matches!(&self.report, Some(Err(failure)) if revoked(failure))
+    }
+
     pub(super) fn of(&self, query: &Query, connection: &str) -> bool {
         &self.query == query && self.connection == connection
     }
@@ -70,8 +76,8 @@ pub(super) struct Request {
 }
 
 /// Reads what `request` wants from `client`; `now` is Unix seconds. A read whose task was
-/// cancelled answers [`Failure::Cancelled`] and keeps nothing, except that a rate limit is
-/// always reported, so that the next read honors it.
+/// cancelled answers [`Failure::Cancelled`] and keeps nothing, except that a rate limit and
+/// refused access are always reported: they are about more than this read.
 pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, now: i64) -> Answer {
     let Request {
         wanted,
@@ -129,10 +135,10 @@ pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, no
         // Access is to the whole project, not to one branch.
         store.forget_project(&wanted.connection, &wanted.query.project);
     }
-    let limited = |f: &Failure| matches!(f, Failure::RateLimited(_));
+    let told = |f: &Failure| matches!(f, Failure::RateLimited(_)) || revoked(f);
     if crate::tasks::cancellation().is_cancelled()
-        && !result.as_ref().is_err_and(limited)
-        && !matches!(&report, Some(Err(failure)) if limited(failure))
+        && !result.as_ref().is_err_and(told)
+        && !matches!(&report, Some(Err(failure)) if told(failure))
     {
         (result, report) = (Err(Failure::Cancelled), None);
     }
