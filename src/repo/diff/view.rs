@@ -12,7 +12,7 @@ use super::notebook::notebook_bar;
 use super::remerge;
 use super::rows::Rows;
 use super::structural;
-use super::{DiffData, Kind, Pick, old_name, picked_in_file, unstage_args};
+use super::{DiffData, Kind, Pick, old_name, picked_in_file, whole_file_steps};
 use super::{rendered, rich};
 use crate::forge::links::Target;
 use crate::git::{Area, StatusFile};
@@ -24,7 +24,7 @@ use crate::repo::popout::{self, Panel};
 use crate::repo::pr_review::{self, PrDraft};
 use crate::repo::pr_view::{self, PrView};
 use crate::repo::{
-    Action, DiffKey, DiffView, Refresh, RepoTab, file_text, folding, ops, short, widgets,
+    Action, DiffKey, DiffView, Refresh, RepoTab, file_text, folding, short, widgets,
 };
 use crate::settings::Settings;
 use crate::theme::{self, Tokens};
