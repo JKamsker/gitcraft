@@ -446,7 +446,6 @@ use shell::SHELL_ALIAS;
 use shell::SHELL_ALIAS_ENV_DEF;
 use shell::SHELL_SCRIPT_VAR;
 pub use shell::ShellRun;
-pub use shell::UNSET_REPOSITORY;
 pub use shell::run_shell;
 pub use shell::shell_command_here;
 

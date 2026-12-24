@@ -522,7 +522,7 @@ A feature may not depend on another, so it asks the `RepoTab` for that with
 `custom_commands/run.rs`: that one method, split from the custom commands' own, is the only
 Rust code it changed outside the feature. (Running commands that make repositories of their
 own later showed that every custom command got `GIT_DIR` in a linked worktree; the fix is in
-`git/command/shell.rs`, for all of them.)
+`custom_commands/program.rs`, for all of them.)
 The [validation evidence](validation/architecture-194.md) has the counts before and after,
 what each doesn't say, and the speed comparison.
 

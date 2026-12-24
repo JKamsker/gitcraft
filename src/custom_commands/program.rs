@@ -39,8 +39,13 @@ pub fn variables(scope: &Scope, repo: &str, answers: &[(String, String)]) -> Vec
 /// command line in a subshell (an `exit` in it ends only the command). It exits as the command
 /// does.
 pub fn captured_program(vars: &[(String, String)], command: &str) -> String {
-    // No arguments: what the command reads as `$1`, `$@` is nothing, wherever it runs.
-    let mut script = format!("set --\n{}\n", crate::git::UNSET_REPOSITORY);
+    // No arguments: what the command reads as `$1`, `$@` is nothing, wherever it runs. And not
+    // the repository Git names to an alias in a linked worktree or a submodule: a repository
+    // the command makes elsewhere (a test's) would be this one (as `git::testlane` does).
+    let mut script = String::from(
+        "set --\nunset GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_INDEX_FILE \
+         GIT_CONFIG_PARAMETERS GIT_OPTIONAL_LOCKS\n",
+    );
     for (name, value) in vars {
         // Names were checked (see `variable_error`); values can be anything.
         script.push_str(&format!("{name}={}\nexport {name}\n", sh_quote(value)));

@@ -14,12 +14,6 @@ pub(super) const SHELL_ALIAS_DEF: &str = "alias.gitcraft-run=!f() { eval \"$1\";
 /// it holds.
 pub(super) const SHELL_ALIAS_ENV_DEF: &str = "alias.gitcraft-run=!eval \"$GITCRAFT_SCRIPT\"";
 
-/// Unsets what git sets for an alias run in a linked worktree or a submodule (`GIT_DIR`…).
-/// Before a command of the user's: a repository it makes elsewhere (a test's) would otherwise
-/// be the one it is run in.
-pub const UNSET_REPOSITORY: &str = "unset GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_INDEX_FILE \
-     GIT_CONFIG_PARAMETERS GIT_OPTIONAL_LOCKS";
-
 /// The variable [`run_shell`] hands its script over in.
 pub(super) const SHELL_SCRIPT_VAR: &str = "GITCRAFT_SCRIPT";
 
