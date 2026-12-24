@@ -20,6 +20,7 @@ impl RepoTab {
         {
             self.diff = None;
         }
+        self.resolver_keep_selection();
         self.select(row, ctx);
         reveal_details(ctx);
         self.hint_after_select(row, ctx);

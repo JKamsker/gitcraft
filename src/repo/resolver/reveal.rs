@@ -39,6 +39,11 @@ impl Reveal {
 }
 
 impl RepoTab {
+    /// The user went to a row of their own choice: the one waited for doesn't take it away.
+    pub(in crate::repo) fn resolver_keep_selection(&mut self) {
+        self.resolver.reveal = None;
+    }
+
     /// Selects and shows the row waited for, once the graph read after the change has it.
     pub(super) fn resolver_reveal(&mut self, ctx: &egui::Context) {
         if self.loading {
@@ -81,7 +86,7 @@ mod tests {
             hash: WIP_HASH.to_owned(),
             ..Default::default()
         };
-        tab.commits = vec![std::sync::Arc::new(changes)].into();
+        tab.commits = vec![std::sync::Arc::new(changes)];
         tab
     }
 
@@ -113,6 +118,15 @@ mod tests {
         tab.resolver_reveal(&ctx);
         assert!(tab.resolver.reveal.is_none());
         assert_eq!((tab.selected, tab.scroll_to), (Some(0), Some(0)));
+
+        // The user chose a row while the reload ran: it stays theirs.
+        tab.selected = None;
+        tab.scroll_to = None;
+        tab.resolver.reveal = Some(Reveal::changes());
+        tab.select_graph_row(0, false, &ctx);
+        assert!(tab.resolver.reveal.is_none());
+        tab.resolver_reveal(&ctx);
+        assert_eq!(tab.scroll_to, None);
         Ok(())
     }
 
