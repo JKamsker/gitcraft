@@ -482,3 +482,7 @@ mod recording_kill_forget;
 #[cfg(recovery_recording)]
 #[path = "park/checks/kill_record.rs"]
 mod recording_kill_record;
+
+#[cfg(recovery_recording)]
+#[path = "park/checks/volume.rs"]
+mod recording_volume;

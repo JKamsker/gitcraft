@@ -163,6 +163,7 @@ class CiJobTests(unittest.TestCase):
         harness = steps[steps.index("- name: Recovery recording harness"):steps.index(run)]
         self.assertIn("TEMP: ${{ runner.temp }}\n", harness)
         self.assertIn("TMP: ${{ runner.temp }}\n", harness)
+        self.assertIn("run: python ci/windows_volumes.py\n", steps)
         # Its own target directory and cache: the cfg never thrashes the main crate's.
         self.assertIn("workspaces: src/resolver/park/checks -> target", steps)
         self.assertIn("shared-key: recovery-recording-v1", steps)

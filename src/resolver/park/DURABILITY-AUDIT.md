@@ -373,8 +373,10 @@ object removed, objects emptied or removed, refs emptied or removed, reftable)]*
   NTFS, or the Linux side of 9P. Run the ignored test
   `dir_sync::outcome_tests::a_real_smb_or_9p_directory_reports_unsupported_flush` with
   `GITCRAFT_TEST_UNFLUSHABLE_DIR` to repeat this.
-- **ReFS, FAT32, exFAT, cloud-filter folders:** **untested.** Mounting a FAT or exFAT VHD
-  needs admin rights, which this run did not have. If such a filesystem answers one of the
+- **ReFS, FAT32, exFAT:** `ci/windows_volumes.py` puts a merge aside on a virtual disk of each
+  (CI: job `recovery recording (windows-latest)`), and runs the real kill/restart tests there
+  when parking works. @@VOLUMES@@
+- **Cloud-filter folders:** **untested.** If such a filesystem answers one of the
   "not implemented" codes (1, 50, 87, 120), the flush is skipped with a note, as on SMB.
   Any other error fails the operation and keeps the archive. FAT and exFAT do not journal
   renames.
@@ -454,7 +456,12 @@ nothing about parking. For every cut:
 - Bring back restores them byte-exact, or refuses and keeps the archive;
 - Drop to branch then works, with every file's bytes on a branch that has its description.
 
-@@RESULT@@
+**[observed: Linux 6.18, Git 2.56.1; ext4, xfs and btrfs]** 86 cuts on each, all recovered
+from. Bring back was whole after every cut from the flush of the cleared worktree (P11b) on,
+and from the flush of the restored one (R7) on. It was refused, with the archive kept, for the 5
+cuts between the manifest and P11b (the merge is still in progress) and for 13 between the
+`Restoring` receipt and R7. With the changes for G7 taken out again, 63 of 82 cuts lost the
+snapshot, on ext4 and on btrfs: every cut from the manifest on.
 
 What this does not show: a disk that loses or reorders what it was sent (its own cache), torn
 sectors, and other filesystems.

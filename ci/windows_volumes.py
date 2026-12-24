@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Parked merges (#205) on filesystems a Windows machine rarely has: FAT32, exFAT and ReFS.
+
+    python ci/windows_volumes.py       # Windows, as an administrator
+
+Makes a virtual disk of its own for each (diskpart), points the temp folder at it and runs the
+recovery harness's `volume` test there: a merge is put aside and brought back whole, or refused
+with nothing changed. Where it goes through, the real kill/restart tests run there too. A
+filesystem this Windows can't format is reported, not failed. The disk is detached and its
+file removed at the end.
+"""
+
+import os
+import string
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MANIFEST = "src/resolver/park/checks/Cargo.toml"
+# In MiB. An expandable file: only what is written takes space.
+SIZES = {"fat32": 512, "exfat": 512, "refs": 8192}
+VOLUME = "resolver::park::recording_volume::a_merge_is_put_aside_whole_or_refused_untouched"
+KILL = "resolver::park::recording_kill::a_real_kill_at_each_key_boundary_restarts_byte_exact_and_idempotently"
+
+
+def script(disk, *lines):
+    """A diskpart script that only ever selects the virtual disk `disk`."""
+    return "\n".join([f'select vdisk file="{disk}"', *lines, ""])
+
+
+def diskpart(text):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "script.txt"
+        path.write_text(text, encoding="ascii")
+        done = subprocess.run(["diskpart", "/s", str(path)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors="replace")
+    return done.returncode, done.stdout
+
+
+def free_letter():
+    return next(letter for letter in reversed(string.ascii_uppercase) if not Path(f"{letter}:\\").exists())
+
+
+def harness(name, temp, *options):
+    env = {**os.environ, "RUSTFLAGS": "--cfg recovery_recording", "TEMP": temp, "TMP": temp}
+    command = ["cargo", "test", "--locked", "--manifest-path", MANIFEST, "--", "--exact", name, "--nocapture", *options]
+    done = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          encoding="utf-8", errors="replace", timeout=600)
+    return done.returncode == 0 and "test result: ok. 1 passed" in done.stdout, done.stdout
+
+
+def said(output, *starts):
+    lines = (line[line.index(start):] for line in output.splitlines() for start in starts if start in line)
+    return "; ".join(lines)
+
+
+def check(filesystem, folder):
+    """Whether parking holds on `filesystem`, and what happened."""
+    disk = Path(folder) / f"{filesystem}.vhdx"
+    letter = free_letter()
+    code, output = diskpart(f'create vdisk file="{disk}" maximum={SIZES[filesystem]} type=expandable\n')
+    if code:
+        return False, f"no virtual disk: {output}"
+    try:
+        code, output = diskpart(script(disk, "attach vdisk", "create partition primary",
+                                       f"format fs={filesystem} quick", f"assign letter={letter}"))
+        if code:
+            return True, f"not checked, this Windows can't format it: {output.strip().splitlines()[-1]}"
+        temp = f"{letter}:\\"
+        passed, output = harness(VOLUME, temp, "--ignored")
+        if not passed:
+            return False, output
+        outcome = said(output, "outcome: ", "directory flushes ")
+        if "outcome: refused" in output:
+            return True, outcome
+        passed, output = harness(KILL, temp)
+        return passed, f"{outcome}; {said(output, 'real kills: ') if passed else output}"
+    finally:
+        diskpart(script(disk, "detach vdisk"))
+
+
+def main():
+    if sys.platform != "win32":
+        raise SystemExit("diskpart: Windows only")
+    failed = False
+    with tempfile.TemporaryDirectory(prefix="gitcraft-volumes-", ignore_cleanup_errors=True) as folder:
+        for filesystem in SIZES:
+            passed, what = check(filesystem, folder)
+            failed |= not passed
+            print(f"{'ok    ' if passed else 'FAILED'} {filesystem}: {what}", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
