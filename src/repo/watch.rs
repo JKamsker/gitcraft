@@ -12,8 +12,7 @@ use super::messages::{Msg, spawn_or};
 use crate::tasks::Cancellation;
 
 /// The setups of a tab's watching: only the latest counts, and starting it cancels the one
-/// before (still queued, it never walks the tree; walking, it stops before the next folder it
-/// watches). Suspending the tab cancels it with the tab's other jobs.
+/// before (still queued, it never walks the tree; walking it, it ends once that is done). Suspending the tab cancels it with the tab's other jobs.
 #[derive(Default)]
 pub(super) struct Watches {
     current: u64,

@@ -303,7 +303,7 @@ impl RepoTab {
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        self.forge_then_or(ctx, T::lost, work, then);
+        self.then_on(Some(self.forge_sender()), ctx, work, then);
     }
 
     /// [`Self::forge_then`], where a job lost before it answered gives what `failed` makes of

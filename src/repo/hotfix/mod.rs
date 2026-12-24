@@ -218,20 +218,18 @@ impl RepoTab {
             return;
         }
         let (finish, choices) = (run.plan.clone(), run.choices.clone());
-        self.then(
+        self.then_or(
             ctx,
-            move || Ok::<_, String>(plan::now(&repo, &finish, &choices)),
-            move |tab, now, ctx| {
+            false,
+            Err,
+            move || Ok(plan::now(&repo, &finish, &choices)),
+            move |tab, now: Result<_, String>, ctx| {
                 let now = match now {
                     Ok(now) => now,
                     // Not known how it was left: no undo is offered, and why is said below
                     // the failure.
                     Err(e) => {
-                        if let Some((text, true)) =
-                            tab.status.as_mut().map(crate::repo::Notice::edit_raw)
-                        {
-                            text.push_str(&format!("\n{e}"));
-                        }
+                        tab.add_to_failure(&e);
                         return;
                     }
                 };

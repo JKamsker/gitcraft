@@ -1,50 +1,21 @@
 //! _Open in diff tool_ and _Resolve in merge tool_: a file handed to the external tool chosen
 //! in Settings, in the background, and the view read again once the tool is closed.
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::Path;
 
 use super::{DiffKey, RepoTab};
 use crate::git::Area;
 use crate::git::external_tool::{self as tool, DiffTarget, Kind, MergeOutcome, Place};
 use crate::settings::Settings;
 
-/// The conflicted files a merge tool is open on, by repository: a second one on the same file
-/// would write over what the first saves.
-static MERGING: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
-
-/// A file in [`MERGING`], taken out again when this is dropped (however the work holding it
-/// ends, a panic included).
-struct Merging((PathBuf, String));
-
-impl Merging {
-    /// Marks `path` of `repo` as open in a merge tool, unless it already is.
-    fn register(repo: &Path, path: &str) -> Option<Merging> {
-        let entry = (repo.to_path_buf(), path.to_owned());
-        let mut open = MERGING.lock().unwrap_or_else(|e| e.into_inner());
-        if open.contains(&entry) {
-            return None;
-        }
-        open.push(entry.clone());
-        Some(Merging(entry))
-    }
-}
-
-impl Drop for Merging {
-    fn drop(&mut self) {
-        let mut open = MERGING.lock().unwrap_or_else(|e| e.into_inner());
-        open.retain(|e| *e != self.0);
-    }
-}
-
-/// Whether a merge tool is open on `path` of `repo`: the conflict editor of the file waits.
-pub(crate) fn is_merging(repo: &Path, path: &str) -> bool {
-    MERGING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .any(|(r, p)| r == repo && p == path)
-}
+mod open;
+pub(crate) use open::is_merging;
+pub(super) use open::is_open;
+#[cfg(all(test, unix))]
+pub(super) use open::merging;
+#[cfg(test)]
+pub(super) use open::open_for_tests;
+use open::{Merging, Open};
 
 /// What a file's menu offers for the diff `key` stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,10 +101,14 @@ impl RepoTab {
             ),
             false,
         )));
+        let open = Open::new(&self.path);
         let repo = self.path.clone();
         self.then(
             ctx,
-            move || diff_target(&repo, &key).and_then(|t| tool::open_diff(&repo, &choice, &t)),
+            move || {
+                let _open = open;
+                diff_target(&repo, &key).and_then(|t| tool::open_diff(&repo, &choice, &t))
+            },
             move |tab, result: Result<(), String>, ctx| {
                 match result {
                     Ok(()) => tab.clear_waiting(&file),
@@ -174,7 +149,7 @@ impl RepoTab {
         self.then(
             ctx,
             move || {
-                let result = tool::resolve_conflict(&repo, &choice, &open.0.1);
+                let result = tool::resolve_conflict(&repo, &choice, open.path());
                 drop(open);
                 result
             },
@@ -231,12 +206,6 @@ impl RepoTab {
             self.status = None;
         }
     }
-}
-
-/// The files a merge tool is open on now (for tests).
-#[cfg(all(test, unix))]
-pub(super) fn merging() -> Vec<(PathBuf, String)> {
-    MERGING.lock().map(|open| open.clone()).unwrap_or_default()
 }
 
 #[cfg(all(test, unix))]

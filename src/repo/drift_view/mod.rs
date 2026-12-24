@@ -20,6 +20,8 @@ pub(crate) struct DriftView {
     /// The task as edited, and as kept.
     task: String,
     saved: String,
+    /// The task kept has been read: until then every measure reads it first.
+    task_read: bool,
     /// The linked issue: its number and its text, or why it couldn't be read.
     issue: Option<(u64, Result<String, String>)>,
     report: Option<Result<Report, String>>,
@@ -33,9 +35,10 @@ pub(crate) struct DriftView {
     pub(crate) hidden: bool,
 }
 
-/// What a measure found: the task kept, the linked issue, the report.
+/// What a measure found: the task kept (`None`: it couldn't be read), the linked issue, the
+/// report.
 type Measured = (
-    String,
+    Option<String>,
     Option<(u64, Result<String, String>)>,
     Result<Report, String>,
 );
@@ -100,6 +103,7 @@ impl RepoTab {
             base,
             task: String::new(),
             saved: String::new(),
+            task_read: false,
             issue: None,
             report: None,
             busy: false,
@@ -108,7 +112,7 @@ impl RepoTab {
             said: None,
             hidden: false,
         });
-        self.measure_drift(true, ctx);
+        self.measure_drift(ctx);
     }
 
     pub(super) fn clear_forge_drift(&mut self) {
@@ -121,14 +125,15 @@ impl RepoTab {
         }
     }
 
-    /// Measures the worktree's changes in the background; `first` reads its task and linked
-    /// issue as well.
-    fn measure_drift(&mut self, first: bool, ctx: &egui::Context) {
+    /// Measures the worktree's changes in the background, and reads its task first as long as
+    /// that hasn't worked.
+    fn measure_drift(&mut self, ctx: &egui::Context) {
         let hosting = self.hosting.clone();
         let Some(view) = &mut self.drift else {
             return;
         };
         view.busy = true;
+        let first = !view.task_read;
         let path = view.worktree.path.clone();
         let asked = path.clone();
         let branch = view.worktree.branch.clone().unwrap_or_default();
@@ -137,10 +142,13 @@ impl RepoTab {
         let repo = self.path.clone();
         self.forge_then_or(
             ctx,
-            |e| (String::new(), None, Err(e)),
+            |e| (None, None, Err(e)),
             move || -> Measured {
                 let task = if first {
-                    drift::task::read(&path).unwrap_or_default()
+                    match drift::task::read(&path) {
+                        Ok(task) => task,
+                        Err(e) => return (None, None, Err(e)),
+                    }
                 } else {
                     edited.clone()
                 };
@@ -162,7 +170,7 @@ impl RepoTab {
                     edited
                 };
                 let report = drift::measure(&path, &base, &against);
-                (task, issue, report)
+                (Some(task), issue, report)
             },
             move |tab, (task, issue, report), _| {
                 let Some(view) = &mut tab.drift else {
@@ -173,11 +181,12 @@ impl RepoTab {
                     return;
                 }
                 // What was typed meanwhile stays.
-                if first && view.task == view.saved {
-                    view.saved = task.clone();
-                    view.task = task;
-                } else if first {
+                if first && let Some(task) = task {
+                    if view.task == view.saved {
+                        view.task = task.clone();
+                    }
                     view.saved = task;
+                    view.task_read = true;
                 }
                 if issue.is_some() {
                     view.issue = issue;
@@ -213,7 +222,7 @@ impl RepoTab {
                         Err(e) => view.said = Some(e),
                     }
                 }
-                tab.measure_drift(false, ctx);
+                tab.measure_drift(ctx);
             },
         );
     }
@@ -278,7 +287,7 @@ impl RepoTab {
         if todo.save {
             self.save_task(ctx);
         } else if todo.measure {
-            self.measure_drift(false, ctx);
+            self.measure_drift(ctx);
         }
         if todo.ask {
             self.ask_second_opinion(ctx);
@@ -452,6 +461,7 @@ mod fluent_guard_tests {
             base: "abc123".into(),
             task: "User supplied task".into(),
             saved: "User supplied task".into(),
+            task_read: true,
             issue: None,
             report: Some(Err(raw.into())),
             busy: false,

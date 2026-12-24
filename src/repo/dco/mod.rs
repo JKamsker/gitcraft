@@ -402,11 +402,20 @@ impl RepoTab {
         }
         let repo = self.path.clone();
         let local = format!("refs/heads/{}", plan.branch);
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || crate::git::resolve(&repo, &local),
             move |tab, now, ctx| {
-                let now = now.unwrap_or_default();
+                let now = match now {
+                    Ok(now) => now,
+                    // Not known how it was left: said below the failure.
+                    Err(e) => {
+                        tab.add_to_failure(&e);
+                        return;
+                    }
+                };
                 if now.is_empty() || now == plan.head {
                     return;
                 }

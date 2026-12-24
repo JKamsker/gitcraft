@@ -116,7 +116,11 @@ impl RepoTab {
         let repo = self.path.clone();
         self.then(
             ctx,
-            move || Ok::<_, String>(auto_restore(&repo, &store, &worktrees)),
+            move || {
+                let restore = || auto_restore(&repo, &store, &worktrees);
+                let restored = std::panic::catch_unwind(std::panic::AssertUnwindSafe(restore));
+                Ok::<_, String>(restored.map_err(|p| crate::repo::messages::panic_text(&*p)))
+            },
             |tab, done, ctx| {
                 tab.worktree_cleanup.auto_running = false;
                 let done = match done {
@@ -125,6 +129,16 @@ impl RepoTab {
                         // Lost before it looked: these worktrees are looked at again.
                         tab.worktree_cleanup.auto_seen = None;
                         tab.status = Some(Notice::plain((e, true)));
+                        return;
+                    }
+                };
+                let done = match done {
+                    Ok(done) => done,
+                    Err(e) => {
+                        // Some may be back all the same. Not looked at again before the
+                        // worktrees change: it would end the same way.
+                        tab.status = Some(Notice::plain((e, true)));
+                        tab.reload_status(ctx);
                         return;
                     }
                 };

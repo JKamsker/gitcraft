@@ -58,8 +58,8 @@ fn read_once(tab: &mut RepoTab, ctx: &egui::Context, work: impl FnOnce(&mut Repo
 fn a_ci_read_lost_to_a_suspend_is_asked_again_after_resuming() {
     let _pause = crate::network::test_pause::set(Some(crate::network::Pause::Switch));
     let ctx = egui::Context::default();
-    // A background tab's poll starts a read in the frame it is suspended in; its answer
-    // never comes, as the suspend replaces the channel it is sent to.
+    // A read that outlasts the wait before a suspend: its answer never comes, as the suspend
+    // replaces the channel it is sent to.
     let (mut tab, _lost) = record_jobs(|| {
         let mut tab = tab(&ctx);
         tab.life.shown(Instant::now());

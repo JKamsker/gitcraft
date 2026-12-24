@@ -27,6 +27,8 @@ pub(in crate::repo) struct UnityState {
     /// whether a look is running.
     detected_for: Option<String>,
     detecting: bool,
+    /// The working-tree read after which the look failed: it is done again after the next one.
+    look_failed: Option<u64>,
     /// The set-up as last checked; `stale`: it is to be checked again (it stays shown
     /// meanwhile).
     setup: Option<Result<UnitySetup, String>>,
@@ -139,7 +141,12 @@ impl RepoTab {
             return;
         }
         let key = self.checkout_key();
-        if self.unity.detected_for.as_deref() != Some(key.as_str()) && !self.unity.detecting {
+        let again = self
+            .unity
+            .look_failed
+            .is_some_and(|read| read != self.work_read);
+        let due = again || self.unity.detected_for.as_deref() != Some(key.as_str());
+        if due && !self.unity.detecting {
             self.detect_unity(key, ctx);
         }
         if self.unity.project.is_none() {
@@ -156,14 +163,26 @@ impl RepoTab {
     fn detect_unity(&mut self, key: String, ctx: &egui::Context) {
         self.unity.detecting = true;
         let path = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || caught(|| find(&path)),
             move |tab, found, _| {
                 let state = &mut tab.unity;
                 state.detecting = false;
                 state.detected_for = Some(key);
-                let found = found.unwrap_or_default();
+                let found = match found {
+                    Ok(found) => found,
+                    // Not known: what was found before stays. Said once, not at every try.
+                    Err(e) => {
+                        if state.look_failed.replace(tab.work_read).is_none() {
+                            tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        }
+                        return;
+                    }
+                };
+                state.look_failed = None;
                 if found.project != state.project {
                     state.setup = None;
                     state.meta.clear();

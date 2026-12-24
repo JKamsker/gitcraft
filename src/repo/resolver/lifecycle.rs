@@ -61,13 +61,26 @@ impl Drop for ResolverState {
 }
 
 impl Run {
+    /// Lets go of the scratch worktree, which holds the agent's only copy, so that nothing
+    /// removes it: where it is. Closing the tab or the card removes a workspace the run still
+    /// holds, and that explicit removal ignores the preservation; the sweep leaves it alone.
+    pub(super) fn leave_work(&mut self) -> Option<String> {
+        self.workspace.take().map(|ws| {
+            let _ = ws.preserve();
+            ws.dir().display().to_string()
+        })
+    }
+
     /// What the agent left was looked at: what applies is picked and offered.
     pub(super) fn checked(&mut self, results: Result<Vec<(String, FileResult)>, String>) {
         let results = match results {
             Ok(results) => results,
-            // Not known what it left: nothing is offered to apply.
+            // Not known what it left: nothing is offered to apply, and nothing removes it.
             Err(e) => {
-                self.error = Some(e);
+                let mut said = vec![format!("The agent's work couldn't be checked: {e}")];
+                said.splice(0..0, self.error.take());
+                said.extend(self.leave_work().map(|dir| format!("It stays in {dir}")));
+                self.error = Some(said.join(". "));
                 self.phase = Phase::Failed;
                 return;
             }

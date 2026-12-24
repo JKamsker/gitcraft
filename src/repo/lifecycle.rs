@@ -163,11 +163,10 @@ impl super::RepoTab {
         if let Some(hash) = hash
             && let Some(&row) = self.index.get(&hash)
         {
-            self.selected = Some(row);
+            // As a click: a stash or a merge put aside has its detail read in its own way.
+            self.selected = None;
+            self.select(row, ctx);
             self.scroll_to = Some(row);
-            if hash != super::WIP_HASH && self.stash_view.is_none() {
-                self.load_detail(hash, ctx);
-            }
         }
         if let Some(key) = diff {
             self.open_diff(key, ctx);
@@ -182,6 +181,11 @@ impl super::RepoTab {
     /// Nothing goes on that suspending would end or lose.
     fn idle(&mut self) -> bool {
         !self.local_ci.busy()
+            // Runs of their own, which answer the tab for as long as they take.
+            && !self.test_lane.running()
+            && !self.rehearsing.going()
+            && !self.interactions.going()
+            && !super::external_tools::is_open(&self.path)
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees

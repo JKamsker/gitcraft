@@ -1,6 +1,7 @@
 //! Setting up the watching of a tab again before it is done (#195).
 
-use super::{RepoTab, start_watcher};
+use super::{Msg, RepoTab, start_watcher};
+use crate::repo::messages::record_jobs;
 use crate::tasks::with_cancellation;
 
 /// Watched again (the configuration changed, say) before the first setup is done: that one is
@@ -26,5 +27,23 @@ fn a_newer_setup_of_the_watching_cancels_the_one_before() -> Result<(), String> 
     assert_eq!((watcher(&old), watcher(&new)), (false, true));
     drop(tab);
     assert!(new.is_cancelled());
+    Ok(())
+}
+
+/// The setup `watch` starts is the one that `watch` again cancels.
+#[test]
+fn watching_again_cancels_the_setup_under_way() -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(dir.path().to_path_buf(), &ctx);
+    let ((), setups) = record_jobs(|| {
+        tab.watch(&ctx);
+        tab.watch(&ctx);
+    });
+    let made: Vec<bool> = setups
+        .into_iter()
+        .map(|setup| matches!(setup(), Msg::Watcher(_, Some(_))))
+        .collect();
+    assert_eq!(made, [false, true]);
     Ok(())
 }

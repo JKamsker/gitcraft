@@ -76,11 +76,30 @@ fn an_answer_for_an_editor_closed_since_is_not_taken_by_the_next_one() -> Result
     if let Some(ed) = &mut tab.conflict {
         ed.saving = true;
     }
-    let ((), _) =
-        record_jobs(|| tab.handle(Msg::ConflictSaved(2, "f".into(), Err("x".into())), &ctx));
+    let ((), marks) = record_jobs(|| tab.handle(Msg::ConflictSaved(2, "f".into(), Ok(())), &ctx));
+    assert!(!marks.is_empty() && tab.busy_op.is_some());
     assert!(editor(&tab)?.saving);
     let ((), _) =
         record_jobs(|| tab.handle(Msg::ConflictSaved(3, "f".into(), Err("x".into())), &ctx));
     assert!(!editor(&tab)?.saving);
+    Ok(())
+}
+
+/// What was chosen while nothing could be solved stays; a solver that did solve one takes over.
+#[test]
+fn a_solver_that_solves_nothing_leaves_the_choices_made() -> Result<(), String> {
+    let ctx = egui::Context::default();
+    let mut tab = opened("/nonexistent/conflict-answers", 1, &ctx);
+    if let Some(ed) = &mut tab.conflict {
+        ed.choose(0, super::Choice::Ours);
+        ed.solving = true;
+    }
+    let chosen = editor(&tab)?.result.clone();
+    assert_ne!(chosen, TEXT);
+    tab.handle(Msg::Mergiraf(1, "f".into(), Ok(TEXT.into())), &ctx);
+    assert_eq!(editor(&tab)?.result, chosen);
+    assert!(!editor(&tab)?.solving && editor(&tab)?.solved().is_ok());
+    tab.handle(Msg::Mergiraf(1, "f".into(), Ok("solved\n".into())), &ctx);
+    assert_eq!(editor(&tab)?.result, "solved\n");
     Ok(())
 }

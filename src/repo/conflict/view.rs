@@ -33,8 +33,9 @@ impl RepoTab {
         }
         let (ours_name, theirs_name) = ed.side_names();
         let left = ed.unresolved();
-        // While it is written (on another machine), what is saved is what is shown.
-        let editable = !ed.saving;
+        // While it is written (on another machine), what is saved is what is shown; what a solver
+        // answers takes the place of what is here.
+        let editable = !ed.saving && !ed.solving;
 
         ed.header(ui, &t, (idle && editable, smart), left, acts);
         ed.history_strip(ui, &t, ((&ours_name, &theirs_name), state), acts);

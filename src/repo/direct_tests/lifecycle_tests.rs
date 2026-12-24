@@ -468,3 +468,20 @@ fn a_tab_waits_for_the_answers_on_their_way_before_it_is_suspended() -> Result<(
     assert!(tab.sleeping());
     Ok(())
 }
+
+/// A diff or merge tool open on the repository keeps its tab from being suspended, however long
+/// it is open: suspending would close the tool.
+#[test]
+fn a_tab_with_an_external_tool_open_stays_awake() {
+    let ctx = egui::Context::default();
+    let path = std::path::PathBuf::from("/nonexistent/lazy-tool");
+    let mut tab = crate::repo::RepoTab::new_deferred(path.clone(), &ctx);
+    tab.life.phase = Phase::Live;
+    tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
+    let open = crate::repo::external_tools::open_for_tests(&path);
+    tab.background_tick();
+    assert!(!tab.sleeping());
+    drop(open);
+    tab.background_tick();
+    assert!(tab.sleeping());
+}

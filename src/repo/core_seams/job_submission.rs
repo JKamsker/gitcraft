@@ -73,14 +73,39 @@ impl RepoTab {
     }
 
     /// Runs `work` in the background, then `then` with what it gave, on the UI thread. A job
-    /// lost before it answered fails like one that ran and failed: `then` always runs, once.
+    /// lost before it answered fails like one that ran and failed, and `then` runs all the same
+    /// (unless the tab is closed or suspended first).
+    /// The status line says why it was lost, unless `then` has something better to say.
     pub(in crate::repo) fn then<T: LostAnswer + Send + 'static>(
         &self,
         ctx: &egui::Context,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        self.then_or(ctx, false, T::lost, work, then);
+        self.then_on(None, ctx, work, then);
+    }
+
+    /// [`Self::then`] on `tx` when it is given (see [`Self::then_or_on`]).
+    pub(in crate::repo) fn then_on<T: LostAnswer + Send + 'static>(
+        &self,
+        tx: Option<JobSender>,
+        ctx: &egui::Context,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        self.then_or_on(
+            tx,
+            ctx,
+            false,
+            |why| (Some(why.clone()), T::lost(why)),
+            || (None, work()),
+            |tab, (why, found), ctx| {
+                if let Some(why) = why {
+                    tab.status = Some(crate::repo::Notice::plain((why, true)));
+                }
+                then(tab, found, ctx);
+            },
+        );
     }
 
     /// [`Self::then`] for a repository on another machine, where `work` is a round trip or
@@ -229,7 +254,10 @@ pub(super) fn spawn_with(
 ) {
     #[cfg(test)]
     let (job, failed) = {
-        let mut submission = Some((Box::new(job) as RecordedJob, failed));
+        // Run by the test, it ends with what would end it in the pool.
+        let ends = cancel.clone();
+        let recorded = move || crate::tasks::with_cancellation(ends, job);
+        let mut submission = Some((Box::new(recorded) as RecordedJob, failed));
         RECORDED_JOBS.with(|slot| {
             if let Some(jobs) = &mut *slot.borrow_mut()
                 && let Some((job, failed)) = submission.take()
@@ -308,7 +336,7 @@ pub(super) fn spawn_with(
 }
 
 /// What a panic said, as an error to show.
-pub(super) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+pub(in crate::repo) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     let said = payload
         .downcast_ref::<&str>()
         .map(|s| (*s).to_owned())

@@ -215,3 +215,24 @@ fn a_lost_read_of_the_tasks_is_let_go_of() {
     assert!(lost > 0);
     assert!(!tab.agents.reading && tab.agents.error.is_some());
 }
+
+/// The worktree of an agent task is made, but what sets it up is lost: the agent isn't started
+/// without its set-up, its hooks and its task, and the status line says so.
+#[test]
+fn a_lost_set_up_starts_no_agent() {
+    let ctx = egui::Context::default();
+    let mut tab = crate::repo::RepoTab::new_deferred("/nonexistent/agents-setup".into(), &ctx);
+    tab.agents.made = Some(super::Made {
+        label: "Add worktree".into(),
+        worktree: "/nonexistent/agents-setup-wt".into(),
+        agent: Some(("true".into(), Default::default())),
+        hooks: true,
+    });
+    let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, |tab, ctx| {
+        tab.after_worktree_add("Add worktree", true, ctx);
+    });
+    assert_eq!(lost, 1);
+    assert!(tab.terminals.is_empty(), "nothing is started");
+    let (text, failed) = tab.status.as_deref().cloned().unwrap_or_default();
+    assert!(failed && text.contains("nothing was started"), "{text}");
+}

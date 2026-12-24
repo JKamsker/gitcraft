@@ -176,6 +176,13 @@ impl RepoTab {
         }
     }
 
+    /// Says `why` below the failure the status line shows, which stays.
+    pub(super) fn add_to_failure(&mut self, why: &str) {
+        if let Some((text, true)) = self.status.as_mut().map(super::Notice::edit_raw) {
+            text.push_str(&format!("\n{why}"));
+        }
+    }
+
     /// For the taskbar button: how far the network operation the user asked for is (`None`
     /// inside: not known), when one runs.
     pub fn taskbar_progress(&self) -> Option<Option<f32>> {

@@ -47,7 +47,9 @@ impl RepoTab {
         let Some(asked) = self.fence.asked.take() else {
             return;
         };
-        if self.waiting.is_empty() || (asked.confirmed && self.busy_op.is_some()) {
+        // Another one may hold the slot (a background fetch): then the one confirmed was refused.
+        let runs = self.busy_op.as_deref().and_then(|op| op.strip_suffix(PAST));
+        if self.waiting.is_empty() || (asked.confirmed && runs == Some(asked.label.as_str())) {
             return;
         }
         // One confirmed that didn't start has said why.

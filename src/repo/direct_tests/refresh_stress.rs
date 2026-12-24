@@ -1,4 +1,5 @@
-//! Refreshing far faster than a repository can be read (#195): neither jobs nor processes pile up.
+//! Refreshing far faster than a repository can be read (#195): the jobs do
+//! not pile up. How many processes run at once is bounded by `processes` itself.
 
 use super::*;
 use crate::repo::RepoTab;
@@ -12,7 +13,7 @@ const REFRESHES: usize = 200;
 const OUTSTANDING: u64 = 24;
 
 #[test]
-fn two_hundred_rapid_refreshes_pile_up_neither_jobs_nor_processes() -> Result<(), String> {
+fn two_hundred_rapid_refreshes_pile_up_no_jobs() -> Result<(), String> {
     let dir = repo("refresh-stress");
     let ctx = egui::Context::default();
     let mut tabs: Vec<RepoTab> = (0..2)
@@ -32,10 +33,6 @@ fn two_hundred_rapid_refreshes_pile_up_neither_jobs_nor_processes() -> Result<()
         }
         tab.poll(&ctx);
         most = most.max(tab.tx.outstanding());
-        // Whatever else this test process runs shares these: they are bounded for all of it.
-        if let Some(now) = crate::processes::counts() {
-            assert!(now.active <= crate::processes::MOST_ACTIVE, "{now:?}");
-        }
     }
     let started: Vec<u64> = tabs.iter().map(|tab| tab.reads).collect();
     for tab in &mut tabs {

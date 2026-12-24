@@ -189,12 +189,16 @@ impl ConflictEditor {
 
     /// Takes `text`, the file with some of its conflicts solved elsewhere (by Mergiraf): the
     /// conflicts left are offered again, the solved ones become text. Returns how many are left.
+    /// Where it solved none, what was chosen or typed here stays.
     pub fn take_solved(&mut self, text: String) -> usize {
         let (segments, ours_label, theirs_label) = parse(&text);
         let left = segments
             .iter()
             .filter(|s| matches!(s, Segment::Conflict { .. }))
             .count();
+        if left >= self.on_disk && self.has_draft() {
+            return left;
+        }
         if left > 0 {
             self.ours_label = ours_label;
             self.theirs_label = theirs_label;

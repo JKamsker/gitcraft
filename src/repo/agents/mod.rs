@@ -248,17 +248,8 @@ impl RepoTab {
         let repo = self.path.clone();
         let task = made.agent.as_ref().map(|(_, task)| task.clone());
         let hooks_in = made.hooks.then(|| made.worktree.clone());
-        let (hooks_asked, tasked) = (hooks_in.is_some(), task.is_some());
-        self.then_or(
+        self.then(
             ctx,
-            false,
-            move |e| {
-                (
-                    Err(e.clone()),
-                    tasked.then(|| Err(e.clone())),
-                    hooks_asked.then_some(Err(e)),
-                )
-            },
             move || {
                 let hooks = hooks_in.map(|wt| crate::agent::hooks::install(&wt));
                 let recipe = Recipe::load(&repo);
@@ -275,22 +266,32 @@ impl RepoTab {
                     }
                     tasks::add(&repo, task)
                 });
-                (recipe, listed, hooks)
+                Ok::<_, String>((recipe, listed, hooks))
             },
-            move |tab, (recipe, listed, hooks), ctx| {
+            move |tab, prepared, ctx| {
+                let (recipe, listed, hooks) = match prepared {
+                    Ok(prepared) => prepared,
+                    // Without its setup, its hooks and its task, no agent is started.
+                    Err(e) => {
+                        tab.status = Some(crate::repo::Notice::plain((
+                            format!("The worktree was made, but nothing was started in it: {e}"),
+                            true,
+                        )));
+                        return;
+                    }
+                };
+                let mut failed = Vec::new();
                 if let Some(Err(e)) = hooks {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        format!("The agent checkpoint hooks weren't installed: {e}"),
-                        true,
-                    )));
+                    failed.push(format!("The agent checkpoint hooks weren't installed: {e}"));
                 }
                 let recipe = recipe.unwrap_or_else(|e| {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        format!("The worktree setup recipe wasn't run: {e}"),
-                        true,
-                    )));
+                    failed.push(format!("The worktree setup recipe wasn't run: {e}"));
                     Recipe::default()
                 });
+                if !failed.is_empty() {
+                    let said = (failed.join("\n"), true);
+                    tab.status = Some(crate::repo::Notice::plain(said));
+                }
                 if let Some(listed) = listed {
                     tab.tasks_written(listed);
                 }

@@ -90,3 +90,24 @@ fn confirming_leaves_what_waited_to_the_operation() {
     assert_eq!(jobs.len(), 1, "the fetch");
     assert_eq!(tab.busy_op.as_deref(), Some("Fetch"));
 }
+
+/// Confirmed while a background fetch holds the slot, the operation is refused: what waited for
+/// it doesn't run once that fetch ends.
+#[test]
+fn a_confirmed_operation_refused_takes_what_waited_with_it() {
+    let ctx = egui::Context::default();
+    let mut tab = asking(&ctx);
+    let Some(Dialog::Confirm { title, .. }) = tab.dialog.take() else {
+        unreachable!("the dialog asks");
+    };
+    tab.busy_op = Some("Background fetch".into());
+    let ((), jobs) = record_jobs(|| {
+        tab.apply(merge(&title), &ctx);
+        tab.poll(&ctx);
+        tab.busy_op = None;
+        tab.after_op(true, true, &ctx);
+    });
+    assert!(jobs.is_empty() && tab.waiting.is_empty());
+    let (text, failed) = tab.status.as_deref().cloned().unwrap_or_default();
+    assert!(failed && text.contains("Fetch not run"), "{text}");
+}

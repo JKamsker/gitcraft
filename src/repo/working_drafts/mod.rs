@@ -219,7 +219,8 @@ impl RepoTab {
                         }
                     }
                 }
-                if !automatic {
+                // Not over a dialog opened meanwhile.
+                if !automatic && tab.dialog.is_none() {
                     tab.earlier_versions(ctx);
                 }
                 // A failure shows with the drafts, not in the status line: what waited (asked

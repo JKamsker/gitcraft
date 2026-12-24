@@ -241,21 +241,17 @@ impl RepoTab {
         }
         let path = self.path.clone();
         let asked = deployed.clone();
-        let lost = commit.clone();
-        self.then_or(
+        self.then(
             ctx,
-            false,
-            |_| Answer {
-                contained: None,
-                commit: lost,
-            },
-            move || Answer {
-                contained: crate::git::offline(|| {
+            move || {
+                let contained = crate::git::offline(|| {
                     crate::insights::deploy::contains(&path, &commit, &asked)
-                }),
-                commit,
+                });
+                Ok::<_, String>(Answer { contained, commit })
             },
-            move |tab, answer: Answer, ctx| {
+            move |tab, answer, ctx| {
+                // Lost before it answered: the status line says why.
+                let Ok(answer) = answer else { return };
                 // Asked in another forge, account or repository than now (even before the
                 // next frame retires its markers), or of markers since read again with another
                 // commit: the answer no longer fits what is shown.
