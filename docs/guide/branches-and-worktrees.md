@@ -122,11 +122,11 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   commands, pinned paths and an issue link of what you were doing on a branch, kept in the
   repository's Git folder for all its worktrees, not in its history. It says how the branch and
   the pinned paths changed since. When a branch is renamed, in gitcraft or elsewhere, its context
-  goes along, as long as the branch's reflog records the rename and still reaches back to when the
-  context was saved, and the new name has no context yet; otherwise it stays, to be moved by hand. Saving never replaces a context that changed
-  meanwhile without saying so first. The window lists the contexts of branches that no longer
-  exist: _Use for this branch_ moves one to a branch without a context, _Remove_ deletes it.
-  Nothing is removed by itself.
+  goes along, as long as the branch's reflog records the rename and still reaches back to when
+  the context was saved, and the new name has no context yet. Saving never replaces a context
+  that changed meanwhile without saying so first. The window lists the contexts of branches that
+  no longer exist: _Use for this branch_ moves one to a branch without a context, _Remove_
+  deletes it. Nothing is removed by itself.
 
 ## Submodules
 

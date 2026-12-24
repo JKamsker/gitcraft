@@ -203,3 +203,18 @@ fn a_refusal_shows_all_that_is_there_instead() -> Result<(), String> {
     assert_eq!(f.step("a")?, None);
     Ok(())
 }
+
+#[test]
+fn a_context_removed_elsewhere_can_be_saved_again_from_the_window() -> Result<(), String> {
+    let mut f = Fixture::new("task write last copy")?;
+    f.elsewhere("a", "only here now")?;
+    f.open("a")?;
+    let folder = store::folder(f.repo.path())?;
+    store::delete(&folder, &refname("a"))?;
+    f.act(TaskAct::Save)?;
+    assert!(f.window()?.3);
+    assert_eq!(f.window()?.1, "only here now");
+    f.act(TaskAct::Save)?;
+    assert_eq!(f.step("a")?.as_deref(), Some("only here now"));
+    Ok(())
+}

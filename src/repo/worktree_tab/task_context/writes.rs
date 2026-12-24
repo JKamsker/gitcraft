@@ -150,8 +150,11 @@ impl RepoTab {
                     (window.branch, window.since) =
                         (short_name(&followed.name).to_owned(), followed.since);
                     let text = changed_line(&window.branch, &stored);
-                    // Shown now, in the fields or the text: doing it again replaces it.
-                    window.take_in(&stored);
+                    // Shown now, in the fields or the text: doing it again replaces it. With
+                    // nothing to show instead, the fields may hold the last copy.
+                    if matches!(stored, Ok(Some(_))) {
+                        window.take_in(&stored);
+                    }
                     window.base = stored;
                     (text, true)
                 }
