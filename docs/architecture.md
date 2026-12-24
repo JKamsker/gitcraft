@@ -233,20 +233,20 @@ a like-for-like "before".
 
 `function_trend` summarises function lengths at the newest commit of each window and
 at the oldest surveyed commit, newest first, with production and test code apart (test
-files, and inline `#[cfg(test)] mod` blocks). It counts functions over 100, 200 and 300
-lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
+files, `#[test]` functions, and functions, modules and impls under `#[cfg(test)]`). It
+counts functions over 100, 200 and 300 lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
 
 | Production functions | `74027116` | `f06f784d` | `4189435a` | `2990cf6b` |
 | --- | ---: | ---: | ---: | ---: |
-| Count | 1,781 | 6,282 | 12,591 | 13,419 |
-| Median / p95 lines | 12 / 67 | 12 / 59 | 13 / 80 | 13 / 79 |
-| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 392 (3.1%) | 395 (2.9%) |
+| Count | 1,779 | 6,236 | 12,340 | 13,149 |
+| Median / p95 lines | 12 / 67 | 12 / 59 | 14 / 81 | 13 / 79 |
+| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 389 (3.2%) | 392 (3.0%) |
 | Over 200 lines | 4 | 6 | 65 | 64 |
 | Largest | 476 | 544 | 461 | 461 |
 
 The largest function shrank (863 lines just before PR #200, 462 after it), but long
 functions became more common between Nov 8 and Nov 10, before that PR: 94 functions
-over 100 lines at `760c79bb` and 383 at `c6d5a2bb`, the last commit before it. Their
+over 100 lines at `760c79bb` and 381 at `c6d5a2bb`, the last commit before it. Their
 number has been flat since. The file-size cap does not prevent them. `largest_functions` in the full report ranks them.
 
 ## Owners and lifetimes

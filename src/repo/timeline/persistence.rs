@@ -56,13 +56,14 @@ impl RepoTab {
         );
     }
 
-    /// Lets go of refs kept for entries no longer in the timeline.
-    pub(in crate::repo::timeline::tab) fn release_stale_refs(&mut self, ctx: &egui::Context) {
-        let ids: HashSet<u64> = self.timeline.entries.iter().map(|e| e.id).collect();
+    /// Lets go of refs kept for entries no longer in the timeline, and keeps the commits of
+    /// those that have none yet.
+    pub(in crate::repo::timeline::tab) fn match_kept_refs(&mut self, ctx: &egui::Context) {
+        let entries = self.timeline.entries.clone();
         let (path, key) = (self.path.clone(), store::key(&self.path));
         self.then(
             ctx,
-            move || snapshot::release_others(&path, &key, &ids),
+            move || snapshot::match_refs(&path, &key, &entries),
             |_, _, _| {},
         );
     }

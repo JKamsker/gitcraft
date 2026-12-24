@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import json
 
-from architecture import (deltas, history, locate, mask, named_fields, report, results, source_metrics,
+from architecture import (block_end, deltas, history, locate, mask, named_fields, report, results, source_metrics,
                           sources_at)
-from rust_modules import implied_place, module_tree
+from rust_modules import implied_place, module_tree, test_spans
 
 TAB = "pub struct RepoTab {\n    path: String,\n}\n"
 TAB_IMPL = ("impl RepoTab {\n    pub fn new_deferred() -> Self {\n        Self { path: String::new() }\n"
@@ -432,35 +432,72 @@ enum Later {
 class ModuleTests(unittest.TestCase):
     def test_tree_follows_paths_includes_and_test_modules(self):
         sources = {
-            "src/lib.rs": "// mod ghost;\nmod a;\n#[cfg(any(test, unix))]\nmod either;\n"
+            "src/lib.rs": "// mod ghost;\nmod a;\nmod flat;\n#[cfg(any(test, unix))]\nmod either;\n"
                           "#[cfg(not(test))]\npub(crate) mod live;\n",
             "src/a/mod.rs": '#[cfg(test)]\n#[path = "../shared/checks.rs"]\nmod checks;\n'
                             '#[path = "seams/b.rs"]\npub mod b;\n#[cfg(all(test, unix))]\nmod unix;\n',
             "src/a/seams/b.rs": "mod c;\n",
+            "src/a/seams/c.rs": "",
             "src/a/seams/b/c.rs": "",
             "src/a/unix.rs": "",
             "src/shared/checks.rs": 'include!("cases.rs");\nmod deep;\n',
             "src/shared/cases.rs": "",
+            "src/shared/deep.rs": "",
             "src/shared/checks/deep.rs": "",
+            "src/flat.rs": '#[cfg(test)]\nmod inner {\n    #[path = "x.rs"]\n    mod x;\n    mod more { mod y; }\n'
+                           '    include!("flat/listed.rs");\n}\nmod after;\n',
+            "src/flat/inner/x.rs": "",
+            "src/flat/inner/more/y.rs": "",
+            "src/flat/listed.rs": "",
+            "src/flat/after.rs": "",
             "src/either.rs": "",
             "src/live.rs": "",
             "src/ghost.rs": "",
         }
         codes = {path: mask(source) for path, source in sources.items()}
         places = module_tree(sources, codes, [{"name": "gitcraft", "root": "src/lib.rs"},
-                                              {"name": "absent", "root": "tests/*.rs", "test": True}])
+                                              {"name": "absent", "root": "tests/*.rs", "test": True}],
+                             block_end)
         self.assertEqual({path: tuple(place) for path, place in places.items()}, {
             "src/lib.rs": ("gitcraft", False),
             "src/a/mod.rs": ("gitcraft::a", False),
             "src/a/seams/b.rs": ("gitcraft::a::b", False),
-            "src/a/seams/b/c.rs": ("gitcraft::a::b::c", False),
+            "src/a/seams/c.rs": ("gitcraft::a::b::c", False),
             "src/a/unix.rs": ("gitcraft::a::unix", True),
             "src/shared/checks.rs": ("gitcraft::a::checks", True),
             "src/shared/cases.rs": ("gitcraft::a::checks", True),
-            "src/shared/checks/deep.rs": ("gitcraft::a::checks::deep", True),
+            "src/shared/deep.rs": ("gitcraft::a::checks::deep", True),
+            "src/flat.rs": ("gitcraft::flat", False),
+            "src/flat/inner/x.rs": ("gitcraft::flat::inner::x", True),
+            "src/flat/inner/more/y.rs": ("gitcraft::flat::inner::more::y", True),
+            "src/flat/listed.rs": ("gitcraft::flat::inner", True),
+            "src/flat/after.rs": ("gitcraft::flat::after", False),
             "src/either.rs": ("gitcraft::either", False),
             "src/live.rs": ("gitcraft::live", False),
         })
+
+    def test_items_only_a_test_build_has_are_test_code(self):
+        source = """
+fn live(size: [u8; 4]) { fn nested() {} }
+#[cfg(all(test, unix))]
+pub(crate) fn helper<T>(size: [u8; 4], run: impl Fn() -> T) -> T { fn inner() {} run() }
+#[test]
+#[cfg(unix)]
+fn checks() {}
+#[cfg(test)]
+impl Live { fn seen(&self) {} }
+#[cfg(test)]
+use other::{a, b};
+#[cfg(any(test, unix))]
+fn either() {}
+struct Kept { #[cfg(test)] count: usize, }
+fn last() {}
+"""
+        code = mask(source)
+        spans = test_spans(code, block_end)
+        found = {name: any(start <= code.index(f"fn {name}") < end for start, end in spans)
+                 for name in ("live", "nested", "helper", "inner", "checks", "seen", "either", "last")}
+        self.assertEqual({name for name, test in found.items() if test}, {"helper", "inner", "checks", "seen"})
 
     def test_vanished_files_get_the_module_their_name_implies(self):
         for path, place in {

@@ -110,19 +110,25 @@ pub(crate) fn release(repo: &Path, key: &str, ids: &[u64]) -> Result<(), String>
     Ok(())
 }
 
-/// Lets go of the refs of the timeline `key` that belong to no entry of `ids` any more
-/// (forgotten while gitcraft couldn't, or by another copy of it).
-pub(crate) fn release_others(repo: &Path, key: &str, ids: &HashSet<u64>) -> Result<(), String> {
+/// Makes the refs of the timeline `key` those of `entries`: lets go of the ones of no entry any
+/// more (forgotten while gitcraft couldn't, or by another copy of it), and keeps the commits of
+/// an entry without one (its tab closed, or gitcraft quit, before [`keep`] ran).
+pub(crate) fn match_refs(repo: &Path, key: &str, entries: &[Entry]) -> Result<(), String> {
     let prefix = format!("{UNDO}{key}/");
     let listed = git::run(
         Some(repo),
         &["for-each-ref", "--format=%(refname)", &prefix],
     )?;
-    let stale: Vec<u64> = listed
+    let kept: HashSet<u64> = listed
         .lines()
         .filter_map(|name| name.strip_prefix(&prefix)?.parse().ok())
-        .filter(|id| !ids.contains(id))
         .collect();
+    for entry in entries.iter().filter(|e| !kept.contains(&e.id)) {
+        // Commits git has already let go of can't be kept any more: the others still can.
+        let _ = keep(repo, key, entry.id, &entry.label, &commits_of(entry));
+    }
+    let ids: HashSet<u64> = entries.iter().map(|e| e.id).collect();
+    let stale: Vec<u64> = kept.difference(&ids).copied().collect();
     release(repo, key, &stale)
 }
 

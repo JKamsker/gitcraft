@@ -523,12 +523,12 @@ def function_trend(revisions, crates):
                 (decl["lines"], any(start <= decl["start"] < end for start, end in spans))
                 for decl in declarations(code, "fn")]
         places = rust_modules.module_tree({p: surveyed[o][0] for p, o in entries.items()},
-                                          {p: surveyed[o][1] for p, o in entries.items()}, crates)
+                                          {p: surveyed[o][1] for p, o in entries.items()}, crates, block_end)
         lengths = {False: [], True: []}
         for path, oid in entries.items():
             test_file = (places.get(path) or rust_modules.implied_place(path)).test
-            for lines, in_test_module in surveyed[oid][2]:
-                lengths[test_file or in_test_module].append(lines)
+            for lines, in_test_item in surveyed[oid][2]:
+                lengths[test_file or in_test_item].append(lines)
         trend.append({"revision": revision, "production": length_summary(lengths[False]),
                       "test": length_summary(lengths[True])})
     return trend
@@ -576,7 +576,7 @@ def fitness(revision, report_path=None):
 def policy_trends(revision, count, windows, policy, sources, codes):
     """The sections that need the gate's policy: isolated feature changes and function lengths."""
     pairs = first_parent_commits(revision, count)
-    places = rust_modules.module_tree(sources, codes, policy["crates"])
+    places = rust_modules.module_tree(sources, codes, policy["crates"], block_end)
     size = len(pairs) // windows
     # The end of each window, newest first, then the start of the oldest one.
     points = [pairs[i * size][0] for i in range(windows)] + [pairs[windows * size - 1][0]] if size else [revision]

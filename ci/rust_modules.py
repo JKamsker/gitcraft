@@ -15,13 +15,16 @@ Place = collections.namedtuple("Place", "module test")
 ATTRIBUTES = r"((?:#\[[^\]]*\]\s*)*)"
 VISIBILITY = r"(?:pub(?:\s*\([^)]*\))?\s+)?"
 FILE_MODULE = re.compile(ATTRIBUTES + VISIBILITY + r"\bmod\s+(\w+)\s*;")
-INLINE_MODULE = re.compile(ATTRIBUTES + VISIBILITY + r"\bmod\s+\w+\s*\{")
+INLINE_MODULE = re.compile(ATTRIBUTES + VISIBILITY + r"\bmod\s+(\w+)\s*\{")
+# Items that can hold functions.
+ITEM = re.compile(ATTRIBUTES + VISIBILITY + r"(?:(?:default|const|async|unsafe|extern)\s+)*\b(?:fn|mod|impl|trait)\b")
 PATH = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 INCLUDE = re.compile(r"\binclude!\s*\(([^)]*)\)")
 INCLUDED = re.compile(r'"([^"]+\.rs)"')
 # Only what a normal build leaves out: `any(test, ...)` and `not(test)` stay production.
 TEST_ONLY = re.compile(r"#\[\s*cfg\s*\(\s*(?:test\s*\)|all\s*\((?:[^\]]*[(,\s])?test\s*[,)])")
 NEGATED = re.compile(r"\b(?:not|any)\s*\([^)]*\btest\b")
+TEST_FN = re.compile(r"#\[\s*(?:\w+\s*::\s*)*test\s*[\](]")
 TEST_NAME = re.compile(r"(?:^|/)(?:\w+_)?tests(?:_\w+)?(?:\.rs$|/)")
 
 
@@ -29,40 +32,93 @@ def test_only(attributes):
     return bool(TEST_ONLY.search(attributes)) and not NEGATED.search(attributes)
 
 
+def item_end(code, at, block_end):
+    """Where the item whose keyword ends at `at` ends: its block, or the `;` it has instead."""
+    depth = 0
+    for i in range(at, len(code)):
+        if code[i] in "([":
+            depth += 1
+        elif code[i] in ")]":
+            depth -= 1
+        elif depth == 0 and code[i] == "{":
+            return block_end(code, i)
+        elif depth == 0 and code[i] == ";":
+            return i + 1
+    return len(code)
+
+
 def test_spans(code, block_end):
-    """Spans of inline `#[cfg(test)] mod name { .. }` blocks in masked code."""
-    return [(match.start(), block_end(code, match.end() - 1))
-            for match in INLINE_MODULE.finditer(code) if test_only(match.group(1))]
+    """Spans of the items of masked code that only a test build has: `#[test]` functions, and
+    functions, modules, impls and traits under `#[cfg(test)]`."""
+    return [(match.start(), item_end(code, match.end(), block_end))
+            for match in ITEM.finditer(code)
+            if test_only(match.group(1)) or TEST_FN.search(match.group(1))]
 
 
-def module_tree(sources, codes, crates):
+# Where a declaration stands: `children` is the folder of its `mod name;` files, `paths` the one
+# its `#[path]` starts from (they differ only at the top of a file such as `a.rs`).
+Scope = collections.namedtuple("Scope", "module test children paths")
+
+
+def scoped(scope, inline, at):
+    """`scope` of a file narrowed by the `inline` modules around the offset `at`."""
+    for start, end, name, test, placed in inline:
+        if start < at < end:
+            folder = posixpath.normpath(
+                posixpath.join(scope.paths, placed) if placed else posixpath.join(scope.children, name))
+            scope = Scope(f"{scope.module}::{name}", scope.test or test, folder, folder)
+    return scope
+
+
+def module_tree(sources, codes, crates, block_end):
     """{path: Place} for the files reached from the crate roots present in `sources`."""
     places = {}
-    pending = [(crate["root"], crate["name"], bool(crate.get("test")))
-               for crate in crates if crate["root"] in sources]
+    pending = []
+
+    def reach(path, module, test, children=None):
+        folder = posixpath.dirname(path)
+        pending.append((path, Scope(module, test, folder if children is None else children, folder)))
+
+    for crate in crates:
+        if crate["root"] in sources:
+            reach(crate["root"], crate["name"], bool(crate.get("test")))
     while pending:
-        path, module, test = pending.pop()
+        path, top = pending.pop()
         # Reached twice (two crates or cfg branches): production wins.
-        if path in places and (test or not places[path].test):
+        if path in places and (top.test or not places[path].test):
             continue
-        places[path] = Place(module, test)
-        folder, name = posixpath.split(path)
-        nested = folder if name in ("mod.rs", "lib.rs", "main.rs") else path[:-len(".rs")]
-        for match in FILE_MODULE.finditer(codes[path]):
-            # Literals are blanked in the masked code; offsets are the source's.
-            placed = PATH.search(sources[path][match.start(1):match.end(1)])
+        places[path] = Place(top.module, top.test)
+        source, code = sources[path], codes[path]
+
+        # Literals are blanked in the masked code; offsets are the source's.
+        def placed_at(match):
+            placed = PATH.search(source[match.start(1):match.end(1)])
+            return placed and placed.group(1)
+
+        # Outer before inner, as they start.
+        inline = [(match.end() - 1, block_end(code, match.end() - 1), match.group(2),
+                   test_only(match.group(1)), placed_at(match)) for match in INLINE_MODULE.finditer(code)]
+        for match in FILE_MODULE.finditer(code):
+            scope = scoped(top, inline, match.start(2))
             child = match.group(2)
-            candidates = ([posixpath.normpath(posixpath.join(folder, placed.group(1)))] if placed else
-                          [f"{nested}/{child}.rs", f"{nested}/{child}/mod.rs"])
-            for candidate in candidates:
+            module, test = f"{scope.module}::{child}", scope.test or test_only(match.group(1))
+            # A file named by `#[path]`, or `mod.rs`, has its children beside it.
+            if placed := placed_at(match):
+                found = [(posixpath.normpath(posixpath.join(scope.paths, placed)), None)]
+            else:
+                beside = posixpath.join(scope.children, child)
+                found = [(beside + ".rs", beside), (beside + "/mod.rs", None)]
+            for candidate, children in found:
                 if candidate in sources:
-                    pending.append((candidate, f"{module}::{child}", test or test_only(match.group(1))))
+                    reach(candidate, module, test, children)
                     break
-        for match in INCLUDE.finditer(codes[path]):
-            included = INCLUDED.search(sources[path][match.start(1):match.end(1)])
-            target = included and posixpath.normpath(posixpath.join(folder, included.group(1)))
+        for match in INCLUDE.finditer(code):
+            included = INCLUDED.search(source[match.start(1):match.end(1)])
+            target = included and posixpath.normpath(
+                posixpath.join(posixpath.dirname(path), included.group(1)))
             if target in sources:
-                pending.append((target, module, test))
+                scope = scoped(top, inline, match.start())
+                reach(target, scope.module, scope.test)
     return places
 
 

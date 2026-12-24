@@ -167,7 +167,9 @@ pub(super) fn write_all_asked() {
     let paths: Vec<PathBuf> = asked().keys().cloned().collect();
     for path in paths {
         // No window is left to say it in.
-        let _ = write_asked(&path);
+        if let Err(e) = write_asked(&path) {
+            eprintln!("gitcraft: {e}");
+        }
     }
 }
 
