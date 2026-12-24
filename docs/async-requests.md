@@ -281,8 +281,6 @@ These were found while writing this page. They are not fixed here.
 
 ### Missing or unrun tests
 
-- No test sends a stale `Msg::PrDetails` or `Msg::PrFiles` against a newer `pr_requests`.
-- No CI explorer test covers stale `CiRuns`, `CiJobs` or `CiLog` replies.
 - No test covers `watch_remote::Poller` cancellation or stale looks, in-flight requests
   across park and show, or the stale forge-operation path together with `waiting`.
 - No test covers `cochange_owner::requests::Requests` exhaustion.
@@ -321,6 +319,10 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   `repo::forge_selection::tests` (`forge_selection_tests.rs`), `repo::ci_status` (`statuses_asked_of_the_project_before_are_dropped`,
   `a_ci_read_lost_to_a_suspend_is_asked_again_after_resuming`),
   `repo::ci_view::act_tests` (`an_older_views_answer_leaves_the_newer_views_action_running`),
+  `repo::pr_view::stale_tests` (older `PrDetails` and `PrFiles`, answered or failed, arriving
+  before or after a newer `load_pr`, or for a page no longer shown, never replace the newer
+  read, which still applies), `repo::ci_view::stale_tests` (older `CiRuns`, `CiJobs` and
+  `CiLog` answers after a reload, another run picked, or the log hidden and shown again),
   `repo::https_recovery`, and `repo::issue_work::tests::forge_identity`.
 - Feature readers: `repo::commit_search::tests`, `repo::cochange_owner::{requests, lifecycle_tests}`,
   `repo::repository_tools::lifecycle::tests`, `repo::repository_tools::owner` tests (`owner_tests.rs`),
