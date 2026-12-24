@@ -99,6 +99,11 @@ pub fn parse_web_url(url: &str) -> Result<ForgeLink, String> {
     let segments = path_segments(path).ok_or_else(|| bad("its path isn't a forge's"))?;
     let (repo, target) = read_path(&segments, fragment)
         .ok_or_else(|| bad("it doesn't point at a repository, pull request, commit or file"))?;
+    // The same site, and the name clones and `gh` know it by.
+    let host = match host.as_str() {
+        "www.github.com" => "github.com".to_owned(),
+        _ => host,
+    };
     let http = strip_prefix_ignore_case(url, "http://").is_some();
     Ok(ForgeLink {
         http,
