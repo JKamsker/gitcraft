@@ -6,12 +6,16 @@ thread_local! {
     };
 }
 
-#[cfg(recovery_recording)]
+#[cfg(any(test, recovery_recording))]
 type BoundaryHook = std::cell::RefCell<Option<Box<dyn FnMut(&str)>>>;
 
 #[cfg(recovery_recording)]
 thread_local! {
     pub(super) static ABRUPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(any(test, recovery_recording))]
+thread_local! {
     pub(super) static HOOK: BoundaryHook = Default::default();
 }
 
@@ -33,7 +37,7 @@ pub(super) fn note(text: &str) {
 }
 
 pub(super) fn boundary(label: &str) -> Result<(), String> {
-    #[cfg(recovery_recording)]
+    #[cfg(any(test, recovery_recording))]
     HOOK.with(|hook| {
         if let Some(hook) = hook.borrow_mut().as_mut() {
             hook(label);

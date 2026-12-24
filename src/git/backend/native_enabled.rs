@@ -10,10 +10,12 @@ fn text(bytes: &gix::bstr::BStr) -> Result<String, String> {
 /// Open a fresh handle for each read. Cloned gix repositories can retain their index
 /// and packed-refs snapshots when a file is rewritten within the same timestamp tick.
 /// A fresh handle keeps staged changes and refs immediately visible to native readers.
+/// A repository whose refs aren't in files (a reftable) is Git's to read: gitoxide would say
+/// of a ref that is there that it isn't.
 pub(super) fn open(path: &Path) -> Result<gix::Repository, String> {
     let mut permissions = gix::open::Permissions::default();
     permissions.config.git_binary = true;
-    gix::discover_opts(
+    let repo = gix::discover_opts(
         path,
         Default::default(),
         gix::open::Options::default()
@@ -21,7 +23,12 @@ pub(super) fn open(path: &Path) -> Result<gix::Repository, String> {
             .bail_if_untrusted(true)
             .strict_config(true),
     )
-    .map_err(err)
+    .map_err(err)?;
+    let refs = repo.config_snapshot().string("extensions.refStorage");
+    match refs {
+        Some(kind) if !kind.eq_ignore_ascii_case(b"files") => Err("ref storage".into()),
+        _ => Ok(repo),
+    }
 }
 pub(super) fn head(path: &Path) -> Result<String, String> {
     let repo = open(path)?;

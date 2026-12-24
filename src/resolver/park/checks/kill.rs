@@ -51,10 +51,13 @@ const KEY: &[(At, &str)] = &[
     (first("park", "archive-reserved"), UNLISTED),
     (first("park", "phase:Archiving"), UNLISTED),
     (first("park", "archive-index-copied"), UNLISTED),
+    // The snapshot's objects, then its ref, are durable before the manifest (gap G7).
+    (first("park", "snapshot-packed"), UNLISTED),
     (
         first("park", "git:update-ref refs/gitcraft/parked/"),
         UNLISTED,
     ),
+    (first("park", "snapshot-pinned"), UNLISTED),
     (first("park", "archive-raw-copied"), UNLISTED),
     (last("park", "archive-metadata-copied"), UNLISTED),
     // The manifest's temp file is flushed but not yet renamed into place (gap G2).
@@ -70,6 +73,7 @@ const KEY: &[(At, &str)] = &[
     (first("park", "phase:Archived"), BUSY),
     (first("park", "phase:Clearing"), BUSY),
     (first("park", "git:reset --hard -q HEAD"), BACK),
+    (first("park", "cleared-worktree-synced"), BACK),
     (first("park", "phase:Parked"), BACK),
     (last("restore", "untouched-evidence-durable"), BACK),
     (first("restore", "phase:Restoring"), BACK),
@@ -86,6 +90,7 @@ const KEY: &[(At, &str)] = &[
         first("restore", "git:update-ref refs/gitcraft/parked-recovery/"),
         BACK,
     ),
+    (first("restore", "snapshot-pinned"), BACK),
     (first("restore", "archive-moved"), BACK),
     (
         first("restore", "git:update-ref -d refs/gitcraft/parked/"),
@@ -95,6 +100,8 @@ const KEY: &[(At, &str)] = &[
     // The branch description is written before the branch and the move (gap G4).
     (first("drop", "git:config branch."), BACK),
     (first("drop", "git:update-ref refs/heads/"), BACK),
+    (first("drop", "snapshot-pinned"), BACK),
+    (last("drop", "snapshot-pinned"), BACK),
     (first("drop", "archive-moved"), BACK),
     (
         first("drop", "git:update-ref -d refs/gitcraft/parked/"),

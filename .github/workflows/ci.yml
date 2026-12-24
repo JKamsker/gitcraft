@@ -102,6 +102,11 @@ jobs:
         run: |
           sudo mkdir -p /run/sshd
           python3 ci/test-ssh-transport.py
+      # Parked merges (#205) on an ext4 image of their own that "loses power" at each kind of
+      # step: ignored in the suite above, since it needs root for its loop mounts.
+      - name: Simulated power cuts of parked merges
+        timeout-minutes: 5
+        run: python3 ci/power_cut.py
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -157,6 +162,14 @@ jobs:
           python ci/libtest_watchdog.py --name recovery-recording --report-dir ci-reports/recovery-recording
           --deadline 1080 --stall 600 --
           cargo test --locked --manifest-path src/resolver/park/checks/Cargo.toml -- --nocapture
+      # Virtual disks of its own, on the runner's temp disk (see TEMP above).
+      - name: Parked merges on FAT32, exFAT and ReFS
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: python ci/windows_volumes.py
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
