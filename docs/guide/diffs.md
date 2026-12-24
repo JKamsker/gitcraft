@@ -152,14 +152,16 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   definition that moved to another file is still found. _Look at …_ searches the other side.
 - What it finds is _inferred_: tree-sitter parses the commit's files that have the name, and
   names are matched by syntax, not resolved by a compiler or a language server. Definitions of
-  the same name in other types are all listed, the nearest file first; names from libraries
-  have none.
+  the same name in other types are all listed, the nearest file first. Names from libraries
+  have none, nor do those a program makes as it runs. Members assigned to `self`, `this` or
+  `exports` are defined where a file first does so.
 - Languages: Rust, Python, JavaScript, TypeScript, Go, C and C++. In any other file the entries
   are greyed out and say so, as they are for changes not committed yet; gitcraft never searches
   the working tree instead.
 - What was not analysed is listed above the results: files in another language with the text,
   files over 1 MiB or not UTF-8, objects missing from a partial clone (nothing is fetched),
-  syntax errors, and files past the first 4,000 (or 64 MiB) with the name.
+  files that take too long or have syntax errors, and files past the first 4,000 (or 64 MiB)
+  with the name.
 - Esc or _Close_ goes back to the diff or file.
 
 ## Generated files and lockfiles

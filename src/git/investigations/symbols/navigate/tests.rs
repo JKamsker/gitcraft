@@ -225,6 +225,36 @@ fn what_could_not_be_analysed_is_said() -> Outcome {
     Ok(())
 }
 
+/// `git grep` leaves out the files whose contents were not fetched, and only the ones missing
+/// may have the name.
+#[test]
+fn files_missing_from_a_partial_clone_are_named() -> Outcome {
+    let origin = Repo::new()?;
+    let rev = save(
+        &origin,
+        &[
+            ("a.rs", "fn wanted() {}\n"),
+            ("b.rs", "fn main() { wanted(); }\n"),
+            ("c.py", "wanted = 1\n"),
+        ],
+    )?;
+    origin.git(&["config", "uploadpack.allowFilter", "true"])?;
+    let clone = Repo::new()?;
+    let from = format!("file://{}", origin.0.display());
+    clone.git(&["remote", "add", "origin", &from])?;
+    clone.git(&["fetch", "-q", "--filter=blob:none", "origin", "main"])?;
+    let answer = find(&clone.0, &ask("wanted", &rev, "b.rs"), &|| true)?;
+    assert!(answer.definitions.is_empty() && answer.limits.partial());
+    let missing = |path: &str| (path.to_owned(), Why::Missing);
+    assert_eq!(answer.limits.unread, [missing("b.rs"), missing("a.rs")]);
+    // One of them is fetched, as opening it does.
+    clone.git(&["cat-file", "blob", &format!("{rev}:a.rs")])?;
+    let answer = find(&clone.0, &ask("wanted", &rev, "b.rs"), &|| true)?;
+    assert_eq!(answer.definitions.len(), 1);
+    assert_eq!(answer.limits.unread, [missing("b.rs")]);
+    Ok(())
+}
+
 #[test]
 fn too_many_files_keep_the_nearest_and_count_the_rest() -> Outcome {
     let repo = Repo::new()?;
@@ -268,6 +298,25 @@ fn overloads_are_paired_by_text_then_order_or_called_ambiguous() {
     );
     let more = [at(5, "one"), at(6, "two"), at(7, "three")];
     assert_eq!(pair::pairs(&ours, &more, None)[1], Pair::Ambiguous(3));
+    // Another file's of the same name is that file's, not this new one before.
+    let elsewhere = |path: &str| Definition {
+        path: path.into(),
+        ..at(1, path)
+    };
+    let (old, new) = (elsewhere("old.rs"), elsewhere("new.rs"));
+    assert_eq!(
+        pair::pairs(
+            &[new.clone(), old.clone()],
+            std::slice::from_ref(&old),
+            None
+        ),
+        [Pair::Missing, Pair::Same(old.clone())]
+    );
+    // It moved when the old file has none any more.
+    assert_eq!(
+        pair::pairs(&[new], std::slice::from_ref(&old), None),
+        [Pair::Changed(old)]
+    );
     // A type renamed around a method, in the same file.
     let mut own = at(1, "x");
     own.qualified = "New::f".into();

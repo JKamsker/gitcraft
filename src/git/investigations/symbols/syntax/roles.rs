@@ -1,7 +1,8 @@
 //! What an identifier is where it stands in the syntax tree, for the grammars of
 //! [`language`](super::language): the thing it defines, a local it binds, or a use.
 use super::super::navigate::Kind;
-use super::{function, source};
+use super::way::Way;
+use super::{SCRIPT, function, source};
 use tree_sitter::Node;
 
 pub(super) enum Role<'t> {
@@ -14,21 +15,10 @@ pub(super) enum Role<'t> {
         extent: Node<'t>,
         scope: Node<'t>,
         from: usize,
+        /// Bound once more in the same scope it is the same variable: not so in Rust.
+        same: bool,
     },
     Use,
-}
-
-/// The field of `parent` that `child` is.
-pub(super) fn field(parent: Node, child: Node) -> Option<&'static str> {
-    let mut cursor = parent.walk();
-    let mut more = cursor.goto_first_child();
-    while more {
-        if cursor.node().id() == child.id() {
-            return cursor.field_name();
-        }
-        more = cursor.goto_next_sibling();
-    }
-    None
 }
 
 /// Patterns that bind the names in them.
@@ -58,6 +48,7 @@ fn pattern(kind: &str) -> bool {
             | "assignment_pattern"
             | "object_assignment_pattern"
             | "expression_list"
+            | "structured_binding_declarator"
     )
 }
 
@@ -75,11 +66,12 @@ pub(super) fn callable(node: Node) -> bool {
         )
 }
 
-pub(super) fn role<'t>(node: Node<'t>, text: &str, family: Option<&str>) -> Role<'t> {
-    let mut at = node;
+/// What the identifier at the end of `way` is.
+pub(super) fn role<'t>(way: &Way<'t>, text: &str, family: Option<&str>) -> Role<'t> {
+    let mut at = way.end();
     let mut called = false;
-    while let Some(parent) = at.parent() {
-        let field = field(parent, at);
+    for parent in way.above(at) {
+        let field = way.field(at);
         match parent.kind() {
             // `int (*read)(int)` declares a variable, `int *read(int)` a function.
             "function_declarator" if field == Some("declarator") => {
@@ -99,30 +91,65 @@ pub(super) fn role<'t>(node: Node<'t>, text: &str, family: Option<&str>) -> Role
                 && !(kind == "field_pattern"
                     && field == Some("name")
                     && parent.child_by_field_name("pattern").is_some()) => {}
-            _ => return classify(node, at, parent, field, called, text, family),
+            "attribute" | "member_expression" => return member(way, parent, field, text),
+            _ => return classify(way, at, parent, called, text, family),
         }
         at = parent;
     }
     Role::Use
 }
 
-/// `at` is `node` or the declarator or pattern it is in, and `field` what it is of `parent`.
+/// `self.size = 0`, `exports.read = …` and `Reader.prototype.read = …` define a member; any
+/// other `a.b` uses one.
+fn member<'t>(way: &Way<'t>, access: Node<'t>, field: Option<&str>, text: &str) -> Role<'t> {
+    let of = access.child_by_field_name("object");
+    let own = of.map_or("", |of| source(of, text));
+    let defines = matches!(field, Some("attribute" | "property"))
+        && (matches!(own, "self" | "cls" | "this" | "exports" | "module.exports")
+            || own.ends_with(".prototype"));
+    let assignment = way.above(access).find(|n| !pattern(n.kind()));
+    match assignment {
+        Some(assignment)
+            if defines
+                && matches!(assignment.kind(), "assignment" | "assignment_expression")
+                && assignment
+                    .child_by_field_name("left")
+                    .is_some_and(|left| left.byte_range().contains(&access.start_byte())) =>
+        {
+            let value = assignment.child_by_field_name("right");
+            Role::Definition {
+                extent: whole(way, assignment),
+                kind: if value.is_some_and(callable) {
+                    Kind::Function
+                } else {
+                    Kind::Field
+                },
+            }
+        }
+        _ => Role::Use,
+    }
+}
+
+/// `at` is the identifier or the declarator or pattern it is in, and `parent` what that is in.
 fn classify<'t>(
-    node: Node<'t>,
+    way: &Way<'t>,
     at: Node<'t>,
     parent: Node<'t>,
-    field: Option<&str>,
     called: bool,
     text: &str,
     family: Option<&str>,
 ) -> Role<'t> {
     let is = |kind| Role::Definition {
-        extent: whole(parent),
+        extent: whole(way, parent),
         kind,
     };
-    let inside = enclosing(parent, callable).is_some();
+    let field = way.field(at);
+    let inside = way.above(parent).any(callable);
     let has_body = parent.child_by_field_name("body").is_some();
     match (parent.kind(), field) {
+        // Without parameters it is something else the grammar doesn't know, such as a C++ class
+        // in a header read as C.
+        ("function_definition", Some("declarator")) if called => is(Kind::Function),
         (
             "function_item"
             | "function_definition"
@@ -132,7 +159,7 @@ fn classify<'t>(
             | "function_expression"
             | "method_definition"
             | "method_declaration",
-            Some("name" | "declarator"),
+            Some("name"),
         ) => is(Kind::Function),
         (
             "function_signature_item"
@@ -193,14 +220,22 @@ fn classify<'t>(
         ("field_declaration", Some("name" | "declarator"))
         | ("property_signature" | "public_field_definition", Some("name"))
         | ("field_definition", Some("property")) => is(Kind::Field),
-        ("pair", Some("key"))
-            if parent
-                .child_by_field_name("value")
-                .is_some_and(|v| callable(v)) =>
+        // `constructor(private size: number)` declares a field too.
+        ("required_parameter" | "optional_parameter", Some("pattern"))
+            if parent.children(&mut parent.walk()).any(|c| {
+                matches!(
+                    c.kind(),
+                    "accessibility_modifier" | "override_modifier" | "readonly"
+                )
+            }) =>
         {
+            is(Kind::Field)
+        }
+        ("pair", Some("key")) if parent.child_by_field_name("value").is_some_and(callable) => {
             is(Kind::Function)
         }
-        ("declaration", Some("declarator")) if called => is(Kind::Declaration),
+        // In a function, `lock_guard lock(mutex);` is a variable.
+        ("declaration", Some("declarator")) if called && !inside => is(Kind::Declaration),
         ("variable_declarator", Some("name")) if !inside => {
             let value = parent.child_by_field_name("value");
             is(match value {
@@ -217,52 +252,98 @@ fn classify<'t>(
         {
             is(Kind::Variable)
         }
-        _ => local(node, at, parent, field, text, family),
+        _ => local(way, at, parent, text, family),
     }
 }
 
 fn local<'t>(
-    node: Node<'t>,
+    way: &Way<'t>,
     at: Node<'t>,
     parent: Node<'t>,
-    field: Option<&str>,
     text: &str,
     family: Option<&str>,
 ) -> Role<'t> {
+    let node = way.end();
+    let field = way.field(at);
     // In a pattern of Rust a capital is a constant or a variant, not a new name.
     let capital = source(node, text).starts_with(char::is_uppercase);
     if capital && family == Some("Rust") && node.kind() != "type_identifier" {
         return Role::Use;
     }
+    let (python, script, go) = (
+        family == Some("Python"),
+        family == Some(SCRIPT),
+        family == Some("Go"),
+    );
     let bind = |scope: Option<Node<'t>>, extent: Node<'t>, from: usize| {
         scope.map_or(Role::Use, |scope| Role::Local {
             extent,
             scope,
-            from,
+            // Python's and JavaScript's are of the whole scope, whichever line binds them.
+            from: if python || script && parent.kind() == "variable_declarator" {
+                scope.start_byte()
+            } else {
+                from
+            },
+            same: python || go || script,
         })
     };
-    let block = || enclosing(parent, |n| scope(n, family));
+    let block = || {
+        let var = |n: Node| n.kind() == "variable_declaration";
+        if script && way.above(at).take(2).any(var) {
+            return way.above(parent).find(|n| callable(*n));
+        }
+        let block = way.above(parent).find(|n| scope(*n, family))?;
+        // The parameters of a Go function are of its outermost block.
+        way.parent(block)
+            .filter(|p| go && callable(*p))
+            .or(Some(block))
+    };
+    // `x = <-c` and `for x = range` in Go assign, with `:=` they bind.
+    let declares = || {
+        !go || parent
+            .children(&mut parent.walk())
+            .any(|c| c.kind() == ":=")
+    };
     match (parent.kind(), field) {
         // The value is worked out before the name is bound.
         ("let_declaration" | "let_condition", Some("pattern"))
         | ("variable_declarator" | "var_spec" | "const_spec", Some("name"))
         | ("assignment" | "short_var_declaration" | "lambda_capture_initializer", Some("left")) => {
-            bind(block(), whole(parent), parent.end_byte())
+            bind(block(), whole(way, parent), parent.end_byte())
         }
         ("named_expression", Some("name")) => bind(block(), parent, parent.end_byte()),
         ("declaration", Some("declarator")) => bind(block(), parent, at.end_byte()),
         ("for_expression" | "match_arm", Some("pattern"))
         | ("for_in_statement" | "for_range_loop", Some("left" | "declarator"))
-        | ("catch_clause", Some("parameter")) => bind(Some(parent), at, at.end_byte()),
-        ("for_statement" | "range_clause", Some("left"))
-        | ("as_pattern_target", _)
-        | ("as_pattern" | "except_clause", Some("alias")) => bind(block(), at, at.end_byte()),
+        | ("catch_clause", Some("parameter"))
+        | ("type_switch_statement", Some("alias")) => {
+            // The guard of a match arm is in its pattern, and may use the names bound.
+            let guard = at.child_by_field_name("condition");
+            let from = guard.map_or(at.end_byte(), |guard| guard.start_byte());
+            bind(Some(parent), at, from)
+        }
+        ("for_statement" | "range_clause" | "receive_statement", Some("left")) if declares() => {
+            bind(block(), at, at.end_byte())
+        }
+        ("as_pattern_target", _) | ("as_pattern" | "except_clause", Some("alias")) => {
+            bind(block(), at, at.end_byte())
+        }
+        // What a `case` of Python captures.
+        ("splat_pattern", None) if python => bind(block(), at, at.end_byte()),
+        ("as_pattern" | "dotted_name", None)
+            if (parent.kind() == "as_pattern" || parent.named_child_count() == 1)
+                && way
+                    .parent(parent)
+                    .is_some_and(|p| matches!(p.kind(), "case_pattern" | "keyword_pattern")) =>
+        {
+            bind(block(), at, at.end_byte())
+        }
         // `[f(x) for x in xs]`: used before it is bound.
-        ("for_in_clause", Some("left")) => bind(
-            parent.parent(),
-            at,
-            parent.parent().map_or(0, |p| p.start_byte()),
-        ),
+        ("for_in_clause", Some("left")) => {
+            let list = way.parent(parent);
+            bind(list, at, list.map_or(0, |list| list.start_byte()))
+        }
         ("closure_parameters" | "parameters" | "lambda_parameters" | "formal_parameters", _)
         | ("arrow_function", Some("parameter"))
         | (
@@ -276,7 +357,7 @@ fn local<'t>(
             | "optional_parameter_declaration",
             Some("pattern" | "name" | "declarator"),
         ) => bind(
-            enclosing(at, |n| callable(n) || signature(n)),
+            way.above(at).find(|n| callable(*n) || signature(*n)),
             if parent.kind().ends_with("parameters") || parent.kind() == "arrow_function" {
                 at
             } else {
@@ -284,12 +365,15 @@ fn local<'t>(
             },
             at.end_byte(),
         ),
-        ("type_parameter" | "const_parameter" | "type_parameter_declaration", Some("name")) => {
-            bind(
-                parent.parent().and_then(|list| list.parent()),
-                parent,
-                parent.start_byte(),
-            )
+        ("type_parameter" | "const_parameter", Some("name"))
+        | (
+            "type_parameter_declaration"
+            | "variadic_type_parameter_declaration"
+            | "optional_type_parameter_declaration",
+            Some("name") | None,
+        ) => {
+            let of = way.above(parent).nth(1);
+            bind(of, parent, parent.start_byte())
         }
         _ => Role::Use,
     }
@@ -308,6 +392,7 @@ fn signature(node: Node) -> bool {
             | "declaration"
             | "field_declaration"
             | "type_definition"
+            | "template_declaration"
     )
 }
 
@@ -335,14 +420,10 @@ fn scope(node: Node, family: Option<&str>) -> bool {
             ))
 }
 
-fn enclosing<'t>(node: Node<'t>, is: impl Fn(Node<'t>) -> bool) -> Option<Node<'t>> {
-    std::iter::successors(node.parent(), |n| n.parent()).find(|n| is(*n))
-}
-
 /// The statement a definition is the whole of, with its decorators, `template` or `export`.
-fn whole(node: Node) -> Node {
+fn whole<'t>(way: &Way<'t>, node: Node<'t>) -> Node<'t> {
     let mut at = node;
-    while let Some(parent) = at.parent() {
+    for parent in way.above(node) {
         let only = match parent.kind() {
             "decorated_definition"
             | "template_declaration"

@@ -26,11 +26,19 @@ pub(super) fn pairs(
     ours.iter()
         .map(|own| {
             let path = there(&own.path);
-            let named: Vec<&Definition> = theirs
+            // One that another of ours is, is not this one.
+            let free = |d: &&Definition| {
+                !ours
+                    .iter()
+                    .any(|o| o.qualified == d.qualified && there(&o.path) == d.path)
+            };
+            let same = |d: &&Definition| alike(d.kind, own.kind) && d.qualified == own.qualified;
+            let here: Vec<&Definition> = theirs
                 .iter()
-                .filter(|d| alike(d.kind, own.kind) && d.qualified == own.qualified)
+                .filter(same)
+                .filter(|d| d.path == path)
                 .collect();
-            let here: Vec<&Definition> = named.iter().copied().filter(|d| d.path == path).collect();
+            let named: Vec<&Definition> = theirs.iter().filter(same).filter(free).collect();
             // In the same file; else moved to another one; else in the same file under another
             // type or module, whose name changed.
             let candidates = if !here.is_empty() {
@@ -41,12 +49,7 @@ pub(super) fn pairs(
                 theirs
                     .iter()
                     .filter(|d| alike(d.kind, own.kind) && d.path == path)
-                    // One that another of ours is, is not this one.
-                    .filter(|d| {
-                        !ours
-                            .iter()
-                            .any(|o| o.qualified == d.qualified && there(&o.path) == d.path)
-                    })
+                    .filter(free)
                     .collect()
             };
             choose(own, ours, &candidates)

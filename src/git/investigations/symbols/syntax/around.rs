@@ -1,7 +1,8 @@
 //! What is around an identifier: the comments above its definition, the types and functions it
 //! is in, and whether its expression calls or imports it.
-use super::roles::{callable, field};
+use super::roles::callable;
 use super::source;
+use super::way::Way;
 use tree_sitter::Node;
 
 /// The row a definition starts at, with the comments and attributes right above it.
@@ -27,45 +28,69 @@ pub(super) fn first_row(extent: Node) -> usize {
 
 /// Whether `extent` may assign a variable that exists already.
 pub(super) fn assigned(extent: Node) -> bool {
-    extent.kind() == "assignment"
-        || extent.kind() == "expression_statement"
-            && extent
-                .named_child(0)
-                .is_some_and(|n| n.kind() == "assignment")
+    let assignment = |n: Node| matches!(n.kind(), "assignment" | "assignment_expression");
+    assignment(extent)
+        || extent.kind() == "expression_statement" && extent.named_child(0).is_some_and(assignment)
 }
 
 /// The name of a definition in what it is in: `Parser::read`.
-pub(super) fn qualified(node: Node, extent: Node, text: &str) -> String {
-    let own = node
-        .parent()
+pub(super) fn qualified(way: &Way, extent: Node, text: &str) -> String {
+    let node = way.end();
+    let parent = way.parent(node);
+    let own = parent
         .filter(|p| p.kind() == "method_declaration")
         .and_then(|method| scope_name(method, text))
-        .unwrap_or_else(|| written(node, text));
-    match around(extent, text) {
+        .unwrap_or_else(|| written(way, node, text));
+    // `self.size = 0` in a method makes a field of the type, not of the method.
+    let member = parent.is_some_and(|p| {
+        matches!(
+            p.kind(),
+            "attribute" | "member_expression" | "required_parameter" | "optional_parameter"
+        )
+    });
+    let of_type = member
+        .then(|| joined(way, extent, text, |n| !callable(n)))
+        .flatten();
+    let of_prototype = parent
+        .and_then(|p| p.child_by_field_name("object"))
+        .and_then(|object| source(object, text).strip_suffix(".prototype"));
+    match of_prototype
+        .map(str::to_owned)
+        .or(of_type)
+        .or_else(|| around(way, extent, text))
+    {
         Some(around) => format!("{around}::{own}"),
         None => own,
     }
 }
 
 /// The name as its definition writes it: `Parser::read` for a C++ member defined outside.
-fn written(node: Node, text: &str) -> String {
-    let outer = std::iter::successors(Some(node), |n| {
-        n.parent().filter(|p| p.kind() == "qualified_identifier")
-    });
-    source(outer.last().unwrap_or(node), text).trim().to_owned()
+fn written(way: &Way, node: Node, text: &str) -> String {
+    let outer = way
+        .above(node)
+        .take_while(|n| n.kind() == "qualified_identifier")
+        .last();
+    source(outer.unwrap_or(node), text).trim().to_owned()
 }
 
 /// The types, modules and functions `node` is in, outermost first, as `Parser::read`.
-pub(super) fn around(node: Node, text: &str) -> Option<String> {
+pub(super) fn around(way: &Way, node: Node, text: &str) -> Option<String> {
+    joined(way, node, text, |_| true)
+}
+
+fn joined(way: &Way, node: Node, text: &str, wanted: impl Fn(Node) -> bool) -> Option<String> {
     let mut names = Vec::new();
     let mut child = node;
-    while let Some(parent) = child.parent() {
+    for parent in way.above(node) {
         // The name, or a parameter's type, of what it is the name of isn't in it.
-        let named = match field(parent, child) {
+        let named = match way.field(child) {
             Some("type") => parent.kind() != "type_spec",
             field => matches!(field, Some("name" | "trait" | "receiver")),
         };
-        if !named && let Some(name) = scope_name(parent, text) {
+        if !named
+            && wanted(parent)
+            && let Some(name) = scope_name(parent, text)
+        {
             names.push(name);
         }
         child = parent;
@@ -106,7 +131,7 @@ fn scope_name(node: Node, text: &str) -> Option<String> {
     } else {
         super::name(node)?
     };
-    let own = plain_type(&written(own, text));
+    let own = plain_type(source(own, text));
     // Go writes a method's type before it: `func (s *Server) Serve()`.
     let receiver = node.child_by_field_name("receiver").and_then(|r| {
         let named = r.named_child(0)?.child_by_field_name("type")?;
@@ -126,26 +151,40 @@ fn plain_type(name: &str) -> String {
 }
 
 /// Whether an identifier alone names it: not a member, a path's last part or a named argument.
-pub(super) fn plain(node: Node) -> bool {
+pub(super) fn plain(way: &Way) -> bool {
+    let node = way.end();
     if !matches!(
         node.kind(),
-        "identifier" | "shorthand_property_identifier" | "shorthand_field_identifier"
-    ) && node.kind() != "type_identifier"
-    {
+        "identifier"
+            | "type_identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_field_identifier"
+    ) {
         return false;
     }
-    let Some(parent) = node.parent() else {
+    let Some(parent) = way.parent(node) else {
         return true;
     };
+    let field = way.field(node);
     match parent.kind() {
         "scoped_identifier"
         | "scoped_type_identifier"
         | "qualified_identifier"
-        | "keyword_argument" => field(parent, node) != Some("name"),
-        "attribute" | "member_expression" => {
-            !matches!(field(parent, node), Some("attribute" | "property"))
-        }
-        "field_expression" | "field_initializer" => field(parent, node) != Some("field"),
+        | "keyword_argument" => field != Some("name"),
+        "attribute" | "member_expression" => !matches!(field, Some("attribute" | "property")),
+        "field_expression" | "field_initializer" => field != Some("field"),
+        // `Server{addr: addr}` in Go: the first is the field, but `map[…]…{addr: 1}` has the
+        // variable's value as a key.
+        "literal_element" if way.field(parent) == Some("key") => way
+            .above(parent)
+            .find(|n| n.kind() != "keyed_element" && n.kind() != "literal_value")
+            .filter(|n| n.kind() == "composite_literal")
+            .and_then(|n| n.child_by_field_name("type"))
+            .is_some_and(|t| {
+                t.kind() != "type_identifier"
+                    && t.kind() != "qualified_type"
+                    && t.kind() != "generic_type"
+            }),
         // The arguments of a Rust macro are not parsed: `a.b` is three tokens.
         "token_tree" => node
             .prev_sibling()
@@ -154,8 +193,17 @@ pub(super) fn plain(node: Node) -> bool {
     }
 }
 
-pub(super) fn imported(node: Node) -> bool {
-    std::iter::successors(node.parent(), |n| n.parent())
+/// Whether it names a place to jump to or a lifetime, which are no variables.
+pub(super) fn label(way: &Way) -> bool {
+    let node = way.end();
+    node.kind() == "statement_identifier"
+        || way
+            .parent(node)
+            .is_some_and(|p| matches!(p.kind(), "lifetime" | "label"))
+}
+
+pub(super) fn imported(way: &Way) -> bool {
+    way.above(way.end())
         .take_while(|n| !callable(*n) && !n.kind().ends_with("_statement") || import(n.kind()))
         .any(|n| import(n.kind()))
 }
@@ -173,11 +221,10 @@ fn import(kind: &str) -> bool {
     )
 }
 
-pub(super) fn called(node: Node) -> bool {
-    let mut at = node;
-    while let Some(parent) = at.parent() {
-        let field = field(parent, at);
-        match (parent.kind(), field) {
+pub(super) fn called(way: &Way) -> bool {
+    let mut at = way.end();
+    for parent in way.above(at) {
+        match (parent.kind(), way.field(at)) {
             (
                 "call_expression" | "call" | "generic_function" | "instantiation_expression",
                 Some("function"),

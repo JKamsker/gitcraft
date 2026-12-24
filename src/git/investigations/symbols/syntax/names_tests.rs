@@ -78,7 +78,7 @@ fn rust_definitions_calls_imports_and_locals_are_told_apart() -> Outcome {
         ]
     );
     // The string and the comment.
-    assert_eq!(found.in_text, 2);
+    assert_eq!(found.in_text.len(), 2);
     // The parameter's use, and the two after the `let`.
     assert_eq!(found.uses.iter().filter(|u| u.local.is_some()).count(), 3);
     let locals: Vec<_> = found.locals.iter().map(|l| l.function.as_str()).collect();
@@ -133,7 +133,7 @@ class Store:
         return load
 
 def main():
-    data = load('x')
+    data = [1]
     load = 3
     return [load for load in data]
 
@@ -153,7 +153,6 @@ LIMIT = load(load=1)
         [
             (Use::Import, 1, ""),
             (Use::Call, 11, "Store::run"),
-            (Use::Call, 15, "main"),
             (Use::Call, 19, ""),
             (Use::Other, 19, ""),
         ]
@@ -196,7 +195,7 @@ new open();
             (Use::Call, 7, ""),
         ]
     );
-    assert_eq!(found.in_text, 1);
+    assert_eq!(found.in_text.len(), 1);
     Ok(())
 }
 
@@ -256,7 +255,7 @@ int main(void) { int size = 1; struct size *p; return size; }
         [(Use::Call, 5, "size"), (Use::Other, 6, "main")]
     );
     // The text of a macro isn't parsed.
-    assert_eq!(found.in_text, 1);
+    assert_eq!(found.in_text.len(), 1);
     let hook = scanned("a.c", text, "hook")?;
     assert_eq!(defined(&hook), [(Kind::Variable, "hook", 3)]);
 

@@ -3,25 +3,30 @@
 use super::super::navigate::{Definition, Reference, Use, words};
 use super::around;
 use super::roles::{self, Role};
+use super::way::Way;
 use super::{family, language, source};
 use std::time::{Duration, Instant};
-use tree_sitter::{Node, ParseOptions, Parser, Tree};
+use tree_sitter::{Language, Node, ParseOptions, Parser, Tree};
 
 /// At most so many occurrences are looked at in one file.
 const MAX_OCCURRENCES: usize = 2000;
-/// A definition's text is cut past this.
-const MAX_BODY: usize = 256 * 1024;
+/// How long a file may take to parse, and then for its occurrences to be looked at.
+const MAX_TIME: Duration = Duration::from_secs(2);
+/// The text of a variable's declaration is cut past this.
+const MAX_LOCAL: usize = 16 * 1024;
 const MAX_LINE: usize = 240;
+/// On a line longer than this (minified code) a definition is its own text, not whole lines.
+const LONG_LINE: usize = 1000;
 
 #[derive(Debug, Default)]
 pub(in crate::git::investigations::symbols) struct Found {
     pub definitions: Vec<Definition>,
     pub locals: Vec<Local>,
     pub uses: Vec<Used>,
-    /// Occurrences that are keywords or built-in types: (line, which on it).
+    /// Occurrences that are keywords, built-in types or labels: (line, which on it).
     pub not_names: Vec<(usize, usize)>,
-    /// In comments, strings and the text of C macros.
-    pub in_text: usize,
+    /// The bytes of those in comments, strings and the text of C macros.
+    pub in_text: Vec<usize>,
     /// Occurrences past those looked at.
     pub unseen: usize,
     pub broken: bool,
@@ -37,6 +42,7 @@ pub(in crate::git::investigations::symbols) struct Local {
     /// The bytes it can be used in.
     from: usize,
     to: usize,
+    scope: usize,
     /// A type parameter: `struct size` isn't the variable `size`.
     is_type: bool,
 }
@@ -49,6 +55,14 @@ pub(in crate::git::investigations::symbols) struct Used {
     pub local: Option<usize>,
 }
 
+impl Local {
+    /// How many of the occurrences `in_text` are where it can be used.
+    pub fn in_text(&self, in_text: &[usize]) -> usize {
+        let used = |at: &&usize| (self.from..self.to).contains(*at);
+        in_text.iter().filter(used).count()
+    }
+}
+
 impl Found {
     /// The local that the occurrence at (line, which on it) binds or uses.
     pub fn local_at(&self, at: (usize, usize)) -> Option<usize> {
@@ -59,7 +73,7 @@ impl Found {
     }
 }
 
-/// `None`: cancelled, or not parsed in two seconds.
+/// `None`: cancelled, or not done in the time a file has.
 pub(in crate::git::investigations::symbols) fn scan(
     path: &str,
     text: &str,
@@ -71,8 +85,12 @@ pub(in crate::git::investigations::symbols) fn scan(
         broken: tree.root_node().has_error(),
         ..Found::default()
     };
+    let began = Instant::now();
+    let family = family(path);
     let lines: Vec<&str> = text.split('\n').collect();
     let mut plain = Vec::new();
+    // The functions of Python that say a name is of the module or of the function around.
+    let mut outer = Vec::new();
     let mut start = 0;
     let mut seen = 0;
     for (row, line) in lines.iter().enumerate() {
@@ -90,93 +108,131 @@ pub(in crate::git::investigations::symbols) fn scan(
                 found.unseen += 1;
                 continue;
             }
+            if !active() || began.elapsed() > MAX_TIME {
+                return None;
+            }
             // `words` borrows from the line, so its place in it is the word's byte.
             let byte = from + (word.as_ptr() as usize - line.as_ptr() as usize);
             let at = (row + 1, nth);
-            let Some(node) = identifier(&tree, text, byte, name) else {
-                if keyword(&tree, byte, name) {
+            let way = Way::to(&tree, byte);
+            let node = way.end();
+            if !identifier(node, text, name) {
+                if keyword(node, byte, name) {
                     found.not_names.push(at);
                 } else {
-                    found.in_text += 1;
+                    found.in_text.push(byte);
                 }
                 continue;
-            };
-            match roles::role(node, text, family(path)) {
+            }
+            if around::label(&way) {
+                found.not_names.push(at);
+                continue;
+            }
+            // A binding that is no new name: the local it binds again.
+            let mut again = None;
+            match roles::role(&way, text, family) {
                 Role::Definition { extent, kind } => {
-                    let definition = definition(node, extent, kind, text, &lines);
+                    let definition = definition(&way, extent, kind, text, &lines);
                     // A script assigns a variable again and again: its first is the definition.
-                    let again = around::assigned(extent)
+                    let assigned = around::assigned(extent)
                         && found
                             .definitions
                             .iter()
                             .any(|d| d.qualified == definition.qualified);
-                    if !again {
+                    if !assigned {
                         found.definitions.push(definition);
                         continue;
                     }
                 }
+                Role::Local { scope, .. } if outer.contains(&scope.id()) => {}
                 Role::Local {
                     extent,
                     scope,
                     from,
+                    same,
                 } => {
-                    found.locals.push(Local {
-                        definition: definition(
-                            node,
-                            extent,
-                            super::super::navigate::Kind::Local,
-                            text,
-                            &lines,
-                        ),
-                        function: around::around(node, text).unwrap_or_default(),
-                        at,
-                        from,
-                        to: scope.end_byte(),
-                        is_type: is_type(node),
-                    });
-                    continue;
+                    let is_type = is_type(&way);
+                    let bound = |l: &Local| l.scope == scope.id() && l.is_type == is_type;
+                    again = found.locals.iter().position(bound).filter(|_| same);
+                    if again.is_none() {
+                        let local = super::super::navigate::Kind::Local;
+                        found.locals.push(Local {
+                            definition: definition(&way, extent, local, text, &lines),
+                            function: around::around(&way, node, text).unwrap_or_default(),
+                            at,
+                            from,
+                            to: scope.end_byte(),
+                            scope: scope.id(),
+                            is_type,
+                        });
+                        continue;
+                    }
                 }
                 Role::Use => {}
             }
-            if around::plain(node) {
-                plain.push((found.uses.len(), byte, is_type(node)));
+            if way
+                .parent(node)
+                .is_some_and(|p| matches!(p.kind(), "global_statement" | "nonlocal_statement"))
+            {
+                let function = way.above(node).find(|n| roles::callable(*n));
+                outer.extend(function.map(|f| f.id()));
+            }
+            if again.is_none() && around::plain(&way) {
+                plain.push((found.uses.len(), byte, is_type(&way)));
             }
             found.uses.push(Used {
                 reference: Reference {
-                    kind: used(node),
+                    kind: used(&way),
                     path: String::new(),
                     line: row + 1,
                     text: line.trim().chars().take(MAX_LINE).collect(),
-                    inside: around::around(node, text),
+                    inside: around::around(&way, node, text),
                 },
                 at,
-                local: None,
+                local: again,
             });
         }
     }
-    // The binding nearest before a use is the one it is: an inner scope starts later.
+    // The binding nearest before a use is the one it is: an inner scope starts later. In Go a
+    // type and a variable can't share a name.
     for (index, byte, is_type) in plain {
         found.uses[index].local = found
             .locals
             .iter()
             .enumerate()
-            .filter(|(_, l)| l.is_type == is_type && (l.from..l.to).contains(&byte))
+            .filter(|(_, l)| l.is_type == is_type || family == Some("Go"))
+            .filter(|(_, l)| (l.from..l.to).contains(&byte))
             .max_by_key(|(_, l)| l.from)
             .map(|(i, _)| i);
     }
     Some(found)
 }
 
-fn is_type(node: Node) -> bool {
-    node.kind() == "type_identifier"
+fn is_type(way: &Way) -> bool {
+    way.end().kind() == "type_identifier"
+}
+
+/// The grammar to read a file with: a header named as C's may be C++.
+fn grammar(path: &str, text: &str) -> Option<Language> {
+    let cpp = |line: &str| {
+        let word = line
+            .split(|c: char| !c.is_alphanumeric())
+            .next()
+            .unwrap_or("");
+        matches!(word, "class" | "namespace" | "template" | "using")
+            || matches!(word, "public" | "private" | "protected") && line.contains(':')
+    };
+    if path.ends_with(".h") && text.lines().any(|line| cpp(line.trim_start())) {
+        return language("a.hpp");
+    }
+    language(path)
 }
 
 fn parse(path: &str, text: &str, active: &dyn Fn() -> bool) -> Option<Tree> {
     let mut parser = Parser::new();
-    parser.set_language(&language(path)?).ok()?;
+    parser.set_language(&grammar(path, text)?).ok()?;
     let began = Instant::now();
-    let mut stop =
-        |_: &tree_sitter::ParseState| !active() || began.elapsed() > Duration::from_secs(2);
+    let mut stop = |_: &tree_sitter::ParseState| !active() || began.elapsed() > MAX_TIME;
     parser.parse_with_options(
         &mut |offset, _| text.as_bytes().get(offset..).unwrap_or_default(),
         None,
@@ -184,50 +240,43 @@ fn parse(path: &str, text: &str, active: &dyn Fn() -> bool) -> Option<Tree> {
     )
 }
 
-fn leaf<'t>(tree: &'t Tree, byte: usize, name: &str) -> Option<Node<'t>> {
-    tree.root_node()
-        .descendant_for_byte_range(byte, byte + name.len())
-}
-
-/// The identifier `name` is at `byte`: not a comment, a string or a keyword.
-fn identifier<'t>(tree: &'t Tree, text: &str, byte: usize, name: &str) -> Option<Node<'t>> {
-    let node = leaf(tree, byte, name)?;
+/// Whether `node` is the identifier `name`: not a comment, a string or a keyword.
+fn identifier(node: Node, text: &str, name: &str) -> bool {
     // Rust's `r#type` and JavaScript's `#field` are the name with a mark.
     let own = source(node, text);
     let own = own
         .strip_prefix("r#")
         .or(own.strip_prefix('#'))
         .unwrap_or(own);
-    (node.is_named() && node.kind().contains("identifier") && own == name).then_some(node)
+    node.is_named() && node.kind().contains("identifier") && own == name
 }
 
 /// Whether what is at `byte` is a word of the language, as `if`, `self` or `u32` are.
-fn keyword(tree: &Tree, byte: usize, name: &str) -> bool {
-    leaf(tree, byte, name).is_some_and(|node| {
-        node.byte_range() == (byte..byte + name.len())
-            && (!node.is_named()
-                || matches!(
-                    node.kind(),
-                    "self"
-                        | "super"
-                        | "crate"
-                        | "this"
-                        | "true"
-                        | "false"
-                        | "none"
-                        | "null"
-                        | "nil"
-                        | "undefined"
-                        | "primitive_type"
-                        | "predefined_type"
-                ))
-    })
+fn keyword(node: Node, byte: usize, name: &str) -> bool {
+    node.byte_range() == (byte..byte + name.len())
+        && (!node.is_named()
+            || matches!(
+                node.kind(),
+                "self"
+                    | "super"
+                    | "crate"
+                    | "this"
+                    | "true"
+                    | "false"
+                    | "none"
+                    | "null"
+                    | "nil"
+                    | "undefined"
+                    | "primitive_type"
+                    | "predefined_type"
+                    | "label_name"
+            ))
 }
 
-fn used(node: Node) -> Use {
-    if around::imported(node) {
+fn used(way: &Way) -> Use {
+    if around::imported(way) {
         Use::Import
-    } else if around::called(node) {
+    } else if around::called(way) {
         Use::Call
     } else {
         Use::Other
@@ -235,27 +284,32 @@ fn used(node: Node) -> Use {
 }
 
 fn definition(
-    node: Node,
+    way: &Way,
     extent: Node,
     kind: super::super::navigate::Kind,
     text: &str,
     lines: &[&str],
 ) -> Definition {
-    let (mut first, mut last) = (around::first_row(extent), extent.end_position().row);
-    // A node that takes its line break ends at the start of the next line.
-    if extent.end_position().column == 0 && last > first {
-        last -= 1;
-    }
-    let row = node.start_position().row;
-    (first, last) = (first.min(row), last.max(row).min(lines.len() - 1));
-    let mut body = lines[first..=last].join("\n");
-    if body.len() > MAX_BODY {
-        let end = (0..=MAX_BODY).rev().find(|i| body.is_char_boundary(*i));
+    let row = way.end().start_position().row;
+    let (from, to) = (extent.start_position(), extent.end_position());
+    let long = |row: usize| lines.get(row).is_some_and(|l| l.len() > LONG_LINE);
+    let (first, mut body) = if long(from.row) || long(to.row) {
+        (from.row, source(extent, text).to_owned())
+    } else {
+        // A node that takes its line break ends at the start of the next line.
+        let last = to.row - usize::from(to.column == 0 && to.row > from.row);
+        let first = around::first_row(extent).min(row);
+        let last = last.max(row).min(lines.len() - 1);
+        (first, lines[first..=last].join("\n"))
+    };
+    if kind == super::super::navigate::Kind::Local && body.len() > MAX_LOCAL {
+        let end = (0..=MAX_LOCAL).rev().find(|i| body.is_char_boundary(*i));
         body.truncate(end.unwrap_or(0));
+        body.shrink_to_fit();
     }
     Definition {
         kind,
-        qualified: around::qualified(node, extent, text),
+        qualified: around::qualified(way, extent, text),
         path: String::new(),
         line: row + 1,
         first: first + 1,
@@ -263,6 +317,9 @@ fn definition(
     }
 }
 
+#[cfg(test)]
+#[path = "bindings_tests.rs"]
+mod bindings_tests;
 #[cfg(test)]
 #[path = "names_tests.rs"]
 mod tests;

@@ -3,7 +3,7 @@ use crate::repo::diff::DiffAct;
 
 /// The revisions of a commit's diff (or a comparison of two) its lines can link to: the file
 /// after the change, and before it. `None` for changes not committed, which no forge has.
-pub(in crate::repo::diff) fn sides(key: &DiffKey) -> Option<(String, String)> {
+pub(super) fn sides(key: &DiffKey) -> Option<(String, String)> {
     match key {
         DiffKey::Commit { hash, .. } => Some((hash.clone(), format!("{hash}^"))),
         DiffKey::Range {

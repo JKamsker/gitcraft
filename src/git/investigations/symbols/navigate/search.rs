@@ -71,6 +71,7 @@ impl<'a> Search<'a> {
             ),
             limits: Limits {
                 read: 1,
+                in_text: local.in_text(&found.in_text),
                 unseen: found.unseen,
                 broken: found.broken.then(|| path.to_owned()).into_iter().collect(),
                 ..Limits::default()
@@ -91,15 +92,11 @@ impl<'a> Search<'a> {
                 _ => limits.other_language.push((path, lines)),
             }
         }
-        files.sort_by_cached_key(|path| {
-            let shared = near.map_or(0, |near| {
-                near.split('/')
-                    .zip(path.split('/'))
-                    .take_while(|(a, b)| a == b)
-                    .count()
-            });
-            (std::cmp::Reverse(shared), path.clone())
-        });
+        files.sort_by_cached_key(|path| nearness(near, path));
+        self.absent(rev, family, &mut limits)?;
+        limits
+            .unread
+            .sort_by_cached_key(|(path, _)| nearness(near, path));
         limits.beyond = files.len().saturating_sub(self.max_files);
         files.truncate(self.max_files);
         let mut definitions = Vec::new();
@@ -113,7 +110,7 @@ impl<'a> Search<'a> {
                 }
             };
             limits.read += 1;
-            limits.in_text += found.in_text;
+            limits.in_text += found.in_text.len();
             limits.unseen += found.unseen;
             if found.broken {
                 limits.broken.push(path.clone());
@@ -181,6 +178,49 @@ impl<'a> Search<'a> {
             }
         }
         Ok(files)
+    }
+
+    /// In a partial clone, `git grep` leaves out the files whose objects were not fetched
+    /// without naming them: whether they have the name isn't known.
+    fn absent(&self, rev: &str, family: Option<&str>, limits: &mut Limits) -> Result<(), String> {
+        let partial = self.reader.run(
+            &[
+                "config",
+                "--get-regexp",
+                r"^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$",
+            ],
+            vec![],
+            &[0, 1],
+        )?;
+        if partial.is_empty() {
+            return Ok(());
+        }
+        // `<mode> <type> <object>\t<path>\0`
+        let tree = self
+            .reader
+            .run(&["ls-tree", "-r", "-z", "--full-tree", rev], vec![], &[0])?;
+        let tree = String::from_utf8_lossy(&tree);
+        let files: Vec<(&str, &str)> = tree
+            .split('\0')
+            .filter_map(|entry| entry.split_once('\t'))
+            .filter(|(_, path)| {
+                syntax::family(path).is_some_and(|f| family.is_none_or(|family| family == f))
+            })
+            .filter_map(|(entry, path)| Some((entry.split(' ').nth(2)?, path)))
+            .collect();
+        let input: String = files.iter().map(|(id, _)| format!("{id}\n")).collect();
+        let checked = self.reader.run(
+            &["cat-file", "--batch-check=%(objecttype)"],
+            input.into_bytes(),
+            &[0],
+        )?;
+        let checked = String::from_utf8_lossy(&checked);
+        for ((_, path), line) in files.iter().zip(checked.lines()) {
+            if line.ends_with(" missing") {
+                limits.unread.push(((*path).to_owned(), Why::Missing));
+            }
+        }
+        Ok(())
     }
 
     /// The files at `rev`, parsed. Those past the bytes read for a revision are counted in
@@ -292,6 +332,17 @@ impl<'a> Search<'a> {
         }
         Ok(())
     }
+}
+
+/// Sorts the files nearest to `near` first.
+fn nearness(near: Option<&str>, path: &str) -> (std::cmp::Reverse<usize>, String) {
+    let shared = near.map_or(0, |near| {
+        near.split('/')
+            .zip(path.split('/'))
+            .take_while(|(a, b)| a == b)
+            .count()
+    });
+    (std::cmp::Reverse(shared), path.to_owned())
 }
 
 /// The next object of `cat-file --batch` (`<id> blob <size>\n<text>\n`), and what follows it.

@@ -7,6 +7,7 @@ use tree_sitter::{Language, Node, ParseOptions, Parser};
 mod around;
 pub(super) mod names;
 mod roles;
+mod way;
 fn language(path: &str) -> Option<Language> {
     Some(match Path::new(path).extension()?.to_str()? {
         "rs" => tree_sitter_rust::LANGUAGE.into(),

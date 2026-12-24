@@ -13,18 +13,54 @@ struct Pointed {
     text: String,
 }
 
-fn id() -> egui::Id {
-    egui::Id::new("symbol-navigation-pointed")
+/// What was right-clicked, with the pass that was in and the last one a menu asked for it.
+#[derive(Clone)]
+struct Noted<T> {
+    clicked: u64,
+    shown: u64,
+    what: T,
 }
+
+fn id() -> egui::Id {
+    egui::Id::new("symbol-navigation-noted")
+}
+
+/// Notes what was right-clicked, for the menu that opens.
+pub(in crate::repo) fn note<T: Clone + Send + Sync + 'static>(ui: &Ui, what: T) {
+    let clicked = ui.ctx().cumulative_pass_nr();
+    let shown = clicked;
+    let noted = Noted {
+        clicked,
+        shown,
+        what,
+    };
+    ui.data_mut(|d| d.insert_temp(id(), noted));
+}
+
+/// What was right-clicked to open the menu that asks, each time it is drawn. One opened with
+/// the keyboard, or over another view, is about no click before.
+pub(in crate::repo) fn noted<T: Clone + Send + Sync + 'static>(ui: &Ui) -> Option<T> {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        let mut noted = d.get_temp::<Noted<T>>(id())?;
+        if noted.shown.max(noted.clicked) + MENU_GAP < pass {
+            d.remove::<Noted<T>>(id());
+            return None;
+        }
+        noted.shown = pass;
+        d.insert_temp(id(), noted.clone());
+        Some(noted.what)
+    })
+}
+
+/// So many passes may go by between the click and the menu's first drawing, or be left out
+/// while it is open.
+const MENU_GAP: u64 = 2;
 
 /// Notes the character right-clicked: `column` of `text`, the line `line` (from 1) of a file.
 pub(in crate::repo) fn point(ui: &Ui, line: usize, column: usize, text: &str) {
-    let pointed = Pointed {
-        line,
-        column,
-        text: text.to_owned(),
-    };
-    ui.data_mut(|d| d.insert_temp(id(), pointed));
+    let text = text.to_owned();
+    note(ui, Pointed { line, column, text });
 }
 
 /// The name at `column` of `text`, a line of the file `path`, and which of its occurrences on
@@ -40,9 +76,7 @@ pub(in crate::repo) fn pointed(
     lines: std::ops::RangeInclusive<usize>,
     path: &str,
 ) -> Option<Picked> {
-    let at = ui
-        .data(|d| d.get_temp::<Pointed>(id()))
-        .filter(|p| lines.contains(&p.line))?;
+    let at = noted::<Pointed>(ui).filter(|p| lines.contains(&p.line))?;
     let (name, nth) = name_at(path, &at.text, at.column)?;
     Some((at.line, name, nth))
 }

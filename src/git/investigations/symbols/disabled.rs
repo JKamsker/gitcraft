@@ -18,7 +18,7 @@ pub(super) mod names {
         pub locals: Vec<Local>,
         pub uses: Vec<Used>,
         pub not_names: Vec<(usize, usize)>,
-        pub in_text: usize,
+        pub in_text: Vec<usize>,
         pub unseen: usize,
         pub broken: bool,
     }
@@ -31,6 +31,11 @@ pub(super) mod names {
     pub(in super::super) struct Used {
         pub reference: Reference,
         pub local: Option<usize>,
+    }
+    impl Local {
+        pub fn in_text(&self, _: &[usize]) -> usize {
+            0
+        }
     }
     impl Found {
         pub fn local_at(&self, _: (usize, usize)) -> Option<usize> {

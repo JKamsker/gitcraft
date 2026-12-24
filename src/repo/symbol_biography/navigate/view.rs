@@ -169,11 +169,11 @@ fn found(ui: &mut Ui, page: &Navigation, answer: &Answer, wishes: &mut Vec<Wish>
         }
     });
     if let Some(function) = &answer.local {
-        let function = function.clone();
-        ui.label(message(
-            "symbol-nav-local",
-            &[("function", function.into())],
-        ));
+        ui.label(if function.is_empty() {
+            text("symbol-nav-local-unnamed").to_owned()
+        } else {
+            message("symbol-nav-local", &[("function", function.clone().into())])
+        });
     }
     limits(ui, &t, &answer.limits, wishes);
     ui.separator();

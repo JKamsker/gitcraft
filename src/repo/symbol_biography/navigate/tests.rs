@@ -356,3 +356,30 @@ fn escape_closes_the_page_only_while_it_is_shown() -> Outcome {
     assert!(!tab.symbols.open && !escape(&mut tab));
     Ok(())
 }
+
+#[test]
+fn a_menu_opened_later_is_about_no_click_before() {
+    let ctx = egui::Context::default();
+    let frame = |show: bool| {
+        let mut found = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            if show {
+                found = pointed(ui, 3..=3, "a.rs");
+            }
+        })
+        .textures_delta
+        .clear();
+        found
+    };
+    ctx.run_ui(egui::RawInput::default(), |ui| point(ui, 3, 0, "total"))
+        .textures_delta
+        .clear();
+    // As long as the menu stays open.
+    for _ in 0..6 {
+        assert_eq!(frame(true), Some((3, "total".to_owned(), 0)));
+    }
+    for _ in 0..4 {
+        frame(false);
+    }
+    assert_eq!(frame(true), None);
+}

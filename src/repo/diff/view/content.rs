@@ -100,18 +100,16 @@ impl RepoTab {
         };
         let rev = sides(&view.key).map(|(new, old)| if before { old } else { new });
         // Names are followed at the side shown, and compared with the other one.
-        let names = sides(&view.key).map(|(new, old)| {
-            let earlier = old_path.clone().unwrap_or_else(|| path.to_owned());
-            let (new, old) = ((new, path.to_owned()), (old, earlier));
-            if before { (old, new) } else { (new, old) }
-        });
+        let (new, base) = crate::repo::diff::symbols::revisions(&view.key);
+        let (new, base) = ((new, path), (base, old_path.as_deref().unwrap_or(path)));
+        let (here, other) = if before { (base, new) } else { (new, base) };
         let link_menu = self.link_menu(None);
         let menu = || link_menu.clone();
         let mut link = |ui: &mut Ui, lines: crate::forge::links::Lines| {
             let place = navigate::Place {
-                rev: names.as_ref().map(|((rev, _), _)| rev.as_str()),
-                path: names.as_ref().map_or(path, |((_, path), _)| path),
-                other: names.as_ref().map(|(_, (rev, path))| (&**rev, &**path)),
+                rev: here.0.as_deref(),
+                path: here.1,
+                other: other.0.as_deref().map(|rev| (rev, other.1)),
                 old: before,
             };
             let picked = lines.first as usize..=lines.last as usize;

@@ -22,7 +22,7 @@ symbol-nav-uncommitted = Only for committed versions: this one isn't in a commit
 symbol-nav-disabled = This build has no source parsers. Enable the symbol-history feature to follow names.
 symbol-nav-unsupported = { $path }: names can't be followed in this language. Supported: { $languages }.
 symbol-nav-not-a-word = Type one name, such as read_header.
-symbol-nav-not-a-name = “{ $name }” is a word of the language here, not a name.
+symbol-nav-not-a-name = “{ $name }” is not a name here: it is a word of the language, a label or a lifetime.
 symbol-nav-no-revision = There is no commit “{ $rev }” in this repository.
 
 # Where the answer is from.
@@ -34,6 +34,7 @@ symbol-nav-swap-hint = Search the other side of the change
 symbol-nav-definitions = Definitions ({ $count })
 symbol-nav-references-count = References ({ $count })
 symbol-nav-local = A variable or parameter of { $function }: only its uses there are listed.
+symbol-nav-local-unnamed = A variable or parameter of an unnamed function: only its uses there are listed.
 
 # What was not covered.
 symbol-nav-read = { $count ->
@@ -87,7 +88,7 @@ symbol-nav-kind-member = enum member
 symbol-nav-kind-module = module
 symbol-nav-kind-macro = macro
 symbol-nav-kind-local = local
-symbol-nav-none = No definition of this name in this commit: it may come from a library.
+symbol-nav-none = No definition of this name found in this commit: it may come from a library, or be made in a way that isn't recognised.
 symbol-nav-none-partial = No definition found, but not every file with the name could be analysed.
 symbol-nav-none-but = { $count ->
         [one] { $rev } has { $count } definition of it.

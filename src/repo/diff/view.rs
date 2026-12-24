@@ -250,8 +250,7 @@ mod ready;
 use ready::{line_comment_panel, ready_data};
 
 mod controls;
-pub(super) use controls::sides;
-use controls::{change_steps, lines_chip, syntax_control, view_options, wrap_control};
+use controls::{change_steps, lines_chip, sides, syntax_control, view_options, wrap_control};
 
 mod header;
 

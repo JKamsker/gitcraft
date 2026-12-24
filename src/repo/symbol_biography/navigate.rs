@@ -7,7 +7,7 @@ mod menu;
 mod tests;
 mod view;
 
-pub(in crate::repo) use menu::{Place, items, name_at, point, pointed};
+pub(in crate::repo) use menu::{Place, items, name_at, note, noted, point, pointed};
 
 use crate::git::investigations::symbols::navigate::{Answer, Ask, Pair, find};
 use crate::repo::diff::line_diff::{Edit, diff_lines};
@@ -40,6 +40,8 @@ pub(in crate::repo) struct Navigation {
     rev: String,
     name: String,
     ask: Option<Ask>,
+    /// `ask` as it was made: its revisions are then replaced by their commits.
+    asked: Option<Ask>,
     tab: Tab,
     reader: Reader<(Answer, Vec<Change>)>,
     result: Option<Result<Answer, String>>,
@@ -70,11 +72,13 @@ impl Navigation {
         self.chosen = 0;
         self.whole = false;
         // Another tab of what was read already.
-        if self.ask.as_ref() == Some(&ask) && matches!(self.result, Some(Ok(_))) {
+        let same = self.ask.as_ref() == Some(&ask) || self.asked.as_ref() == Some(&ask);
+        if same && matches!(self.result, Some(Ok(_))) {
             return;
         }
         self.result = None;
         self.ask = Some(ask.clone());
+        self.asked = Some(ask.clone());
         let repo = repo.to_path_buf();
         self.reader.queue(move |active| {
             let answer = find(&repo, &ask, active)?;
@@ -93,8 +97,11 @@ impl Navigation {
         if let Some(result) = self.reader.poll(ctx) {
             // Which revision the names are of, whatever "HEAD" is by now.
             if let (Ok((answer, _)), Some(ask)) = (&result, &mut self.ask) {
+                // Unless something else is typed already.
+                if self.rev == ask.rev {
+                    self.rev.clone_from(&answer.rev);
+                }
                 ask.rev.clone_from(&answer.rev);
-                self.rev.clone_from(&answer.rev);
                 if let (Some((rev, _)), Some(other)) = (&mut ask.other, &answer.other) {
                     rev.clone_from(&other.rev);
                 }

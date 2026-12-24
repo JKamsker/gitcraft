@@ -1,0 +1,229 @@
+//! Which variable an occurrence is, in the shapes that are easy to get wrong, and the members
+//! that are assigned rather than declared.
+use super::super::super::navigate::Kind;
+use super::{Found, scan};
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+fn scanned(path: &str, text: &str, name: &str) -> Result<Found, &'static str> {
+    scan(path, text, name, &|| true).ok_or("parsed")
+}
+
+/// For each local, the line it is bound on and the lines of the rest of its occurrences.
+fn locals(found: &Found) -> Vec<(usize, Vec<usize>)> {
+    let uses = |i| {
+        let uses = found.uses.iter().filter(move |u| u.local == Some(i));
+        uses.map(|u| u.reference.line).collect()
+    };
+    let bound = found.locals.iter().enumerate();
+    bound.map(|(i, l)| (l.definition.line, uses(i))).collect()
+}
+
+/// The lines of the uses that are no local's.
+fn free(found: &Found) -> Vec<usize> {
+    let uses = found.uses.iter().filter(|u| u.local.is_none());
+    uses.map(|u| u.reference.line).collect()
+}
+
+fn defined(found: &Found) -> Vec<(Kind, &str, usize)> {
+    let all = found.definitions.iter();
+    all.map(|d| (d.kind, d.qualified.as_str(), d.line))
+        .collect()
+}
+
+#[test]
+fn a_variable_bound_again_is_the_same_one() -> Outcome {
+    let python = "\
+def run(a):
+    x = None
+    if a:
+        x = 1
+    return [x for x in a] + x
+
+def count():
+    global x
+    x = 2
+";
+    let found = scanned("a.py", python, "x")?;
+    // The comprehension has one of its own; `global` makes it the module's.
+    assert_eq!(locals(&found), [(2, vec![4, 5]), (5, vec![5])]);
+    assert_eq!(free(&found), [8, 9]);
+
+    let go = "\
+package a
+func f(err error) {
+\ta, err := g()
+\tb, err := g()
+\tif c, err := g(); err != nil { use(a, b, c) }
+\tuse(err)
+}
+";
+    let found = scanned("a.go", go, "err")?;
+    assert_eq!(locals(&found), [(2, vec![3, 4, 6]), (5, vec![5])]);
+    // Another variable of the same name, in Rust.
+    let rust = "fn f(x: u8) {\n    let x = x + 1;\n    x;\n}\n";
+    let found = scanned("a.rs", rust, "x")?;
+    assert_eq!(locals(&found), [(1, vec![2]), (2, vec![3])]);
+    Ok(())
+}
+
+#[test]
+fn every_way_to_bind_a_variable_is_known() -> Outcome {
+    for (path, text, bound) in [
+        (
+            "guard.rs",
+            "fn f(a: A) {\n match a {\n Some(x) if x > 1 => x,\n _ => 0 };\n}",
+            (3, vec![3, 3]),
+        ),
+        (
+            "switch.go",
+            "package a\nfunc f(v any) {\n switch x := v.(type) {\n case int: g(x)\n }\n}",
+            (3, vec![4]),
+        ),
+        (
+            "receive.go",
+            "package a\nfunc f() {\n select {\n case x := <-ch: g(x)\n }\n}",
+            (4, vec![4]),
+        ),
+        (
+            "generic.go",
+            "package a\nfunc f[x any](a x) x {\n return a\n}",
+            (2, vec![2, 2]),
+        ),
+        (
+            "template.cpp",
+            "template <typename x>\nx f(x a) { return a; }",
+            (1, vec![2, 2]),
+        ),
+        (
+            "pair.cpp",
+            "int f() {\n auto [x, y] = g();\n return x;\n}",
+            (2, vec![3]),
+        ),
+        // Not a function declared there.
+        (
+            "guard.cpp",
+            "void f() {\n std::lock_guard<std::mutex> x(mu);\n x.unlock();\n}",
+            (2, vec![3]),
+        ),
+        (
+            "case.py",
+            "def f(a):\n    match a:\n        case [1, x]:\n            return x\n",
+            (3, vec![4]),
+        ),
+        (
+            "as.py",
+            "def f(a):\n    match a:\n        case A() as x:\n            return x\n",
+            (3, vec![4]),
+        ),
+        (
+            "later.js",
+            "function f() {\n const g = () => x;\n const x = 1;\n return g;\n}",
+            (3, vec![2]),
+        ),
+    ] {
+        let found = scanned(path, text, "x")?;
+        assert_eq!(locals(&found), [bound], "{path}: {:?}", free(&found));
+        assert!(
+            free(&found).is_empty() && found.definitions.is_empty(),
+            "{path}"
+        );
+    }
+    // What `with` opens is no name bound.
+    let found = scanned("a.py", "def f():\n    with x as y:\n        pass\n", "x")?;
+    assert_eq!((locals(&found), free(&found)), (vec![], vec![2]));
+    Ok(())
+}
+
+#[test]
+fn keys_labels_and_lifetimes_are_not_the_variable() -> Outcome {
+    let go = "\
+package a
+func f(x string) *S {
+\tm := map[string]int{x: 1}
+\treturn &S{x: x, m: m}
+}
+";
+    let found = scanned("a.go", go, "x")?;
+    assert_eq!(locals(&found), [(2, vec![3, 4])]);
+    assert_eq!(free(&found), [4], "the field");
+
+    let rust = "fn f<'x>(x: &'x str) { 'x: loop { break 'x; } x; }";
+    let found = scanned("a.rs", rust, "x")?;
+    assert_eq!(locals(&found), [(1, vec![1])]);
+    assert_eq!(found.not_names, [(1, 0), (1, 2), (1, 3), (1, 4)]);
+    let c = "void f(int x) { goto x; x: g(x); }";
+    let found = scanned("a.c", c, "x")?;
+    assert_eq!(locals(&found), [(1, vec![1])]);
+    assert_eq!(found.not_names.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn members_assigned_are_defined_where_they_are_first() -> Outcome {
+    let python = "\
+class Sum:
+    def __init__(self, total):
+        self.total = total
+    def add(self, n):
+        self.total = self.total + n
+";
+    let found = scanned("a.py", python, "total")?;
+    assert_eq!(defined(&found), [(Kind::Field, "Sum::total", 3)]);
+    assert_eq!(
+        (locals(&found), free(&found)),
+        (vec![(2, vec![3])], vec![5, 5])
+    );
+
+    let script = "\
+class A { constructor(private readonly total: S, b) { this.total.run(); b.total = 1; } }
+class B { constructor() { this.total = 1; } }
+exports.total = function () {};
+C.prototype.total = () => 1;
+";
+    let found = scanned("a.ts", script, "total")?;
+    assert_eq!(
+        defined(&found),
+        [
+            (Kind::Field, "A::total", 1),
+            (Kind::Field, "B::total", 2),
+            (Kind::Function, "total", 3),
+            (Kind::Function, "C::total", 4),
+        ]
+    );
+    assert_eq!(free(&found), [1, 1]);
+    Ok(())
+}
+
+#[test]
+fn a_header_of_cpp_is_not_read_as_c() -> Outcome {
+    let text = "#pragma once\nclass File {\npublic:\n  int read();\n};\n";
+    assert_eq!(
+        defined(&scanned("a.h", text, "File")?),
+        [(Kind::Type, "File", 2)]
+    );
+    let read = scanned("a.h", text, "read")?;
+    assert_eq!(defined(&read), [(Kind::Declaration, "File::read", 4)]);
+    let c = "/* a class of */\nstruct File { int new; };\nint new(void);\n";
+    let found = scanned("a.h", c, "new")?;
+    assert_eq!(found.definitions.len(), 2);
+    assert!(!found.broken);
+    Ok(())
+}
+
+/// Each occurrence is looked up once, not once for each of its siblings; long lines are not
+/// copied for each name on them.
+#[test]
+fn long_tables_and_minified_code_stay_cheap() -> Outcome {
+    let table = "x, 1, 2, 3, 4, 5, 6, 7, 8, 9,\n".repeat(3000);
+    let text = format!("static const int t[] = {{\n{table}}};\n");
+    let found = scanned("a.c", &text, "x")?;
+    assert_eq!((found.uses.len(), found.unseen), (2000, 1000));
+
+    let code = "function f(e,t){var n=e+t;return n}".repeat(1500);
+    let found = scanned("a.js", &code, "e")?;
+    assert_eq!(found.locals.len(), 1000);
+    let kept: usize = found.locals.iter().map(|l| l.definition.body.len()).sum();
+    assert!(kept < code.len(), "{kept}");
+    Ok(())
+}

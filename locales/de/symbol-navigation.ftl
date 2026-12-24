@@ -22,7 +22,7 @@ symbol-nav-uncommitted = Nur für committete Versionen: Diese ist in keinem Comm
 symbol-nav-disabled = Dieser Build enthält keine Quelltext-Parser. Aktiviere das Feature symbol-history, um Namen zu folgen.
 symbol-nav-unsupported = { $path }: In dieser Sprache kann Namen nicht gefolgt werden. Unterstützt: { $languages }.
 symbol-nav-not-a-word = Gib einen einzelnen Namen ein, etwa read_header.
-symbol-nav-not-a-name = „{ $name }“ ist hier ein Wort der Sprache, kein Name.
+symbol-nav-not-a-name = „{ $name }“ ist hier kein Name, sondern ein Wort der Sprache, ein Label oder eine Lifetime.
 symbol-nav-no-revision = In diesem Repository gibt es keinen Commit „{ $rev }“.
 
 # Woher die Antwort stammt.
@@ -34,6 +34,7 @@ symbol-nav-swap-hint = Auf der anderen Seite der Änderung suchen
 symbol-nav-definitions = Definitionen ({ $count })
 symbol-nav-references-count = Verwendungen ({ $count })
 symbol-nav-local = Eine Variable oder ein Parameter von { $function }: Nur die Verwendungen dort sind aufgeführt.
+symbol-nav-local-unnamed = Eine Variable oder ein Parameter einer namenlosen Funktion: Nur die Verwendungen dort sind aufgeführt.
 
 # Was nicht erfasst wurde.
 symbol-nav-read = { $count ->
@@ -87,7 +88,7 @@ symbol-nav-kind-member = Enum-Wert
 symbol-nav-kind-module = Modul
 symbol-nav-kind-macro = Makro
 symbol-nav-kind-local = Lokal
-symbol-nav-none = Keine Definition dieses Namens in diesem Commit: Er kann aus einer Bibliothek stammen.
+symbol-nav-none = Keine Definition dieses Namens in diesem Commit gefunden: Er kann aus einer Bibliothek stammen oder auf eine nicht erkannte Weise entstehen.
 symbol-nav-none-partial = Keine Definition gefunden, aber nicht jede Datei mit dem Namen konnte analysiert werden.
 symbol-nav-none-but = { $count ->
         [one] { $rev } enthält { $count } Definition davon.
