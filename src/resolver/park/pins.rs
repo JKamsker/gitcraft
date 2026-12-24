@@ -42,7 +42,7 @@ fn flush_entries(path: &Path, name: &str) -> Result<(), String> {
             journal::sync_dir(dir)?;
         }
     }
-    Ok(())
+    effects::boundary(&format!("entries-synced:{name}"))
 }
 
 /// The folder of the tables holding every branch and pin, if this repository keeps its refs in
@@ -53,16 +53,32 @@ pub(super) fn tables(repo: &Path) -> Result<Option<PathBuf>, String> {
     Ok(tables.is_dir().then_some(tables))
 }
 
-/// Flushes the file Git keeps `name` in, and its entry. A repository with a reftable has no
-/// file for a ref: Git flushed the tables ([`FLUSHED`]), so only their folder is left.
+/// Flushes the file Git keeps `name` in, and its entry. A ref without a file of its own is in
+/// `packed-refs`, or was deleted from it: Git before 2.36 doesn't flush what it writes there,
+/// and flushing only the entry could leave every packed branch in an empty file. A repository
+/// with a reftable has neither: Git flushed the tables ([`FLUSHED`]), so only their folder is
+/// left.
 pub(super) fn flush(repo: &Path, name: &str) -> Result<(), String> {
     let path = located(repo, name)?;
     if path.is_file() {
         journal::sync_file(&path)?;
     } else if let Some(tables) = tables(repo)? {
-        return journal::sync_dir(&tables);
+        journal::sync_dir(&tables)?;
+        return effects::boundary(&format!("tables-synced:{name}"));
+    } else {
+        let packed = located(repo, "packed-refs")?;
+        if packed.is_file() {
+            journal::sync_file(&packed)?;
+        }
     }
     flush_entries(&path, name)
+}
+
+/// [`flush`] of what nothing of the archive relies on: a failure is noted.
+pub(super) fn flush_noted(repo: &Path, name: &str) {
+    if let Err(e) = flush(repo, name) {
+        effects::note(&format!("{name} not flushed: {e}"));
+    }
 }
 
 /// How old a ref's lock file is at least when no Git can still be holding it: writing one ref
@@ -97,71 +113,80 @@ fn commits(repo: &Path, snapshot: &str) -> Result<Vec<String>, String> {
     Ok(snapshot.chain(parents.lines()).map(str::to_owned).collect())
 }
 
+/// Runs git with `lines` as its input. What a partial clone left out isn't fetched, as with
+/// every git that reads.
+fn local(repo: &Path, args: &[&str], lines: &[String]) -> Result<String, String> {
+    let call = git::Call {
+        stdin: Some((lines.join("\n") + "\n").into_bytes()),
+        ..git::Call::default()
+    };
+    let said = git::run_call(Some(repo), args, call)?;
+    Ok(String::from_utf8_lossy(&said).into_owned())
+}
+
 /// What the archive in `dir` names of Git's objects that its commits may not hold: the
 /// versions of each conflicted file, those resolved since included (a base Git made up from
-/// several is in no commit), and the tree of Git's own merge. Its ref doesn't keep them, so
-/// garbage collection may remove them in time: they are kept safe while they are there, and
-/// nothing is refused for their loss.
+/// several is in no commit), the tree of Git's own merge, and what the user had changed before
+/// a merge with `--autostash`. Its ref doesn't keep them, so garbage collection may remove
+/// them in time: they are kept safe while they are there, and nothing is refused for their
+/// loss.
 fn named(repo: &Path, dir: &Path) -> Result<Vec<String>, String> {
     let index = dir.join("index");
     let index = index.to_str();
     let index = index.ok_or("The repository's path isn't Unicode")?;
     let mut ids = Vec::new();
     for which in ["-u", "--resolve-undo"] {
-        // `<mode> <id> <stage>\t<path>`
+        // `<mode> <id> <stage>\t<path>`; a submodule's commit isn't in this repository.
         let listed = git::run_with_index(repo, index, &["ls-files", which])?;
-        let of_files = listed.lines().filter_map(|l| l.split(' ').nth(1));
-        ids.extend(of_files.map(str::to_owned));
+        let files = listed.lines().filter(|l| !l.starts_with("160000 "));
+        ids.extend(files.filter_map(|l| l.split(' ').nth(1)).map(str::to_owned));
     }
     if let Ok(tree) = std::fs::read_to_string(dir.join("AUTO_MERGE")) {
         ids.push(tree.trim().to_owned());
     }
+    if let Ok(stash) = std::fs::read_to_string(dir.join("MERGE_AUTOSTASH")) {
+        // With what was staged then, its second parent.
+        ids.extend(commits(repo, stash.trim()).unwrap_or_default());
+    }
     ids.sort_unstable();
     ids.dedup();
-    let lost = gone(repo, &ids)?;
+    let lost: std::collections::HashSet<String> = gone(repo, &ids)?.into_iter().collect();
     ids.retain(|id| !lost.contains(id));
     Ok(ids)
 }
 
-/// Every object of `roots` (without the commits before them), one a line, its id first.
-fn reachable(repo: &Path, missing: &str, roots: &[String]) -> Result<String, String> {
-    let list = ["rev-list", "--objects", "--no-walk", missing];
-    let roots = roots.iter().map(String::as_str);
-    run(repo, &list.into_iter().chain(roots).collect::<Vec<_>>())
-}
-
 /// Those of `ids` whose object is gone, or has no readable header (left empty or zeroed).
 fn gone(repo: &Path, ids: &[String]) -> Result<Vec<String>, String> {
-    let call = git::Call {
-        stdin: Some(
-            ids.iter()
-                .flat_map(|id| [id, "\n"])
-                .collect::<String>()
-                .into_bytes(),
-        ),
-        ..git::Call::default()
-    };
-    let found = git::run_call(Some(repo), &["cat-file", "--batch-check"], call)?;
-    let found = String::from_utf8_lossy(&found);
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found = local(repo, &["cat-file", "--batch-check"], ids)?;
     let missing = found.lines().filter_map(|l| l.strip_suffix(" missing"));
     Ok(missing.map(str::to_owned).collect())
 }
+
+/// For a pack made while the user waits: no search for similar objects, which takes minutes
+/// for large new files, and light compression.
+const QUICK: [&str; 4] = ["-c", "pack.window=0", "-c", "pack.compression=1"];
 
 /// Packs what is loose of the snapshot and of all else the archive in `dir` names. Nothing is
 /// written when all of it is packed already.
 fn pack(repo: &Path, snapshot: &str, dir: &Path) -> Result<(), String> {
     let mut roots = commits(repo, snapshot)?;
-    roots.extend(named(repo, dir)?);
-    let objects = reachable(repo, "--missing=allow-any", &roots)?;
-    let call = git::Call {
-        stdin: Some(objects.into_bytes()),
-        ..git::Call::default()
-    };
+    match named(repo, dir) {
+        Ok(ids) => roots.extend(ids),
+        Err(e) => effects::note(&format!("only the snapshot of {snapshot} is packed: {e}")),
+    }
+    // Without the commits before them; one object a line, its id first.
+    let missing = "--missing=allow-any";
+    let list = ["rev-list", "--objects", "--no-walk", missing, "--stdin"];
+    let objects = local(repo, &list, &roots)?;
+    let objects: Vec<String> = objects.lines().map(str::to_owned).collect();
     // Git adds `-<hash>.pack` to it.
     let base = located(repo, "objects/pack/pack")?;
     let name = base.to_str().ok_or("The repository's path isn't Unicode")?;
     let args = ["pack-objects", "-q", "--incremental", "--non-empty", name];
-    git::run_call(Some(repo), &[&FLUSHED[..], &args].concat(), call)
+    local(repo, &[&FLUSHED[..], &QUICK, &args].concat(), &objects)
         .map_err(|e| format!("couldn't pack the snapshot: {e}"))?;
     flush_entries(&base, "objects/pack/pack")?;
     effects::boundary("snapshot-packed")
@@ -198,15 +223,45 @@ pub(super) fn repin(repo: &Path, parked: &Parked, dir: &Path) {
     }
 }
 
-/// Whether Git still has all of `snapshot` and of its parents: each commit and folder is read,
-/// and each file's object is there with a readable header. What a partial clone never fetched
-/// is no loss.
+/// Whether Git still has what bringing `snapshot` back or dropping it reads: its commit and
+/// each of its parents', every folder of it and of the commit it goes on, and each file that
+/// differs between the two, its object there with a readable header. The rest of the
+/// incoming side isn't read, and a partial clone may never have fetched it.
 pub(super) fn intact(repo: &Path, snapshot: &str) -> Result<(), String> {
-    // The commits by name too: Git leaves one that is gone out of the list, saying nothing.
     let mut ids = commits(repo, snapshot)?;
-    let listed = reachable(repo, "--missing=allow-promisor", &ids)?;
-    let objects = listed.lines().filter_map(|l| l.split(' ').next());
-    ids.extend(objects.map(str::to_owned));
+    let head = ids.get(1).ok_or("the snapshot has no parent")?.clone();
+    if let Some(id) = gone(repo, &ids)?.first() {
+        return Err(format!("commit {id} is missing or damaged"));
+    }
+    let (folders, missing) = ("--filter=blob:none", "--missing=allow-promisor");
+    let list = [
+        "rev-list",
+        "--objects",
+        "--no-walk",
+        folders,
+        missing,
+        "--stdin",
+    ];
+    local(repo, &list, &[snapshot.to_owned(), head.clone()])?;
+    let differing = [
+        "diff-tree",
+        "-r",
+        "-z",
+        "--raw",
+        "--no-renames",
+        &head,
+        snapshot,
+    ];
+    let differing = run(repo, &differing)?;
+    // `:<mode> <mode> <id> <id> <status>`, then the path; a file it doesn't have is mode 0.
+    for entry in differing.split('\0').step_by(2) {
+        let fields: Vec<&str> = entry.split(' ').collect();
+        if let [_, mode, _, id, _] = fields[..]
+            && !matches!(mode, "000000" | "160000")
+        {
+            ids.push(id.to_owned());
+        }
+    }
     match gone(repo, &ids)?.first() {
         Some(id) => Err(format!("object {id} is missing or damaged")),
         None => Ok(()),

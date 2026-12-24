@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 const WORK: &str = "GITCRAFT_POWER_CUT";
 const FILES: [&str; 5] = ["a.txt", "b.txt", "new.txt", "notes.txt", "untracked.txt"];
 /// Of the Git directory.
-const STATE: [&str; 3] = ["index", "MERGE_HEAD", "MERGE_MSG"];
+const STATE: [&str; 4] = ["index", "MERGE_HEAD", "MERGE_MSG", "MERGE_AUTOSTASH"];
+/// The boundaries passed when the power went, one a line.
+const PASSED: &str = "GITCRAFT_POWER_CUT_PASSED";
 
 /// What must come back, and what was going on: kept off the disk that loses power.
 #[derive(Serialize, Deserialize)]
@@ -77,10 +79,20 @@ fn unflushed_merge() -> Result<Repo, String> {
     // Everything so far is on the disk; the merge is then made again, after it.
     repo.git(&["merge", "--abort"]).ok();
     repo.git(&["reset", "-q", "--hard"])?;
+    repo.commit("other", &[("other.txt", Some("other\n"))])?;
+    repo.git(&["branch", "-f", "other"])?;
     repo.git(&["repack", "-adq"])?;
     repo.git(&["prune", "--expire=now"])?;
     sync(&[])?;
-    assert!(repo.git(&["merge", "-q", "side"]).is_err(), "it conflicts");
+    write(
+        repo.path(),
+        "notes.txt",
+        "notes, changed before the merge\n",
+    )?;
+    let merge = ["merge", "-q", "--autostash", "side"];
+    assert!(repo.git(&merge).is_err(), "it conflicts");
+    // Saved unchanged: the reset writes it again.
+    write(repo.path(), "other.txt", "other\n")?;
     write(repo.path(), "b.txt", "b by hand, after the sync\n")?;
     repo.git(&["add", "b.txt"])?;
     write(repo.path(), "notes.txt", "notes, changed meanwhile\n")?;
@@ -116,6 +128,11 @@ fn prepared(action: &str) -> Result<(Repo, Expected), String> {
     if action != "park" {
         expected.parked = Some(park(repo.path(), "cut", &["a.txt".to_owned()])?);
     }
+    if action == "restore" {
+        // Bringing it back checks its branch out: Git writes `HEAD`.
+        repo.git(&["checkout", "-q", "other"])?;
+        sync(&[])?;
+    }
     Ok((repo, expected))
 }
 
@@ -145,10 +162,12 @@ fn cut() -> Result<(), String> {
         let text = serde_json::to_vec(&expected).map_err(|e| e.to_string())?;
         std::fs::write(work.join(format!("{action}.json")), text).map_err(|e| e.to_string())?;
         let mut n = 0;
+        let mut passed = String::new();
         let to = work.clone();
         effects::HOOK.with(|h| {
             *h.borrow_mut() = Some(Box::new(move |label| {
                 n += 1;
+                passed += &format!("{label}\n");
                 if wanted.contains(&n) {
                     let name = format!("{action}-{n:03}");
                     let image = to.join(name.clone() + ".img");
@@ -160,7 +179,7 @@ fn cut() -> Result<(), String> {
                         ])
                         .status()
                         .is_ok_and(|s| s.success())
-                        && std::fs::write(to.join(name + ".label"), label).is_ok();
+                        && std::fs::write(to.join(name + ".passed"), &passed).is_ok();
                     assert!(copied, "no copy at {label}");
                 }
             }));
@@ -218,6 +237,56 @@ fn versions(repo: &Path, dir: &Path) -> Result<(), String> {
     .map(|_| ())
 }
 
+/// Where in `passed` the first boundary starting with `label` after `from` is.
+fn at(passed: &[&str], from: usize, label: &str) -> Option<usize> {
+    let rest = passed.get(from..)?;
+    rest.iter()
+        .position(|l| l.starts_with(label))
+        .map(|n| from + n + 1)
+}
+
+/// What each boundary passed promises is there before anything looks at the archive: listing
+/// would pin a lost ref again, and a drop make its branch again.
+fn promised(expected: &Expected, passed: &[&str]) -> Result<(), String> {
+    let repo = expected.repo.as_path();
+    let there = |reference: &str| -> Result<(), String> {
+        let id = run(repo, &["rev-parse", "--verify", reference])
+            .map_err(|e| format!("{reference} is lost: {e}"))?;
+        if let Some(parked) = &expected.parked {
+            assert_eq!(id.trim(), parked.snapshot, "{reference}");
+        }
+        pins::intact(repo, id.trim())
+    };
+    let original = "refs/gitcraft/parked/cut";
+    let recovery = "refs/gitcraft/parked-recovery/cut";
+    let pinned = at(passed, 0, "snapshot-pinned");
+    let deleting = at(passed, 0, &format!("git:update-ref -d {original}"));
+    if deleting.is_none() && (expected.action != "park" || pinned.is_some()) {
+        there(original)?;
+    }
+    if let Some(from) = deleting
+        && at(passed, from, &format!("entries-synced:{original}")).is_some()
+    {
+        assert!(there(original).is_err(), "a deleted ref is back");
+    }
+    match (expected.action.as_str(), pinned) {
+        ("restore", Some(_)) => there(recovery)?,
+        ("drop", Some(from)) => {
+            there("refs/heads/parked/merge-cut")?;
+            let described = "branch.parked/merge-cut.description";
+            run(repo, &["config", "--get", described])?;
+            if at(passed, from, "snapshot-pinned").is_some() {
+                there(recovery)?;
+            }
+        }
+        _ => {}
+    }
+    if at(passed, 0, "cleared-worktree-synced").is_some() || expected.action != "park" {
+        run(repo, &["rev-parse", "--verify", "refs/stash"])?;
+    }
+    Ok(())
+}
+
 /// The power is back on. `GITCRAFT_POWER_CUT` names the action's JSON here.
 #[test]
 #[ignore = "needs a disk image of its own: run ci/power_cut.py"]
@@ -241,7 +310,17 @@ fn restart() -> Result<(), String> {
             }
         }
     }
-    let durable = expected.action == "drop";
+    let passed = std::env::var_os(PASSED).ok_or("no boundaries passed")?;
+    let passed = std::fs::read_to_string(passed).map_err(|e| e.to_string())?;
+    let passed: Vec<&str> = passed.lines().collect();
+    promised(&expected, &passed)?;
+    // Git flushes neither the worktree it writes nor its index: cut before that is made up for,
+    // what it was in the middle of is for the user to look at. The archive has all of it.
+    let (writing, flushed) = match expected.action.as_str() {
+        "park" => ("archive-manifest-written", "cleared-worktree-synced"),
+        _ => ("phase:Restoring", "live-restore-synced"),
+    };
+    let midway = at(&passed, 0, writing).is_some() && at(&passed, 0, flushed).is_none();
     let (listed, incomplete) = list_all(repo)?;
     let Some(parked) = listed.first().cloned() else {
         // Before the archive was whole: the worktree was never touched.
@@ -258,16 +337,16 @@ fn restart() -> Result<(), String> {
     assert!(expected.parked.as_ref().is_none_or(|p| *p == parked));
     whole(&expected, Some(&discovery::locate(repo, &parked.id)?))?;
     pins::intact(repo, &parked.snapshot)?;
-    versions(repo, &discovery::locate(repo, &parked.id)?)?;
+    let dir = discovery::locate(repo, &parked.id)?;
+    let stash = std::fs::read_to_string(dir.join("MERGE_AUTOSTASH")).map_err(|e| e.to_string())?;
+    pins::intact(repo, stash.trim())?;
+    versions(repo, &dir)?;
     let outcome = match bring_back(repo, &parked) {
         Ok(()) => {
             whole(&expected, None)?;
             "brought back whole".to_owned()
         }
-        // Put aside long before the cut: nothing of the worktree was in the middle of anything.
-        Err(e) if durable => return Err(format!("not brought back: {e}")),
-        // Git flushes neither the worktree it writes nor its index: what it was in the
-        // middle of is for the user to look at. The archive has all of it.
+        Err(e) if !midway => return Err(format!("not brought back: {e}")),
         Err(e) => format!("bring back refused: {}", e.get(..60).unwrap_or(&e)),
     };
     whole(&expected, Some(&discovery::locate(repo, &parked.id)?))?;

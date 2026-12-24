@@ -306,6 +306,7 @@ pub fn park(repo: &Path, id: &str, files: &[String]) -> Result<Parked, String> {
     }
     journal::record(&dir, journal::Phase::Clearing)?;
     // All of it is durably kept: now the worktree is cleared.
+    let started = std::time::SystemTime::now();
     if let Err(e) = run(repo, &["reset", "--hard", "-q", "HEAD"]) {
         // Nothing changed: nothing need be kept. Anything did: it stays put aside, whole.
         if unchanged(repo, &gd, &dir, &parked.snapshot) {
@@ -321,7 +322,7 @@ pub fn park(repo: &Path, id: &str, files: &[String]) -> Result<Parked, String> {
     }
     // Git flushes none of what it just wrote. Everything is archived, so this is for the user:
     // after a power cut the worktree is clean, not full of empty files with a broken index.
-    if let Err(e) = sync_cleared(repo, &gd, &parked) {
+    if let Err(e) = sync_cleared(repo, &gd, &parked, started) {
         effects::note(&format!("cleared worktree not flushed: {e}"));
     }
     // Record the exact clean worktree bytes left by reset, including filter-hidden bytes.
@@ -420,8 +421,9 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
             &description,
         ],
     )?;
-    // Git flushes neither its config nor, unasked, a branch.
-    pins::flush(repo, "config")?;
+    // Git flushes neither its config nor, unasked, a branch. The description only helps: a
+    // config that can't be opened for writing (read-only, on Windows) doesn't stop the drop.
+    pins::flush_noted(repo, "config");
     if exists {
         pins::flush(repo, &reference)?;
     } else {

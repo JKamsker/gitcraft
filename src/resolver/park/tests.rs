@@ -467,4 +467,5 @@ include!("tests/raw_bytes.rs");
 mod forget;
 #[cfg(target_os = "linux")]
 mod power_cut;
+mod repositories;
 mod snapshot_pins;

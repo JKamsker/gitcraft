@@ -201,6 +201,8 @@ fn an_old_lock_of_its_own_ref_does_not_stop_recovery() -> Result<(), String> {
     let lock = repo.path().join(".git").join(format!("{recovery}.lock"));
     std::fs::create_dir_all(lock.parent().ok_or("no parent")?).map_err(|e| e.to_string())?;
     std::fs::write(&lock, b"").map_err(|e| e.to_string())?;
+    // Fresh however long the calls until it is looked at take.
+    dated(&lock, std::time::SystemTime::now() + HOUR)?;
     let refused = bring_back(repo.path(), &parked);
     assert!(
         refused.as_ref().is_err_and(|e| e.contains(".lock")),
@@ -215,14 +217,63 @@ fn an_old_lock_of_its_own_ref_does_not_stop_recovery() -> Result<(), String> {
     Ok(())
 }
 
-/// Makes `file` a minute older.
+const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Makes `file` an hour old.
 pub(super) fn age(file: &Path) -> Result<(), String> {
-    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    dated(file, std::time::SystemTime::now() - HOUR)
+}
+
+fn dated(file: &Path, at: std::time::SystemTime) -> Result<(), String> {
     std::fs::File::options()
         .write(true)
         .open(file)
-        .and_then(|f| f.set_modified(then))
+        .and_then(|f| f.set_modified(at))
         .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// What the user had changed before a merge with `--autostash` is in no commit of the
+/// snapshot's: only the archive's `MERGE_AUTOSTASH` names it.
+#[test]
+fn the_changes_a_merge_stashed_are_packed_too() -> Result<(), String> {
+    let repo = mid_merge("park-pins-autostash")?;
+    repo.git(&["reset", "-q", "--hard"])?;
+    write(repo.path(), "notes.txt", "mine from before\n")?;
+    assert!(repo.git(&["merge", "-q", "--autostash", "side"]).is_err());
+    let stash = read(&repo.path().join(".git"), "MERGE_AUTOSTASH").ok_or("nothing stashed")?;
+    let parked = park(repo.path(), "k10", &["a.txt".to_owned()])?;
+    assert!(parked.state_files.iter().any(|f| f == "MERGE_AUTOSTASH"));
+    remove_all(objects(&repo, true)?)?;
+    pins::intact(repo.path(), stash.trim())?;
+    let kept = repo.git(&["show", &format!("{}:notes.txt", stash.trim())])?;
+    assert_eq!(kept, "mine from before\n");
+    Ok(())
+}
+
+/// The reset writes a file again when only its times changed: flushed with the rest.
+#[test]
+fn a_file_the_reset_only_wrote_again_is_flushed() -> Result<(), String> {
+    let flushes = |name: &str, touched: bool| -> Result<usize, String> {
+        let repo = mid_merge(name)?;
+        repo.git(&["reset", "-q", "--hard"])?;
+        repo.commit("other", &[("other.txt", Some("other\n"))])?;
+        age(&repo.path().join("other.txt"))?;
+        assert!(repo.git(&["merge", "-q", "side"]).is_err());
+        repo.git(&["update-index", "-q", "--refresh"]).ok();
+        if touched {
+            write(repo.path(), "other.txt", "other\n")?;
+        }
+        effects::TRACE.with(|t| t.borrow_mut().0.clear());
+        park(repo.path(), "k11", &["a.txt".to_owned()])?;
+        let labels = effects::TRACE.with(|t| t.borrow().0.clone());
+        let reset = labels.iter().position(|l| l.starts_with("git:reset"));
+        let end = labels.iter().position(|l| l == "cleared-worktree-synced");
+        let flushed = &labels[reset.ok_or("no reset")?..end.ok_or("not flushed")?];
+        Ok(flushed.iter().filter(|l| *l == "file-synced").count())
+    };
+    let without = flushes("park-pins-untouched", false)?;
+    assert_eq!(flushes("park-pins-touched", true)?, without + 1);
+    Ok(())
 }
 
 /// A repository whose refs are in a reftable has no file for a ref. The tables flushed are the
@@ -236,6 +287,7 @@ fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {
         .git(&["refs", "migrate", "--ref-format=reftable"])
         .is_err()
     {
+        assert!(std::env::var_os("CI").is_none(), "CI's git has reftables");
         eprintln!("this git can't migrate to a reftable: not checked");
         return Ok(());
     }
@@ -255,7 +307,10 @@ fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {
             tables.canonicalize().map_err(|e| e.to_string())?,
             common.canonicalize().map_err(|e| e.to_string())?
         );
+        effects::TRACE.with(|t| t.borrow_mut().0.clear());
         let parked = park(path, id, &["a.txt".to_owned()])?;
+        let flushed = format!("tables-synced:{}", parked.ref_name());
+        assert!(effects::TRACE.with(|t| t.borrow().0.contains(&flushed)));
         assert_eq!(repo.rev(&parked.ref_name())?, parked.snapshot);
         bring_back(path, &parked)?;
         if path == repo.path() {

@@ -45,12 +45,13 @@ def test_binary():
     raise SystemExit("cargo named no test executable")
 
 
-def mounted(options, image, disk, command, env):
-    """`command` with `image` mounted on `disk` for it alone, as an argument list."""
+def mounted(options, image, disk, command, env, limit):
+    """`command` with `image` mounted on `disk` for it alone, as an argument list. The limit in
+    seconds is on this side of sudo, which couldn't pass on that it was killed."""
     root = [] if os.geteuid() == 0 else ["sudo", "-n"]
     passed = [f"{key}={value}" for key, value in {**env, "HOME": os.environ.get("HOME", "/"),
                                                  "PATH": os.environ["PATH"]}.items()]
-    return [*root, "unshare", "-m", "--", "sh", "-c", MOUNTED, "power-cut", options, str(image), str(disk),
+    return [*root, "unshare", "-m", "--", "timeout", "-k", "5", str(limit), "sh", "-c", MOUNTED, "power-cut", options, str(image), str(disk),
             str(os.getuid()), str(os.getgid()), *passed, *command]
 
 
@@ -58,23 +59,25 @@ def test(binary, name):
     return [binary, "--exact", TESTS + name, "--ignored", "--nocapture", "--test-threads=1"]
 
 
-def run(command, limit):
+def run(command):
     done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, errors="replace", timeout=limit)
+                          text=True, errors="replace")
     ran = "test result: ok. 1 passed" in done.stdout
-    return done.returncode == 0 and ran, done.stdout
+    late = "\nstopped: it took too long" if done.returncode in (124, 137) else ""
+    return done.returncode == 0 and ran, done.stdout + late
 
 
 def restart(options, binary, work, disk, image):
     action = image.stem.split("-")[0]
-    label = image.with_suffix(".label").read_text(encoding="utf-8")
-    env = {"GITCRAFT_POWER_CUT": work / f"{action}.json"}
-    passed, output = run(mounted(options, image, disk, test(binary, "restart"), env), 120)
+    boundaries = image.with_suffix(".passed")
+    label = boundaries.read_text(encoding="utf-8").splitlines()[-1]
+    env = {"GITCRAFT_POWER_CUT": work / f"{action}.json", "GITCRAFT_POWER_CUT_PASSED": boundaries}
+    passed, output = run(mounted(options, image, disk, test(binary, "restart"), env, 60))
     # libtest prints its own "test … ..." in front of it.
     outcome = next((line.split("outcome: ", 1)[1] for line in output.splitlines() if "outcome: " in line), None)
     image.unlink()
     said = outcome if passed and outcome else output
-    return passed, f"{image.stem} after {label.splitlines()[0][:70]}: {said}"
+    return passed, f"{image.stem} after {label[:70]}: {said}"
 
 
 def main(argv=None):
@@ -93,7 +96,7 @@ def main(argv=None):
             file.truncate(size * 1024 * 1024)
         subprocess.run([*make, str(image)], check=True)
         env = {"GITCRAFT_POWER_CUT": work}
-        passed, output = run(mounted(options, image, disk, test(binary, "cut"), env), 240)
+        passed, output = run(mounted(options, image, disk, test(binary, "cut"), env, 150))
         if not passed:
             print(output)
             raise SystemExit("The run to cut the power in failed by itself")

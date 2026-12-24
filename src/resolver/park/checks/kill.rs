@@ -51,7 +51,7 @@ const KEY: &[(At, &str)] = &[
     (first("park", "archive-reserved"), UNLISTED),
     (first("park", "phase:Archiving"), UNLISTED),
     (first("park", "archive-index-copied"), UNLISTED),
-    // The snapshot's objects, then its ref, are durable before anything else (gap G7).
+    // The snapshot's objects, then its ref, are durable before the manifest (gap G7).
     (first("park", "snapshot-packed"), UNLISTED),
     (
         first("park", "git:update-ref refs/gitcraft/parked/"),

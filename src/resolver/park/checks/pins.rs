@@ -16,30 +16,108 @@ fn in_order(all: &[String], order: &[&str]) {
     }
 }
 
+/// The boundaries of one ref pinned: the pack and its folders, the ref's file and its folders.
+fn pinned(reference: &str) -> Vec<String> {
+    vec![
+        "entries-synced:objects/pack/pack".into(),
+        "snapshot-packed".into(),
+        format!("git:update-ref {reference}"),
+        "file-synced".into(),
+        format!("entries-synced:{reference}"),
+        "snapshot-pinned".into(),
+    ]
+}
+
 #[test]
 fn objects_then_ref_are_durable_before_the_step_that_needs_them() {
-    let pinned = |reference: &'static str| ["snapshot-packed", reference, "snapshot-pinned"];
-    for (action, reference, then) in [
-        ("park", "git:update-ref refs/gitcraft/parked/", "phase:Arch"),
+    let parked = "refs/gitcraft/parked/test-id";
+    let recovery = "refs/gitcraft/parked-recovery/test-id";
+    let branch = "refs/heads/parked/merge-test-id";
+    let config = "git:config branch.parked/merge-test-id.description";
+    let moved = [
+        "archive-moved".into(),
+        format!("git:update-ref -d {parked}"),
+        format!("entries-synced:{parked}"),
+    ];
+    let described = ["file-synced".into(), "entries-synced:config".into()];
+    for (action, order) in [
         (
-            "restore",
-            "git:update-ref refs/gitcraft/parked-recovery/",
-            "archive-moved",
+            "park",
+            [
+                pinned(parked),
+                vec!["phase:Archived".into(), "git:reset".into()],
+            ]
+            .concat(),
         ),
-        ("drop", "git:update-ref refs/heads/parked/", "archive-moved"),
+        ("restore", [&pinned(recovery)[..], &moved].concat()),
+        (
+            "drop",
+            [
+                &[config.into()][..],
+                &described,
+                &pinned(branch),
+                &pinned(recovery),
+                &moved,
+            ]
+            .concat(),
+        ),
     ] {
-        let (f, parked) = fixture(action);
-        act(action, &f.0, parked.as_ref()).unwrap();
-        in_order(&labels(), &[&pinned(reference)[..], &[then]].concat());
+        let (f, archive) = fixture(action);
+        act(action, &f.0, archive.as_ref()).unwrap();
+        let order: Vec<&str> = order.iter().map(String::as_str).collect();
+        in_order(&labels(), &order);
         trace(None);
     }
-    // The worktree is cleared only after all of it.
-    let (f, _) = fixture("park");
-    act("park", &f.0, None).unwrap();
-    in_order(
-        &labels(),
-        &["snapshot-pinned", "phase:Archived", "git:reset"],
-    );
+}
+
+/// Stopped between a ref's writing and its flush: what goes on from there flushes it too.
+#[test]
+fn a_ref_an_earlier_attempt_wrote_is_flushed_by_the_next() {
+    for (action, reference, then) in [
+        (
+            "restore",
+            "refs/gitcraft/parked-recovery/test-id",
+            "archive-moved",
+        ),
+        (
+            "drop",
+            "refs/heads/parked/merge-test-id",
+            "git:update-ref refs/gitcraft/parked-recovery/",
+        ),
+    ] {
+        let written = format!("git:update-ref {reference}");
+        let (f, parked) = fixture(action);
+        act(action, &f.0, parked.as_ref()).unwrap();
+        let stop = labels().iter().position(|l| l.starts_with(&written));
+        let (f, parked) = fixture(action);
+        kill(action, stop.unwrap() + 1, &f.0);
+        trace(None);
+        act(action, &f.0, parked.as_ref()).unwrap();
+        let all = labels();
+        assert!(!all.iter().any(|l| l.starts_with(&written)), "{all:#?}");
+        let entries = format!("entries-synced:{reference}");
+        in_order(&all, &["file-synced", &entries, then]);
+        trace(None);
+    }
+}
+
+/// The original ref can't be deleted (a stopped Git left `packed-refs.lock`): the archive has
+/// moved, so the listing goes on with it, and deletes the ref once it can.
+#[test]
+fn a_ref_that_cannot_be_deleted_does_not_stop_the_listing() {
+    let (stop, _) = boundary(&first("restore", "archive-moved"));
+    let (f, parked) = fixture("restore");
+    let p = parked.unwrap();
+    kill("restore", stop, &f.0);
+    crate::git::lock_refs(&f.0, true);
+    for _ in 0..2 {
+        assert_eq!(list_all(&f.0).unwrap(), (vec![p.clone()], Vec::new()));
+        assert!(crate::git::refs(&f.0).contains_key(&p.ref_name()));
+    }
+    crate::git::lock_refs(&f.0, false);
+    assert_eq!(list(&f.0).unwrap(), vec![p.clone()]);
+    refs_clean(&f, &p);
+    untouched(&f);
 }
 
 /// The commit, one of its parents or a file's object: bring back and drop write nothing at all

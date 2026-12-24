@@ -93,6 +93,8 @@ pub(super) fn keep(
     }
     // Its commit is durable, with all it needs, before the worktree is cleared (gap G7).
     pins::pin(repo, &parked.ref_name(), &parked.snapshot, dir)?;
+    // What bringing it back will ask for, while nothing has changed yet.
+    pins::intact(repo, &parked.snapshot)?;
     let text = serde_json::to_string_pretty(&parked).map_err(|e| e.to_string())?;
     // Published whole or not at all (temp file, flush, rename, folder flush): a torn
     // manifest would make the archive unreadable for every listing.

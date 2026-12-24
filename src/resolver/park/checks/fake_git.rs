@@ -17,6 +17,18 @@ fn with_refs<T>(repo: &Path, f: impl FnOnce(&mut BTreeMap<String, String>) -> T)
     let before = refs.clone();
     let value = f(&mut refs);
     if refs != before {
+        // Each ref in a file of its own too, as Git has it: what production flushes.
+        for name in before.keys().chain(refs.keys()) {
+            let file = repo.join(".git").join(name);
+            match refs.get(name) {
+                _ if !name.starts_with("refs/") || name.contains('^') => {}
+                Some(id) => {
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    std::fs::write(file, id).unwrap();
+                }
+                None => std::fs::remove_file(file).unwrap(),
+            }
+        }
         std::fs::write(&path, serde_json::to_vec(&refs).unwrap()).unwrap();
     }
     value
@@ -63,6 +75,15 @@ pub fn lose(repo: &Path, object: Option<&str>) {
 pub fn forget_ref(repo: &Path, name: &str) {
     with_refs(repo, |r| r.remove(name));
 }
+/// A stopped Git left its lock on every deletion of a ref; `false` removes it.
+pub fn lock_refs(repo: &Path, on: bool) {
+    let lock = repo.join(".git/packed-refs.lock");
+    if on {
+        std::fs::write(lock, b"").unwrap();
+    } else {
+        std::fs::remove_file(lock).unwrap();
+    }
+}
 fn lost(repo: &Path, object: &str) -> bool {
     with_refs(repo, |r| r.get("fake:lost").is_some_and(|l| l == object))
 }
@@ -75,7 +96,9 @@ fn flushed<'a>(args: &'a [&'a str]) -> &'a [&'a str] {
         "-c",
         "core.fsyncMethod=fsync",
     ];
+    let quick = ["-c", "pack.window=0", "-c", "pack.compression=1"];
     let rest = args.strip_prefix(&set).unwrap_or(args);
+    let rest = rest.strip_prefix(&quick).unwrap_or(rest);
     let writes = matches!(rest, ["update-ref" | "pack-objects", ..]);
     assert_eq!(writes, rest.len() != args.len(), "{args:?}");
     rest
@@ -91,14 +114,6 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
                 return Err("fatal: bad revision".into());
             }
             "head\ntheirs\n".into()
-        }
-        // Like Git: a commit that is gone is left out, saying nothing.
-        ["rev-list", "--objects", "--no-walk", _, roots @ ..] => {
-            assert_eq!(roots[..3], ["snapshot", "head", "theirs"]);
-            assert!(matches!(roots[3..], [] | ["base"]));
-            let there = roots.iter().filter(|r| !lost(repo, r));
-            let commits: String = there.map(|r| format!("{r}\n")).collect();
-            format!("{commits}tree \nblob file\n")
         }
         ["rev-parse", "--absolute-git-dir"] => gd.display().to_string(),
         ["rev-parse", "--show-toplevel"] => repo.display().to_string(),
@@ -116,7 +131,6 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         ["symbolic-ref", "-q", "--short", "HEAD"] => "main".into(),
         ["name-rev", ..] => "topic".into(),
         ["config", "--bool", ..] => "false".into(),
-        ["config", "--get-regexp", _] => return Err("absent".into()),
         ["config", "--get", key] => {
             let key = format!("config:{key}");
             return with_refs(repo, |r| r.get(&key).cloned().ok_or("absent".into()));
@@ -124,6 +138,7 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         // Kept beside the refs, so a restarted process sees what a killed child configured.
         ["config", key, value] if key.starts_with("branch.") => {
             with_refs(repo, |r| r.insert(format!("config:{key}"), value.to_string()));
+            std::fs::write(gd.join("config"), value).unwrap();
             String::new()
         }
         ["config", ..] => String::new(),
@@ -147,11 +162,18 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         ["diff-tree", rest @ ..] if rest.contains(&"--diff-filter=A") => {
             with_refs(repo, |r| r.get("fake:added").cloned().unwrap_or_default())
         }
+        ["diff-tree", rest @ ..] if rest.contains(&"--raw") => {
+            assert!(rest.ends_with(&["head", "snapshot"]));
+            ":100644 100644 old blob M\0file\0".into()
+        }
         ["diff-tree", ..] => String::new(),
         ["diff-index", ..] | ["diff-files", ..] => String::new(),
         ["status", ..] => String::new(),
         ["update-index", ..] => String::new(),
         ["update-ref", "-d", name, ..] => {
+            if gd.join("packed-refs.lock").exists() {
+                return Err("fatal: Unable to create 'packed-refs.lock': File exists.".into());
+            }
             with_refs(repo, |r| r.remove(*name));
             String::new()
         }
@@ -194,6 +216,18 @@ pub fn run_call(repo: Option<&Path>, args: &[&str], call: Call) -> Result<Vec<u8
     let input = String::from_utf8(call.stdin.unwrap_or_default()).unwrap();
     let mut out = String::new();
     match flushed(args) {
+        // The commits and folders alone.
+        ["rev-list", "--objects", "--no-walk", "--filter=blob:none", _, "--stdin"] => {
+            assert_eq!(input, "snapshot\nhead\n");
+            out = "snapshot\nhead\ntree \n".into();
+        }
+        // Like Git: a commit that is gone is left out, saying nothing.
+        ["rev-list", "--objects", "--no-walk", _, "--stdin"] => {
+            assert!(input.starts_with("snapshot\nhead\ntheirs\n"));
+            let there = input.lines().filter(|r| !lost(repo.unwrap(), r));
+            out = there.map(|r| format!("{r}\n")).collect();
+            out += "tree \nblob file\n";
+        }
         ["update-index", ..] => {}
         ["pack-objects", ..] => {
             let repo = repo.unwrap();
