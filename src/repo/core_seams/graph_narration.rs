@@ -221,6 +221,7 @@ impl RepoTab {
                         }
                     });
                     if let Some(row) = chosen {
+                        self.resolver_forget_row();
                         self.reveal_row(row, ui.ctx());
                     }
                 }

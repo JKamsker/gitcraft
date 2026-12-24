@@ -7,6 +7,8 @@ pub(super) struct Pipes {
     pub err: Option<tokio::process::ChildStderr>,
     pub capture: Capture,
     pub written: usize,
+    /// How many reads of the two output pipes came in, their ends included.
+    pub reads: usize,
     pub obuf: [u8; 8192],
     pub ebuf: [u8; 8192],
 }
@@ -42,6 +44,7 @@ impl Pipes {
                 ..Capture::default()
             },
             written: 0,
+            reads: 0,
             obuf: [0; 8192],
             ebuf: [0; 8192],
         })
@@ -54,6 +57,7 @@ impl Pipes {
         blocking: &Arc<tokio::sync::Semaphore>,
         stopped: &mut Option<String>,
     ) {
+        self.reads += 1;
         match result {
             Ok(0) => self.out = None,
             Ok(n) => self
@@ -69,6 +73,7 @@ impl Pipes {
         options: &mut Options,
         stopped: &mut Option<String>,
     ) {
+        self.reads += 1;
         match result {
             Ok(0) => self.err = None,
             Ok(n) => self.capture.stderr(&self.ebuf[..n], options, stopped),

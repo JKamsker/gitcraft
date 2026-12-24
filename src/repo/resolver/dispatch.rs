@@ -112,31 +112,5 @@ impl RepoTab {
         );
     }
 
-    /// Selects and shows the row the tab was waiting to (see `ResolverState::reveal`), once
-    /// the graph read after the change has it.
-    pub(in crate::repo) fn resolver_reveal(&mut self, ctx: &egui::Context) {
-        let Some((want, since)) = self.resolver.reveal.clone() else {
-            return;
-        };
-        if since.elapsed() > REVEAL_WITHIN {
-            self.resolver.reveal = None;
-            return;
-        }
-        if self.loading {
-            return;
-        }
-        let row = match &want {
-            Reveal::Parked(id) => graph::parked_row_of(&self.commits, id),
-            Reveal::Changes => self
-                .commits
-                .iter()
-                .position(|c| c.hash == crate::repo::WIP_HASH),
-        };
-        if let Some(row) = row {
-            self.resolver.reveal = None;
-            self.reveal_row(row, ctx);
-        }
-    }
-
     // Whether the run `id` is this tab's.
 }
