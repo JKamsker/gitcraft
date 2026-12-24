@@ -234,14 +234,14 @@ fn pins_and_commands_are_tidied_when_saved() {
     }
     let draft = Draft {
         next_step: "  look at ReadHeader \n".to_owned(),
-        commands: "cargo test a\n\n  cargo test b  \n".to_owned(),
+        commands: "cargo test a\n\n  cargo test \\\n  b  \n".to_owned(),
         pins: vec!["src/a.rs".into(), "./src/a.rs".into(), "..".into()],
         issue: " https://example.com/1 ".to_owned(),
         ..Draft::default()
     };
     let task = draft.task();
     assert_eq!(task.next_step, "look at ReadHeader");
-    assert_eq!(task.commands, ["cargo test a", "cargo test b"]);
+    assert_eq!(task.commands, ["cargo test a", "cargo test   b"]);
     assert_eq!(task.pins, ["src/a.rs"]);
     assert_eq!(task.issue, "https://example.com/1");
     assert_eq!(Draft::of(&task).task(), task);

@@ -125,7 +125,12 @@ pub(super) fn resolve(
         // Checked again: a saved file can hold anything.
         let typed = Range::typed(&range.spec);
         let ends = (typed.as_ref().and_then(|r| r.spec.split_once(".."))).and_then(|(from, to)| {
-            let commit = |name| super::check::tip(repo, &on_branch_of(name, refname));
+            // A branch before a tag of its name, which is what Git alone would take.
+            let commit = |name| {
+                let name = on_branch_of(name, refname);
+                super::check::tip(repo, &format!("refs/heads/{name}"))
+                    .or_else(|| super::check::tip(repo, &name))
+            };
             commit(from).zip(commit(to))
         });
         let Some((from, to)) = ends else {
@@ -144,6 +149,26 @@ pub(super) fn resolve(
 fn contains(repo: &Path, tip: &str, commit: &str) -> bool {
     let args = ["merge-base", "--is-ancestor", commit, tip];
     git::run_ok_codes(Some(repo), &args, &[0]).is_ok()
+}
+
+impl Window {
+    /// Pins the range typed. One pinned under the same names moves to what they mean now, once
+    /// it is saved. False when nothing was: it is no range, or there is no room.
+    pub(super) fn pin_range(&mut self) -> bool {
+        let Some(range) = Range::typed(&self.new_range) else {
+            return false;
+        };
+        let ranges = &mut self.draft.ranges;
+        if let Some(same) = ranges.iter_mut().find(|r| r.spec == range.spec) {
+            *same = range;
+        } else if ranges.len() < MAX_RANGES {
+            ranges.push(range);
+        } else {
+            return false;
+        }
+        self.new_range.clear();
+        true
+    }
 }
 
 /// Gives the ranges of a draft the ends they were just saved with. Only after a save: a range
@@ -212,24 +237,18 @@ pub(super) fn show(
     for (i, range) in window.draft.ranges.iter().enumerate() {
         // Nothing is known yet of one typed since, even if its names were pinned before.
         let state = (states.iter().find(|(read, _)| read == range)).map(|(_, state)| state);
-        ui.horizontal(|ui| {
-            ui.monospace(&range.spec);
-            if matches!(state, Some(State::Commits { .. }))
-                && let Some(compare) = range.compare()
-                && ui
-                    .small_button(crate::i18n::text("task-context-range-compare"))
-                    .clicked()
-            {
-                acts.push(compare);
-            }
-            if ui
-                .small_button(crate::i18n::text("task-context-pin-remove"))
-                .clicked()
-            {
-                remove = Some(i);
-            }
-        });
-        if let Some((text, tone)) = state.map(note) {
+        let (compare, unpin) = row(ui, range, matches!(state, Some(State::Commits { .. })));
+        if let (true, Some(compare)) = (compare, range.compare()) {
+            acts.push(compare);
+            // It opens in the detail panel, which may be folded.
+            crate::repo::layout::reveal_details(ui.ctx());
+        }
+        if unpin {
+            remove = Some(i);
+        }
+        if !range.resolved() {
+            say(ui, crate::i18n::text("task-context-range-new"), Tone::Plain);
+        } else if let Some((text, tone)) = state.map(note) {
             say(ui, &text, tone);
         }
     }
@@ -239,28 +258,59 @@ pub(super) fn show(
     ui.horizontal(|ui| {
         let field = ui.add(
             egui::TextEdit::singleline(&mut window.new_range)
+                .id_salt("task-context-range")
                 .hint_text(crate::i18n::text("task-context-range-hint"))
                 .desired_width(280.0),
         );
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let range = Range::typed(&window.new_range);
+        let typed = Range::typed(&window.new_range);
+        let known = |r: &Range| window.draft.ranges.iter().any(|k| k.spec == r.spec);
         let room = window.draft.ranges.len() < MAX_RANGES;
+        let why_not = if typed.is_some() {
+            crate::i18n::message("task-context-range-full", &[("max", MAX_RANGES.into())])
+        } else {
+            crate::i18n::text("task-context-range-help").to_owned()
+        };
+        let can = typed.as_ref().is_some_and(|r| room || known(r));
         let add = ui
             .push_id("range", |ui| {
                 ui.add_enabled(
-                    range.is_some() && room,
+                    can,
                     egui::Button::new(crate::i18n::text("task-context-pin-add")),
                 )
+                .on_disabled_hover_text(why_not)
             })
             .inner;
-        if let Some(range) = range
-            && room
-            && (add.clicked() || entered)
-        {
-            if !window.draft.ranges.iter().any(|r| r.spec == range.spec) {
-                window.draft.ranges.push(range);
-            }
-            window.new_range.clear();
+        if (add.clicked() || entered) && window.pin_range() {
+            // For the next one.
+            field.request_focus();
         }
     });
+}
+
+/// One range: its names, as wide as there is room, and its buttons. Whether Compare and Unpin
+/// were clicked.
+fn row(ui: &mut Ui, range: &Range, comparable: bool) -> (bool, bool) {
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+    ui.horizontal(|ui| {
+        ui.with_layout(right, |ui| {
+            let unpin = ui.small_button(crate::i18n::text("task-context-pin-remove"));
+            let compare = comparable
+                && ui
+                    .small_button(crate::i18n::text("task-context-range-compare"))
+                    .clicked();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let names = egui::RichText::new(&range.spec).monospace();
+                let label = ui.add(egui::Label::new(names).truncate());
+                if range.resolved() {
+                    let short = |hash: &str| hash.chars().take(8).collect::<String>();
+                    let ends = format!("{}..{}", short(&range.from), short(&range.to));
+                    label.on_hover_text(format!("{}\n{ends}", range.spec));
+                }
+            });
+            (compare, unpin.clicked())
+        })
+        .inner
+    })
+    .inner
 }

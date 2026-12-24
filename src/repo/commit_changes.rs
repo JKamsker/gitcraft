@@ -21,7 +21,7 @@ impl RepoTab {
             self.close_diff();
         }
         self.select(row, ctx);
-        reveal_details(ctx);
+        super::layout::reveal_details(ctx);
         self.hint_after_select(row, ctx);
     }
 
@@ -39,17 +39,8 @@ impl RepoTab {
         self.start_navigation_step();
         // Works outside a filtered/bounded graph, without loading the entire history.
         self.activity_commit(hash, ctx);
-        reveal_details(ctx);
+        super::layout::reveal_details(ctx);
     }
-}
-
-/// Shows the detail panel, with priority over the graph even where it does not fit, just as
-/// an explicit reopen of the folded sidebar does.
-fn reveal_details(ctx: &egui::Context) {
-    crate::settings::Settings::set_show_detail(ctx, true);
-    ctx.data_mut(|data| {
-        data.insert_temp(egui::Id::new("repo_detail").with("reopen-small"), true);
-    });
 }
 
 #[cfg(test)]

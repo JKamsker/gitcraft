@@ -1,6 +1,8 @@
 //! Running a task context's commands, with the shell of this machine: one after the other, and
 //! only where the branch is checked out.
 
+use std::time::{Duration, Instant};
+
 use super::tab_tests::{act, opened};
 use super::{Draft, TaskAct, run};
 use crate::git::stack::test_repo::TestRepo;
@@ -38,6 +40,12 @@ fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
     );
     assert_eq!(ran("(exit 3)\necho c")?, (String::new(), Some(3)));
     assert_eq!(ran("echo a \\\n  b\necho c")?, ("a b\nc\n".into(), Some(0)));
+    // A `#` in a word or in quotes begins no comment.
+    assert_eq!(
+        ran("printf '<%s>' '#12' a#b \\\n  --all")?,
+        ("<#12><a#b><--all>".into(), Some(0))
+    );
+    assert_eq!(ran("echo a # note \\\nfalse")?, ("a\n".into(), Some(1)));
     assert_eq!(
         ran("echo src/\\\nmain.rs")?,
         ("src/main.rs\n".into(), Some(0))
@@ -57,7 +65,7 @@ fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
 }
 
 /// Run opens one terminal tab, with the commands' branch as its name, and only where that
-/// branch is checked out.
+/// branch is checked out. There it stops at the command that fails.
 #[test]
 fn commands_run_in_a_terminal_only_where_the_branch_is_checked_out() -> Result<(), String> {
     let repo = TestRepo::new("task run")?;
@@ -67,7 +75,9 @@ fn commands_run_in_a_terminal_only_where_the_branch_is_checked_out() -> Result<(
     let run = |tab: &mut RepoTab, branch: &str| -> Result<usize, String> {
         act(tab, TaskAct::Open(Some(branch.to_owned())), &ctx)?;
         let window = tab.task_context.window.as_mut().ok_or("not open")?;
-        window.draft.commands = "true\n".to_owned();
+        // The trap runs once the commands have ended, however they did.
+        window.draft.commands =
+            "trap 'touch ended' EXIT\ntouch one && false\ntouch after\n".to_owned();
         tab.apply(Action::TaskContext(TaskAct::Run), &ctx);
         Ok(tab.terminals.len())
     };
@@ -75,8 +85,15 @@ fn commands_run_in_a_terminal_only_where_the_branch_is_checked_out() -> Result<(
     let opened = run(&mut tab, "main")?;
     let label = tab.terminals.shells().last().map(|t| t.shell.clone());
     let error = tab.terminals.error().map(str::to_owned);
+    let made = |name: &str| repo.path().join(name).exists();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !made("ended") && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let made = (made("one"), made("ended"), made("after"));
     tab.terminals.clear();
     assert_eq!((opened, error), (1, None));
     assert_eq!(label.as_deref(), Some("main"));
+    assert_eq!(made, (true, true, false));
     Ok(())
 }

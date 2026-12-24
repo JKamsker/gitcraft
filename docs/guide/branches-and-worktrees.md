@@ -121,10 +121,11 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
 - **Task context…** (a local branch's menu, the switcher, the command palette) keeps what an
   investigation on a branch needs: the next step, the commands that reproduce it, an issue link,
   pinned paths and pinned commit ranges. It is shared by the repository's worktrees and is not in
-  Git's history. **Run in terminal** runs the commands in a terminal tab, one after the other
-  until one fails, where the branch is checked out. A range such as `main..topic` is pinned to
-  the commits it names when you save: it stays on them when the branches move, says when the
-  branch no longer has them, and opens as a comparison.
+  Git's history. **Run in terminal**, in the tab that has the branch checked out, runs the
+  commands in a terminal tab, one after the other until one fails. A range such as `main..topic`
+  is pinned to the commits it names when you save: it stays on them when the branches move, says
+  when the branch no longer has them, and opens as a comparison. Pin the same names again to
+  move it to what they mean now.
 
 ## Submodules
 

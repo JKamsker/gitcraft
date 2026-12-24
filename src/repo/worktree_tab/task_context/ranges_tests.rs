@@ -5,7 +5,7 @@ use super::store::{self, Task};
 use super::tab_tests::{act, opened};
 use super::{TaskAct, refname};
 use crate::git::stack::test_repo::TestRepo;
-use crate::repo::RepoTab;
+use crate::repo::{Action, RepoTab};
 
 fn range(spec: &str) -> Result<Range, String> {
     Range::typed(spec).ok_or_else(|| format!("{spec} not taken"))
@@ -234,5 +234,113 @@ fn ends_that_are_no_hashes_are_not_given_to_git() -> Result<(), String> {
     assert!(refused.is_err());
     let without = serde_json::to_string(&Task::default()).map_err(|e| e.to_string())?;
     assert!(!without.contains("ranges"), "{without}");
+    Ok(())
+}
+
+/// A branch named like a tag is what is meant, not the tag Git would take.
+#[test]
+fn a_branch_goes_before_a_tag_of_its_name() -> Result<(), String> {
+    let repo = TestRepo::new("task range tag")?;
+    let base = repo.tip("main")?;
+    repo.git(&["tag", "topic"])?;
+    repo.git(&["tag", "v1"])?;
+    repo.branch("topic", "main")?;
+    repo.commit("a.txt", "a\n", "a")?;
+    let tip = repo
+        .git(&["rev-parse", "refs/heads/topic"])?
+        .trim()
+        .to_owned();
+    for spec in ["v1..topic", "topic~1..HEAD", "main..@"] {
+        let mut ranges = [range(spec)?];
+        ranges::resolve(repo.path(), &refname("topic"), Some(&tip), &mut ranges)?;
+        assert_eq!((&ranges[0].from, &ranges[0].to), (&base, &tip), "{spec}");
+    }
+    Ok(())
+}
+
+/// Through the window: Enter pins what is typed, Save takes what is still in the field too,
+/// Compare opens what the end has on top of the start and shows the panel it opens in, and
+/// the same names typed again wait to be looked up.
+#[test]
+fn ranges_are_pinned_compared_and_moved_in_the_window() -> Result<(), String> {
+    use egui_kittest::{Harness, kittest::Queryable};
+    let repo = TestRepo::new("task range window")?;
+    repo.branch("topic", "main")?;
+    repo.commit("a.txt", "a\n", "a")?;
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let mut styled = false;
+    let draw = move |ui: &mut egui::Ui, (tab, acts): &mut (RepoTab, Vec<Action>)| {
+        if !std::mem::replace(&mut styled, true) {
+            crate::theme::install_fonts(ui.ctx());
+            egui_extras::install_image_loaders(ui.ctx());
+            return;
+        }
+        tab.task_context_window(ui.ctx(), acts);
+    };
+    let mut h = Harness::builder()
+        .with_size([700.0, 900.0])
+        .build_ui_state(draw, (tab, Vec::new()));
+    h.run_steps(3);
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    window.new_range = "main..topic".to_owned();
+    h.run_steps(2);
+    let pins = || h.get_all_by_label("Pin").last();
+    pins().ok_or("no Pin button")?.click();
+    h.run_steps(2);
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    assert_eq!(window.draft.ranges, [range("main..topic")?]);
+    assert_eq!(window.new_range, "");
+    assert!(
+        h.query_by_label("its commits are looked up when you save")
+            .is_some()
+    );
+    assert!(h.query_by_label("Compare").is_none());
+
+    // Still in the field when saving.
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    window.new_range = "topic..main".to_owned();
+    act(&mut h.state_mut().0, TaskAct::Save, &ctx)?;
+    h.run_steps(3);
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    assert_eq!(window.draft.ranges.len(), 2);
+    window.draft.ranges.pop();
+    h.run_steps(2);
+    assert!(h.query_by_label("1 commit").is_some());
+
+    crate::repo::detail::responsive_tests::evidence(&mut h, "task-ranges");
+    crate::settings::Settings::set_show_detail(&h.ctx, false);
+    h.get_by_label("Compare").click();
+    h.run_steps(2);
+    assert!(crate::settings::Settings::get(&h.ctx).show_detail);
+    let (main, topic) = (repo.tip("main")?, repo.tip("topic")?);
+    let compared = h.state().1.iter().any(|a| {
+        matches!(a, Action::Compare { base, target: Some(target), since_fork: true, .. }
+            if *base == main && *target == topic)
+    });
+    assert!(compared);
+
+    // However many are pinned, Save stays on the screen, also in a low window.
+    h.set_size([700.0, 480.0].into());
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    let kept = window.draft.ranges.clone();
+    for n in 1..20 {
+        let long = format!("main~{n}..{}", "a-long-branch-name/".repeat(6));
+        window.draft.ranges.push(range(&long)?);
+    }
+    h.run_steps(4);
+    crate::repo::detail::responsive_tests::evidence(&mut h, "task-many-ranges");
+    assert!(h.get_by_label("Save").rect().bottom() < 480.0);
+    let unpin = h.get_all_by_label("Unpin").next().ok_or("no Unpin")?;
+    assert!(unpin.rect().right() < 700.0);
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    window.draft.ranges = kept;
+
+    // The same names again: what they mean now, once saved.
+    let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
+    window.new_range = "main..topic".to_owned();
+    assert!(window.pin_range());
+    assert_eq!(window.draft.ranges, [range("main..topic")?]);
     Ok(())
 }

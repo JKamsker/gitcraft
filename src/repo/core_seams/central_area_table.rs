@@ -179,6 +179,27 @@ pub(super) const ROWS: &[Row] = &[
         closes: &["pr ci versions"],
     },
     Row {
+        // What is compared is a pull request's head: it goes, and the diff opened from it.
+        name: "another forge selected while a pull request is compared",
+        conflict: false,
+        entry: |tab, ctx| {
+            tab.pr_view = None;
+            let head = "8".repeat(40);
+            if let Some(compare) = &mut tab.compare {
+                compare.target = Some(head.clone());
+            }
+            tab.prs.show(vec![pull_request(head)]);
+            with_other_forge(tab, ctx);
+        },
+        closes: &["pr ci versions compare diff"],
+    },
+    Row {
+        name: "a commit editor",
+        conflict: false,
+        entry: |tab, _| tab.take_central_area(crate::repo::navigate::CentralPage::CommitEditor),
+        closes: &["diff file_view"],
+    },
+    Row {
         name: "review document",
         conflict: false,
         entry: |tab, ctx| tab.apply(Action::Review(ReviewAct::Open(ReviewSource::Working)), ctx),

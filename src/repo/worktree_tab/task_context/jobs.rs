@@ -61,7 +61,10 @@ impl RepoTab {
                 let folder = store::folder(&repo)?;
                 let saved = store::load(&folder, &refname(&branch));
                 let fresh = match &saved {
-                    Ok(Some(saved)) => Some(check::check(&repo, saved, worktree.as_deref())),
+                    // Only what is here counts: a partial clone doesn't fetch for a window.
+                    Ok(Some(saved)) => Some(crate::git::offline(|| {
+                        check::check(&repo, saved, worktree.as_deref())
+                    })),
                     _ => None,
                 };
                 Ok(Read { saved, fresh })
@@ -90,12 +93,14 @@ impl RepoTab {
 
     /// Saves what the window holds (removes the context when it holds nothing).
     pub(super) fn save_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
+        let Some(window) = &mut self.task_context.window else {
             return;
         };
         if window.pending.is_some() || window.unavailable {
             return;
         }
+        // One typed and not pinned yet is meant to be saved too.
+        window.pin_range();
         let branch = window.branch.clone();
         let mut task = window.draft.task();
         let repo = self.path.clone();

@@ -197,6 +197,22 @@ fn with_other_forge(tab: &mut RepoTab, ctx: &egui::Context) {
     tab.take_forge_selection(true, ctx);
 }
 
+fn pull_request(sha: String) -> PullRequest {
+    PullRequest {
+        number: 8,
+        title: String::new(),
+        branch: "topic".into(),
+        base: "main".into(),
+        base_oid: String::new(),
+        head_repo: None,
+        from_fork: false,
+        sha,
+        author: String::new(),
+        url: String::new(),
+        draft: false,
+    }
+}
+
 /// A stash, at place 0 of the stash list.
 fn with_stash(tab: &mut RepoTab) {
     tab.stashes.push(git::Stash {

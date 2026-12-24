@@ -35,8 +35,13 @@ task-context-pin-renamed = seit dem Speichern umbenannt in { $to }
 task-context-pin-missing = nicht mehr an der Spitze des Branches
 task-context-run = Im Terminal ausführen
 task-context-run-tip = Führt sie hier in einem Terminal-Tab nacheinander aus, bis einer fehlschlägt
+task-context-run-none = Zuerst einen Befehl eingeben
+task-context-run-elsewhere = Sie laufen dort, wo { $branch } ausgecheckt ist: hier dorthin wechseln oder den Worktree öffnen
 task-context-ranges = Angeheftete Commit-Bereiche
 task-context-range-hint = Zwei Branches, Tags oder Commits, z. B. main..topic
+task-context-range-help = Zwei Branches, Tags oder Commits mit zwei Punkten dazwischen, z. B. main..topic
+task-context-range-full = Höchstens { $max } Bereiche werden gespeichert. Zuerst einen lösen.
+task-context-range-new = die Commits werden beim Speichern nachgeschlagen
 task-context-range-compare = Vergleichen
 task-context-range-commits = { $count ->
         [one] { $count } Commit
@@ -47,7 +52,7 @@ task-context-range-left = { $count ->
        *[other] { $count } Commits, nicht mehr in der Historie des Branches
     }
 task-context-range-missing = die Commits sind nicht mehr in diesem Repository
-task-context-range-unknown = Nicht gespeichert: { $range } liegt nicht zwischen zwei Commits dieses Repositorys.
+task-context-range-unknown = Nicht gespeichert: { $range } nennt etwas, das in diesem Repository kein Commit ist.
 task-context-save = Speichern
 task-context-open-issue = Link öffnen
 task-context-check-again = Erneut prüfen
@@ -59,7 +64,7 @@ task-context-menu = Aufgabenkontext…
 task-context-menu-tip = Nächsten Schritt, Befehle und Dateien der Untersuchung auf diesem Branch notieren
 task-context-menu-next = Nächster Schritt: { $step }
 task-context-switcher = Aufgabenkontext dieses Branches…
-task-context-switcher-tip = Der nächste Schritt, die Befehle und die angehefteten Dateien des ausgecheckten Branches
+task-context-switcher-tip = Der nächste Schritt, die Befehle und die angehefteten Dateien und Commit-Bereiche des ausgecheckten Branches
 task-context-switcher-saved = Hat einen Aufgabenkontext
 task-context-palette = Aufgabenkontext dieses Branches…
 task-context-palette-hint = aufgabe task nächster schritt fortsetzen untersuchung notizen anheften

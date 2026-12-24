@@ -7,7 +7,7 @@ use egui::{RichText, Ui};
 
 use super::check::{Branch, Freshness};
 use super::store::{Problem, Saved};
-use super::{Draft, Read, TaskAct, Window};
+use super::{Read, TaskAct, Window};
 use crate::repo::{Action, RepoTab};
 use crate::theme::Tokens;
 
@@ -150,6 +150,9 @@ impl RepoTab {
     }
 }
 
+/// The height the window keeps for its title, what is said above the fields and the buttons.
+const AROUND_FIELDS: f32 = 260.0;
+
 fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
     ui.set_min_width(420.0);
@@ -180,16 +183,22 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
         }
     }
     ui.add_space(8.0);
-    fields(ui, &mut window.draft, here, acts);
-    ui.add_space(6.0);
-    let fresh = match &window.read {
-        Some(Ok(read)) => read.fresh.clone(),
-        _ => None,
-    };
-    super::pins::show(ui, window, fresh.as_ref(), here, acts, &say);
-    ui.add_space(6.0);
-    let ranges = fresh.map(|f| f.ranges).unwrap_or_default();
-    super::ranges::show(ui, window, &ranges, acts, &say);
+    // Many pins don't push the buttons off the screen.
+    let room = ui.ctx().content_rect().height() - AROUND_FIELDS;
+    egui::ScrollArea::vertical()
+        .max_height(room.max(120.0))
+        .show(ui, |ui| {
+            fields(ui, window, here, acts);
+            ui.add_space(6.0);
+            let fresh = match &window.read {
+                Some(Ok(read)) => read.fresh.clone(),
+                _ => None,
+            };
+            super::pins::show(ui, window, fresh.as_ref(), here, acts, &say);
+            ui.add_space(6.0);
+            let ranges = fresh.map(|f| f.ranges).unwrap_or_default();
+            super::ranges::show(ui, window, &ranges, acts, &say);
+        });
     ui.add_space(10.0);
     buttons(ui, window, acts);
     if let Some((text, failed)) = &window.said {
@@ -197,7 +206,8 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     }
 }
 
-fn fields(ui: &mut Ui, draft: &mut Draft, here: bool, acts: &mut Vec<Action>) {
+fn fields(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
+    let draft = &mut window.draft;
     ui.label(crate::i18n::text("task-context-next-step"));
     ui.add(
         egui::TextEdit::multiline(&mut draft.next_step)
@@ -220,11 +230,17 @@ fn fields(ui: &mut Ui, draft: &mut Draft, here: bool, acts: &mut Vec<Action>) {
         }
         // Where the branch is checked out: elsewhere they would run on other files.
         let run = egui::Button::new(crate::i18n::text("task-context-run"));
-        if here
-            && ui
-                .add_enabled(any, run)
-                .on_hover_text(crate::i18n::text("task-context-run-tip"))
-                .clicked()
+        let why_not = if here {
+            crate::i18n::text("task-context-run-none").to_owned()
+        } else {
+            let branch = [("branch", window.branch.clone().into())];
+            crate::i18n::message("task-context-run-elsewhere", &branch)
+        };
+        if ui
+            .add_enabled(any && here, run)
+            .on_hover_text(crate::i18n::text("task-context-run-tip"))
+            .on_disabled_hover_text(why_not)
+            .clicked()
         {
             acts.push(Action::TaskContext(TaskAct::Run));
         }
@@ -253,7 +269,8 @@ fn buttons(ui: &mut Ui, window: &Window, acts: &mut Vec<Action>) {
         })) => saved.as_ref().map(|s| s.task.clone()),
         _ => None,
     };
-    let changed = saved.unwrap_or_default() != window.draft.task();
+    let changed =
+        saved.unwrap_or_default() != window.draft.task() || !window.new_range.trim().is_empty();
     ui.horizontal(|ui| {
         let label = crate::i18n::text("task-context-save");
         if crate::repo::widgets::primary_button(ui, label, !busy, 80.0).clicked() {

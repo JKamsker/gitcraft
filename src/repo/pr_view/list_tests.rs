@@ -117,6 +117,33 @@ fn another_view_borrows_the_list_shown_and_asks_for_its_own() {
     let mut second = RepoTab::new_deferred("/nonexistent/pr-list-second".into(), &ctx);
     second.borrow_pr_list(&first);
     assert_eq!(second.prs.shown, vec![numbered(1)]);
+    assert!(!second.prs.is_fresh(), "superseded there already");
     assert!(!second.prs.newer_waits() && second.prs.error().is_none());
     assert_eq!(second.prs.last_asked(), None, "it asks for its own");
+}
+
+/// Signing in with another account drops the list of the one before, and a view opened under
+/// it doesn't take that list from a view that still has it.
+#[test]
+fn another_accounts_list_is_shown_nowhere() {
+    let account = |name: &str| crate::connections::Context {
+        error: Some(name.into()),
+        ..Default::default()
+    };
+    let (ann, bob) = (account("ann"), account("bob"));
+    let ctx = egui::Context::default();
+    let opened = |name: &str| RepoTab::new_deferred(format!("/nonexistent/{name}").into(), &ctx);
+    let mut first = ann.run(|| opened("pr-list-ann"));
+    first.prs.show(vec![numbered(1)]);
+
+    let mut same = ann.run(|| opened("pr-list-ann-worktree"));
+    ann.run(|| same.continue_from(&first));
+    assert_eq!(same.prs.shown, vec![numbered(1)]);
+    let mut other = bob.run(|| opened("pr-list-bob-worktree"));
+    bob.run(|| other.continue_from(&first));
+    assert!(other.prs.is_empty());
+
+    bob.run(|| first.notice_connections(&ctx));
+    assert!(first.prs.is_empty());
+    assert!(first.prs.last_asked().is_some(), "older answers are late");
 }

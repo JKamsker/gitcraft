@@ -487,7 +487,7 @@ diff.
 The same issue then gave these their owners. Their fields are private to their feature,
 except `DiffView`'s, which the rest of `repo` can still name to read them. The fitness gate
 refuses most writes from there, but not one through an untyped closure parameter (`tab` in
-a completion), which it cannot attribute. The others go through the methods named here:
+a completion), which it cannot attribute. The others go through methods, for example these:
 
 | Owner | What others call |
 | --- | --- |
@@ -496,7 +496,7 @@ a completion), which it cannot attribute. The others go through the methods name
 | `pr_view/list.rs` `PrList` | reads as a slice of pull requests; `retire_pr_list`, `apply_pending_prs` |
 | `pr_review/drafts.rs` `PrDrafts` | `restore_pr_texts`, `settle_pr_drafts` |
 | `pr_view/focus.rs` `PrFocus` | the numbers of its reads, and the head shown only for a comparison |
-| `diff/open.rs` `DiffView`, `diff/reading.rs` | `open_diff`, `close_diff`, `jump_in_diff`, `unpick_diff_lines`; `diff_marks` for a feature that fills a gutter |
+| `diff/open.rs` `DiffView`, `diff/reading.rs` | `open_diff` (`core_seams/diff_navigation.rs`), `close_diff`, `jump_in_diff`, `unpick_diff_lines`; `diff_marks` for a feature that fills a gutter |
 
 Two seams are the coordinator's own, for what every feature does:
 
@@ -518,7 +518,7 @@ ranges (`worktree_tab/task_context/ranges.rs`) and the commands (`run.rs`) are n
 that feature, with one new `TaskAct` variant. `RepoTab`'s fields, its constructor, the root
 `Action` and the dispatcher did not change. Its commands run in the terminal feature's tab.
 A feature may not depend on another, so it asks the `RepoTab` for that with
-`run_in_terminal(name, command)`, which the terminal domain implements in
+`run_in_terminal(name, command, ctx)`, which the terminal domain implements in
 `custom_commands/run.rs`: that one method, split from the custom commands' own, is the only
 Rust code it changed outside the feature. (Running commands that make repositories of their
 own later showed that every custom command got `GIT_DIR` in a linked worktree; the fix is in

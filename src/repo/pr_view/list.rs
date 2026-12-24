@@ -132,9 +132,10 @@ impl RepoTab {
     }
 
     /// Another view of the same repository starts with the list `from` shows, until it reads
-    /// its own.
+    /// its own. A list not fresh there isn't here either.
     pub(in crate::repo) fn borrow_pr_list(&mut self, from: &Self) {
         self.prs.shown.clone_from(&from.prs.shown);
+        self.prs.from_cache = !from.prs.is_fresh();
     }
 
     /// Notes when the list was last in use (the pointer on it, a row's menu open). A newer list
