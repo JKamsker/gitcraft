@@ -103,3 +103,20 @@ fn another_account_or_forge_drops_what_the_last_one_answered() {
     // Counts as asked, so a reload does not ask before the new account's own read does.
     assert!(tab.prs.asked().is_some());
 }
+
+/// Another worktree of the repository opens on the list its first view shows, and nothing
+/// else of it: what waited there, went wrong there or was asked there stays there.
+#[test]
+fn another_view_borrows_the_list_shown_and_asks_for_its_own() {
+    let ctx = egui::Context::default();
+    let mut first = RepoTab::new_deferred("/nonexistent/pr-list-first".into(), &ctx);
+    first.prs.show(vec![numbered(1)]);
+    first.prs.waiting = Some(vec![numbered(2)]);
+    first.prs.failed("timeout".into());
+    first.prs.ask();
+    let mut second = RepoTab::new_deferred("/nonexistent/pr-list-second".into(), &ctx);
+    second.borrow_pr_list(&first);
+    assert_eq!(second.prs.shown, vec![numbered(1)]);
+    assert!(!second.prs.newer_waits() && second.prs.error().is_none());
+    assert_eq!(second.prs.asked(), None, "it asks for its own");
+}
