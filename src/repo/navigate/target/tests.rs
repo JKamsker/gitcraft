@@ -136,6 +136,9 @@ fn all_primary_destination_intents_retire_the_older_restoration() {
         tab.pending_goto = Some(PendingGoto::Restore("old".into()));
         tab.retire_navigation_restore(&action);
         assert!(tab.pending_goto.is_none(), "destination {index}");
+        tab.resolver_wait_for_changes();
+        tab.retire_navigation_restore(&action);
+        assert!(!tab.resolver_waits_for_row(), "destination {index}");
         // A row, pill, stash or pull request picked directly also retires a paging link;
         // any other destination leaves it to arrive.
         let direct = matches!(
@@ -175,7 +178,9 @@ fn controls_within_the_same_destination_preserve_the_pending_selection() {
         Action::Comparison(ComparisonAct::Refresh),
     ] {
         tab.pending_goto = Some(PendingGoto::Restore("target".into()));
+        tab.resolver_wait_for_changes();
         tab.retire_navigation_restore(&action);
+        assert!(tab.resolver_waits_for_row());
         assert!(
             tab.pending_goto
                 .as_ref()

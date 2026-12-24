@@ -183,6 +183,7 @@ impl RepoTab {
         if std::mem::take(&mut self.focus_wip) && self.index.contains_key(WIP_HASH) {
             keep = None;
             self.stash_view = None;
+            self.resolver_forget_row();
         }
         if self.stash_view.is_some() {
             self.selected = self
