@@ -28,7 +28,7 @@ graph-deployments-read-old = Not read again since then: refresh the repository t
 graph-deployments-partial = Incomplete: { $why }
 graph-deployments-not-here = The deployed commit isn't in this repository (nothing is fetched).
 graph-deployments-evidence = Only the forge's deployment records count: a green build or a release tag is not a deployment.
-graph-deployments-click = Click to select the commit; right-click to compare environments.
+graph-deployments-click = Click to select the commit; right-click to compare environments or see earlier deployments.
 graph-deployments-state-success = succeeded
 graph-deployments-state-in-progress = in progress
 graph-deployments-state-queued = queued
@@ -46,3 +46,19 @@ graph-deployments-menu-open = Open the deployment on the forge
 graph-deployments-reached-yes = Yes: { $deployed }, the commit recorded for { $environment }, contains { $commit }.
 graph-deployments-reached-no = No: { $deployed }, the commit recorded for { $environment }, doesn't contain { $commit }.
 graph-deployments-reached-unknown = Can't tell whether { $commit } reached { $environment }: { $deployed } or { $commit } isn't in this repository (nothing is fetched).
+graph-deployments-rollback = Rollback: { $from }, deployed before it, already contained this commit.
+graph-deployments-rollback-unknown = Can't tell whether this was a rollback from { $from }: one of the two commits, or the history between them, isn't in this repository (nothing is fetched), or deployments there overlapped, so it isn't certain what ran before.
+graph-deployments-history = Earlier successful deployments:
+graph-deployments-history-none = No earlier successful deployment of another commit was among those read.
+graph-deployments-history-entry = { $sha } from { $reference }, { $age }
+graph-deployments-history-rollback = { $entry } (rollback from { $from })
+graph-deployments-history-undated = no time recorded
+graph-deployments-history-more = { $count ->
+    [one] and 1 more in the right-click menu
+   *[other] and { $count } more in the right-click menu
+}
+graph-deployments-menu-history = Earlier deployments
+graph-deployments-menu-history-tip = Select the commit this deployment put there
+graph-deployments-history-rollback-unknown = { $entry } (can't tell whether it was a rollback from { $from })
+graph-deployments-history-oldest = { $entry } (what ran before it wasn't read)
+graph-deployments-history-not-read = Earlier deployments haven't been read yet.
