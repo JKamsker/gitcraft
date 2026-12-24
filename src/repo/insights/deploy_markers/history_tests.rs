@@ -1,0 +1,211 @@
+//! Rollback detection from fixtures and a real history, and the menu that lists what was
+//! deployed before.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+
+use super::super::model::tests::fixture_markers;
+use super::*;
+use crate::git::fixture::Repo;
+
+const NOW: i64 = 100 * 24 * 3600;
+
+fn deployed(id: u64, environment: &str, sha: &str) -> Deployment {
+    Deployment {
+        id,
+        environment: environment.to_owned(),
+        sha: sha.to_owned(),
+        reference: "main".to_owned(),
+        created: Some(NOW - (100 - id as i64) * 3600),
+        ..Deployment::default()
+    }
+}
+
+fn marker(environment: &str, sha: &str) -> Marker {
+    Marker {
+        environment: environment.to_owned(),
+        deployment: deployed(99, environment, sha),
+        succeeded: true,
+        ..Marker::default()
+    }
+}
+
+/// `a` is older than `b` when it sorts before it; an `x` isn't in the repository.
+fn alphabetical(a: &str, b: &str) -> Option<bool> {
+    (!a.starts_with('x') && !b.starts_with('x')).then_some(a < b)
+}
+
+fn rollbacks(shas: &[&str]) -> Vec<Option<(String, Option<bool>)>> {
+    changes(shas, alphabetical)
+        .into_iter()
+        .map(|c| c.map(|c| (c.from, c.rollback)))
+        .collect()
+}
+
+#[test]
+fn a_rollback_is_an_ancestor_of_the_different_commit_deployed_before() {
+    let step = |from: &str, rollback| Some((from.to_owned(), rollback));
+    assert_eq!(
+        rollbacks(&["bbb", "ccc", "aaa"]),
+        [step("ccc", Some(true)), step("aaa", Some(false)), None]
+    );
+    // Deployed again after a rollback: still the older commit.
+    assert_eq!(
+        rollbacks(&["bbb", "bbb", "ccc"]),
+        [step("ccc", Some(true)), step("ccc", Some(true)), None]
+    );
+    assert_eq!(rollbacks(&["bbb", "bbb"]), [None, None]);
+    assert_eq!(rollbacks(&["bbb", "xxx"]), [step("xxx", None), None]);
+    assert!(rollbacks(&[]).is_empty());
+}
+
+#[test]
+fn a_real_history_tells_a_rollback_from_a_release_and_a_side_branch() -> Result<(), String> {
+    let repo = Repo::new("deploy-rollback")?;
+    let first = repo.commit("first", &[("a.txt", Some("1"))])?;
+    let second = repo.commit("second", &[("a.txt", Some("2"))])?;
+    repo.git(&["checkout", "-q", "-b", "side", &first])?;
+    let side = repo.commit("side", &[("b.txt", Some("x"))])?;
+    let gone = "f".repeat(40);
+    let mut markers = vec![
+        marker("production", &first),
+        marker("staging", &second),
+        marker("hotfix", &side),
+        marker("qa", &first),
+        Marker {
+            succeeded: false,
+            ..marker("unknown", &first)
+        },
+    ];
+    let earlier = vec![
+        deployed(3, "production", &second),
+        deployed(2, "production", &first),
+        deployed(3, "staging", &first),
+        deployed(3, "hotfix", &second),
+        deployed(3, "qa", &gone),
+        deployed(3, "unknown", &second),
+        deployed(3, "elsewhere", &second),
+    ];
+    place(
+        &mut markers,
+        earlier,
+        |sha| present(repo.path(), sha),
+        |a, b| crate::insights::deploy::contains(repo.path(), a, b),
+    );
+    let told = |m: &Marker| m.change.as_ref().map(|c| c.rollback);
+    assert_eq!(
+        markers.iter().map(told).collect::<Vec<_>>(),
+        [
+            Some(Some(true)),
+            Some(Some(false)),
+            Some(Some(false)),
+            Some(None),
+            None
+        ]
+    );
+    let production = &markers[0].earlier;
+    assert_eq!(production.len(), 2);
+    assert_eq!(
+        production[0].change.as_ref().map(|c| c.rollback),
+        Some(Some(false)),
+        "the deployment rolled back was a release"
+    );
+    assert!(production.iter().all(|e| e.present));
+    assert!(!markers[3].earlier[0].present, "never fetched");
+    assert!(
+        markers[4].earlier.is_empty(),
+        "nothing is known to run there"
+    );
+    // The next read asks for none of them again.
+    let ids: Vec<u64> = known(&markers[..2]).iter().map(|d| d.id).collect();
+    assert_eq!(ids, [99, 3, 2, 99, 3]);
+    assert!(known(&markers[4..]).is_empty());
+    Ok(())
+}
+
+/// production went bbb, back to aaa, then ccc, ddd, and back to bbb.
+fn rolled_back() -> Marker {
+    let mut markers = vec![marker("production", "bbbbbbbbbb")];
+    let earlier = ["dddddddddd", "cccccccccc", "aaaaaaaaaa", "bbbbbbbbbb"];
+    let earlier = earlier
+        .iter()
+        .zip([9, 8, 7, 6])
+        .map(|(sha, id)| deployed(id, "production", sha))
+        .collect();
+    place(
+        &mut markers,
+        earlier,
+        |sha| !sha.starts_with('c'),
+        alphabetical,
+    );
+    markers.remove(0)
+}
+
+#[test]
+fn the_tooltip_flags_the_rollback_and_lists_the_latest_earlier_deployments() {
+    crate::i18n::set_language("en-US");
+    let m = rolled_back();
+    let line = rollback_line(&m).unwrap_or_default();
+    assert!(line.starts_with("Rollback: dddddddd"), "{line}");
+    let listed = lines(&m, NOW);
+    assert_eq!(listed.len(), 2 + MAX_IN_TOOLTIP, "{listed:?}");
+    assert!(listed[1].contains("dddddddd from main, "), "{listed:?}");
+    assert!(!listed[1].contains("rollback"), "{listed:?}");
+    assert!(listed[3].contains("(rollback from bbbbbbbb)"), "{listed:?}");
+    assert!(listed[4].contains("1 more"), "{listed:?}");
+    // A release says nothing; one that can't be told says so.
+    let mut other = marker("production", "bbbbbbbbbb");
+    assert_eq!(rollback_line(&other), None);
+    let change = |rollback| {
+        Some(Change {
+            from: "aaaaaaaaaa".into(),
+            rollback,
+        })
+    };
+    other.change = change(Some(false));
+    assert_eq!(rollback_line(&other), None);
+    other.change = change(None);
+    assert!(rollback_line(&other).is_some_and(|l| l.starts_with("Can't tell")));
+    assert!(lines(&other, NOW)[0].contains("among those read"));
+    other.preview = true;
+    assert!(lines(&other, NOW).is_empty());
+    other.succeeded = false;
+    assert!(lines(&other, NOW).is_empty());
+}
+
+#[test]
+fn the_menu_selects_an_earlier_deployments_commit_when_it_is_here() {
+    crate::i18n::set_language("en-US");
+    let mut h = Harness::builder().with_size([900.0, 500.0]).build_ui_state(
+        |ui, (m, acts): &mut (Marker, Vec<Action>)| {
+            // The group is a submenu: it opens from a menu, as the pill's does.
+            egui::containers::menu::MenuButton::new("Pill").ui(ui, |ui| menu(ui, m, NOW, acts));
+        },
+        (rolled_back(), Vec::new()),
+    );
+    h.get_by_label("Pill").click();
+    h.run_steps(3);
+    h.get_by_label_contains("Earlier deployments").click();
+    h.run_steps(3);
+    let missing = h.get_by_label_contains("cccccccc from main");
+    assert!(
+        missing.accesskit_node().is_disabled(),
+        "its commit isn't in this repository"
+    );
+    h.get_by_label_contains("aaaaaaaa from main").click();
+    h.run_steps(2);
+    let acts = &h.state().1;
+    assert!(matches!(acts.as_slice(), [Action::SelectHash(sha)] if sha == "aaaaaaaaaa"));
+}
+
+#[test]
+fn a_marker_without_earlier_deployments_has_no_menu_of_them() {
+    let mut h = Harness::new_ui(|ui| {
+        for m in fixture_markers() {
+            menu(ui, &m, NOW, &mut Vec::new());
+        }
+    });
+    h.run_steps(2);
+    let label = text("graph-deployments-menu-history");
+    assert!(h.query_by_label_contains(label).is_none());
+}

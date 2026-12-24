@@ -5,6 +5,7 @@
 use egui::{Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::super::InsightsAct;
+use super::history;
 use super::model::{Marker, Standing};
 use super::tooltip::{details, footer, heading};
 use crate::i18n::{message, text};
@@ -125,7 +126,7 @@ impl RepoTab {
     }
 
     /// A marker's menu: select its commit, compare it with another environment's, ask whether
-    /// the selected commit reached it, open it on the forge.
+    /// the selected commit reached it, list what was deployed there before, open it on the forge.
     fn deploy_marker_menu(&self, ui: &mut Ui, m: &Marker, acts: &mut Vec<Action>) {
         if MenuItem::new(text("graph-deployments-menu-select"))
             .icon("command")
@@ -179,6 +180,7 @@ impl RepoTab {
                 )));
             }
         }
+        history::menu(ui, m, crate::git::now(), acts);
         if m.deployment.url.starts_with("https://")
             && MenuItem::new(text("graph-deployments-menu-open"))
                 .icon("command")

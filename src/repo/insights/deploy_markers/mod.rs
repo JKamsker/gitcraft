@@ -1,8 +1,10 @@
 //! Deployment markers on the commit graph (#173 item 9): a pill on each commit an environment
 //! was last deployed with, as the forge's deployment records say (GitHub, GitLab), read in the
 //! background with the CI statuses' triggers and kept per tab. A pill selects its commit; its
-//! menu compares two environments and asks whether the selected commit reached one.
+//! menu compares two environments, asks whether the selected commit reached one, and lists the
+//! environment's earlier deployments. A deployment of an older commit is flagged as a rollback.
 
+mod history;
 mod model;
 mod pills;
 #[cfg(test)]
@@ -20,7 +22,7 @@ use crate::repo::{Action, RepoTab};
 use model::{Marker, Read};
 
 /// Markers older than this are read again with the next reload. Longer than the CI statuses'
-/// two minutes: one read asks the forge up to some 35 times.
+/// two minutes: one read asks the forge up to some 55 times.
 const STALE: Duration = Duration::from_secs(300);
 /// How soon they are read again while a deployment is queued or under way.
 const IN_FLIGHT_POLL: Duration = Duration::from_secs(60);
@@ -175,9 +177,11 @@ impl RepoTab {
         state.forge = Some(project.forge);
         let (clock, _) = super::super::forge_selection::lifetime(ctx, self.repo_key());
         let path = self.path.clone();
+        // A deployment that succeeded once has succeeded: its statuses aren't asked for again.
+        let known = history::known(&self.deploy_markers.markers);
         self.forge_then(
             ctx,
-            move || crate::git::offline(|| model::read(&path, &project)),
+            move || crate::git::offline(|| model::read(&path, &project, &known)),
             move |tab, result, _| {
                 if clock.load(Ordering::SeqCst) == epoch {
                     tab.deploy_markers_arrived(request, result);

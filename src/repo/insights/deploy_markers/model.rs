@@ -9,12 +9,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use super::history::{self, Change, Earlier};
 use crate::ci::Project;
 use crate::ci::deployments::{self, DeployState, Deployment, Deployments};
 use crate::insights::deploy::{Freshness, environments, freshness};
 
 /// Whether two commit ids name the same commit (either may be abbreviated).
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.starts_with(b) || b.starts_with(a))
 }
 
@@ -49,6 +50,10 @@ pub(crate) struct Marker {
     pub(crate) digests: Vec<(String, String)>,
     /// Whether the deployed commit is in this repository (`None`: not checked).
     pub(crate) present: Option<bool>,
+    /// How the deployed commit relates to the one deployed before it.
+    pub(crate) change: Option<Change>,
+    /// The successful deployments before it, newest first.
+    pub(crate) earlier: Vec<Earlier>,
 }
 
 impl Marker {
@@ -121,6 +126,8 @@ fn markers(read: &Deployments) -> Vec<Marker> {
                 succeeded,
                 digests: Vec::new(),
                 present: None,
+                change: None,
+                earlier: Vec::new(),
             })
         })
         .collect()
@@ -137,7 +144,7 @@ pub(crate) struct Read {
 }
 
 /// Whether commit `sha` is in the repository, without fetching anything.
-fn present(repo: &Path, sha: &str) -> bool {
+pub(super) fn present(repo: &Path, sha: &str) -> bool {
     let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
     hex && crate::git::run_env(
         Some(repo),
@@ -153,14 +160,16 @@ fn present(repo: &Path, sha: &str) -> bool {
 }
 
 /// Reads the deployments of `project` and makes the markers, with whether each deployed
-/// commit is here and the digests of the first [`MAX_DIGEST_READS`] runs that did them.
-pub(crate) fn read(repo: &Path, project: &Project) -> Result<Read, String> {
+/// commit is here, the digests of the first [`MAX_DIGEST_READS`] runs that did them, and the
+/// deployments before them. `known`: deployments an earlier read found successful.
+pub(crate) fn read(repo: &Path, project: &Project, known: &[Deployment]) -> Result<Read, String> {
     let recorded = deployments::read(repo, project)?;
     let mut out = Read {
         markers: markers(&recorded),
         in_flight: recorded.deployments.iter().any(|d| d.state().in_flight()),
-        partial: recorded.partial,
+        partial: recorded.partial.clone(),
     };
+    history::attach(repo, project, &recorded, known, &mut out);
     let mut digests: HashMap<u64, Vec<(String, String)>> = HashMap::new();
     let mut cut = false;
     for marker in &mut out.markers {
