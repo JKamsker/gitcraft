@@ -63,7 +63,18 @@ pub(in crate::insights::coverage) fn read(
         .map(|(i, name)| {
             let path = source.with_file_name(file_name(i, import.format()));
             let text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
-            parse(name, &text).map_err(|e| format!("{name}: {e}"))
+            let mut report = parse(name, &text).map_err(|e| format!("{name}: {e}"))?;
+            // Under the commit's own names; what isn't a file of the commit goes.
+            let files = import.files.get(i);
+            report.sources.clear();
+            report.files.retain_mut(|f| {
+                let path = files.and_then(|files| files.get(&f.path));
+                if let Some(path) = path {
+                    f.path.clone_from(path);
+                }
+                path.is_some()
+            });
+            Ok(report)
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(merge::merged(parts))
@@ -89,7 +100,12 @@ pub(super) fn keep(import: &Import, reports: &[Entry]) -> Result<(), String> {
     if to.exists() {
         std::fs::remove_dir_all(&to).map_err(said)?;
     }
-    std::fs::rename(part.path(), &to).map_err(said)?;
+    if let Err(e) = std::fs::rename(part.path(), &to)
+        // Another import of the same commit was moved there meanwhile: as good.
+        && stored(&import.sha).is_none()
+    {
+        return Err(said(e));
+    }
     prune(root);
     Ok(())
 }

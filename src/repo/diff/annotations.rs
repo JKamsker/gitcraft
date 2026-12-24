@@ -130,8 +130,9 @@ static TICKETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 /// The annotations of the diff open.
 #[derive(Default)]
 pub(in crate::repo) struct Overlay {
-    /// The reading of the diff (`DiffView::data_request`) it was read for.
-    asked: Option<u64>,
+    /// The reading of the diff (`DiffView::data_request`) and HEAD it was read for: a checkout
+    /// can bring other analyzers.
+    asked: Option<(u64, String)>,
     ticket: u64,
     compared: Compared,
     /// How many lines the diff had when the status was worked out: opening a fold shows more.
@@ -169,11 +170,11 @@ impl Overlay {
         }
     }
 
-    /// Starts a read for `reading` of the diff; returns its ticket. The marks go: they may be
-    /// of other lines.
-    pub(in crate::repo) fn begin(&mut self, reading: u64) -> u64 {
+    /// Starts a read for `reading` of the diff at `head`; returns its ticket. The marks go: they
+    /// may be of other lines.
+    pub(in crate::repo) fn begin(&mut self, reading: u64, head: &str) -> u64 {
         *self = Self {
-            asked: Some(reading),
+            asked: Some((reading, head.to_owned())),
             ticket: TICKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
             ..Self::default()
         };
@@ -186,6 +187,11 @@ impl Overlay {
             self.compared = compared;
             self.placed = None;
         }
+    }
+
+    /// Asks for everything again: the analyzers' file isn't what it was.
+    pub(in crate::repo) fn reload(&mut self) {
+        self.asked = None;
     }
 
     /// What it shows changed: worked out again, the old staying until then.
@@ -201,12 +207,13 @@ impl Overlay {
 }
 
 /// Asks for what is missing to show the annotations, while they are on.
-pub(super) fn request(view: &DiffView, on: bool, acts: &mut Vec<Action>) {
+pub(super) fn request(view: &DiffView, head: &str, on: bool, acts: &mut Vec<Action>) {
     let Some(Ok(data)) = view.data.as_ref().filter(|_| on) else {
         return;
     };
     let overlay = &view.annotations;
-    let act = if overlay.asked != Some(view.data_request) {
+    let read = |(reading, at): &(u64, String)| *reading == view.data_request && at == head;
+    let act = if !overlay.asked.as_ref().is_some_and(read) {
         AnnotationsAct::Load
     } else if overlay.compared != Compared::Unknown && overlay.placed != Some(data.lines.len()) {
         AnnotationsAct::Place

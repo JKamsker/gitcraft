@@ -69,6 +69,14 @@ pub(crate) struct Annotation {
     pub link: Option<String>,
 }
 
+impl Annotation {
+    /// Its file and line, as they may be shown: a path can hold any character.
+    pub(crate) fn place(&self) -> String {
+        let path = response::shown(&self.path.replace('\n', " "), 1000);
+        format!("{path}:{}", self.line)
+    }
+}
+
 /// Something said of the whole comparison.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Summary {
@@ -100,6 +108,8 @@ pub(crate) enum Failure {
     Exited(Option<i32>, String),
     /// It ran longer than its timeout (in seconds) and was stopped.
     TimedOut(u64),
+    /// It wasn't started: the file it is listed in is no longer the one trusted.
+    Changed,
     /// The user stopped it.
     Cancelled,
     /// It couldn't be started, or its output couldn't be read.
@@ -132,6 +142,7 @@ impl Failure {
             Self::TimedOut(seconds) => {
                 message("analyzer-timed-out", &[("seconds", (*seconds).into())])
             }
+            Self::Changed => text("analyzer-changed").to_owned(),
             Self::Cancelled => text("analyzer-cancelled").to_owned(),
             Self::NotRun(why) => detailed("analyzer-not-run", why),
         }

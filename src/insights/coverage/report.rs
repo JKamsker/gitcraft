@@ -79,6 +79,7 @@ impl Read {
             freshness,
             written: self.written,
             ci_run: None,
+            ci_merge: false,
         }
     }
 }
@@ -134,6 +135,7 @@ impl Loaded {
                 freshness: import.freshness(sha),
                 written: None,
                 ci_run: Some(import.run),
+                ci_merge: import.of_merge(),
             },
             report,
         }))

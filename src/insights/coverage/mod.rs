@@ -261,6 +261,8 @@ pub struct Found {
     pub written: Option<i64>,
     /// The CI run whose artifact it was taken from, for one that isn't a file here.
     pub ci_run: Option<u64>,
+    /// That run tested the merge with a base branch, and nothing records the commit.
+    pub ci_merge: bool,
 }
 
 /// What a test lane test said of the commit tested.

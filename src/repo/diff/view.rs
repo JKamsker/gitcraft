@@ -184,7 +184,7 @@ impl RepoTab {
         super::coverage::banner(ui, &view.coverage, settings.diff_coverage, ci, acts);
         super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
         super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
-        super::annotations::request(view, settings.diff_annotations, acts);
+        super::annotations::request(view, &self.refs.head, settings.diff_annotations, acts);
         super::annotations_view::banner(ui, &view.annotations, settings.diff_annotations, acts);
         if let Some(open) = &view.moved {
             super::moved_view::panel(ui, &t, data, open, acts);

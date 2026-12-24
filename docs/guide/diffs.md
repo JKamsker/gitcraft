@@ -234,13 +234,19 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   downloaded before you ask, and nothing in offline mode.
   - The artifact is the one whose name has `coverage`, `lcov` or `cobertura` in it, or the one
     set with `git config gitcraft.coverageArtifact <name>`. When none fits, _Choose the
-    artifact_ lists what the runs uploaded and sets it. Its lcov files
+    artifact_ lists what the runs uploaded and sets it. At most the 10 newest runs and 4
+    artifacts are looked at, and one artifact is used, a report known to be of the commit before
+    another. Its lcov files
     (`*.lcov`, and `*.info` with `lcov` or `coverage` in the name) are added up; without any,
     its Cobertura files are.
   - A `.sha` beside the report in the artifact says which commit was tested, as above, and a
     report of another commit is stale. Without one, the report of a run started by a push, a
     schedule or by hand is taken to be of the commit the run is listed under. A pull request's
     run tests the merge with the base branch, so without a `.sha` its report isn't applied.
+    Nor is any with a `.sha` that names no commit.
+  - The names in the report, which are of the CI machine, are matched with the commit's files as
+    a whole: the folder under which most of them are its files is taken to be the checkout. A
+    file that isn't found so shows unknown, never another file's coverage.
   - Reports are kept in gitcraft's data folder (the 20 newest), never in the repository.
 - To measure exactly what is staged, let the command of
   [Test staged changes](committing.md#test-staged-changes) write the report and the tree it
@@ -281,8 +287,9 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
 - With _Analyzers in diffs_ on (Settings › Git › Diffs, or the palette), the diff of a commit, or
   of two commits compared, says over it that there are some. Nothing runs by itself:
   - First _Review what would run_ and trust it. Your trust is for the exact text of the file in
-    this repository. When it changes, you are asked again. It doesn't cover the scripts the
-    commands start, which run with your rights and can change without asking.
+    this repository, and _Stop trusting them_ takes it back. When the file changes, you are
+    asked again. The trust doesn't cover the scripts the commands start, which run with your
+    rights and can change without asking.
   - Then _Run analyzers_ runs them on the commits the diff compares, two at a time. _Cancel_, the
     timeout and closing the tab stop them.
 - An annotated line gets a triangle before its `+` or `−`: red for an error, orange for a warning,

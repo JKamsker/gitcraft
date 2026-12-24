@@ -24,7 +24,7 @@ use crate::tasks::Scope;
 
 /// The comparisons whose results are kept.
 const KEPT: usize = 8;
-/// So many analyzers run at once; the others wait.
+/// So many analyzers run at once, of whatever comparison; the others wait.
 const AT_ONCE: usize = 2;
 
 /// The analyzers' file as read; none, or why not.
@@ -130,9 +130,9 @@ fn comparison(key: &DiffKey) -> Option<Comparison> {
 impl RepoTab {
     pub(in crate::repo) fn diff_annotations(&mut self, act: AnnotationsAct, ctx: &egui::Context) {
         match act {
-            AnnotationsAct::Toggle => self.toggle_diff_annotations(ctx),
-            AnnotationsAct::Load => self.load_diff_annotations(ctx),
-            AnnotationsAct::Place => self.place_diff_annotations(ctx),
+            AnnotationsAct::Toggle => return self.toggle_diff_annotations(ctx),
+            AnnotationsAct::Load => return self.load_diff_annotations(ctx),
+            AnnotationsAct::Place => return self.place_diff_annotations(ctx),
             AnnotationsAct::Trust(digest) => {
                 ctx.data_mut(|d| d.insert_persisted(trust_id(&self.path), digest));
             }
@@ -151,6 +151,8 @@ impl RepoTab {
                     runs.filter(|r| r.revisions == *of)
                         .for_each(|r| r.end(&Failure::Cancelled));
                 }
+                // Others may run in their place.
+                self.next_analyzers(ctx);
             }
         }
         if let Some(view) = self.diff.as_mut() {
@@ -163,7 +165,7 @@ impl RepoTab {
         let Some(view) = self.diff.as_mut() else {
             return;
         };
-        let ticket = view.annotations.begin(view.data_request);
+        let ticket = view.annotations.begin(view.data_request, &self.refs.head);
         let key = view.key.clone();
         let number = self.quality_gate.external.next();
         let (repo, comparison) = (self.path.clone(), comparison(&key));
@@ -182,6 +184,17 @@ impl RepoTab {
             move |tab, (file, compared), _| {
                 let external = &mut tab.quality_gate.external;
                 if external.file.as_ref().is_none_or(|(n, _)| *n < number) {
+                    // What another file listed isn't shown any more, so it couldn't be
+                    // cancelled either.
+                    let digest = file
+                        .as_ref()
+                        .ok()
+                        .and_then(|f| f.as_ref())
+                        .map(|f| &f.digest);
+                    let others = external.runs.iter_mut();
+                    others
+                        .filter(|r| Some(&r.digest) != digest)
+                        .for_each(|r| r.end(&Failure::Changed));
                     external.file = Some((number, file));
                 }
                 if let Some(view) = tab.diff.as_mut()
@@ -273,33 +286,37 @@ impl RepoTab {
                         Err(why) => run.end(&Failure::NotRun(why)),
                     }
                 }
-                tab.next_analyzers(number, ctx);
+                tab.next_analyzers(ctx);
             },
         );
     }
 
-    /// Starts those of run `number` that wait and may run now.
-    fn next_analyzers(&mut self, number: u64, ctx: &egui::Context) {
+    /// Starts those that wait and may run now, the oldest run's first.
+    fn next_analyzers(&mut self, ctx: &egui::Context) {
         let mut start = Vec::new();
-        if let Some(run) = self.quality_gate.external.run_mut(number)
-            && let Some(prepared) = &run.prepared
-        {
-            let free = AT_ONCE.saturating_sub(run.running());
+        let external = &mut self.quality_gate.external;
+        let running: usize = external.runs.iter().map(Run::running).sum();
+        let mut free = AT_ONCE.saturating_sub(running);
+        for run in &mut external.runs {
+            let Some(prepared) = &run.prepared else {
+                continue;
+            };
             let waiting = run.analyzers.iter_mut().enumerate();
             for (i, (analyzer, progress)) in waiting
                 .filter(|(_, (_, p))| *p == Progress::Waiting)
                 .take(free)
             {
                 *progress = Progress::Running;
+                free -= 1;
                 start.push((
-                    i,
+                    (run.number, i),
                     analyzer.clone(),
                     Arc::clone(prepared),
                     run.scope.0.clone(),
                 ));
             }
         }
-        for (i, analyzer, prepared, cancel) in start {
+        for (at, analyzer, prepared, cancel) in start {
             let repo = self.path.clone();
             self.then_or(
                 ctx,
@@ -307,8 +324,8 @@ impl RepoTab {
                 |why| Err(Failure::NotRun(why)),
                 move || run::run(&repo, &analyzer, &prepared, &cancel),
                 move |tab, result, ctx| {
-                    tab.analyzer_ended((number, i), result);
-                    tab.next_analyzers(number, ctx);
+                    tab.analyzer_ended(at, result);
+                    tab.next_analyzers(ctx);
                 },
             );
         }
@@ -324,10 +341,14 @@ impl RepoTab {
             && let Some((_, progress)) = run.analyzers.get_mut(i)
             && *progress == Progress::Running
         {
+            let changed = result == Err(Failure::Changed);
             *progress = match result {
                 Ok(report) => Progress::Done(Arc::new(report)),
                 Err(failure) => Progress::Failed(failure),
             };
+            if changed && let Some(view) = self.diff.as_mut() {
+                view.annotations.reload();
+            }
         }
     }
 }

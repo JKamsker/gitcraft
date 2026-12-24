@@ -98,7 +98,18 @@ fn project(forge: Forge) -> Vec<Project> {
 }
 
 fn get(builds: &Recorded, wanted: Option<&str>) -> Result<Import, Refusal> {
-    fetch(builds, &project(Forge::GitHub), SHA, wanted)
+    take(builds, Forge::GitHub, SHA, wanted)
+}
+
+/// The commit `sha` has these two files.
+fn take(
+    builds: &Recorded,
+    forge: Forge,
+    sha: &str,
+    wanted: Option<&str>,
+) -> Result<Import, Refusal> {
+    let files = ["a.py".to_owned(), "src/lib.rs".to_owned()];
+    fetch(builds, &project(forge), (sha, &files), wanted)
 }
 
 fn of(import: Result<Import, Refusal>) -> Result<Import, String> {
@@ -156,8 +167,62 @@ fn a_pull_requests_run_says_nothing_without_a_sha() -> Result<(), String> {
     assert_eq!(import.revision(), None);
     assert_eq!(import.freshness(SHA).evidence, Evidence::Unknown);
     // GitLab lists a pipeline under the commit it checks out.
-    let import = of(fetch(&builds, &project(Forge::GitLab), SHA, None))?;
+    let import = of(take(&builds, Forge::GitLab, SHA, None))?;
     assert_eq!(import.freshness(SHA).evidence, Evidence::Inferred);
+    Ok(())
+}
+
+#[test]
+fn a_sha_vouches_for_its_own_report_only_and_an_unusable_one_for_none() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let other = "fedcba9876543210fedcba9876543210fedcba98";
+    let tree = format!("tree {other}\n");
+    let long = format!("{SHA}{}", " ".repeat(5000));
+    // The `.sha` of each of two reports, and what is known of them after a push and after a
+    // pull request.
+    let none = Evidence::Unknown;
+    let cases = [
+        (Some(SHA), Some(SHA), [Evidence::Observed; 2], false),
+        (Some(SHA), None, [Evidence::Inferred, none], true),
+        (Some(SHA), Some(other), [none; 2], false),
+        (Some("main"), Some(other), [none; 2], false),
+        (Some(SHA), Some("main"), [none; 2], false),
+        (None, Some(""), [none; 2], false),
+        (None, Some(tree.as_str()), [none; 2], false),
+        (None, Some(long.as_str()), [none; 2], false),
+        (
+            None,
+            Some("\u{feff}0\u{0}1\u{0}2\u{0}3\u{0}4\u{0}5\u{0}6\u{0}7\u{0}"),
+            [none; 2],
+            false,
+        ),
+    ];
+    for (one, two, evidence, of_merge) in cases {
+        let mut files = vec![("a/lcov.info", LCOV), ("b/lcov.info", LCOV)];
+        files.extend(one.map(|s| ("a/lcov.info.sha", s)));
+        files.extend(two.map(|s| ("b/lcov.info.sha", s)));
+        for (event, evidence) in ["push", "pull_request"].into_iter().zip(evidence) {
+            let builds = Recorded::default().run(7, event, &[(1, "coverage", &files)])?;
+            let import = of(get(&builds, None))?;
+            let what = format!("{one:?} {two:?} {event}");
+            assert_eq!(import.freshness(SHA).evidence, evidence, "{what}");
+            assert_eq!(import.of_merge(), of_merge && event != "push", "{what}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_whose_end_fits_another_has_no_coverage_of_it() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let lcov = "SF:/ci/app/app/crates/a/src/lib.rs\nDA:1,3\nend_of_record\n";
+    let builds = Recorded::default().run(7, "push", &[(1, "coverage", &[("lcov.info", lcov)])])?;
+    let files = ["crates/a/src/lib.rs".to_owned(), "src/lib.rs".to_owned()];
+    of(fetch(&builds, &project(Forge::GitHub), (SHA, &files), None))?;
+    let (import, source) = store::stored(SHA).ok_or("not kept")?;
+    let report = store::read(&import, &source)?;
+    assert!(report.file("crates/a/src/lib.rs", "/x").is_some());
+    assert!(report.file("src/lib.rs", "/x").is_none());
     Ok(())
 }
 
@@ -196,20 +261,38 @@ fn every_way_there_is_no_report_is_told_apart() -> Result<(), String> {
     let upload =
         |files: &[(&str, &str)]| Recorded::default().run(1, "push", &[(1, "coverage", files)]);
     let empty = upload(&[("index.html", "<html>"), ("lcov.info", "not a report")])?;
-    assert_eq!(get(&empty, None), Err(Refusal::NoReport("coverage".into())));
+    assert_eq!(
+        get(&empty, None),
+        Err(Refusal::NoReport("coverage".into(), Vec::new()))
+    );
 
     let mut one = upload(&[("lcov.info", LCOV)])?;
     let artifact = |one: &mut Recorded, change: fn(&mut Artifact)| {
         one.artifacts.values_mut().flatten().for_each(change);
     };
     artifact(&mut one, |a| a.expired = true);
-    assert_eq!(get(&one, None), Err(Refusal::Expired("coverage".into())));
+    assert_eq!(
+        get(&one, None),
+        Err(Refusal::Expired("coverage".into(), Vec::new()))
+    );
     artifact(&mut one, |a| {
         a.expired = false;
         a.size = Some(MAX_ARCHIVE as u64 + 1);
     });
-    assert_eq!(get(&one, None), Err(Refusal::TooBig("coverage".into())));
+    assert_eq!(
+        get(&one, None),
+        Err(Refusal::TooBig("coverage".into(), Vec::new()))
+    );
     assert!(one.downloaded.borrow().is_empty(), "nothing downloaded");
+    // The others are named, to choose from.
+    let mut two = one.run(2, "push", &[(9, "binaries", &[("app", "x")])])?;
+    let others = vec!["binaries".to_owned()];
+    assert_eq!(
+        get(&two, None),
+        Err(Refusal::TooBig("coverage".into(), others))
+    );
+    let mut one = std::mem::take(&mut two);
+    one.runs.truncate(1);
     artifact(&mut one, |a| a.size = None);
     one.archives.insert(1, b"not a zip".to_vec());
     assert!(matches!(get(&one, None), Err(Refusal::Failed(_))));
@@ -257,7 +340,7 @@ fn an_import_speaks_for_its_commit_unless_a_report_here_does() -> Result<(), Str
     assert!(read()?.found.is_none());
 
     let builds = Recorded::default().run(7, "push", &[(1, "coverage", &[("lcov.info", LCOV)])])?;
-    of(fetch(&builds, &project(Forge::GitHub), &sha, None))?;
+    of(take(&builds, Forge::GitHub, &sha, None))?;
     let covered = [
         (1, LineCov::Covered(3)),
         (2, LineCov::Uncovered),

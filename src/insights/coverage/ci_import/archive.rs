@@ -23,8 +23,11 @@ pub(super) struct Entry {
 pub(super) struct Unpacked {
     /// All of one format.
     pub reports: Vec<Entry>,
-    /// The commit the `.sha` files beside them record; one that isn't `sha` before one that is.
+    /// The commit the `.sha` files beside them record: another one than asked about, or, when
+    /// each report has one that says so, that one.
     pub recorded: Option<String>,
+    /// A `.sha` is there but names no commit, so nothing is known of its report.
+    pub unusable: bool,
 }
 
 /// The format a file named so is taken for, if it looks like a coverage report.
@@ -72,17 +75,22 @@ pub(super) fn reports(bytes: &[u8], sha: &str) -> Result<Unpacked, String> {
             break;
         }
     }
-    let recorded: Vec<String> = out
-        .reports
-        .iter()
-        .filter_map(|r| member(&mut zip, &format!("{}{SIDECAR}", r.name), MAX_SIDECAR).ok())
-        .filter_map(|text| read_sidecar(&String::from_utf8_lossy(&text)))
-        .collect();
-    out.recorded = recorded
-        .iter()
-        .find(|r| !sha.starts_with(r.as_str()))
-        .or(recorded.first())
-        .cloned();
+    let mut recorded = Vec::new();
+    for report in &out.reports {
+        let name = format!("{}{SIDECAR}", report.name);
+        if zip.index_for_name(&name).is_none() {
+            continue;
+        }
+        let text = member(&mut zip, &name, MAX_SIDECAR).unwrap_or_default();
+        match read_sidecar(&String::from_utf8_lossy(&text)) {
+            Some(id) => recorded.push(id),
+            None => out.unusable = true,
+        }
+    }
+    // One that vouches for its own report says nothing of the others.
+    let all = !out.unusable && recorded.len() == out.reports.len();
+    let other = recorded.iter().find(|r| !sha.starts_with(r.as_str()));
+    out.recorded = other.or(recorded.first().filter(|_| all)).cloned();
     Ok(out)
 }
 

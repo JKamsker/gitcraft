@@ -117,6 +117,27 @@ fn ci_is_offered_only_to_a_repository_with_builds() -> Result<(), String> {
 }
 
 #[test]
+fn an_import_ends_even_when_the_forge_was_chosen_again_meanwhile() -> Result<(), String> {
+    let mut h = harness("coverage-ci-forge", true)?;
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let tab = h.state_mut();
+    let ((), jobs) = messages::record_rejected_jobs(|| tab.import_diff_coverage(None, &ctx));
+    assert!(view(tab)?.importing());
+    tab.forge_generation += 1;
+    for job in jobs {
+        tab.handle(job(), &ctx);
+    }
+    assert!(!view(tab)?.importing());
+    h.run_steps(3);
+    assert!(
+        h.query_by_label(text("diff-coverage-import-again"))
+            .is_some()
+    );
+    Ok(())
+}
+
+#[test]
 fn offline_mode_refuses_and_says_why() -> Result<(), String> {
     let mut h = harness("coverage-ci-offline", true)?;
     h.run_steps(4);

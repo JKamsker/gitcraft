@@ -23,9 +23,18 @@ pub(super) fn said(refusal: Refusal) -> Import {
             artifacts = names;
             text("diff-coverage-import-no-artifact").to_owned()
         }
-        Refusal::Expired(name) => named("diff-coverage-import-expired", name),
-        Refusal::TooBig(name) => named("diff-coverage-import-too-big", name),
-        Refusal::NoReport(name) => named("diff-coverage-import-no-report", name),
+        Refusal::Expired(name, others) => {
+            artifacts = others;
+            named("diff-coverage-import-expired", name)
+        }
+        Refusal::TooBig(name, others) => {
+            artifacts = others;
+            named("diff-coverage-import-too-big", name)
+        }
+        Refusal::NoReport(name, others) => {
+            artifacts = others;
+            named("diff-coverage-import-no-report", name)
+        }
         Refusal::Failed(error) => {
             message("diff-coverage-import-failed", &[("error", error.into())])
         }
@@ -66,8 +75,11 @@ impl RepoTab {
         self.coverage_import(&rev, Some(Import::Fetching));
         let projects = self.ci_projects_for(&rev);
         let (repo, of) = (self.path.clone(), rev.clone());
-        self.forge_then_or(
+        // Not the forge's own sender, which drops an answer once the forge's choice changes:
+        // this one is of a commit, and is awaited.
+        self.then_or(
             ctx,
+            false,
             |e| Err(Refusal::Failed(e)),
             move || import(&repo, &projects, &of, artifact.as_deref()),
             move |tab, result, _| tab.coverage_import(&rev, result.err().map(said)),

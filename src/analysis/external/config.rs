@@ -52,21 +52,29 @@ pub(crate) struct File {
 /// The analyzers of a file whose exact text the user trusted. The only way to one is
 /// [`File::trusted`], and only one's analyzers can be run ([`super::run::run`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Trusted<'a>(&'a [Analyzer]);
+pub(crate) struct Trusted<'a>(&'a [Analyzer], &'a str);
 
 impl<'a> Trusted<'a> {
     pub(crate) fn analyzers(self) -> impl Iterator<Item = Runnable> + 'a {
-        self.0.iter().cloned().map(Runnable)
+        let digest = self.1.to_owned();
+        let runnable = move |a: &Analyzer| Runnable(a.clone(), digest.clone());
+        self.0.iter().map(runnable)
     }
 }
 
-/// An analyzer that may be run.
+/// An analyzer that may be run, as long as the file is the one with this digest.
 #[derive(Clone, Debug)]
-pub(crate) struct Runnable(Analyzer);
+pub(crate) struct Runnable(Analyzer, String);
 
 impl Runnable {
     pub(crate) fn analyzer(&self) -> &Analyzer {
         &self.0
+    }
+
+    /// Whether the repository's file is still the one trusted: a checkout may have brought
+    /// another, and other scripts with it.
+    pub(super) fn current(&self, repo: &Path) -> bool {
+        matches!(read(repo), Ok(Some(file)) if file.digest == self.1)
     }
 }
 
@@ -87,7 +95,7 @@ impl File {
     /// What may run, when `digest` (what the user trusted last) is this very text's.
     pub(crate) fn trusted(&self, digest: Option<&str>) -> Option<Trusted<'_>> {
         let analyzers = self.analyzers.as_ref().ok()?;
-        (digest == Some(self.digest.as_str())).then_some(Trusted(analyzers))
+        (digest == Some(self.digest.as_str())).then_some(Trusted(analyzers, &self.digest))
     }
 }
 

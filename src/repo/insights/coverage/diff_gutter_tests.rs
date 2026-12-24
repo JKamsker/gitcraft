@@ -18,6 +18,7 @@ fn found(recorded: Option<&str>, evidence: Evidence, stale: bool) -> Found {
         files: 1,
         recorded: recorded.map(str::to_owned),
         ci_run: None,
+        ci_merge: false,
         tree: None,
         freshness: Freshness {
             evidence,

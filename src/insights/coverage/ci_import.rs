@@ -6,17 +6,20 @@
 //! push, a schedule or by hand checked out the commit the forge lists it under, so the report
 //! is taken for that commit's (inferred). A pull request's run tests the merge with the base
 //! branch, whose lines need not be the commit's: its report says nothing without a `.sha`.
+//! Nor does any whose `.sha` can't be read.
 
 mod archive;
+mod located;
 pub(super) mod store;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Evidence, Format, Freshness, judge};
+use super::{Evidence, Format, Freshness, judge, parse};
 use crate::ci::deployments::{self, Artifact};
 use crate::ci::{self, CheckState, Project, Run};
 use crate::forge::Forge;
@@ -43,8 +46,12 @@ pub(super) struct Import {
     pub artifact: String,
     /// The commit the artifact's own `.sha` records, if it has one.
     pub recorded: Option<String>,
+    /// The artifact has a `.sha` that names no commit.
+    pub unusable: bool,
     /// The reports' names in the archive.
     pub reports: Vec<String>,
+    /// For each report, the file of the commit each name in it is ([`located`]).
+    pub files: Vec<BTreeMap<String, String>>,
 }
 
 impl Import {
@@ -57,9 +64,15 @@ impl Import {
 
     /// The commit it was measured at, when that is known.
     pub fn revision(&self) -> Option<&str> {
+        let direct = self.direct && !self.unusable;
         self.recorded
             .as_deref()
-            .or(self.direct.then_some(self.sha.as_str()))
+            .or(direct.then_some(self.sha.as_str()))
+    }
+
+    /// Nothing says it is of the commit, since a pull request's run tests the merge.
+    pub fn of_merge(&self) -> bool {
+        self.recorded.is_none() && !self.unusable && !self.direct
     }
 
     /// What it is called where a report's path is shown.
@@ -76,6 +89,16 @@ impl Import {
         if let Some(recorded) = &self.recorded {
             let ask = super::Ask::Commit(sha.to_owned());
             return judge(Some(recorded), &ask, sha, None, 0, None);
+        }
+        if self.unusable {
+            return Freshness {
+                evidence: Evidence::Unknown,
+                said: format!(
+                    "a .sha in the artifact of CI run {} doesn't name the commit tested",
+                    self.run
+                ),
+                stale: None,
+            };
         }
         if self.direct {
             return Freshness {
@@ -109,12 +132,13 @@ pub enum Refusal {
     Running,
     /// No artifact is the configured one, or looks like coverage: the names there are.
     NoArtifact(Vec<String>),
-    /// The forge deleted the artifact (its retention ended).
-    Expired(String),
+    /// The forge deleted the artifact (its retention ended). With the other artifacts there
+    /// are, as below.
+    Expired(String, Vec<String>),
     /// The artifact is bigger than [`MAX_ARCHIVE`].
-    TooBig(String),
+    TooBig(String, Vec<String>),
     /// The artifact holds no report that can be read.
-    NoReport(String),
+    NoReport(String, Vec<String>),
     /// The forge's tool, or keeping the report, failed.
     Failed(String),
 }
@@ -131,13 +155,24 @@ struct Live<'a>(&'a Path);
 
 impl Builds for Live<'_> {
     fn runs(&self, project: &Project, sha: &str) -> Result<Vec<Run>, String> {
+        online()?;
         ci::runs(self.0, project, sha)
     }
     fn artifacts(&self, project: &Project, run: u64) -> Result<Vec<Artifact>, String> {
+        online()?;
         deployments::artifacts(self.0, project, run)
     }
     fn archive(&self, project: &Project, artifact: &Artifact) -> Result<Vec<u8>, String> {
+        online()?;
         deployments::artifact_archive(self.0, project, artifact, MAX_ARCHIVE)
+    }
+}
+
+/// Offline mode may have been turned on since the import began.
+fn online() -> Result<(), String> {
+    match crate::network::refused() {
+        Some(pause) => Err(pause.why().to_owned()),
+        None => Ok(()),
     }
 }
 
@@ -155,7 +190,13 @@ pub fn import(
         configure(repo, name).map_err(Refusal::Failed)?;
     }
     let wanted = configured(repo).map_err(Refusal::Failed)?;
-    fetch(&Live(repo), projects, &sha, wanted.as_deref()).map(|_| ())
+    let files = git::run(
+        Some(repo),
+        &["ls-tree", "-r", "-z", "--name-only", "--full-tree", &sha],
+    )
+    .map_err(Refusal::Failed)?;
+    let files: Vec<String> = files.split_terminator('\0').map(str::to_owned).collect();
+    fetch(&Live(repo), projects, (&sha, &files), wanted.as_deref()).map(|_| ())
 }
 
 /// The artifact configured for the repository, if one is.
@@ -193,14 +234,15 @@ fn is_direct(project: &Project, run: &Run) -> bool {
         )
 }
 
-/// Finds the coverage report CI made for commit `sha` in the runs of `projects`, and keeps it.
-/// A report that is shown to be of the commit is taken before one that isn't.
+/// Finds the coverage report CI made for commit `sha` (whose files are `files`) in the runs of
+/// `projects`, and keeps it. A report that is shown to be of the commit is taken before one that isn't.
 fn fetch(
     builds: &dyn Builds,
     projects: &[Project],
-    sha: &str,
+    (sha, files): (&str, &[String]),
     wanted: Option<&str>,
 ) -> Result<Import, Refusal> {
+    let files = located::Tracked::new(files);
     let mut failed = None;
     let mut runs: Vec<(&Project, Run)> = Vec::new();
     for project in projects {
@@ -236,7 +278,13 @@ fn fetch(
             if downloads == MAX_DOWNLOADS {
                 break 'runs;
             }
-            match read(builds, project, run, &artifact, sha, &mut downloads) {
+            match read(
+                builds,
+                (project, run),
+                &artifact,
+                (sha, &files),
+                &mut downloads,
+            ) {
                 Ok((import, reports)) if import.freshness(sha).evidence != Evidence::Unknown => {
                     return keep(import, &reports);
                 }
@@ -249,6 +297,9 @@ fn fetch(
         return keep(import, &reports);
     }
     Err(match failed {
+        Some(Refusal::Expired(name, _)) => Refusal::Expired(name, names),
+        Some(Refusal::TooBig(name, _)) => Refusal::TooBig(name, names),
+        Some(Refusal::NoReport(name, _)) => Refusal::NoReport(name, names),
         Some(refusal) => refusal,
         None if running => Refusal::Running,
         None => Refusal::NoArtifact(names),
@@ -263,25 +314,24 @@ fn keep(import: Import, reports: &[archive::Entry]) -> Result<Import, Refusal> {
 /// Downloads `artifact` and reads the reports in it.
 fn read(
     builds: &dyn Builds,
-    project: &Project,
-    run: &Run,
+    (project, run): (&Project, &Run),
     artifact: &Artifact,
-    sha: &str,
+    (sha, files): (&str, &located::Tracked<'_>),
     downloads: &mut usize,
 ) -> Result<(Import, Vec<archive::Entry>), Refusal> {
     let name = artifact.name.clone();
     if artifact.expired {
-        return Err(Refusal::Expired(name));
+        return Err(Refusal::Expired(name, Vec::new()));
     }
     if artifact.size.is_some_and(|s| s > MAX_ARCHIVE as u64) {
-        return Err(Refusal::TooBig(name));
+        return Err(Refusal::TooBig(name, Vec::new()));
     }
     *downloads += 1;
     let bytes = builds.archive(project, artifact).map_err(Refusal::Failed)?;
     let unpacked =
         archive::reports(&bytes, sha).map_err(|e| Refusal::Failed(format!("{name}: {e}")))?;
     if unpacked.reports.is_empty() {
-        return Err(Refusal::NoReport(name));
+        return Err(Refusal::NoReport(name, Vec::new()));
     }
     let import = Import {
         sha: sha.to_ascii_lowercase(),
@@ -290,6 +340,17 @@ fn read(
         direct: is_direct(project, run),
         artifact: name,
         recorded: unpacked.recorded,
+        unusable: unpacked.unusable,
+        files: unpacked
+            .reports
+            .iter()
+            .map(|r| {
+                parse(&r.name, &r.text).map_or_else(
+                    |_| BTreeMap::new(),
+                    |report| located::located(&report, files),
+                )
+            })
+            .collect(),
         reports: unpacked.reports.iter().map(|r| r.name.clone()).collect(),
     };
     Ok((import, unpacked.reports))

@@ -19,6 +19,8 @@ struct Shown {
     held: Vec<Job>,
     hold: bool,
     opened: Vec<(String, Option<String>, usize)>,
+    /// How often the view asked for something of the annotations.
+    asked: usize,
 }
 
 impl Shown {
@@ -78,6 +80,7 @@ fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Sh
         held: Vec::new(),
         hold: false,
         opened: Vec::new(),
+        asked: 0,
     };
     let h = Harness::builder()
         .with_size([1000.0, 700.0])
@@ -97,6 +100,7 @@ fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Sh
                 for act in acts {
                     match act {
                         Action::Diff(DiffAct::Annotations(_)) => {
+                            state.asked += 1;
                             state.settle(&ctx, |tab| tab.apply(act, &ctx));
                         }
                         Action::FileView(FileViewAct::BlameAt { path, rev, line }) => {
@@ -142,7 +146,9 @@ fn click(h: &mut Harness<'_, Shown>, label: &str) {
 fn trust(h: &mut Harness<'_, Shown>) {
     h.run_steps(4);
     assert!(shows(h, &counted("diff-annotations-untrusted", 2)));
-    click(h, t("diff-annotations-review"));
+    if !shows(h, FAKE) {
+        click(h, t("diff-annotations-review"));
+    }
     assert!(shows(h, FAKE), "the command is there to read");
     click(h, t("diff-annotations-trust"));
 }
@@ -158,6 +164,13 @@ fn a_trusted_analyzers_annotations_are_marked_and_listed() -> Result<(), String>
     );
     trust(&mut h);
     assert!(!ran.exists(), "trusting runs nothing");
+    // It can be taken back at once.
+    click(&mut h, t("diff-annotations-distrust"));
+    trust(&mut h);
+    // Shown, the view asks for nothing more.
+    let asked = h.state().asked;
+    h.run_steps(5);
+    assert_eq!(h.state().asked, asked);
     click(&mut h, t("diff-annotations-run"));
     assert!(ran.exists());
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
@@ -209,6 +222,78 @@ fn a_trusted_analyzers_annotations_are_marked_and_listed() -> Result<(), String>
     assert!(!Settings::get(&ctx).diff_annotations);
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
     assert!(!shows(&h, t("diff-annotations-run-again")));
+    Ok(())
+}
+
+#[test]
+fn another_file_checked_out_since_is_not_run() -> Result<(), String> {
+    let (repo, mut h) = harness("annotations-swapped")?;
+    trust(&mut h);
+    // Nothing told the diff of it.
+    let ran = repo.path().join(".git/fake-ran");
+    let file = repo.path().join(config::FILE);
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    std::fs::write(&file, text.replace("exit 2", "exit 3")).map_err(|e| e.to_string())?;
+    click(&mut h, t("diff-annotations-run"));
+    assert!(!ran.exists());
+    assert!(shows(&h, &counted("diff-annotations-untrusted", 2)));
+
+    // Neither what waited when it changed, nor what the file that is there now lists.
+    std::fs::write(&file, &text).map_err(|e| e.to_string())?;
+    h.state_mut().tab.refs.head = "a".repeat(40);
+    h.run_steps(4);
+    assert!(
+        shows(&h, t("diff-annotations-run-again")),
+        "read for the new HEAD"
+    );
+    std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+    click(&mut h, t("diff-annotations-run-again"));
+    assert!(!ran.exists());
+    assert!(!shows(&h, t("diff-annotations-run-again")));
+    Ok(())
+}
+
+#[test]
+fn two_run_at_once_whatever_they_compare() -> Result<(), String> {
+    let (repo, mut h) = harness("annotations-two-runs")?;
+    trust(&mut h);
+    let ctx = h.ctx.clone();
+    let state = h.state_mut();
+    state.hold = true;
+    let one = crate::git::resolve(repo.path(), "HEAD~1")?;
+    state.settle(&ctx, |tab| {
+        tab.run_analyzers(&ctx);
+        let of = Compared::Commits(Revisions {
+            base: None,
+            head: one,
+        });
+        if let Some(view) = tab.diff.as_mut() {
+            let ticket = view.annotations.begin(0, "");
+            view.annotations.accept(ticket, of);
+        }
+        tab.run_analyzers(&ctx);
+    });
+    let running = |state: &Shown| {
+        let runs = &state.tab.quality_gate.external.runs;
+        runs.iter().map(Run::running).collect::<Vec<_>>()
+    };
+    let step = |state: &mut Shown| {
+        let answer = state.held.remove(0)();
+        state.settle(&ctx, |tab| tab.handle(answer, &ctx));
+    };
+    // Both read what to ask, then the first's two run.
+    step(state);
+    step(state);
+    assert_eq!(running(state), [2, 0]);
+    // As one ends, one of the other starts.
+    step(state);
+    assert_eq!(running(state), [1, 1]);
+    step(state);
+    assert_eq!(running(state), [0, 2]);
+    step(state);
+    step(state);
+    assert_eq!(running(state), [0, 0]);
+    assert!(state.held.is_empty());
     Ok(())
 }
 

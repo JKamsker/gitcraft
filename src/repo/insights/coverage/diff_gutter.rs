@@ -40,7 +40,7 @@ pub(super) fn trust_of(cov: &LinesCoverage) -> Option<Trust> {
         None => match &found.recorded {
             // A report of a staged snapshot only, shown for anything but the index's lines.
             None if found.tree.is_some() => Trust::StagedOnly(tree()),
-            None if found.ci_run.is_some() => Trust::MergeRun,
+            None if found.ci_merge => Trust::MergeRun,
             None => Trust::NoRevision,
             Some(r) if !cov.sha.starts_with(r.as_str()) => Trust::Other(r.clone()),
             Some(_) if found.freshness.stale.is_some() => Trust::EditedAfter,

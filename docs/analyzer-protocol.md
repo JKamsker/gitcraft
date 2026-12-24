@@ -35,7 +35,8 @@ only after the user has read the file and trusted it:
 
 - The trust is for one repository folder and for the SHA-256 of the file's exact text. It is kept
   with gitcraft's own state, where the repository can't set it. Any change to the file, also by
-  checking out another branch, needs a new trust.
+  checking out another branch, needs a new trust. The file is read again right before each
+  analyzer starts, and nothing runs when it isn't the one trusted.
 - **The trust doesn't cover what the commands start.** `python3 tools/style.py` runs whatever
   `tools/style.py` holds at that moment, and gitcraft doesn't notice when that script changes.
 - Analyzers aren't sandboxed. They run with the user's rights: they can read and write files and
@@ -46,13 +47,14 @@ only after the user has read the file and trusted it:
 - The command runs at the top of the repository's working tree, on the machine the repository is
   on (this one, WSL or an SSH host). git's own variables (`GIT_DIR`, `GIT_INDEX_FILE` and the
   like) aren't set, so `git` commands work as in a terminal.
-- At most two analyzers run at once. Each is a process of its own, and one that fails doesn't
+- At most two analyzers of a repository's tab run at once, whatever they compare. Each is a process of its own, and one that fails doesn't
   affect the others.
 - When the timeout passes or the user cancels, gitcraft ends the process and those it started.
 - Exit with `0` after writing an answer. With any other exit code the answer isn't read, and the
   end of the standard error output is shown as the reason. Standard error is otherwise ignored,
   so progress can go there.
-- At most 8 MiB of output are read. An analyzer that writes more is ended.
+- At most 8 MiB of output are read, standard error included. An analyzer that writes more is
+  ended (on an SSH host its answer may be refused only once it is done).
 
 ## Request
 

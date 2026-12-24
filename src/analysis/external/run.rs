@@ -22,13 +22,21 @@ const UNSET: &str = "unset GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_INDEX_FILE \
 
 /// Runs `analyzer` at the top of the repository `repo`, on its machine, with `request` on its
 /// input, until it ends, its timeout passes or `cancel` is cancelled: then it is stopped, with
-/// what it started. Waits, so not on the window's thread.
+/// what it started. Nothing runs unless the file it is of is still the one trusted. Waits, so
+/// not on the window's thread.
 pub(crate) fn run(
     repo: &Path,
     analyzer: &Runnable,
     request: &Prepared,
     cancel: &Cancellation,
 ) -> Result<Report, Failure> {
+    if !tasks::with_cancellation(cancel.clone(), || analyzer.current(repo)) {
+        return Err(if cancel.is_cancelled() {
+            Failure::Cancelled
+        } else {
+            Failure::Changed
+        });
+    }
     let analyzer = analyzer.analyzer();
     let timeout = Duration::from_secs(analyzer.timeout);
     let script = format!("{UNSET}\n{}", analyzer.command);

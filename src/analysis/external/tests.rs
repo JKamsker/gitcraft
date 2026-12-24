@@ -21,11 +21,15 @@ answer() {
 }
 "#;
 
-/// The analyzer `command`, trusted.
-fn analyzer(command: &str, timeout: u64) -> Result<Runnable, String> {
+/// The analyzer `command`, listed in `repo` and trusted.
+fn analyzer(repo: &Repo, command: &str, timeout: u64) -> Result<Runnable, String> {
     let text = serde_json::json!({
         "analyzers": [{ "name": "fake", "command": command, "timeout": timeout }]
     });
+    let path = repo.path().join(FILE);
+    let folder = path.parent().ok_or("no folder")?;
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text.to_string()).map_err(|e| e.to_string())?;
     let file = File::new(text.to_string());
     let trusted = file.trusted(Some(&file.digest)).ok_or("not trusted")?;
     trusted
@@ -54,7 +58,7 @@ fn two_commits(name: &str) -> Result<(Repo, Prepared), String> {
 }
 
 fn answer(repo: &Repo, request: &Prepared, script: &str) -> Result<Report, Failure> {
-    let fake = analyzer(&format!("{ASKED}{script}"), 60).map_err(Failure::NotRun)?;
+    let fake = analyzer(repo, &format!("{ASKED}{script}"), 60).map_err(Failure::NotRun)?;
     run(repo.path(), &fake, request, &Cancellation::default())
 }
 
@@ -173,9 +177,15 @@ fn what_an_analyzer_says_it_cannot_do_is_no_report() -> Result<(), String> {
     );
     assert_eq!(failed, Err(Failure::Exited(Some(3), "went wrong".into())));
     // One that never reads its input is as good as any other.
-    let deaf = analyzer("exit 4", 60)?;
+    let deaf = analyzer(&repo, "exit 4", 60)?;
     let deaf = run(repo.path(), &deaf, &request, &Cancellation::default());
     assert_eq!(deaf, Err(Failure::Exited(Some(4), String::new())));
+    // Nothing runs once the file lists something else.
+    let trusted = analyzer(&repo, "touch ran", 60)?;
+    analyzer(&repo, "touch ran; true", 60)?;
+    let ran = run(repo.path(), &trusted, &request, &Cancellation::default());
+    assert_eq!(ran, Err(Failure::Changed));
+    assert!(!repo.path().join("ran").exists());
     Ok(())
 }
 
@@ -187,7 +197,7 @@ fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), Stri
     let began = Instant::now();
     let ran = run(
         repo.path(),
-        &analyzer(slow, 1)?,
+        &analyzer(&repo, slow, 1)?,
         &request,
         &Cancellation::default(),
     );
@@ -195,7 +205,7 @@ fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), Stri
     assert!(began.elapsed() < Duration::from_secs(15));
 
     let cancel = Cancellation::default();
-    let slow = analyzer(slow, 60)?;
+    let slow = analyzer(&repo, slow, 60)?;
     let ran = std::thread::scope(|s| {
         let running = s.spawn(|| run(repo.path(), &slow, &request, &cancel));
         std::thread::sleep(Duration::from_millis(300));

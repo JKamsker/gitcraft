@@ -213,6 +213,12 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
         if button.clicked() {
             acts.push(act(AnnotationsAct::Run));
         }
+        let distrust = ui
+            .small_button(t("diff-annotations-distrust"))
+            .on_hover_text(t("diff-annotations-distrust-tip"));
+        if distrust.clicked() {
+            acts.push(act(AnnotationsAct::Distrust));
+        }
     });
     // No report is said outright: it must not read as nothing found.
     for (name, progress) in &shown.analyzers {
@@ -222,13 +228,13 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
         }
     }
     if shown.ran() {
-        summaries(ui, tokens, shown, acts);
+        summaries(ui, tokens, shown);
         listed(ui, tokens, shown, acts);
     }
 }
 
 /// What each analyzer says of the whole comparison.
-fn summaries(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) {
+fn summaries(ui: &mut Ui, tokens: &Tokens, shown: &Shown) {
     egui::CollapsingHeader::new(RichText::new(t("diff-annotations-summaries")).small())
         .id_salt("diff-annotations-summaries")
         .show(ui, |ui| {
@@ -251,12 +257,6 @@ fn summaries(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>
                         }
                     }
                 });
-            let distrust = ui
-                .small_button(t("diff-annotations-distrust"))
-                .on_hover_text(t("diff-annotations-distrust-tip"));
-            if distrust.clicked() {
-                acts.push(act(AnnotationsAct::Distrust));
-            }
         });
 }
 
@@ -267,7 +267,7 @@ pub(super) fn row_text(analyzer: &str, a: &Annotation, why: Why) -> String {
         &[
             ("analyzer", analyzer.to_owned().into()),
             ("severity", severity(a.severity).into()),
-            ("place", format!("{}:{}", a.path, a.line).into()),
+            ("place", a.place().into()),
             ("message", a.message.replace('\n', " ").into()),
             (
                 "why",

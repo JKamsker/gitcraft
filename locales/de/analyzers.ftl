@@ -8,6 +8,7 @@ analyzer-malformed = Seine Antwort folgt nicht dem Analysator-Protokoll und wurd
 analyzer-exited = Er ist mit Exit-Code { $code } fehlgeschlagen.
 analyzer-killed = Er wurde durch ein Signal beendet.
 analyzer-timed-out = Er wurde nach seinem Zeitlimit von { $seconds } s gestoppt.
+analyzer-changed = Er wurde nicht ausgeführt: .gitcraft/analyzers.json ist nicht mehr die, der du vertraut hast.
 analyzer-cancelled = Er wurde abgebrochen.
 analyzer-not-run = Er konnte nicht bis zum Ende ausgeführt werden: { $detail }
 analyzer-file-invalid = Das ist keine gültige Liste von Analysatoren: { $error }
