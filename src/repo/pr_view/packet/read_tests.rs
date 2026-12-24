@@ -1,6 +1,6 @@
 //! What is read of files whose names git takes or writes in its own way.
 
-use super::read::{Omitted, prepare};
+use super::read::prepare;
 use super::*;
 use crate::git::stack::test_repo::TestRepo;
 
@@ -81,6 +81,9 @@ fn no_name_loses_its_changes_unsaid() -> Result<(), String> {
         .patches
         .iter()
         .find(|p| p.file.path.starts_with("caf"));
-    assert_eq!(patch.and_then(|p| p.omitted), Some(Omitted::Unread));
+    assert_eq!(
+        patch.and_then(|p| p.omitted),
+        Some(super::read::Omitted::Unread)
+    );
     Ok(())
 }
