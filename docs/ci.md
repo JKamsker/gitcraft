@@ -18,11 +18,17 @@ pull requests (the merge commit), merge-queue candidates (`merge_group`), pushes
 | Live services | `forges`: real Forgejo and Gitea, run for changes to `src/forge/`, `ci/forge-server.sh`, `Cargo.lock` or `ci.yml` (`ci/changed_paths.py`), nightly, and by hand |
 | Required check | `CI result`: fails unless every job succeeded. Only `forges` may be skipped. |
 
-`CI result` and `test (windows-latest)` always run (`if: always()`). A required
-check that is *skipped* counts as passing, so these jobs fail on a failed, skipped
-or cancelled dependency instead of being skipped. A cancelled job is reported as
-cancelled, not as a test failure, and never as green. `ci/require_results.py`
-implements this and `ci/test_ci_gates.py` tests it.
+`CI result` and `test (windows-latest)` also run after a failed, skipped or cancelled
+dependency, and fail on it: a required check that is *skipped* counts as passing. A
+cancelled job is reported as cancelled, not as a test failure, and never as green.
+`ci/require_results.py` implements this and `ci/test_ci_gates.py` tests it.
+
+There is one exception. When a pull request's run is cancelled, these two jobs are
+skipped, because a job that waits for a runner keeps the run of the newer push waiting
+too. They then appear under another name, such as `CI result (cancelled)`. The required
+`CI result` stays missing for that commit, which blocks merging as a failure would. A
+job that hits its time limit also counts as cancelled: on a pull request, `CI result
+(cancelled)` then runs and fails. Push again or re-run the jobs to get `CI result`.
 
 A newer push to a pull request cancels the older commit's run. Merge-queue
 candidates, pushes, nightlies and manual runs each get their own concurrency group
