@@ -7,7 +7,7 @@ use std::sync::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{RepoTab, messages::JobSender};
+use super::{RepoTab, messages::JobSender, navigate::CentralPage};
 use crate::{forge::Hosting, git::Remote};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,8 +247,7 @@ impl RepoTab {
         self.pending_prs = None;
         self.pr_error = None;
         self.prs_loaded = None;
-        self.close_pr();
-        self.ci_view = None;
+        self.take_central_area(CentralPage::OtherForge);
         self.ci = Default::default();
         if moved {
             self.pr_drafts.clear();
@@ -260,7 +259,6 @@ impl RepoTab {
         self.pr_graph_head = None;
         self.versions.seen_heads.clear();
         self.versions.since = None;
-        self.versions.view = None;
         self.clear_forge_release();
         self.hotfix.finish = None;
         self.clear_forge_dco();

@@ -388,10 +388,7 @@ impl RepoTab {
         let Some(view) = &mut self.reflog else { return };
         let Some(pick) = view.pick(i) else { return };
         view.selected = Some(i);
-        self.close_pr();
-        self.ci_view = None;
-        self.compare = None;
-        self.file_view = None;
+        self.take_central_area(CentralPage::ReflogEntry);
         self.stash_view = None;
         match self.index.get(&pick.hash).copied() {
             Some(row) => {
