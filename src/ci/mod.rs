@@ -419,6 +419,7 @@ mod tests {
             state,
             detail: String::new(),
             url: String::new(),
+            at: None,
         };
         let checks = [
             check(CheckState::Passed),

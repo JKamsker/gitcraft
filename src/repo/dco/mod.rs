@@ -17,7 +17,8 @@ use egui::Context;
 use super::{Action, Dialog, OpKind, Refresh, RepoTab, Undo, UndoEntry};
 use crate::pull_request::CheckState;
 
-pub(crate) use signoff::{Plan, Signed, is_dco_check, signed_off_by};
+use signoff::is_dco_check;
+pub(crate) use signoff::{Plan, Signed, signed_off_by};
 pub(crate) use view::{pr_section, pr_shows, unsigned};
 
 /// What the tab knows of the repository's sign-off rules.

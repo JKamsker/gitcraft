@@ -123,16 +123,7 @@ fn chips(ui: &mut Ui, d: &PrDetails) {
         "Review required" => t.warning,
         _ => t.text_dim,
     };
-    widgets::chip(
-        ui,
-        match label {
-            "Approved" => crate::i18n::text("repo-workflows-pr_view-chips-87b42e40"),
-            "Changes requested" => crate::i18n::text("repo-workflows-pr_view-chips-10a92a8a"),
-            "Review required" => crate::i18n::text("repo-workflows-pr_view-chips-f0742e3a"),
-            other => other,
-        },
-        color,
-    );
+    widgets::chip(ui, reviews_text(label), color);
     // Whether it can be merged only means something while it can still be.
     if d.state == "OPEN" {
         match d.mergeable.as_str() {
@@ -162,6 +153,16 @@ fn chips(ui: &mut Ui, d: &PrDetails) {
     }
     for label in &d.labels {
         widgets::chip(ui, label, t.accent_fg);
+    }
+}
+
+/// What [`pr::reviews_label`] says, as shown.
+pub(in crate::repo::pr_view) fn reviews_text(label: &'static str) -> &'static str {
+    match label {
+        "Approved" => crate::i18n::text("repo-workflows-pr_view-chips-87b42e40"),
+        "Changes requested" => crate::i18n::text("repo-workflows-pr_view-chips-10a92a8a"),
+        "Review required" => crate::i18n::text("repo-workflows-pr_view-chips-f0742e3a"),
+        other => other,
     }
 }
 

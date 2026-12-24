@@ -7,6 +7,7 @@ fn check(name: &str, state: CheckState) -> Check {
         state,
         detail: String::new(),
         url: format!("https://ci/{name}"),
+        at: None,
     }
 }
 
