@@ -9,7 +9,7 @@ use egui_kittest::{Harness, kittest::Queryable};
 
 use super::super::Answer;
 use super::super::binding::Binding;
-use super::super::tab_tests::connected;
+use super::super::tab_tests::{connected, reads_as};
 use super::*;
 use crate::analysis::Query;
 use crate::analysis::Target;
@@ -59,7 +59,7 @@ fn answer(connection: &Context, head: &str) -> Answer {
             project: "my:project".into(),
             target: Target::Branch("main".into()),
         },
-        connection: connection.choices.sonar.identity(),
+        connection: reads_as(connection),
         head: head.into(),
         result: Ok(Observation {
             target: Target::Branch("main".into()),
@@ -74,7 +74,7 @@ fn answer(connection: &Context, head: &str) -> Answer {
             failing: Vec::new(),
             dashboard: String::new(),
         }),
-        report: Some(Ok(report)),
+        report: Some(Ok(report.into())),
         at: Instant::now(),
     }
 }
