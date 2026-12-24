@@ -96,6 +96,7 @@ pub(super) fn show(
     ui.horizontal(|ui| {
         let field = ui.add(
             egui::TextEdit::singleline(&mut window.new_pin)
+                .id_salt("task-context-new-pin")
                 .hint_text(crate::i18n::text("task-context-pin-hint"))
                 .desired_width(280.0),
         );

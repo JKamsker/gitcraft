@@ -90,7 +90,16 @@ impl Scratch {
     pub fn checkout(&self, rev: &str) -> Result<(), String> {
         run(
             Some(&self.path),
-            &["checkout", "--detach", "--force", "-q", rev],
+            // Submodules have no repository there to be checked out from.
+            &[
+                "-c",
+                "submodule.recurse=false",
+                "checkout",
+                "--detach",
+                "--force",
+                "-q",
+                rev,
+            ],
         )
         .map(|_| ())
         .map_err(|e| {

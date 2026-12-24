@@ -94,7 +94,9 @@ fn a_forget_stopped_at_any_step_is_never_listed_and_the_next_listing_finishes_it
         labels()
     };
     let first = at(&steps, "forget-tombstoned")?;
-    assert_eq!(steps.len() - first, 5, "{steps:?}");
+    let unpinned = at(&steps, "git:update-ref -d refs/gitcraft/parked/s1")?;
+    assert!(first < unpinned, "{steps:?}");
+    assert_eq!(steps.last().map(String::as_str), Some("forget-removed"));
     for stop in first + 1..=steps.len() {
         let repo = refused_after_keeping(&format!("park-forget-step-{stop}"))?;
         let before = state(&repo)?;
@@ -109,7 +111,7 @@ fn a_forget_stopped_at_any_step_is_never_listed_and_the_next_listing_finishes_it
             "{step}"
         );
         assert!(discovery::identities(repo.path())?.is_empty(), "{step}");
-        assert_eq!(pinned(&repo, "s1"), stop <= first + 2, "{step}");
+        assert_eq!(pinned(&repo, "s1"), stop <= unpinned, "{step}");
         assert_eq!(list_all(repo.path())?, (Vec::new(), Vec::new()), "{step}");
         assert!(
             entries(&repo)?.is_empty(),

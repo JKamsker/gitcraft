@@ -4,8 +4,10 @@ Scope: the merged implementation of `src/resolver/park.rs` and `src/resolver/par
 (PR #200), plus the agent-run record in
 `src/repo/resolver/parking/record/persistence.rs`. This audit was done by reading the
 code. It describes what each transition writes, flushes and renames, where a crash can
-stop it, and what restart finds then. No process was killed and no power was cut for this
-audit; see [What is not proven](#what-is-not-proven).
+stop it, and what restart finds then. No process was killed and no power was cut for the
+first version of this audit. Since then, real processes are killed
+([Kill and restart](#kill-and-restart-slice-3)) and power cuts are simulated
+([Simulated power cuts](#simulated-power-cuts)); see [What is not proven](#what-is-not-proven).
 
 Labels: **[code]** read from the code at the cited function. **[observed]** measured on a
 real system (named). **[believed]** documented or widely reported platform behaviour that
@@ -25,6 +27,9 @@ slice.
 | `sync_tree(dir)` | `journal.rs` | Flushes every regular file under `dir` unless `durability::proven` shows it is already flushed and unchanged. Then `sync_dir` on every directory, children before parents. Errors on a non-regular entry. |
 | `durability::copy` | `durability.rs` | `fs::copy` to a new owned output, `sync_all` (on Windows through a writable handle, after clearing and then restoring the output's READONLY bit), then `remember`: a content, identity and mtime stamp written with `atomic_write` under `durable-v1/`, plus `sync_ancestors`. |
 | `publication::publish` | `publication.rs` | Makes a fresh `.gitcraft-restore-<n>/` directory next to the live file, copies the bytes there with `durability::copy`, then `sync_dir(staging)` and `sync_dir(parent)`. Re-checks the target, renames the copy over it, then `sync_dir(parent)`, `sync_dir(staging)`, `remove_dir(staging)`, `sync_dir(parent)`. |
+| `pins::pin(ref, snapshot)` | `pins.rs` | Makes a snapshot and its ref durable; see [Git durability](#git-durability). `git rev-list --objects --no-walk` of the snapshot, its parents and what else the kept index, `AUTO_MERGE` and `MERGE_AUTOSTASH` name (the ids on its input: a command line on Windows can't hold those of a large merge), piped to `git pack-objects --incremental --non-empty objects/pack/pack` (Git flushes the pack and its index; `pack.window=0`, `pack.compression=1`: the user waits for it), then `sync_dir` on `objects/pack`, `objects` and the Git directory: boundary `snapshot-packed`. Then `git update-ref` (create only) and `pins::flush(ref)`: boundary `snapshot-pinned`. Both Git commands run with `-c core.fsync=committed,reference -c core.fsyncMethod=fsync`. |
+| `pins::flush(name)` | `pins.rs` | `sync_file` on the file Git keeps a ref or `config` in, then `sync_dir` on its folder and each one above up to the Git directory: boundary `entries-synced:<name>`. A ref with no file of its own is in `packed-refs`: that file is flushed instead. With a reftable, `flush_tables`: every file in `reftable/` (a linked worktree's own too), then the folder; boundary `tables-synced:<name>`. |
+| `pins::unpin(ref)` | `pins.rs` | `git update-ref -d` with the same settings, then `flush`. |
 
 All renames use `std::fs::rename`. **[observed in the local 1.99.1 toolchain's
 std source (`sys/fs/windows.rs`); toolchain-specific]** There it calls
@@ -41,13 +46,15 @@ not flushed. It becomes durable through the `sync_dir` calls that follow it.
 | P2 | `reserve` | `gitcraft/parked/`, `parked/<id>/` | not yet | no |
 | P3 | `record(Archiving)` | `journal-v1/00000000.json` | `journal-v1` and all ancestors, then the receipt file and its directory | `.pending` → `.json` |
 | P4 | `archive::keep`: index | `<id>/index` + `durable-v1/<h>.json` | file, then evidence (atomic), then evidence ancestors | evidence only |
-| P5 | `keep`: `trees`, `commit-tree`, `update-ref refs/gitcraft/parked/<id>` | loose objects, ref, a temporary index | Git's choice: by default **not** loose objects, **not** refs | Git's choice |
+| P5 | `keep`: `trees`, `commit-tree` | loose objects, a temporary index | no: P6b packs the objects | Git's choice |
 | P6 | `keep`: raw files, state files | `raw/<path>`, `MERGE_HEAD`… (+ evidence each) | each file and its evidence; `raw/` subdirectories not yet | evidence only |
+| P6b | `keep`: `pins::pin(refs/gitcraft/parked/<id>)` (since G7's fix; before: a plain `update-ref` within P5), then `pins::intact`: what bringing it back will need is there, or it is refused while nothing has changed | a pack, ref | the pack, then the ref, then their folders | Git's choice |
 | P7 | `keep`: manifest | `parked.json`, with `atomic_write` (since slice 3; before: `std::fs::write` in place) | the temp file, then its directory | `parked.pending` → `parked.json` |
 | P8 | `unchanged`, `in_the_way` (reads only). On error: `forget_locked` (see [Forget](#forget-parkforget_locked)) | — | — | — |
 | P9 | `sync_tree(dir)`, `sync_ancestors(dir)` | — | every unproven file (`parked.json` again), every archive directory, all ancestors | — |
 | P10 | `record(Archived)`, `unchanged`, `record(Clearing)` | receipts 1, 2 | as P3 | as P3 |
 | P11 | `git reset --hard -q HEAD` | live worktree, index, removes `MERGE_HEAD`… | Git does not flush worktree files. Index only with `core.fsync=index` | Git's choice |
+| P11b | `restore::sync_cleared`, boundary `cleared-worktree-synced` (since G7's fix; best effort: a failure is noted) | — | a reftable first (`flush_tables`: the reset writes `ORIG_HEAD` there), then the files that differed from the branch, tracked files written since the reset began (Git may write one again with the same bytes), their folders, the index; with `--autostash`, `refs/stash` and its log, where the reset puts the stash | — |
 | P12 | `clean_baseline` → `atomic_write(clean-baseline.json)`, `sync_tree`, `record(Parked)` | baseline, receipt 3 | yes | yes |
 
 What restart (`park::list` → `discovery::manifest` → `journal::recover_locked`) finds after
@@ -59,7 +66,7 @@ a stop at each point:
   empty reservation stays on disk. **[code]**
 - **P4–P6:** the archive is partial and `latest == Archiving`. `manifest` sees no
   `parked.json` and returns `Ok(None)`, so nothing is listed. The worktree is untouched.
-  After P5, `refs/gitcraft/parked/<id>` can exist with no listed archive. Nothing finds it
+  After P6b, `refs/gitcraft/parked/<id>` can exist with no listed archive. Nothing finds it
   automatically, and nothing removes it after a crash: `forget_locked` runs only on
   returned errors. Since slice 3, `list_all` reports such a reservation as incomplete and
   the resolver tab names its folder and ref. **[G1, decided: the user removes them]**
@@ -99,7 +106,7 @@ a stop at each point:
   Restart lists the archive. Bring back is refused (`blocker_clean`: the operation is in
   progress, or the worktree is dirty) and points the user to the archive. Raw bytes,
   index and metadata are in `raw/`, `index` and the state files. **[code]**
-- **After P11, before P12:** the worktree is clean, but Git did not flush it. After power
+- **After P11, before P11b completes:** the worktree is clean, but Git did not flush it. After power
   loss it may hold stale or partly written files. They can be recovered from the archive.
   With no baseline, `clean_bytes_guard` falls back to the `cat-file --filters` bytes, which
   is more conservative. **[code]**
@@ -111,12 +118,12 @@ a stop at each point:
 | R0 | `acquire`, `locate`, `identity`, `validate_required`, `latest` | — | — | — |
 | R1 | `capture_untouched` | evidence for read-only tracked files, index and state files | evidence (atomic) and its ancestors | evidence |
 | R2 | `record(Restoring)` | receipt | yes | yes |
-| R3 | `git checkout -q --no-overwrite-ignore` (if needed) | worktree, index, `HEAD` | Git's choice | Git's choice |
+| R3 | `git checkout -q --no-overwrite-ignore` (if needed) | worktree, index, `HEAD` | `pins::flush_head` right after it: `HEAD` (not one that is a link) and a reftable; boundary `head-synced`. The rest in R7 | Git's choice |
 | R4 | `git read-tree -m -u head snapshot^{tree}` | worktree, index | Git's choice | Git's choice |
-| R5 | `transaction::prepare` → `atomic_write(restore-plan.json)` | full before/after images | yes | yes |
+| R5 | `transaction::prepare` → `atomic_write(restore-plan.json)` | full before/after images of every tracked file (a submodule is a folder there, and is left out: until this slice no merge beside one could be brought back) | yes | yes |
 | R6a | `resume`, index entry | `index.lock` (create_new), then evidence | lock file, evidence | `index.lock` → `index`, then `sync_dir(git dir)` |
 | R6b | `resume`, other entries → `publish` | `.gitcraft-restore-<n>/bytes`, evidence | copy, staging and parent before the rename; parent and staging after it | copy → live path |
-| R7 | `verified`, `sync_live` | — | every live tracked, changed or raw file unless proven; index and state files; then `sync_ancestors_of` every distinct file parent, deepest first, and the git dir. On Windows a live parent this process may not add entries to is skipped. Neither the restore nor Git, running as this process, can have created anything in such a directory. A parent that another process holds without write sharing fails the restore, and the archive is kept. | — |
+| R7 | `verified`, `sync_live` | — | every live tracked, changed or raw file unless proven; index, `HEAD` and state files; then `sync_ancestors_of` every distinct file parent, deepest first, and the git dir. On Windows a live parent this process may not add entries to is skipped. Neither the restore nor Git, running as this process, can have created anything in such a directory. A parent that another process holds without write sharing fails the restore, and the archive is kept. | — |
 | R8 | `record(Restored)`, `record(Cleanup)`, `retire` | receipts | yes | see cleanup |
 
 Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
@@ -160,13 +167,13 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
 
 | # | Step | Written | Flushed | Renamed |
 |---|---|---|---|---|
-| C1 | `retire`: `update-ref refs/gitcraft/parked-recovery/<id>` if missing | ref | Git's choice (not by default) | Git's choice |
+| C1 | `retire`: `pins::pin(refs/gitcraft/parked-recovery/<id>)` if missing, else `pins::flush` of it before a move | ref (a pack only for an archive older than G7's fix) | yes | Git's choice |
 | C2 | `retire_paths`: `create_dir(parked-recovery/<id>)` (or `reserve`) | empty directory | not yet | no |
 | C3 | `rename(parked/<id>, parked-recovery/<id>/parked)` | — | — | directory, inside the common Git dir |
 | C4 | `sync_ancestors(destination)`, `sync_dir(destination parent)`, `sync_dir(source parent)` | — | both sides of the rename | — |
-| C5 | `update-ref -d refs/gitcraft/parked/<id> <snapshot>` (conditional) | ref | Git's choice | — |
+| C5 | `pins::unpin(refs/gitcraft/parked/<id>, <snapshot>)` (conditional). A failure is noted and tried again by the next listing: all else is done by then, so another program's `packed-refs.lock` makes neither Bring back, a drop nor a listing fail | ref | yes | — |
 | D1 | `drop_to_branch`: `sync_tree`, `record(Dropping{branch})` | receipt | yes | yes |
-| D2 | `git config branch.<b>.description` (since G4's fix, before the branch exists), `update-ref refs/heads/<branch>` (if missing), `retire` | config, ref | Git's choice | Git's choice |
+| D2 | `git config branch.<b>.description` (since G4's fix, before the branch exists), `pins::flush(config)` (best effort: a failure is noted, since a lost description loses no work), `pins::pin(refs/heads/<branch>)` (if missing, else `pins::flush`), `retire` | config, ref | yes | Git's choice |
 
 - **Stop after C2:** an empty reservation. Restart (`recover_locked` → `retire` →
   `retire_paths`) accepts an **empty** destination and renames into it. It refuses a
@@ -189,7 +196,8 @@ Restart in `bring_back`, when `latest` is `Restoring`, `Restored`, `Cleanup` or
   writes the same description again, and goes on. A stop after the move is finished by
   listing (`recover_locked` → `retire`): the description is already there. The description
   can name the retired path a little early: before the move, or while a collision there
-  stops the move. Git does not flush config writes (see [Git](#git-durability)). Branches
+  stops the move. Git does not flush config writes, so `drop_to_branch` flushes the file
+  before it goes on; if that fails, it notes it and goes on. Branches
   dropped before this fix can still lack the description. Rewriting it at list time would
   also bring back a description the user removed on purpose, so it is not done. The row
   menu shows the path either way. **[code; real kill at `git:config branch.`; for every
@@ -210,7 +218,7 @@ snapshot no longer pinned against garbage collection. Now (`park/forgetting.rs`)
 | F0 | a tombstone of the same id left by an earlier forget is removed | — | no | no |
 | F1 | `rename(parked/<id>, parked/.forgetting-<id>)` (retried 5 times over about 0.2 s on Windows access denial: a file in it held without delete sharing), boundary `forget-tombstoned` | — | — | the folder, within `parked/` |
 | F2 | `sync_dir(parked/)`, boundary `forget-tombstone-durable` | — | `parked/` | — |
-| F3 | `update-ref -d refs/gitcraft/parked/<id>`, only while no folder `parked/<id>` exists | ref | Git's choice | — |
+| F3 | `pins::unpin(refs/gitcraft/parked/<id>)`, only while no folder `parked/<id>` exists | ref | yes | — |
 | F4 | `remove_dir_all(<tombstone>/journal-v1)`, boundary `forget-journal-removed`; `remove_dir_all(<tombstone>)`, boundary `forget-removed` | — | no | — |
 
 `discovery::archives` (and so `identities`, `listing` and `Fixture::proof`) skips every entry
@@ -231,9 +239,9 @@ listing, since a tombstone is never listed.
   renames.
 - **Stop after F2, before or after F3:** a tombstone, with or without the ref. The order
   (rename durable before the ref is deleted) means a folder never outlives its ref: a ref
-  left behind is never listed and is deleted by the sweep. Git does not flush the ref
-  deletion (G7); if power loss brings the ref back, the tombstone is still there to delete
-  it. **[code; real kills]**
+  left behind is never listed and is deleted by the sweep. The ref's deletion is flushed
+  before F4 (since G7's fix), so a power cut should never bring it back with no tombstone left
+  to delete it. **[code; real kills; the simulated power cuts don't cover forget]**
 - **Stop during F4:** part of a tombstone (after `forget-journal-removed`: `parked.json`
   without `journal-v1/`, exactly the state G5 listed). Never listed; the sweep removes the
   rest. The removal is not flushed: power loss may bring parts of the tombstone back, under
@@ -273,15 +281,87 @@ missing or invalid.
 ## Git durability
 
 The default for Git 2.53 is `core.fsync=committed,-loose-object` (per `git help config`).
-Only pack files are flushed. **Loose objects, refs and the index are not.** The park
-snapshot and staged commits come from `commit-tree`, so they are loose objects. Their pins
-(`refs/gitcraft/parked/<id>`, `parked-recovery/<id>`, the drop branch) are refs. **[gap
-G7]** After power loss, a snapshot ref can point at a missing or empty object even though
-the archive's `raw/`, `index` and metadata are durable. In that case, Drop to branch and
-the snapshot-tree comparison in `unchanged` fail closed, and recovery means copying the
-raw files out by hand. A possible fix, not made here: run the snapshot's Git commands with
-`-c core.fsync=committed,reference` (or `added`), or run `git fsck`-style object checks on
-restart.
+Only pack files are flushed. **Loose objects, refs and the index are not**, and Git never
+flushes a folder it created or renamed an entry in. The park snapshot and staged commits come
+from `commit-tree`, so they are loose objects, and their pins are refs. **[G7, fixed]** Before
+the fix, after power loss a snapshot ref could be empty or missing, or point at a missing or
+empty object, even though the archive's `raw/`, `index` and metadata were durable
+**[observed: [simulated power cuts](#simulated-power-cuts) of the code before the fix]**. Drop
+to branch then failed, and an empty ref made every listing of the repository fail once its
+archive was retired, because Git neither writes nor deletes a broken ref.
+
+`pins.rs` now makes each pin durable, in this order: the objects, the ref, then whatever
+relies on them (`Archived` and the reset, the archive's move, the original ref's deletion).
+
+- **Why a pack, and not `core.fsync=loose-object`.** The snapshot needs objects that this
+  put-aside did not write: what the user staged, and the two commits being merged, possibly
+  made moments before. Git does not write an object it already has, so the setting never
+  flushes those. Flushing their files here is not possible on Windows, where Git makes them
+  read-only and `FlushFileBuffers` needs write access. A pack covers all of them, Git flushes
+  it by default (in versions before 2.36 always), and it takes one flush instead of one per
+  object. Git looks an object up in packs first, so a torn loose copy beside it does no harm.
+  `--incremental` leaves out what is in a pack already: a second pin writes nothing.
+- **What is covered.** The snapshot commit, its parents (the commit checked out, the one
+  brought in, what was staged), and all folders and files of each. Also what only the kept
+  index and state files name: each version of a conflicted file, a base Git made up from
+  several included, the tree of Git's own merge (`AUTO_MERGE`), and the changes a merge with
+  `--autostash` set aside (`MERGE_AUTOSTASH`). Those that are lost are left out. If Git can't
+  pack them all (one is damaged), what is lost or unreadable is left out, then all but the
+  snapshot, the commit it goes on and what was staged. **Not** the history before the commits,
+  and not the user's own branches: those are as durable as the user's Git makes them.
+- **What the ref does not keep.** Garbage collection doesn't know the kept index. A made-up
+  base or Git's own merge, which are in no commit, can be removed once they are old enough
+  (two weeks by default) **[observed: Git 2.56.1]**. Bring back then still restores the
+  files, index and merge state byte-exact; only showing that base again fails. So `pins::check`
+  does not refuse for these. This was so before G7's fix too.
+- **The user's settings.** `-c` replaces the user's own `core.fsync` and `core.fsyncMethod`
+  for these commands only, so `core.fsync=none` or `writeout-only` does not weaken them.
+- **Restart.** `bring_back` (before the `Restoring` receipt) and `drop_to_branch` (before the
+  `Dropping` receipt) call `pins::check` for what they read: the snapshot's commit and its
+  parents', every folder of it, of the commit it goes on and of what was staged, and each file
+  in which the first or the last differs from that commit. Each object must be there with a readable header (`cat-file --batch-check`;
+  one left empty or zeroed has none). If anything is lost they refuse, write nothing, and
+  name the archive, whose `raw/`, `index` and state files need no Git object. Not looked for:
+  a lost object of the incoming side that no differing file uses (Drop to branch then makes a
+  branch whose merged-in history lacks it), and damage inside an object past its header:
+  `read-tree` finds it.
+- **Partial clones.** Nothing here fetches: gitcraft runs every reading Git with
+  `GIT_NO_LAZY_FETCH=1`. What the clone left out is skipped when packing and never a reason to
+  refuse, so putting aside and bringing back work offline **[real Git, Linux]**.
+- **Refs lost by older versions.** Listing pins an archive in `parked/` again when its ref is
+  gone, so garbage collection cannot remove the snapshot. A ref file that is empty or all
+  zeros is removed first: it holds nothing. A retired archive whose snapshot is lost, or can't
+  be packed, stays listed and no longer makes the listing fail.
+- **Reftables.** Told to flush references, Git flushes a table before it writes its last bytes,
+  and a table it merges out of several not at all, before it deletes those; `reset` and
+  `checkout` do so too. A power cut then lost every ref, the user's branches included
+  **[observed: Git 2.56.1, ext4, a cut right after each of the three actions, with the code
+  before; with it, all refs were there]**. So all tables are flushed after each step that
+  writes a ref. A cut within that step, as during any Git command there, can still lose them:
+  the archive has the files. `CHERRY_PICK_HEAD`, `REVERT_HEAD` and `MERGE_AUTOSTASH` are in the
+  tables then, not files the archive could copy, so such an operation isn't put aside.
+  `ci/power_cut.py` has no
+  reftable.
+- **File names.** The clean baseline (P12) and `sync_live` need each tracked file's name. One
+  that isn't UTF-8, or that `repo_path` refuses, also of a file the merge deletes, has the
+  put-aside refused before P2; it was found out only after the reset before.
+- **What a stop leaves of a ref.** A cut (or a kill of Git) while Git writes a ref can leave
+  its lock file, and Git then refuses to write or delete that ref for good **[observed:
+  simulated power cuts]**. A retired archive could not be pinned again, and the listing
+  failed. A lock file at least 10 seconds old is removed, only for the archive's own two refs
+  and the branch its drop is making. This is unlike `index.lock`, which is never removed:
+  only the holder of the archive's lease writes these refs, always at the same commit, so no
+  other write can be cut short.
+- **The worktree Git writes.** What the clearing `reset` writes is flushed right after it
+  (P11b), so from `Parked` on a power cut leaves a clean worktree and Bring back works. Before
+  this, tracked files came back empty, and on btrfs the index too **[observed: simulated power
+  cuts]**. A cut between the reset and that flush still leaves them so, as does one between
+  `checkout` or `read-tree` (R3, R4) and R7. The archive has the bytes.
+
+**[code; `checks/pins.rs` (order, refusals, real kill), `tests/snapshot_pins.rs` (real Git: every loose
+object removed, objects emptied or removed, refs emptied, removed or packed, `--autostash`),
+`tests/reftable.rs` (also from a linked worktree), `tests/repositories.rs` (real Git: a partial
+clone offline, beside a submodule, 300 conflicts, odd names, a foreign lock)]**
 
 ## Platform assumptions
 
@@ -325,8 +405,16 @@ restart.
   NTFS, or the Linux side of 9P. Run the ignored test
   `dir_sync::outcome_tests::a_real_smb_or_9p_directory_reports_unsupported_flush` with
   `GITCRAFT_TEST_UNFLUSHABLE_DIR` to repeat this.
-- **ReFS, FAT32, exFAT, cloud-filter folders:** **untested.** Mounting a FAT or exFAT VHD
-  needs admin rights, which this run did not have. If such a filesystem answers one of the
+- **ReFS, FAT32, exFAT:** `ci/windows_volumes.py` tries each on a virtual disk of its own, in
+  CI's `recovery recording (windows-latest)` job. **[observed: Windows Server 2025,
+  [CI run](https://github.com/JKamsker/gitcraft/actions/runs/51597582920/job/159483290071)]**
+  - **ReFS:** a merge is put aside and brought back byte-exact, every directory flush succeeds,
+    and the kill/restart cases of all 38 boundaries pass there.
+  - **FAT32 and exFAT:** putting aside is refused before anything changes. They answer
+    `GetFileInformationByHandleEx(FileIdInfo)` with `ERROR_INVALID_PARAMETER` (87): files have
+    no lasting identity there, and the evidence for a restart is bound to one. An agent
+    resolves such a merge in place, as before; it just can't be put aside.
+- **Cloud-filter folders:** **untested.** If such a filesystem answers one of the
   "not implemented" codes (1, 50, 87, 120), the flush is skipped with a note, as on SMB.
   Any other error fails the operation and keeps the archive. FAT and exFAT do not journal
   renames.
@@ -352,12 +440,12 @@ byte under the fixture. **[observed: Windows 11 26200 NTFS, local runs; CI runs 
 
 | Killed after | Restart finds |
 |---|---|
-| P2 `archive-reserved`, P3 `phase:Archiving`, P4 `archive-index-copied`, P5 `update-ref refs/gitcraft/parked/…`, P6 last `archive-metadata-copied` and a `raw` copy, P7 manifest temp flushed | Not listed as an archive but reported as incomplete (`list_all`; the tab tells the user its folder and ref); live worktree untouched; `forget` removes the reservation and ref. Nothing removes them automatically |
+| P2 `archive-reserved`, P3 `phase:Archiving`, P4 `archive-index-copied`, P6 last `archive-metadata-copied` and a `raw` copy, P6b `snapshot-packed`, `update-ref refs/gitcraft/parked/…` and `snapshot-pinned`, P7 manifest temp flushed | Not listed as an archive but reported as incomplete (`list_all`; the tab tells the user its folder and ref); live worktree untouched; `forget` removes the reservation and ref. Nothing removes them automatically |
 | P7 `archive-manifest-written`, P9 `archive-reachable`, P10 `phase:Archived`, `phase:Clearing` | Listed; bring back refused (merge still in progress); drop to branch keeps it |
-| P11 `git reset`, P12 `phase:Parked` | Listed; brought back byte-exact |
+| P11 `git reset`, P11b `cleared-worktree-synced`, P12 `phase:Parked` | Listed; brought back byte-exact |
 | R1 evidence, R2 `phase:Restoring`, R5 `restore-plan-durable`, R6b `destination-temp-durable` / `destination-published`, last `restore-copy-applied`, R7 `live-restore-synced`, R8 `phase:Restored` / `phase:Cleanup` | Brought back byte-exact (resumed against the plan where one is durable) |
 | R4 `git read-tree` (no plan yet), R6a `index-lock-synced` | Bring back refused with the archive's path (`Interrupted recovery at …`); drop to branch keeps it |
-| C1 recovery ref, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch description (`git:config branch.`), branch ref, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept, the original ref is gone, and every branch a drop made (the killed one included) has its description (G4) |
+| C1 recovery ref and `snapshot-pinned`, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch description (`git:config branch.`), branch ref, both `snapshot-pinned`, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept, the original ref is gone, and every branch a drop made (the killed one included) has its description (G4) |
 
 `checks/kill_forget.rs` kills a refused park (the user's file is where the merge's branch
 has one, so `in_the_way` refuses it after the manifest is written) at each forget step:
@@ -385,6 +473,48 @@ byte-exact; once the user moves it away, recovery completes. A receipt of an unk
 after a kill at R2 makes `list`, bring back and drop refuse with an error naming the receipt,
 writing nothing; a torn legacy final receipt is kept as `.torn`, read as `Uncertain`, and
 recovery completes.
+
+## Simulated power cuts
+
+`python3 ci/power_cut.py` (Linux; root or passwordless sudo for the loop mounts; CI runs it in
+the `test` jobs) puts a merge aside, brings it back and drops it with **real Git** in a repository on an
+ext4 image (or xfs or btrfs, with `--fs`) mounted through a loop device. At the first and last of each kind of boundary it
+copies the image. The copy holds what the kernel had sent to the disk by then. What was
+written but never flushed is missing or empty in it, as after a power cut. The image is
+mounted with `commit=600` (xfs has no such option), and the run takes seconds, so the kernel's own timers flush
+nothing by accident. Each copy is then mounted where the image was, the filesystem replays its journal,
+and production code restarts from it (`tests/power_cut.rs`).
+
+The merge's objects are left unflushed, as Git leaves them, while the worktree's files, index
+and merge state are flushed one by one, since a cut that loses the user's own unflushed edits says
+nothing about parking. The merge is made with `--autostash`, over a change of the user's that Git stashes. For every
+cut, before anything is listed (listing may repair):
+
+- a ref the run had reported durable points at the snapshot, a branch a drop reported made is
+  there with its description, and the stash the cleared merge put back is whole.
+
+Then:
+
+- either nothing is listed and the worktree, index and merge state are byte-exact, or the one
+  archive is listed with all of them byte-exact, and its snapshot, each version of the
+  conflicted files and Git's own merge are whole;
+- Bring back restores them byte-exact. It may refuse, keeping the archive, only midway: from
+  the manifest to P11b, and from the `Restoring` receipt to R7;
+- Drop to branch then works, with every file's bytes on a branch that has its description.
+
+**[observed: Linux 6.18, Git 2.56.1; ext4, xfs and btrfs]** 102 cuts on each, all recovered
+from. Bring back was whole after every cut from the flush of the cleared worktree (P11b) on,
+and from the flush of the restored one (R7) on. It was refused, with the archive kept, for the 5
+cuts between the manifest and P11b (the merge is still in progress) and for 12 (xfs: 15) between
+the `Restoring` receipt and R7. Such a cut can leave the index torn: an earlier form of
+`pins::check` read it, and then refused Drop to branch on xfs and btrfs, which these cuts
+found; the check now never reads the live index (`a_torn_index_does_not_stop_a_drop`).
+With the changes for G7 taken out again (an earlier run, with fewer cuts), 63 of 82 lost
+the snapshot, on ext4 and on btrfs: every cut from the manifest on.
+
+What this does not show: a disk that loses or reorders what it was sent (its own cache), torn
+sectors, other filesystems, and a cut during `forget` or while an agent's run is recorded.
+
 ## What is not proven
 
 - That any flush reaches stable media. That depends on the device and controller honouring
@@ -393,7 +523,7 @@ recovery completes.
   access requirements were observed.
 - Real process termination anywhere but at an effect boundary. Since slice 3, `checks/kill.rs`
   aborts an owned child process (`std::process::abort`: no unwinding, no destructors, no
-  explicit unlock) at one boundary of every transition above (32 boundaries: P2–P12,
+  explicit unlock) at one boundary of every transition above (38 boundaries: P2–P12,
   R1–R8, C1–C5, D1–D2; 6 more around F1–F4 in `checks/kill_forget.rs`; and 3 for the
   run record's folder in `checks/kill_record.rs`) and restarts through production entry points **[observed: Windows 11
   26200 NTFS; CI runs it on Linux and Windows]**. A kill inside a syscall (a half-done `write` or `rename`) is not
@@ -404,7 +534,7 @@ recovery completes.
   above assumes the worst case, any subset of unflushed writes, only for the items marked.
 - How Git itself behaves when interrupted (checkout, read-tree, reset, update-ref) beyond
   its documented `core.fsync` defaults.
-- ReFS, FAT, exFAT, cloud-filter folders, WSL `drvfs` (`/mnt/c`) and macOS. On SMB and
+- The on-disk effect of flushes on ReFS, cloud-filter folders, WSL `drvfs` (`/mnt/c`) and macOS. On SMB and
   `\\wsl$` the directory flush is observed to be unsupported, so directory durability there
   depends only on the server.
 

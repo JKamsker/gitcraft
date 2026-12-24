@@ -258,6 +258,9 @@ impl RepoTab {
                         |ui, acts| {
                             self.lock_menu_items(ui, path, rev, acts);
                             self.storage_menu_items(ui, path, rev, acts);
+                            if let DiffKey::Work(file) = &view.key {
+                                self.file_metadata_menu_items(ui, file, acts);
+                            }
                         },
                     );
                     ui.add(

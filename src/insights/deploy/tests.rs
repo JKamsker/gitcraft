@@ -214,3 +214,18 @@ fn a_shallow_history_answers_yes_but_never_no() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_history_that_cant_be_read_is_unknown_not_a_no() -> Result<(), String> {
+    let repo = crate::git::fixture::Repo::new("deploy-broken-history")?;
+    let base = repo.commit("base", &[("a.txt", Some("1"))])?;
+    let middle = repo.commit("middle", &[("a.txt", Some("2"))])?;
+    let later = repo.commit("later", &[("a.txt", Some("3"))])?;
+    assert_eq!(contains(repo.path(), &base, &later), Some(true));
+    assert_eq!(contains(repo.path(), &later, &base), Some(false));
+    let objects = repo.path().join(".git").join("objects");
+    let object = objects.join(&middle[..2]).join(&middle[2..]);
+    std::fs::rename(object, repo.path().join("lost")).map_err(|e| e.to_string())?;
+    assert_eq!(contains(repo.path(), &base, &later), None);
+    Ok(())
+}

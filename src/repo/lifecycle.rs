@@ -164,10 +164,13 @@ impl super::RepoTab {
     /// Nothing goes on that suspending would end or lose.
     fn idle(&mut self) -> bool {
         !self.local_ci.busy()
+            && !self.task_context.busy()
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees
             && self.queued.is_empty()
+            // A cherry-pick being rehearsed, whose test command suspending would stop.
+            && !self.rehearsing_picks()
             // A pull request or the builds being followed.
             && self.pr_view.is_none()
             && self.ci_view.is_none()

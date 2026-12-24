@@ -118,6 +118,38 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   worktree's working tree has opens the worktree itself). _Ask a
   coding agent_ optionally runs `claude -p` (or `codex exec`) here with the task and the paths,
   no file contents, for a second opinion.
+- Task context (a local branch's menu, the worktree switcher or the palette): the next step,
+  commands, pinned paths and an issue link of what you were doing on a branch, kept in the
+  repository's Git folder for all its worktrees, not in its history. It says how the branch and
+  the pinned paths changed since. When a branch is renamed, in gitcraft or elsewhere, its context
+  goes along, as long as the branch's reflog records the rename and still reaches back to when
+  the context was saved, and the new name has no context yet. Saving never replaces a context
+  that changed meanwhile without saying so first. When the new name already has a context, for
+  example one left by a deleted branch, the window shows that one and says that the renamed
+  branch's waits: _Remove_ brings it in. The window lists the contexts of branches that no longer
+  exist: _Use for this branch_ moves one to a branch without a context, _Remove_ deletes it.
+  Nothing is removed by itself.
+
+## Patch ledger
+
+- _Insights: Patch ledger_ (palette), or _Record in patch ledger…_ in a commit's menu →
+  _Patches_, keeps a list of the changes a fork carries on purpose: why, the commit, the
+  upstream issue or pull request, the regression test, and a status (carried, proposed,
+  upstreamed, retired). It is kept in `gitcraft/patch-ledger.json` in the repository's Git
+  folder, on the repository's machine: every worktree has the same one, and it is not pushed.
+- Choose the upstream branch (`upstream/main` and the like are guessed) and the fork's branch,
+  and each patch is checked against them as they were last fetched, always with the evidence:
+  _possibly upstreamed_ when upstream has the commit, the same change under another commit
+  (patch-id), a commit whose message names it, its pull request or its title, or when picking it
+  there changes nothing; _conflicts with upstream_ with the files and the upstream commits that
+  changed them; _not on the branch_ when the fork lost it; _possibly reverted_ when a later
+  commit of the fork says that it reverts it, or the merge that brought it. One that was rebased is found again
+  by its change, and _Follow the rewritten commit_ writes down the new one.
+- These are findings, not verdicts. Nothing is dropped and no status is changed for you: a patch
+  leaves the ledger only with _Remove from ledger…_, which asks first. The fork's commits that
+  aren't in it are listed below, each to record. What you are writing stays with the tab until you save or
+  cancel it, and a patch changed elsewhere meanwhile (another window or machine) is never
+  overwritten. Checking whether a patch applies needs git 2.40.
 
 ## Submodules
 
