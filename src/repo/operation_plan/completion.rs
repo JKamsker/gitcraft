@@ -15,7 +15,7 @@ impl RepoTab {
     ) {
         self.graph_motion_done(result.is_ok());
         self.celebration_done(result.is_ok());
-        self.busy_op = None;
+        self.let_go_busy();
         self.detached_op_done(&label, result.is_ok());
 
         self.dropped_patch_done(&label, &result);
@@ -130,7 +130,7 @@ impl RepoTab {
             self.timeline_op_ended(&label, &kind, undo, ok, refresh, ctx);
         }
         if long && !quiet {
-            self.finished.push(crate::repo::Notice::operation_finished(
+            self.toast(crate::repo::Notice::operation_finished(
                 &self.name,
                 &label,
                 &result,

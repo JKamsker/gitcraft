@@ -56,8 +56,7 @@ impl RepoTab {
     ) {
         let script = cc::captured_program(vars, command);
         let repo = self.path.clone();
-        self.finished
-            .push(crate::repo::Notice::custom_started(name.clone()));
+        self.toast(crate::repo::Notice::custom_started(name.clone()));
         self.then(
             ctx,
             move || crate::git::run_shell(&repo, &script),
@@ -71,7 +70,7 @@ impl RepoTab {
                     ),
                     Err(e) => crate::repo::Notice::custom_start_failed(name, e),
                 };
-                tab.finished.push(notice);
+                tab.toast(notice);
             },
         );
     }

@@ -139,9 +139,7 @@ impl RepoTab {
         let snapshot = lens.snapshot.clone();
         let repo = self.path.clone();
         let label = format!("{} {} from staging lens", pick.verb(), snapshot.spec.path);
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(std::time::Instant::now());
-        self.last_op = None;
+        self.begin_op_anew(label.clone());
         let failure_label = label.clone();
         spawn_mutation(
             &self.tx,

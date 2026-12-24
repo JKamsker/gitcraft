@@ -15,8 +15,9 @@ impl RepoTab {
                 Ok(reply) => {
                     state.result_presentation = None;
                     state.pending = None;
-                    self.busy_op = None;
+                    self.let_go_busy();
                     released = true;
+                    let state = &mut self.email;
                     state.trust = false;
                     state.confirm = false;
                     if stale {
@@ -62,8 +63,9 @@ impl RepoTab {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     state.pending = None;
-                    self.busy_op = None;
+                    self.let_go_busy();
                     released = true;
+                    let state = &mut self.email;
                     state.remember_result(LocalResult::WorkerEnded);
                 }
                 Err(mpsc::TryRecvError::Empty) => {

@@ -40,7 +40,7 @@ impl RepoTab {
         run.phase = Phase::Applying;
         let (repo, id) = (self.path.clone(), run.id.clone());
         let done = done_files(&run.progress);
-        self.busy_op = Some(APPLYING.to_owned());
+        self.hold_busy(APPLYING);
         // Lost before it ran, nothing was written: the files stay to apply again.
         let unwritten = picked.clone();
         let failed = move |error: String| Applied {
@@ -65,7 +65,7 @@ impl RepoTab {
     /// to apply again.
     fn resolved_applied(&mut self, id: &str, applied: Applied, ctx: &egui::Context) {
         if self.busy_op.as_deref() == Some(APPLYING) {
-            self.busy_op = None;
+            self.let_go_busy();
         }
         let Some(run) = self.resolver.run.as_mut().filter(|r| r.id == id) else {
             return;
@@ -135,7 +135,7 @@ impl RepoTab {
                 true,
             )));
         } else {
-            self.queued.push(Action::CloseDiff);
+            self.queue_action(Action::CloseDiff);
         }
     }
 

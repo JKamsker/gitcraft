@@ -208,10 +208,10 @@ impl RepoTab {
                 (e, true)
             }
         };
-        self.finished.push(crate::repo::Notice::plain(outcome));
+        self.toast(crate::repo::Notice::plain(outcome));
         // Until the page shows the new state, anything sent would go by the old one.
         if self.pr_view.as_ref().is_some_and(|v| v.number == number) {
-            draft.posting = true;
+            self.pr_drafts.edit(number).posting = true;
             self.load_pr(ctx);
             let read = Some(self.pr_focus.read());
             if let Some(draft) = self.pr_drafts.started(number) {

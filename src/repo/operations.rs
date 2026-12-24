@@ -6,7 +6,7 @@ use super::{Dialog, Msg, OpKind, PendingOp, Refresh, RepoTab, Undo, UndoEntry, o
 use crate::git;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 #[path = "operation_plan/model.rs"]
 mod model;
 pub(in crate::repo) use model::OperationPlan;

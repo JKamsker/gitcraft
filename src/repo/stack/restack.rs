@@ -97,10 +97,8 @@ impl RepoTab {
             )));
             return;
         }
-        self.busy_op = Some(label.to_owned());
-        self.op_started = Some(std::time::Instant::now());
         // Signing in after this fails must not run some earlier operation again.
-        self.last_op = None;
+        self.begin_op_anew(label);
         self.status = None;
         let path = self.path.clone();
         let label = label.to_owned();
@@ -118,10 +116,8 @@ impl RepoTab {
 
     /// Takes in how a restack (or the part of it run now) ended.
     fn restack_done(&mut self, outcome: Outcome, ctx: &egui::Context) {
-        self.busy_op = None;
         let long = self
-            .op_started
-            .take()
+            .end_op()
             .is_some_and(|t| t.elapsed() > crate::repo::operations::LONG_OP);
         match outcome {
             Outcome::Done(moved) => {
@@ -185,7 +181,7 @@ impl RepoTab {
         }
         let ok = !self.status.as_ref().is_some_and(|notice| notice.1);
         if long && let Some((message, failed)) = self.status.as_deref().cloned() {
-            self.finished.push(crate::repo::Notice::plain((
+            self.toast(crate::repo::Notice::plain((
                 format!("{} · {message}", self.name),
                 failed,
             )));

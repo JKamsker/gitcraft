@@ -262,7 +262,7 @@ impl RepoTab {
         if self.busy_op.is_some() {
             return Some(pass);
         }
-        self.busy_op = Some("Checking against the agent fence".to_owned());
+        self.hold_busy("Checking against the agent fence");
         self.status = Some(crate::repo::Notice::plain((
             "Checking against the agent fence…".to_owned(),
             false,
@@ -285,7 +285,7 @@ impl RepoTab {
                 // Only the check before the operation: it starts next (below, holding the
                 // slot again) or the dialog asks about it, so what waited is left to wait for
                 // that operation rather than run ahead of it.
-                tab.busy_op = None;
+                tab.let_go_busy();
                 tab.status = None;
                 let mut found: Vec<Violation> = Vec::new();
                 let mut errors: Vec<String> = Vec::new();

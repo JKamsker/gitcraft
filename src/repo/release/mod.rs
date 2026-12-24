@@ -249,8 +249,7 @@ impl RepoTab {
             .as_ref()
             .map(|r| release_operation_label(&r.plan.tag))
             .unwrap_or_default();
-        self.busy_op = Some(label);
-        self.op_started = Some(std::time::Instant::now());
+        self.begin_op(label);
         // What the steps done left must still be there (an undo may have taken it back).
         let Some(run) = self.release.as_ref().and_then(|v| v.run.as_ref()) else {
             return;
@@ -270,8 +269,7 @@ impl RepoTab {
             |tab, gone, ctx| match gone {
                 None => tab.next_release_step(ctx),
                 Some(why) => {
-                    tab.busy_op = None;
-                    tab.op_started = None;
+                    tab.end_op();
                     tab.status = Some(crate::repo::Notice::plain((why, true)));
                     tab.busy_op_released(false, ctx);
                 }
@@ -283,7 +281,7 @@ impl RepoTab {
     fn next_release_step(&mut self, ctx: &Context) {
         let Some(run) = self.release.as_mut().and_then(|v| v.run.as_mut()) else {
             // The release was closed meanwhile, nothing to report: what waited runs.
-            self.busy_op = None;
+            self.let_go_busy();
             self.busy_op_released(true, ctx);
             return;
         };
@@ -331,7 +329,7 @@ impl RepoTab {
             },
             move |tab, (result, done), ctx| {
                 let Some(run) = tab.release.as_mut().and_then(|v| v.run.as_mut()) else {
-                    tab.busy_op = None;
+                    tab.let_go_busy();
                     tab.busy_op_released(true, ctx);
                     return;
                 };
@@ -355,7 +353,7 @@ impl RepoTab {
                                 .and_then(|r| tab.remotes.iter().find(|x| &x.name == r))
                                 .map(|r| r.url.clone())
                                 .unwrap_or_default();
-                            tab.last_op = None;
+                            tab.forget_retry();
                             tab.dialog = Some(super::Dialog::credentials(&url, false));
                         }
                     }
@@ -367,8 +365,7 @@ impl RepoTab {
     /// The steps stopped (all done, or one failed): what was done here becomes undoable, the
     /// tab is free again and reads the repository.
     fn release_stopped(&mut self, ctx: &Context) {
-        self.busy_op = None;
-        let started = self.op_started.take();
+        let started = self.end_op();
         let mut remember = None;
         let Some(run) = self.release.as_mut().and_then(|v| v.run.as_mut()) else {
             self.busy_op_released(true, ctx);
@@ -408,11 +405,10 @@ impl RepoTab {
         }
         let long = started.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(4));
         if long {
-            self.finished
-                .push(crate::repo::Notice::plain(match self.status.as_deref() {
-                    Some((text, failed)) => (format!("{} · {text}", self.name), *failed),
-                    None => (format!("{} · {label}", self.name), false),
-                }));
+            self.toast(crate::repo::Notice::plain(match self.status.as_deref() {
+                Some((text, failed)) => (format!("{} · {text}", self.name), *failed),
+                None => (format!("{} · {label}", self.name), false),
+            }));
         }
         self.reload(ctx);
         self.busy_op_released(ok, ctx);

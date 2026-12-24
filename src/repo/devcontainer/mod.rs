@@ -181,8 +181,9 @@ impl RepoTab {
         match submitted {
             Ok(()) => {
                 if mutation {
-                    self.busy_op = Some("Dev container operation".into());
+                    self.hold_busy("Dev container operation");
                 }
+                let state = &mut self.devcontainer;
                 state.pending = Some(Pending {
                     rx,
                     scope,

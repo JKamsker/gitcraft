@@ -426,13 +426,14 @@ impl RepoTab {
         run.queued.clear();
         run.running.clear();
         let (message, failed) = ended_message(&run.range, &result);
-        if run.started.elapsed() > LONG_RUN {
-            self.finished.push(crate::repo::Notice::plain((
+        let long = run.started.elapsed() > LONG_RUN;
+        run.ended = Some(result);
+        if long {
+            self.toast(crate::repo::Notice::plain((
                 format!("{name} · {message}"),
                 failed,
             )));
         }
-        run.ended = Some(result);
         self.status = Some(crate::repo::Notice::plain((message, failed)));
         // What the run stored, and what the CLI may have meanwhile.
         self.read_test_lane(ctx);

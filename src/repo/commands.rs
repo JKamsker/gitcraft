@@ -1,7 +1,5 @@
 //! The tab's everyday git commands: checkout, push, commit, creating a pull request.
 
-use std::time::Instant;
-
 use super::actions::BranchRef;
 use super::messages::spawn_or;
 use super::operations::{expect_ref, expect_ref_at};
@@ -296,10 +294,8 @@ impl RepoTab {
             return;
         };
         let label = format!("Create {}", hosting.forge.noun());
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(Instant::now());
         // Signing in after this fails must not run some earlier operation again.
-        self.last_op = None;
+        self.begin_op_anew(label.clone());
         let path = self.path.clone();
         let creds = self.credentials.clone();
         // Ended all the same if it panics: the tab stays busy until then.

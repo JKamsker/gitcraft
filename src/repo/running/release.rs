@@ -35,8 +35,7 @@ impl RepoTab {
         // approval answers with a continuation that must not run here, so its outcome is not
         // known and it counts as done: not knowing is no reason to drop what waited.
         let failed = matches!(reply, Msg::OpDone { result: Err(_), .. });
-        self.busy_op = None;
-        self.op_started = None;
+        self.end_op();
         self.running = None;
         let notice = Notice::plain(("The operation on the previous primary forge finished; refresh that repository to check its result".into(), true));
         self.status = Some(notice.clone());
@@ -53,7 +52,7 @@ impl RepoTab {
             .as_ref()
             .is_some_and(|status| status.0.starts_with(&notice.0))
         {
-            self.finished.push(notice);
+            self.toast(notice);
         }
     }
 }

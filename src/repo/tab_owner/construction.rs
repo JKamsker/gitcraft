@@ -317,7 +317,7 @@ impl RepoTab {
 
     /// Queues an action from outside the tab (the command palette).
     pub(crate) fn queue(&mut self, action: Action) {
-        self.queued.push(action);
+        self.queue_action(action);
     }
 
     /// Keep external navigation pending until fresh state can authorize its dispatch.

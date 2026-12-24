@@ -6,7 +6,6 @@ use super::{Dialog, Msg, Refresh, RepoTab};
 use crate::git;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
 
 static REQUESTS: AtomicU64 = AtomicU64::new(1);
 fn loading(tab: &mut RepoTab) -> u64 {
@@ -133,11 +132,9 @@ impl RepoTab {
         ctx: &egui::Context,
         job: impl FnOnce() -> Result<(), String> + Send + 'static,
     ) {
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(Instant::now());
-        self.status = Some(crate::repo::Notice::plain((format!("{label}…"), false)));
         // A previous operation's credential retry must not replay after a bundle failure.
-        self.last_op = None;
+        self.begin_op_anew(label.clone());
+        self.status = Some(crate::repo::Notice::plain((format!("{label}…"), false)));
         let failed_label = label.clone();
         spawn_or(
             &self.tx,
@@ -154,14 +151,13 @@ impl RepoTab {
         refresh: Refresh,
         ctx: &egui::Context,
     ) {
-        self.busy_op = None;
+        self.end_op();
         let ok = result.is_ok();
         let recorded = result
             .as_ref()
             .map(|()| String::new())
             .map_err(Clone::clone);
         self.log_activity(&label, &recorded, false, false, Vec::new());
-        self.op_started = None;
         // Untrusted prerequisite descriptions are never interpreted as an authentication
         // request or used to retry a previous operation.
         self.status = Some(crate::repo::Notice::plain(match result {
@@ -192,6 +188,7 @@ impl RepoTab {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
     #[test]
     fn rejected_bundle_read_releases_loading_dialog() {
         let ctx = egui::Context::default();
