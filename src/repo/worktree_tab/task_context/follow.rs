@@ -1,11 +1,14 @@
 //! Saved contexts whose branch is no longer called what it was. A renamed branch keeps its
 //! reflog, and Git notes the rename there whoever did it (this app, its undo, a terminal, an
-//! agent), so a context follows its branch on that evidence alone. One whose branch is gone
-//! without such a trace stays where it is and is offered in the window (see `leftovers`).
+//! agent), so a context follows its branch on that evidence alone: the branch must have been
+//! there when the context was saved, under the name it was saved for. Whatever is less certain
+//! stays where it is: a context whose branch is gone is offered in the window (see
+//! `leftovers`), one that can't move because the new name has its own is reported.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use super::held::Held;
 use super::refname;
 use super::store::{self, Saved};
 use crate::git;
@@ -17,169 +20,192 @@ enum What {
     RenamedFrom(String),
     /// It began as a copy of another branch, taking a copy of that one's reflog with it.
     Copied,
-    Created,
 }
 
-/// An entry of the reflog of `branch` (as it is called now), `at` seconds since the epoch.
+/// An entry of a branch's reflog, `at` seconds since the epoch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
-    branch: String,
     at: i64,
     what: What,
 }
 
-/// Where a branch and its context are now.
+/// Where a branch and the contexts are now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Followed {
     /// The full ref name the branch asked about has now.
     pub name: String,
+    /// Since when it is known to have it: what it was asked with, or when it was renamed.
+    pub since: i64,
     /// The contexts that were moved: from which ref name to which.
     pub moved: Vec<(String, String)>,
+    /// Those that couldn't be: the branch's new name has a context of its own.
+    pub blocked: Vec<(String, String)>,
     /// The contexts whose branch is gone.
     pub leftovers: Vec<Saved>,
+    /// How many files hold a context that can't be read: they stay as they are.
+    pub unreadable: usize,
 }
 
 /// Moves every context in `folder` whose branch was renamed since it was saved to the branch's
-/// new name (unless that one has a context already), and says what `name` is called now, being
-/// known by that name `since` then. What can't be read or moved stays as it is: the contexts
-/// are usable without it.
-pub(super) fn follow(repo: &Path, folder: &Path, name: &str, since: i64) -> Followed {
+/// new name (unless that one has a context already), and says what the branch that was called
+/// `name` at the time `since` is called now. An error when the branches or their reflogs can't
+/// be read: then nothing is known, and nothing moved.
+pub(super) fn follow(
+    repo: &Path,
+    folder: &Path,
+    name: &str,
+    since: i64,
+    _held: &Held,
+) -> Result<Followed, String> {
+    let (mut contexts, unreadable) = store::all(folder, usize::MAX)?;
+    let branches = branches(repo)?;
+    let logs = Logs::read(repo)?;
     let mut followed = Followed {
         name: name.to_owned(),
+        since,
+        unreadable,
         ..Followed::default()
     };
-    let mut contexts = store::all(folder);
-    let Ok(branches) = branches(repo) else {
-        return followed;
-    };
-    if !contexts.is_empty() || !branches.contains(name) {
-        let entries = entries(repo).unwrap_or_default();
-        // Again while something moves: a context may have to wait for the one at its new name.
-        for _ in 0..contexts.len() {
-            if !move_renamed(folder, &mut contexts, &entries, &branches, &mut followed) {
-                break;
+    if let Some((to, at)) = logs.name_now(name, since, branches.contains(name)) {
+        (followed.name, followed.since) = (to, at);
+    }
+    // The latest saved first, should two be of the same branch.
+    contexts.sort_by_key(|saved| std::cmp::Reverse(saved.saved));
+    // Again while something moves: a context may have to wait for the one at its new name.
+    for _ in 0..=contexts.len() {
+        let before = followed.moved.len();
+        followed.blocked.clear();
+        for saved in &mut contexts {
+            let since = saved.renamed.unwrap_or(saved.saved);
+            let there = branches.contains(&saved.refname);
+            let Some((to, at)) = logs.name_now(&saved.refname, since, there) else {
+                continue;
+            };
+            let from = saved.refname.clone();
+            if let Some(moved) = store::rename(folder, saved, &to, at)? {
+                *saved = moved;
+                followed.moved.push((from, to));
+            } else {
+                followed.blocked.push((from, to));
             }
         }
-        if !branches.contains(name)
-            && followed.name == name
-            && let Some((to, _)) = name_now(&entries, name, since, false)
-        {
-            followed.name = to;
+        if followed.moved.len() == before {
+            break;
         }
     }
     contexts.retain(|saved| !branches.contains(&saved.refname) && saved.refname != followed.name);
-    contexts.sort_by_key(|saved| std::cmp::Reverse(saved.saved));
     followed.leftovers = contexts;
-    followed
+    Ok(followed)
 }
 
-/// Moves those of `contexts` that can be to their branches' names now; whether any was.
-fn move_renamed(
-    folder: &Path,
-    contexts: &mut [Saved],
-    entries: &[Entry],
-    branches: &BTreeSet<String>,
-    followed: &mut Followed,
-) -> bool {
-    let before = followed.moved.len();
-    for saved in contexts {
-        let there = branches.contains(&saved.refname);
-        let since = saved.renamed.unwrap_or(saved.saved);
-        let Some((to, at)) = name_now(entries, &saved.refname, since, there) else {
-            continue;
-        };
-        if let Ok(Some(moved)) = store::rename(folder, saved, &to, at) {
-            if !there && saved.refname == followed.name {
-                followed.name.clone_from(&to);
-            }
-            let from = std::mem::replace(saved, moved).refname;
-            followed.moved.push((from, to));
+/// The renames and copies in the branches' reflogs, newest first, by the branch's full name.
+struct Logs<'a> {
+    repo: &'a Path,
+    entries: BTreeMap<String, Vec<Entry>>,
+}
+
+impl Logs<'_> {
+    fn read(repo: &Path) -> Result<Logs<'_>, String> {
+        let out = git::run(
+            Some(repo),
+            &[
+                "log",
+                "--walk-reflogs",
+                // Unlike `--branches`, this has the names listed in full.
+                "--glob=refs/heads/",
+                "--no-show-signature",
+                "--date=unix",
+                "--format=%gD%x00%gs",
+                "--basic-regexp",
+                "--grep-reflog=^Branch: renamed ",
+                "--grep-reflog=^Branch: copied ",
+            ],
+        )?;
+        let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
+        for (branch, entry) in out.lines().filter_map(entry) {
+            entries.entry(branch).or_default().push(entry);
+        }
+        Ok(Logs { repo, entries })
+    }
+
+    /// What the branch called `name` at the time `since` is called now, and since when; none
+    /// when it wasn't renamed, or the reflogs don't say for certain which branch it became.
+    /// `there`: a branch of that name exists (perhaps a new one, made after the rename).
+    fn name_now(&self, name: &str, since: i64, there: bool) -> Option<(String, i64)> {
+        let mut found = (self.entries.iter())
+            .filter(|(_, entries)| was_called(entries, name, since, there))
+            .filter(|(branch, _)| self.oldest(branch).is_some_and(|at| at <= since));
+        let (to, entries) = found.next()?;
+        let renamed = entries.first()?.at;
+        (found.next().is_none() && to != name).then(|| (to.clone(), renamed))
+    }
+
+    /// When the oldest entry `branch` has is of. A branch without one from before a context was
+    /// saved may have been made after, however that was done (or its reflog has expired).
+    fn oldest(&self, branch: &str) -> Option<i64> {
+        let args = [
+            "log",
+            "--walk-reflogs",
+            "--no-show-signature",
+            "--date=unix",
+            "--format=%gD",
+            branch,
+            "--",
+        ];
+        let out = git::run(Some(self.repo), &args).ok()?;
+        out.lines().last().and_then(selector).map(|(_, at)| at)
+    }
+}
+
+/// Whether the branch with these entries was called `name` at the time `since`, and renamed
+/// after. Times are whole seconds: of the renames in that very second, any may have come after.
+/// Not so when a branch of that name is `there` now: it may be the one meant.
+fn was_called(entries: &[Entry], name: &str, since: i64, there: bool) -> bool {
+    let mut later = Vec::new();
+    for entry in entries.iter().take_while(|e| e.at >= since) {
+        match &entry.what {
+            What::RenamedFrom(old) => later.push((entry.at, old)),
+            // Until then it was no branch of its own.
+            What::Copied if entry.at > since => return false,
+            What::Copied => break,
         }
     }
-    followed.moved.len() > before
-}
-
-/// What the branch called `name` at the time `since` is called now, and since when; none when it
-/// wasn't renamed, or the reflogs don't say which branch it became. `there`: a branch of that
-/// name exists (perhaps a new one, made after the rename).
-fn name_now(entries: &[Entry], name: &str, since: i64, there: bool) -> Option<(String, i64)> {
-    let branches: BTreeSet<&str> = entries.iter().map(|e| e.branch.as_str()).collect();
-    // When the branch stopped being `name`, and when it got the name it has now.
-    let renamed = |branch: &str| {
-        let (mut left, mut got) = (None, None);
-        // Newest first. What precedes a copy happened to the branch it was copied from.
-        for entry in entries.iter().filter(|e| e.branch == branch) {
-            match &entry.what {
-                What::Copied => break,
-                What::Created if entry.at > since => return None,
-                What::Created => {}
-                What::RenamedFrom(old) => {
-                    got = got.or(Some(entry.at));
-                    if old == name && entry.at >= since {
-                        left = Some(entry.at);
-                    }
-                }
-            }
+    // From the oldest on: those of that second, and the first one after it.
+    for (at, old) in later.into_iter().rev() {
+        if old == name && (at > since || !there) {
+            return true;
         }
-        Some((left?, branch.to_owned(), got?))
-    };
-    let mut found: Vec<(i64, String, i64)> = branches.into_iter().filter_map(renamed).collect();
-    found.sort();
-    let unsure = found.get(1).is_some_and(|other| other.0 == found[0].0);
-    let (left, to, got) = found.into_iter().next()?;
-    // In the very second `since`, the rename may have come first, and `name` be the new branch.
-    (!unsure && to != name && !(there && left == since)).then_some((to, got))
+        if at > since {
+            break;
+        }
+    }
+    false
 }
 
 /// The full names of the local branches, those checked out without a commit yet included.
-fn branches(repo: &Path) -> Result<BTreeSet<String>, String> {
+pub(super) fn branches(repo: &Path) -> Result<BTreeSet<String>, String> {
     let args = ["for-each-ref", "--format=%(refname)", "refs/heads"];
     let out = git::run(Some(repo), &args)?;
-    let unborn = git::worktree_list(repo, None)?.into_iter();
+    let checked_out = git::worktree_list(repo, None)?.into_iter();
     Ok((out.lines().map(str::to_owned))
-        .chain(unborn.filter_map(|w| Some(refname(&w.branch?))))
+        .chain(checked_out.filter_map(|w| Some(refname(&w.branch?))))
         .collect())
 }
 
-/// What the local branches' reflogs say about their names, newest first for each branch.
-fn entries(repo: &Path) -> Result<Vec<Entry>, String> {
-    let out = git::run(
-        Some(repo),
-        &[
-            "log",
-            "--walk-reflogs",
-            // Unlike `--branches`, this has the names listed in full.
-            "--glob=refs/heads/",
-            "--no-show-signature",
-            "--date=unix",
-            "--format=%gD%x00%gs",
-            "--grep-reflog=^Branch: renamed ",
-            "--grep-reflog=^Branch: copied ",
-            "--grep-reflog=^branch: Created from ",
-        ],
-    )?;
-    Ok(out.lines().filter_map(entry).collect())
+/// One line of the reflogs' listing: the selector, NUL, the message.
+fn entry(line: &str) -> Option<(String, Entry)> {
+    let (name, message) = line.split_once('\0')?;
+    let (branch, at) = selector(name)?;
+    let what = match message.strip_prefix("Branch: renamed ") {
+        // A ref name has no spaces.
+        Some(names) => What::RenamedFrom(names.split_once(" to ")?.0.to_owned()),
+        None => What::Copied,
+    };
+    Some((branch.to_owned(), Entry { at, what }))
 }
 
-/// One line of the reflogs' listing: `refs/heads/new@{seconds}`, NUL, the message.
-fn entry(line: &str) -> Option<Entry> {
-    let (selector, message) = line.split_once('\0')?;
-    let (branch, at) = selector.strip_suffix('}')?.rsplit_once("@{")?;
-    let what = if let Some(names) = message.strip_prefix("Branch: renamed ") {
-        // A ref name has no spaces.
-        What::RenamedFrom(names.split_once(" to ")?.0.to_owned())
-    } else if message.starts_with("Branch: copied ") {
-        What::Copied
-    } else if message.starts_with("branch: Created from ") {
-        What::Created
-    } else {
-        return None;
-    };
-    Some(Entry {
-        branch: branch
-            .starts_with("refs/heads/")
-            .then(|| branch.to_owned())?,
-        at: at.parse().ok()?,
-        what,
-    })
+/// `refs/heads/new@{seconds}`, taken apart.
+fn selector(text: &str) -> Option<(&str, i64)> {
+    let (branch, at) = text.trim_end().strip_suffix('}')?.rsplit_once("@{")?;
+    Some((branch, at.parse().ok()?))
 }

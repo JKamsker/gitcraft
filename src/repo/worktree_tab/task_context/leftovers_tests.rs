@@ -60,7 +60,9 @@ fn the_window_goes_along_with_a_rename_and_takes_over_a_deleted_branchs_context(
         Some(("Moved to this branch.".to_owned(), false))
     );
     assert_eq!(window.draft.next_step, "from the deleted one");
-    assert!(matches!(&window.read, Some(Ok(read)) if read.followed.leftovers.is_empty()));
+    assert!(
+        matches!(&window.read, Some(Ok(read)) if read.followed.as_ref().is_ok_and(|f| f.leftovers.is_empty()))
+    );
 
     // Removing a leftover leaves the window's own context alone.
     repo.git(&["branch", "-D", "spare"])?;
@@ -70,6 +72,7 @@ fn the_window_goes_along_with_a_rename_and_takes_over_a_deleted_branchs_context(
     act(&mut tab, TaskAct::Discard(refname("spare")), &ctx)?;
     assert_eq!(steps()?.len(), 2);
     repo.git(&["branch", "-D", "spare"])?;
+    act(&mut tab, TaskAct::Refresh, &ctx)?;
     act(&mut tab, TaskAct::Discard(refname("spare")), &ctx)?;
     assert_eq!(steps()?, [(refname("renamed"), "inspect more".to_owned())]);
     Ok(())
@@ -92,24 +95,31 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
     };
     let window = Window {
         branch: "topic".to_owned(),
-        opened: 0,
+        since: 0,
         draft: Draft::default(),
+        base: Ok(None),
         read: Some(Ok(Read {
             saved: Ok(None),
             fresh: None,
-            followed: Followed {
+            followed: Ok(Followed {
                 name: refname("topic"),
                 moved: vec![(refname("before"), refname("topic"))],
+                blocked: vec![(refname("topic"), refname("after"))],
                 leftovers: vec![left],
-            },
+                unreadable: 2,
+                ..Followed::default()
+            }),
         })),
         pending: None,
         said: None,
         new_pin: String::new(),
         unavailable: false,
     };
-    let renamed = super::leftovers::renamed_line(&window).map(|(text, _)| text);
-    assert!(renamed.is_some_and(|text| text.contains("before")));
+    let notes = super::leftovers::notes(&window);
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(notes[0].0.contains("came along from before"), "{notes:?}");
+    assert!(notes[1].0.contains("called after now"), "{notes:?}");
+    assert!(notes[2].0.contains("2 saved contexts"), "{notes:?}");
     let mut harness = egui_kittest::Harness::builder().build_ui_state(
         |ui, (window, acts): &mut (Window, Vec<Action>)| {
             super::leftovers::show(ui, window, acts);

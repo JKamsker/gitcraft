@@ -157,7 +157,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
                 tip: None,
                 pins: Vec::new(),
             }),
-            followed: Default::default(),
+            followed: Ok(Default::default()),
         };
         status(&Ok(read), 1_060)
     };
@@ -181,7 +181,7 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
         let read = Read {
             saved: Err(problem),
             fresh: None,
-            followed: Default::default(),
+            followed: Ok(Default::default()),
         };
         status(&Ok(read), 0)
     };

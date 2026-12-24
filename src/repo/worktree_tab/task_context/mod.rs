@@ -11,6 +11,7 @@ mod check;
 mod follow;
 #[cfg(test)]
 mod follow_tests;
+mod held;
 mod jobs;
 mod leftovers;
 #[cfg(test)]
@@ -22,6 +23,9 @@ mod tab_tests;
 #[cfg(test)]
 mod tests;
 mod view;
+mod writes;
+#[cfg(test)]
+mod writes_tests;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -59,10 +63,14 @@ impl State {
 struct Window {
     /// The branch's short name.
     branch: String,
-    /// When it was opened on it (seconds since the epoch): a later rename is followed.
-    opened: i64,
+    /// Since when the branch is known by that name (seconds since the epoch): a later rename
+    /// is followed.
+    since: i64,
     /// What is typed: saved with _Save_.
     draft: Draft,
+    /// What was saved when `draft` was last filled in from it, or the user was told what is:
+    /// anything else that is there by the time of a save isn't replaced unseen.
+    base: Stored,
     /// What was read, once it is.
     read: Option<Result<Read, String>>,
     /// The read or save under way, by its number.
@@ -95,6 +103,14 @@ impl Draft {
         }
     }
 
+    /// Of what is saved; empty when that is nothing, or can't be read.
+    fn of_stored(stored: &Stored) -> Draft {
+        match stored {
+            Ok(Some(saved)) => Draft::of(&saved.task),
+            _ => Draft::default(),
+        }
+    }
+
     fn task(&self) -> Task {
         let commands = (self.commands.lines())
             .map(str::trim)
@@ -119,10 +135,42 @@ impl Draft {
 
 /// What a read found: the saved context (or why it can't be read) and how it stands now.
 struct Read {
-    saved: Result<Option<Saved>, Problem>,
+    saved: Stored,
     fresh: Option<Freshness>,
-    /// The branch's name now, and the contexts whose branch is gone.
-    followed: Followed,
+    /// The branch's name now, and the contexts whose branch is gone; or why the branches'
+    /// renames aren't known.
+    followed: Result<Followed, String>,
+}
+
+/// What is saved for a branch, if anything, or why it can't be read.
+type Stored = Result<Option<Saved>, Problem>;
+
+/// Whether `a` and `b` are the same save, perhaps moved to another name in between.
+fn same_save(a: &Stored, b: &Stored) -> bool {
+    match (a, b) {
+        (Ok(Some(a)), Ok(Some(b))) => a.is_same_save(b),
+        _ => a == b,
+    }
+}
+
+impl Window {
+    /// Whether nothing was typed since the draft was filled in.
+    fn untouched(&self) -> bool {
+        self.draft.task() == Draft::of_stored(&self.base).task() && self.new_pin.trim().is_empty()
+    }
+
+    /// Takes in what is saved now: shown when nothing was typed; what was typed stays.
+    fn take_in(&mut self, stored: &Stored) {
+        if self.untouched() {
+            let draft = Draft::of_stored(stored);
+            if draft.task() != self.draft.task() {
+                self.draft = draft;
+            }
+            self.base = stored.clone();
+        } else if same_save(&self.base, stored) {
+            self.base = stored.clone();
+        }
+    }
 }
 
 /// The full ref name of the local branch `branch`.

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::follow::{self, Followed};
+use super::held::hold;
 use super::store::{self, Saved, Task};
 use super::{now, refname};
 use crate::git::stack::test_repo::TestRepo;
@@ -36,9 +37,14 @@ impl Fixture {
     }
 
     /// Follows, asked for `branch`, known by that name for ten minutes.
-    fn follow(&self, branch: &str) -> Followed {
-        let (name, since) = (refname(branch), now() - 600);
-        follow::follow(self.repo.path(), &self.folder, &name, since)
+    fn follow(&self, branch: &str) -> Result<Followed, String> {
+        self.follow_since(branch, 600)
+    }
+
+    fn follow_since(&self, branch: &str, ago: i64) -> Result<Followed, String> {
+        let held = hold(&self.folder)?;
+        let (name, since) = (refname(branch), now() - ago);
+        follow::follow(self.repo.path(), &self.folder, &name, since, &held)
     }
 
     /// Makes `branch`, as if an hour ago.
@@ -76,19 +82,19 @@ fn a_context_follows_its_branch_through_renames_and_back() -> Result<(), String>
     f.save("old", "inspect", 60)?;
     f.git(&["branch", "-m", "old", "mid"])?;
     f.git(&["branch", "-m", "mid", "topic/new"])?;
-    let followed = f.follow("old");
+    let followed = f.follow("old")?;
     assert_eq!(followed.name, refname("topic/new"));
     assert_eq!(followed.moved, [(refname("old"), refname("topic/new"))]);
     assert!(followed.leftovers.is_empty(), "{followed:?}");
     assert_eq!(f.step("topic/new")?.as_deref(), Some("inspect"));
     assert_eq!(f.step("old")?, None);
     // Settled: nothing more moves, whichever branch is asked for.
-    assert_eq!(f.follow("main").moved, []);
+    assert_eq!(f.follow("main")?.moved, []);
     // The rename undone.
     f.git(&["branch", "-m", "topic/new", "old"])?;
-    assert_eq!(f.follow("main").moved.len(), 1);
+    assert_eq!(f.follow("main")?.moved.len(), 1);
     assert_eq!(f.step("old")?.as_deref(), Some("inspect"));
-    assert_eq!(f.follow("old").moved, []);
+    assert_eq!(f.follow("old")?.moved, []);
     Ok(())
 }
 
@@ -99,13 +105,17 @@ fn a_new_branch_of_the_old_name_does_not_keep_the_context() -> Result<(), String
     f.save("old", "first", 60)?;
     f.git(&["branch", "-m", "old", "new"])?;
     f.git(&["branch", "old"])?;
-    let followed = f.follow("old");
-    assert_eq!(followed.name, refname("old"), "asked for the new branch");
+    assert_eq!(
+        f.follow_since("old", 0)?.name,
+        refname("old"),
+        "the new one"
+    );
+    assert_eq!(f.follow("old")?.name, refname("new"), "the one of before");
     assert_eq!(f.step("new")?.as_deref(), Some("first"));
     assert_eq!(f.step("old")?, None);
     // Saved after the rename, it is the new branch's own.
     f.save("old", "second", 0)?;
-    assert_eq!(f.follow("old").moved, []);
+    assert_eq!(f.follow("old")?.moved, []);
     assert_eq!(f.step("old")?.as_deref(), Some("second"));
     Ok(())
 }
@@ -117,7 +127,7 @@ fn a_copy_of_the_renamed_branch_is_not_taken_for_it() -> Result<(), String> {
     f.save("old", "inspect", 60)?;
     f.git(&["branch", "-m", "old", "new"])?;
     f.git(&["branch", "-c", "new", "a-copy"])?;
-    f.follow("main");
+    f.follow("main")?;
     assert_eq!(f.step("new")?.as_deref(), Some("inspect"));
     assert_eq!(f.step("a-copy")?, None);
     Ok(())
@@ -130,14 +140,16 @@ fn a_context_never_replaces_the_one_at_the_new_name() -> Result<(), String> {
     f.save("old", "from old", 60)?;
     f.git(&["branch", "-m", "old", "new"])?;
     f.save("new", "its own", 0)?;
-    let followed = f.follow("main");
+    let followed = f.follow("main")?;
     assert_eq!(followed.moved, []);
+    assert_eq!(followed.blocked, [(refname("old"), refname("new"))]);
     assert_eq!(names(&followed.leftovers), [refname("old")]);
     assert_eq!(f.step("new")?.as_deref(), Some("its own"));
     assert_eq!(f.step("old")?.as_deref(), Some("from old"));
     // One that can't be read is not replaced either.
     std::fs::write(store::file_of(&f.folder, &refname("new")), "{").map_err(|e| e.to_string())?;
-    assert_eq!(f.follow("main").moved, []);
+    let followed = f.follow("main")?;
+    assert_eq!((followed.moved.len(), followed.unreadable), (0, 1));
     Ok(())
 }
 
@@ -149,10 +161,10 @@ fn a_move_cut_short_is_finished() -> Result<(), String> {
     let old = store::file_of(&f.folder, &refname("old"));
     let bytes = std::fs::read(&old).map_err(|e| e.to_string())?;
     f.git(&["branch", "-m", "old", "new"])?;
-    f.follow("main");
+    f.follow("main")?;
     // As if the old file had not been removed yet.
     std::fs::write(&old, bytes).map_err(|e| e.to_string())?;
-    let followed = f.follow("main");
+    let followed = f.follow("main")?;
     assert!(followed.leftovers.is_empty(), "{followed:?}");
     assert!(!old.exists());
     assert_eq!(f.step("new")?.as_deref(), Some("inspect"));
@@ -171,7 +183,7 @@ fn contexts_of_deleted_branches_and_unrecorded_renames_are_left_over() -> Result
     f.save("unlogged", "newer", 60)?;
     f.git(&["branch", "-m", "unlogged", "elsewhere"])?;
     f.save("main", "here", 60)?;
-    let followed = f.follow("main");
+    let followed = f.follow("main")?;
     assert_eq!(followed.moved, []);
     assert_eq!(
         names(&followed.leftovers),
@@ -180,7 +192,7 @@ fn contexts_of_deleted_branches_and_unrecorded_renames_are_left_over() -> Result
     assert_eq!(f.step("deleted")?.as_deref(), Some("older"));
     // A branch checked out without a commit is there all the same.
     f.git(&["checkout", "-q", "--orphan", "deleted"])?;
-    assert_eq!(names(&f.follow("main").leftovers), [refname("unlogged")]);
+    assert_eq!(names(&f.follow("main")?.leftovers), [refname("unlogged")]);
     Ok(())
 }
 
@@ -189,8 +201,8 @@ fn a_branch_without_a_context_is_known_by_its_new_name() -> Result<(), String> {
     let f = Fixture::new("task follow name")?;
     f.branch("old")?;
     f.git(&["branch", "-m", "old", "new"])?;
-    assert_eq!(f.follow("old").name, refname("new"));
-    assert_eq!(f.follow("never").name, refname("never"));
+    assert_eq!(f.follow("old")?.name, refname("new"));
+    assert_eq!(f.follow("never")?.name, refname("never"));
     Ok(())
 }
 
@@ -203,13 +215,129 @@ fn a_context_settles_when_two_branches_swap_names() -> Result<(), String> {
     for (from, to) in [("a", "tmp"), ("b", "a"), ("tmp", "b")] {
         f.git(&["branch", "-m", from, to])?;
     }
-    assert_eq!(f.follow("main").moved, [(refname("a"), refname("b"))]);
-    assert_eq!(f.follow("main").moved, []);
+    assert_eq!(f.follow("main")?.moved, [(refname("a"), refname("b"))]);
+    assert_eq!(f.follow("main")?.moved, []);
     assert_eq!(f.step("b")?.as_deref(), Some("inspect"));
     // It still follows the branch it is on now (once a second went by since the swap).
     f.age("a")?;
     f.git(&["branch", "-m", "b", "c"])?;
-    f.follow("main");
+    f.follow("main")?;
     assert_eq!(f.step("c")?.as_deref(), Some("inspect"));
     Ok(())
+}
+
+#[test]
+fn swapped_branches_with_a_context_each_are_reported_not_mixed() -> Result<(), String> {
+    let f = Fixture::new("task follow swap both")?;
+    f.branch("a")?;
+    f.branch("b")?;
+    f.save("a", "of a", 60)?;
+    f.save("b", "of b", 60)?;
+    for (from, to) in [("a", "tmp"), ("b", "a"), ("tmp", "b")] {
+        f.git(&["branch", "-m", from, to])?;
+    }
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved, []);
+    assert_eq!(followed.blocked.len(), 2, "{followed:?}");
+    assert_eq!(f.step("a")?.as_deref(), Some("of a"));
+    assert_eq!(f.step("b")?.as_deref(), Some("of b"));
+    Ok(())
+}
+
+/// A context saved for `a`, which was then deleted; `remake` makes another `a`, that is renamed
+/// to `d`: the context is not of that one.
+fn stays_behind(name: &str, remake: &[&[&str]]) -> Result<(), String> {
+    let f = Fixture::new(name)?;
+    f.branch("a")?;
+    f.branch("other")?;
+    f.save("a", "inspect", 60)?;
+    for args in remake
+        .iter()
+        .copied()
+        .chain([&["branch", "-m", "a", "d"][..]])
+    {
+        f.git(args)?;
+    }
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved, [], "{remake:?}");
+    assert_eq!(names(&followed.leftovers), [refname("a")]);
+    assert_eq!(f.follow("a")?.name, refname("a"));
+    Ok(())
+}
+
+#[test]
+fn another_branch_that_took_the_name_meanwhile_does_not_get_the_context() -> Result<(), String> {
+    let deleted: &[&str] = &["branch", "-D", "a"];
+    stays_behind("task took 1", &[deleted, &["branch", "-m", "other", "a"]])?;
+    stays_behind("task took 2", &[deleted, &["branch", "-c", "other", "a"]])?;
+    stays_behind("task took 3", &[deleted, &["branch", "a"]])?;
+    // Made without Git saying "Created from".
+    let fetched: &[&str] = &["fetch", "-q", ".", "main:a"];
+    stays_behind("task took 4", &[deleted, fetched])?;
+    let renamed: &[&str] = &["branch", "-m", "a", "b"];
+    let gone: &[&str] = &["branch", "-D", "b"];
+    let taken: &[&str] = &["branch", "-m", "other", "a"];
+    stays_behind("task took 5", &[renamed, gone, taken])
+}
+
+#[test]
+fn of_two_contexts_of_one_branch_the_latest_goes_along() -> Result<(), String> {
+    let f = Fixture::new("task follow latest")?;
+    f.branch("a")?;
+    f.git(&["branch", "-m", "a", "b"])?;
+    f.age("b")?;
+    f.save("b", "latest", 30)?;
+    // Left under the first name by a version that didn't follow renames.
+    f.save("a", "stale", 3600)?;
+    f.git(&["branch", "-m", "b", "c"])?;
+    f.follow("main")?;
+    assert_eq!(f.step("c")?.as_deref(), Some("latest"));
+    assert_eq!(f.step("a")?.as_deref(), Some("stale"));
+    Ok(())
+}
+
+#[test]
+fn the_users_grep_settings_do_not_hide_the_renames() -> Result<(), String> {
+    let f = Fixture::new("task follow grep")?;
+    f.branch("old")?;
+    f.save("old", "inspect", 60)?;
+    f.git(&["config", "grep.patternType", "fixed"])?;
+    f.git(&["config", "log.date", "iso"])?;
+    f.git(&["branch", "-m", "old", "new"])?;
+    f.follow("main")?;
+    assert_eq!(f.step("new")?.as_deref(), Some("inspect"));
+    Ok(())
+}
+
+#[test]
+fn reflogs_that_cannot_be_read_are_an_error_not_an_absence() -> Result<(), String> {
+    let f = Fixture::new("task follow broken")?;
+    f.branch("old")?;
+    f.save("old", "inspect", 60)?;
+    f.git(&["branch", "-m", "old", "new"])?;
+    let broken = f.repo.path().join(".git/refs/heads/broken");
+    std::fs::write(&broken, format!("{}\n", "1".repeat(40))).map_err(|e| e.to_string())?;
+    assert!(f.follow("main").is_err());
+    assert_eq!(f.step("old")?.as_deref(), Some("inspect"));
+    std::fs::remove_file(&broken).map_err(|e| e.to_string())?;
+    assert_eq!(f.follow("main")?.moved.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_contexts_are_held_by_one_at_a_time() -> Result<(), String> {
+    let f = Fixture::new("task held")?;
+    let held = hold(&f.folder)?;
+    let (tell, told) = std::sync::mpsc::channel();
+    let folder = f.folder.clone();
+    let next = std::thread::spawn(move || {
+        let held = hold(&folder).map(drop);
+        let _ = tell.send(held);
+    });
+    let early = told.recv_timeout(std::time::Duration::from_millis(100));
+    assert!(early.is_err(), "held twice");
+    drop(held);
+    told.recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|e| e.to_string())??;
+    next.join().map_err(|_| "the thread failed".to_owned())
 }

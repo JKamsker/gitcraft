@@ -40,18 +40,26 @@ task-context-remove = Entfernen
 task-context-unsaved = Nicht gespeichert
 task-context-saved = Gespeichert.
 task-context-removed = Entfernt.
-task-context-renamed = Dieser Kontext wurde von { $from } übernommen: der Branch wurde umbenannt.
+task-context-renamed = Dieser Kontext wurde von { $from } übernommen: Der Branch wurde umbenannt.
+task-context-blocked = Dies wurde für den Branch gespeichert, der jetzt { $to } heißt und einen eigenen Kontext hat.
+task-context-renames-unknown = Es ließ sich nicht feststellen, ob Branches umbenannt oder gelöscht wurden: { $error }
+task-context-unreadable = { $count ->
+        [one] { $count } gespeicherter Kontext dieses Repositorys ist nicht lesbar und blieb unverändert.
+       *[other] { $count } gespeicherte Kontexte dieses Repositorys sind nicht lesbar und blieben unverändert.
+    }
+task-context-changed = Nicht ausgeführt: { $branch } hat einen anderen Kontext als hier gezeigt, inzwischen gespeichert oder mit dem Branch umgezogen: „{ $step }“. Ein erneuter Versuch ersetzt oder entfernt ihn.
+task-context-changed-none = Nicht ausgeführt: Der Kontext von { $branch } wurde inzwischen entfernt. Erneutes Speichern behält, was hier eingegeben ist.
+task-context-changed-unreadable = Nicht ausgeführt: Der Kontext von { $branch } wurde inzwischen durch einen nicht lesbaren ersetzt. Ein erneuter Versuch ersetzt oder entfernt ihn.
+task-context-leftover-changed = Nichts wurde geändert: Den Branch gibt es wieder, oder sein Kontext ist nicht mehr der gezeigte.
+task-context-held = Ein anderes gitcraft arbeitet gerade mit den Aufgabenkontexten dieses Repositorys: bitte erneut versuchen.
 task-context-leftovers = { $count ->
         [one] { $count } Kontext eines Branches, den es nicht mehr gibt
        *[other] { $count } Kontexte von Branches, die es nicht mehr gibt
     }
 task-context-adopt = Für diesen Branch verwenden
 task-context-adopt-tip = Verschiebt diesen Kontext zum hier gezeigten Branch
-task-context-adopt-occupied = Dieser Branch hat bereits einen eigenen Kontext, oder es ist etwas eingegeben und nicht gespeichert.
+task-context-adopt-occupied = Für diesen Branch ist bereits etwas gespeichert oder eingegeben.
 task-context-adopted = Zu diesem Branch verschoben.
-task-context-leftover-gone = Diesen Kontext gibt es nicht mehr.
-task-context-leftover-back = Diesen Branch gibt es wieder: sein Kontext bleibt unverändert.
-task-context-save-renamed = Nicht gespeichert: der Branch heißt jetzt { $branch } und hat einen eigenen Kontext. Erneutes Speichern ersetzt diesen.
 task-context-menu = Aufgabenkontext…
 task-context-menu-tip = Nächsten Schritt, Befehle und Dateien der Untersuchung auf diesem Branch notieren
 task-context-menu-next = Nächster Schritt: { $step }

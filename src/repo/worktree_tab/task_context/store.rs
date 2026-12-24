@@ -68,6 +68,18 @@ pub(super) struct Saved {
     pub task: Task,
 }
 
+impl Saved {
+    /// Whether `other` is this save, perhaps moved to another branch name in between.
+    pub fn is_same_save(&self, other: &Saved) -> bool {
+        let at = |saved: &Saved| Saved {
+            refname: String::new(),
+            renamed: None,
+            ..saved.clone()
+        };
+        at(self) == at(other)
+    }
+}
+
 /// Why a saved context can't be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Problem {
@@ -198,47 +210,53 @@ pub(super) fn delete(folder: &Path, refname: &str) -> Result<(), String> {
 /// The next step of every readable context in `folder`, by the branch's ref name: what the
 /// worktree switcher shows.
 pub(super) fn list(folder: &Path) -> BTreeMap<String, String> {
-    (all(folder).into_iter())
+    let found = all(folder, MAX_LISTED).unwrap_or_default().0;
+    (found.into_iter())
         .map(|saved| (saved.refname, saved.task.next_step))
         .collect()
 }
 
-/// Every readable context in `folder`. Damaged, foreign and newer files are left out.
-pub(super) fn all(folder: &Path) -> Vec<Saved> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
+/// Every readable context among the first `most` files of `folder`, and how many files there
+/// can't be read (damaged, foreign, or written by a newer gitcraft).
+pub(super) fn all(folder: &Path, most: usize) -> Result<(Vec<Saved>, usize), String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
+        Err(e) => return Err(failed(e)),
     };
-    let mut found = Vec::new();
-    for entry in entries.flatten().take(MAX_LISTED) {
-        let path = entry.path();
+    let (mut found, mut unreadable) = (Vec::new(), 0);
+    for entry in entries.take(most) {
+        let path = entry.map_err(failed)?.path();
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Ok(Some(bytes)) = read_bounded(&path) else {
-            continue;
-        };
-        #[derive(Deserialize)]
-        struct Head {
-            version: u32,
-            refname: String,
-        }
-        let Ok(head) = serde_json::from_slice::<Head>(&bytes) else {
-            continue;
-        };
-        // Only the file this branch would be kept in: a copy under another name is not it.
-        if head.version > FORMAT || file_of(folder, &head.refname) != path {
-            continue;
-        }
-        if let Ok(saved) = parse(&bytes, &head.refname) {
-            found.push(saved);
+        match read_any(folder, &path) {
+            Some(saved) => found.push(saved),
+            None => unreadable += 1,
         }
     }
-    found
+    Ok((found, unreadable))
+}
+
+/// The context in the file `path` of `folder`, whichever branch it is of.
+fn read_any(folder: &Path, path: &Path) -> Option<Saved> {
+    #[derive(Deserialize)]
+    struct Head {
+        refname: String,
+    }
+    let bytes = read_bounded(path).ok()??;
+    let head = serde_json::from_slice::<Head>(&bytes).ok()?;
+    // Only the file this branch would be kept in: a copy under another name is not it.
+    if file_of(folder, &head.refname) != path {
+        return None;
+    }
+    parse(&bytes, &head.refname).ok()
 }
 
 /// Makes `saved` the context of `to` instead, which got that name `at` then, otherwise as it
 /// was saved. None, with nothing changed, when `to` has a context of its own (even one that
-/// can't be read).
+/// can't be read). The contexts are to be held.
 pub(super) fn rename(
     folder: &Path,
     saved: &Saved,

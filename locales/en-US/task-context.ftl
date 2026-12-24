@@ -41,17 +41,25 @@ task-context-unsaved = Not saved
 task-context-saved = Saved.
 task-context-removed = Removed.
 task-context-renamed = This context came along from { $from }, which was renamed to this branch.
+task-context-blocked = This was saved for the branch that is called { $to } now, which has a context of its own.
+task-context-renames-unknown = Couldn't tell whether branches were renamed or deleted: { $error }
+task-context-unreadable = { $count ->
+        [one] { $count } saved context of this repository can't be read and was left as it is.
+       *[other] { $count } saved contexts of this repository can't be read and were left as they are.
+    }
+task-context-changed = Not done: { $branch } has another context than was shown here, saved meanwhile or moved along with the branch: “{ $step }”. Doing it again replaces or removes that one.
+task-context-changed-none = Not done: the context of { $branch } was removed meanwhile. Saving again keeps what is typed here.
+task-context-changed-unreadable = Not done: the context of { $branch } was replaced meanwhile by one that can't be read. Doing it again replaces or removes that one.
+task-context-leftover-changed = Nothing was changed: that branch exists again, or its context isn't the one shown any more.
+task-context-held = Another gitcraft is busy with the task contexts of this repository: try again.
 task-context-leftovers = { $count ->
         [one] { $count } context of a branch that no longer exists
        *[other] { $count } contexts of branches that no longer exist
     }
 task-context-adopt = Use for this branch
 task-context-adopt-tip = Moves this context to the branch shown here
-task-context-adopt-occupied = This branch already has a context of its own, or something typed that isn't saved.
+task-context-adopt-occupied = Something is already saved or typed for this branch.
 task-context-adopted = Moved to this branch.
-task-context-leftover-gone = That context is no longer there.
-task-context-leftover-back = That branch exists again: its context was left alone.
-task-context-save-renamed = Not saved: the branch is called { $branch } now and has a context of its own. Saving again replaces that one.
 task-context-menu = Task context…
 task-context-menu-tip = Note the next step, commands and files of this branch's investigation
 task-context-menu-next = Next step: { $step }

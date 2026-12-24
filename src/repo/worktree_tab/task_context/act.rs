@@ -26,9 +26,9 @@ impl RepoTab {
             TaskAct::Open(branch) => self.open_task_context(branch, ctx),
             TaskAct::Save => self.save_task_context(ctx),
             TaskAct::Delete => self.delete_task_context(ctx),
-            TaskAct::Refresh => self.read_task_context(false, ctx),
-            TaskAct::Adopt(from) => self.adopt_task_context(from, ctx),
-            TaskAct::Discard(from) => self.discard_task_context(from, ctx),
+            TaskAct::Refresh => self.read_task_context(ctx),
+            TaskAct::Adopt(from) => self.adopt_task_context(&from, ctx),
+            TaskAct::Discard(from) => self.discard_task_context(&from, ctx),
             TaskAct::Close => self.task_context.window = None,
         }
     }

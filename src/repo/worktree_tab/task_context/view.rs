@@ -173,8 +173,8 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
             });
         }
         Some(read) => {
-            let renamed = super::leftovers::renamed_line(window);
-            for (text, tone) in status(read, super::now()).into_iter().chain(renamed) {
+            let notes = super::leftovers::notes(window);
+            for (text, tone) in status(read, super::now()).into_iter().chain(notes) {
                 say(ui, &text, tone);
             }
         }
