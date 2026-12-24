@@ -1,17 +1,23 @@
 //! Operation orchestration facade. Persisted argv is decoded at the execution boundary.
 use super::messages::spawn_mutation;
 use super::notice::operation::{Failure, Status as OperationStatus};
+#[cfg(test)]
+use super::ops;
 use super::toolbar::headline;
-use super::{Dialog, Msg, OpKind, PendingOp, Refresh, RepoTab, Undo, UndoEntry, ops};
+use super::{Dialog, Msg, OpKind, PendingOp, Refresh, RepoTab, Undo, UndoEntry};
 use crate::git;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[path = "operation_plan/model.rs"]
 mod model;
-pub(in crate::repo) use model::OperationPlan;
+use model::is_fork_guard;
 #[cfg(test)]
 pub(in crate::repo) use model::read_back;
+pub(crate) use model::{OperationPlan, gerrit_base, git_op, git_ops, is_internal};
+pub(in crate::repo) use model::{
+    gerrit_amend_args, is_expectation, is_reviewed_push, unbound_review,
+};
 const EXPECT_HTTPS_ROUTE: &str = "--gitcraft-expect-https-route";
 pub(super) const LONG_OP: Duration = Duration::from_secs(4);
 #[path = "operation_plan/start.rs"]
@@ -57,6 +63,9 @@ pub(crate) use preconditions::*;
 #[cfg(test)]
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;
+#[cfg(test)]
+#[path = "operation_plan/real_git_tests.rs"]
+mod real_git_tests;
 #[cfg(test)]
 #[path = "operation_plan/sentinel_inventory_tests.rs"]
 mod sentinel_inventory;

@@ -2,6 +2,7 @@
 //! typed steps.
 use super::*;
 use crate::repo::operations::read_back;
+use crate::repo::ops;
 
 const SWITCH: [&str; 2] = ["checkout", "--no-overwrite-ignore"];
 

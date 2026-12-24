@@ -1,14 +1,14 @@
 //! The steps of the tab's everyday commands (checking out, pulling, going on with what stopped,
 //! committing), and how they are undone.
 use super::remote_start;
+use crate::repo::Undo;
 use crate::repo::actions::BranchRef;
-use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
-use crate::repo::{Undo, ops};
+use crate::repo::operations::{OperationPlan, git_op, git_ops};
 
 /// Checks out `target`. `--`: a name that is no branch (any more) must not be taken for a file
 /// to discard the changes of.
 pub(super) fn checkout_steps(target: &str) -> Vec<Vec<String>> {
-    ops(&[&["checkout", "--no-overwrite-ignore", target, "--"]])
+    git_op(&["checkout", "--no-overwrite-ignore", target, "--"])
 }
 
 /// How checking out `target` from `previous` is undone.
@@ -25,7 +25,7 @@ pub(super) fn checkout_undo(previous: &str, target: &str) -> Undo {
 /// Checks out `remote_branch` as the new branch `local`, named here, so that it is the branch
 /// undo deletes, whatever git would make of it.
 pub(super) fn checkout_remote_steps(local: &str, remote_branch: &str) -> Vec<Vec<String>> {
-    ops(&[&[
+    git_op(&[
         "checkout",
         "--no-overwrite-ignore",
         "-b",
@@ -33,7 +33,7 @@ pub(super) fn checkout_remote_steps(local: &str, remote_branch: &str) -> Vec<Vec
         "--track",
         &remote_start(remote_branch),
         "--",
-    ]])
+    ])
 }
 
 /// How checking out `remote_branch` as the new branch `local` from `previous` is undone: back to
@@ -48,7 +48,7 @@ pub(in crate::repo) fn checkout_remote_undo(
         return Undo::None;
     }
     Undo::Custom {
-        undo: ops(&[
+        undo: git_ops(&[
             &["checkout", "--no-overwrite-ignore", previous, "--"],
             &["branch", "-d", local],
         ]),
@@ -75,13 +75,11 @@ pub(in crate::repo) fn checkout_pull_undo(
         &["branch", "-f", branch, was]
     };
     Undo::Custom {
-        undo: [expect_ref(&BranchRef::local(branch).full())]
-            .into_iter()
-            .chain(ops(&[
-                &["checkout", "--no-overwrite-ignore", previous, "--"],
-                put_back,
-            ]))
-            .collect(),
+        undo: OperationPlan::default()
+            .expect_ref(&BranchRef::local(branch).full())
+            .git(&["checkout", "--no-overwrite-ignore", previous, "--"])
+            .git(put_back)
+            .encode(),
         redo: run.to_vec(),
     }
 }
@@ -89,14 +87,11 @@ pub(in crate::repo) fn checkout_pull_undo(
 /// Bind the cached before-tip used by undo before checking out or pulling. Redo keeps
 /// this same guard, so an external advance cannot become an undoable old snapshot.
 pub(in crate::repo) fn checkout_pull_steps(branch: &str, was: &str) -> Vec<Vec<String>> {
-    [
-        vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
-        ops(&[
-            &["checkout", "--no-overwrite-ignore", branch, "--"],
-            &["pull", "--ff-only"],
-        ]),
-    ]
-    .concat()
+    OperationPlan::default()
+        .expect_ref_at(&BranchRef::local(branch).full(), was)
+        .git(&["checkout", "--no-overwrite-ignore", branch, "--"])
+        .git(&["pull", "--ff-only"])
+        .encode()
 }
 
 /// Checks out `branch` (still at `was`) and fast-forwards it to `remote` (a full ref) as fetched,
@@ -107,25 +102,22 @@ pub(super) fn checkout_fast_forward_steps(
     was: &str,
     remote: &str,
 ) -> Vec<Vec<String>> {
-    [
-        vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
-        ops(&[
-            &["checkout", "--no-overwrite-ignore", branch, "--"],
-            &[
-                "merge",
-                "--ff-only",
-                "--no-squash",
-                "--no-overwrite-ignore",
-                remote,
-            ],
-        ]),
-    ]
-    .concat()
+    OperationPlan::default()
+        .expect_ref_at(&BranchRef::local(branch).full(), was)
+        .git(&["checkout", "--no-overwrite-ignore", branch, "--"])
+        .git(&[
+            "merge",
+            "--ff-only",
+            "--no-squash",
+            "--no-overwrite-ignore",
+            remote,
+        ])
+        .encode()
 }
 
 /// Makes `branch` track the branch `name` of `remote` through its config.
 pub(super) fn track_steps(branch: &str, remote: &str, name: &str) -> Vec<Vec<String>> {
-    ops(&[
+    git_ops(&[
         &["config", &format!("branch.{branch}.remote"), remote],
         &[
             "config",
@@ -137,12 +129,18 @@ pub(super) fn track_steps(branch: &str, remote: &str, name: &str) -> Vec<Vec<Str
 
 /// Goes on with the `command` (`rebase`, `am`) that stopped, everything staged first if asked.
 pub(super) fn continue_steps(command: &str, stage_all: bool) -> Vec<Vec<String>> {
-    let mut steps = Vec::new();
+    staged_first(OperationPlan::default(), stage_all)
+        .git(&[command, "--continue"])
+        .encode()
+}
+
+/// `plan`, then everything staged if asked.
+fn staged_first(plan: OperationPlan, stage_all: bool) -> OperationPlan {
     if stage_all {
-        steps.extend(ops(&[&["add", "-A"]]));
+        plan.git(&["add", "-A"])
+    } else {
+        plan
     }
-    steps.extend(ops(&[&[command, "--continue"]]));
-    steps
 }
 
 /// What a commit from the commit box is made with.
@@ -159,12 +157,7 @@ pub(super) struct CommitBox<'a> {
 
 impl CommitBox<'_> {
     pub(super) fn steps(&self) -> Vec<Vec<String>> {
-        let gerrit = self.gerrit.filter(|_| self.amend);
-        let mut commit = Vec::new();
-        if gerrit.is_some() {
-            commit.push(crate::gerrit::AMEND);
-        }
-        commit.push("commit");
+        let mut commit = vec!["commit"];
         if self.amend {
             commit.push("--amend");
         }
@@ -175,16 +168,15 @@ impl CommitBox<'_> {
         if !self.body.is_empty() {
             commit.extend(["-m", self.body]);
         }
-        let mut steps = Vec::new();
-        if let Some((branch, head)) = gerrit {
-            steps.push(expect_symref("HEAD", branch));
-            steps.push(expect_ref_at("HEAD", head));
+        let steps = OperationPlan::default();
+        match self.gerrit.filter(|_| self.amend) {
+            Some((branch, head)) => {
+                staged_first(steps.expect_checkout(branch, head), self.stage_all)
+                    .gerrit_amend(&commit)
+            }
+            None => staged_first(steps, self.stage_all).git(&commit),
         }
-        if self.stage_all {
-            steps.extend(ops(&[&["add", "-A"]]));
-        }
-        steps.extend(ops(&[&commit]));
-        steps
+        .encode()
     }
 }
 

@@ -135,7 +135,7 @@ fn redoing_a_delete_keeps_commits_made_on_the_branch_since() {
         id: 0,
         label: "Delete branch".to_owned(),
         undo: ops(&[&["branch", "--", "feat", &at]]),
-        redo: redo_delete("feat", ops(&[&["branch", "-D", "--", "feat"]])),
+        redo: redo_delete("feat"),
         heads: None,
         agent: None,
     };

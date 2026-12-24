@@ -1,5 +1,6 @@
 //! Approval validation and exact, explicitly requested publication.
 use super::*;
+use crate::repo::operations::OperationPlan;
 
 pub(crate) fn check(repo: &Path, plan: &Plan) -> Result<(), String> {
     check_active(repo, plan, &|| true)
@@ -117,22 +118,23 @@ pub(crate) fn push_args(plan: &Plan) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
+/// The operation `plan` reviewed, its push replaced by the registered plan, and refused unless
+/// the refs it read are still where they were.
 pub(crate) fn approved_ops(plan: Plan) -> Vec<Vec<String>> {
-    let mut ops: Vec<_> = plan
-        .local_refs
-        .iter()
-        .map(|(name, oid)| crate::repo::operations::expect_ref_at(name, oid))
-        .collect();
+    let mut steps = OperationPlan::default();
+    for (name, oid) in &plan.local_refs {
+        steps = steps.expect_ref_at(name, oid);
+    }
     let original = plan.original.clone();
-    let approved = register(plan);
-    ops.extend(original.into_iter().map(|step| {
-        if push_words(&step).is_some() {
-            approved.clone()
+    let id = register(plan);
+    for step in original {
+        steps = if push_words(&step).is_some() {
+            steps.reviewed_push(&id, None)
         } else {
-            step
-        }
-    }));
-    ops
+            steps.encoded([step])
+        };
+    }
+    steps.encode()
 }
 
 #[cfg(test)]

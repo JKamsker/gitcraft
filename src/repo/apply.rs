@@ -22,8 +22,7 @@ use std::time::Instant;
 
 use super::detached::Leave;
 use super::{
-    Action, Compare, DiffKey, Msg, OpKind, OpenRequest, Refresh, RepoTab, Undo, diff, guide, ops,
-    spawn,
+    Action, Compare, DiffKey, Msg, OpKind, OpenRequest, Refresh, RepoTab, Undo, diff, guide, spawn,
 };
 use crate::git;
 use crate::repo::navigate::CentralPage;
@@ -255,7 +254,7 @@ impl RepoTab {
             Action::ResolveInMergeTool(path) => self.resolve_in_merge_tool(path, ctx),
             Action::SetIdentity(name, email) => self.run_ops(
                 "Set identity",
-                ops(&[
+                super::operations::git_ops(&[
                     &["config", "--local", "user.name", &name],
                     &["config", "--local", "user.email", &email],
                 ]),

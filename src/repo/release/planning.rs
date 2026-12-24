@@ -1,6 +1,7 @@
 //! Build release plans and undo commands; verify completed release artifacts.
 
 use super::*;
+use crate::repo::operations::OperationPlan;
 
 /// The release the form asks for.
 pub(super) fn plan_of(draft: &Draft, form: &Form) -> Plan {
@@ -50,37 +51,33 @@ pub(super) fn plan_of(draft: &Draft, form: &Form) -> Plan {
 /// back off the branch, each only while it is still as the release left it. What was pushed and
 /// published stays.
 pub(crate) fn undo(plan: &Plan, done: &Done) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-    use crate::repo::operations::{expect_ref_at, expect_symref};
-    let s = |args: &[&str]| {
-        args.iter()
-            .map(|a| (*a).to_owned())
-            .collect::<Vec<String>>()
-    };
     let tag_ref = format!("refs/tags/{}", plan.tag);
-    let mut undo = Vec::new();
-    let mut redo = Vec::new();
+    let mut undo = OperationPlan::default();
+    let mut redo = OperationPlan::default();
     // The tag checked by its commit (what the check reads), put back as its object.
     if let Some(commit) = &done.tag_commit {
-        undo.push(expect_ref_at(&tag_ref, commit));
+        undo = undo.expect_ref_at(&tag_ref, commit);
     }
     if let (Some(bump), Some(commit)) = (&plan.bump, &done.bump_commit) {
         let branch = format!("refs/heads/{}", bump.branch);
-        undo.push(expect_symref("HEAD", &branch));
-        undo.push(expect_ref_at(&branch, commit));
-        redo.push(expect_symref("HEAD", &branch));
-        redo.push(expect_ref_at(&branch, &plan.commit));
-        redo.push(s(&["reset", "--keep", commit]));
+        undo = undo
+            .expect_symref("HEAD", &branch)
+            .expect_ref_at(&branch, commit);
+        redo = redo
+            .expect_symref("HEAD", &branch)
+            .expect_ref_at(&branch, &plan.commit)
+            .git(&["reset", "--keep", commit]);
     }
     if done.tag_object.is_some() {
-        undo.push(s(&["tag", "-d", &plan.tag]));
+        undo = undo.git(&["tag", "-d", &plan.tag]);
     }
     if done.bump_commit.is_some() {
-        undo.push(s(&["reset", "--keep", &plan.commit]));
+        undo = undo.git(&["reset", "--keep", &plan.commit]);
     }
     if let Some(object) = &done.tag_object {
-        redo.push(s(&["update-ref", &tag_ref, object, ""]));
+        redo = redo.git(&["update-ref", &tag_ref, object, ""]);
     }
-    (undo, redo)
+    (undo.encode(), redo.encode())
 }
 
 /// Why what the steps done left isn't there any more (`None`: it is), before resuming.

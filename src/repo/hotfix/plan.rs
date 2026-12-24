@@ -15,7 +15,7 @@ use std::path::Path;
 use crate::git;
 use crate::release::conventional::Change;
 use crate::release::version::Version;
-use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
+use crate::repo::operations::OperationPlan;
 
 /// The branches the flow uses: git-flow's settings when it is set up, else `main` (or `master`)
 /// and `develop` as they exist here.

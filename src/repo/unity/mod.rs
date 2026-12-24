@@ -13,7 +13,7 @@ mod tests;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use super::{Action, Refresh, RepoTab, ops};
+use super::{Action, Refresh, RepoTab};
 use crate::git::{self, MetaKind, MetaProblem, UnityProject, UnitySetup};
 
 /// The repository's own config key that turns the set-up hint off.
@@ -375,7 +375,7 @@ fn find(path: &std::path::Path) -> Result<Found, String> {
 fn op(label: &str, args: &[&str]) -> Action {
     Action::Ops {
         label: label.to_owned(),
-        ops: ops(&[args]),
+        ops: crate::repo::operations::git_op(args),
         refresh: Refresh::Status,
     }
 }

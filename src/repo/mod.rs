@@ -65,7 +65,7 @@ mod folding;
 mod forge_link;
 mod forge_selection;
 pub(crate) mod forks;
-mod gerrit;
+pub(crate) mod gerrit;
 mod ghost;
 mod graph_motion;
 mod graph_order;
@@ -218,6 +218,7 @@ pub(crate) fn short(hash: &str) -> &str {
 }
 
 /// `&[&["checkout", "main"]]` → owned argument lists.
+#[cfg(test)]
 pub(crate) fn ops(list: &[&[&str]]) -> Vec<Vec<String>> {
     list.iter()
         .map(|args| args.iter().map(|a| (*a).to_owned()).collect())

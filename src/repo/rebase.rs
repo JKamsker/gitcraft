@@ -109,9 +109,8 @@ pub(crate) struct RebaseEditor {
     /// Move the branches on the commits rewritten along with them (`--update-refs`): the lower
     /// layers of a stack rebased from its top.
     pub update_refs: bool,
-    /// The ref checked out (`RepoTab::checked_out_ref`) when the editor was opened; approval
-    /// never rebinds it to a later branch at the same commit. None keeps non-UI command
-    /// builders compatible.
+    /// The ref checked out when the editor was opened (`RepoTab::checked_out_ref`): approval
+    /// never rebinds it to a later branch at the same commit. None for non-UI command builders.
     pub branch_guard: Option<String>,
     approval: Option<Approval>,
     weather: weather::Weather,

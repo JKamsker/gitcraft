@@ -4,9 +4,7 @@
 use std::path::Path;
 
 use crate::git;
-#[cfg(test)]
-use crate::repo::operations::expect_ref;
-use crate::repo::operations::{expect_ref_at, expect_symref};
+use crate::repo::operations::OperationPlan;
 
 /// The files that say a repository asks for a DCO sign-off: the certificate itself, or the
 /// settings of the DCO app (probot/dco), whose check refuses commits without one.
@@ -375,33 +373,32 @@ impl Plan {
     /// where the plan saw them, and the remote's branch where it was last fetched).
     pub(crate) fn steps(&self) -> Vec<Vec<String>> {
         let local = self.local();
-        let mut steps = vec![
-            expect_symref("HEAD", &local),
-            expect_ref_at(&local, &self.head),
-            signoff_rebase(&self.base),
-        ];
-        steps.extend(self.push_steps());
-        steps
+        OperationPlan::default()
+            .expect_symref("HEAD", &local)
+            .expect_ref_at(&local, &self.head)
+            .git(&signoff_rebase(&self.base))
+            .then(self.push_plan())
+            .encode()
     }
 
     /// The push of the signed-off branch: replacing what the remote has only if it is still
     /// what was last fetched of it.
+    #[cfg(test)]
     pub(crate) fn push_steps(&self) -> Vec<Vec<String>> {
+        self.push_plan().encode()
+    }
+
+    fn push_plan(&self) -> OperationPlan {
         let Some(push) = &self.push else {
-            return Vec::new();
+            return OperationPlan::default();
         };
         let lease = format!(
             "--force-with-lease={}:{}",
             push.remote_ref,
             push.seen.as_deref().unwrap_or_default()
         );
-        vec![strings(&[
-            "push",
-            &lease,
-            "--",
-            &push.remote,
-            &format!("{}:{}", self.local(), push.remote_ref),
-        ])]
+        let refspec = format!("{}:{}", self.local(), push.remote_ref);
+        OperationPlan::default().git(&["push", &lease, "--", &push.remote, &refspec])
     }
 
     /// The steps that put the commits as they were back, on the remote first and then here:
@@ -410,50 +407,45 @@ impl Plan {
     #[cfg(test)]
     pub(crate) fn undo_steps(&self) -> Vec<Vec<String>> {
         let local = self.local();
-        let mut steps = vec![expect_symref("HEAD", &local), expect_ref(&local)];
+        let mut steps = OperationPlan::default()
+            .expect_symref("HEAD", &local)
+            .expect_ref(&local);
         if let Some(PushTarget {
             tracking: Some(tracking),
             ..
         }) = &self.push
         {
-            steps.push(expect_ref(tracking));
+            steps = steps.expect_ref(tracking);
         }
         if let Some(push) = &self.push {
-            steps.push(back_push(push, &self.head));
+            steps = steps.git(&back_push(push, &self.head));
         }
-        steps.push(strings(&["reset", "--keep", &self.head]));
-        steps
+        steps.git(&["reset", "--keep", &self.head]).encode()
     }
 
     /// The steps that sign them off again after an undo.
     #[cfg(test)]
     pub(crate) fn redo_steps(&self) -> Vec<Vec<String>> {
         let local = self.local();
-        let mut steps = vec![
-            expect_symref("HEAD", &local),
-            expect_ref(&local),
-            signoff_rebase(&self.base),
-        ];
-        if let Some(push) = &self.push {
-            steps.push(back_push(push, &local));
+        let steps = OperationPlan::default()
+            .expect_symref("HEAD", &local)
+            .expect_ref(&local)
+            .git(&signoff_rebase(&self.base));
+        match &self.push {
+            Some(push) => steps.git(&back_push(push, &local)),
+            None => steps,
         }
-        steps
+        .encode()
     }
 
     /// The undo of a rewrite whose push failed: the branch back where it was, here only.
     pub(crate) fn local_undo(&self, now: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-        let local = self.local();
-        let undo = vec![
-            expect_symref("HEAD", &local),
-            expect_ref_at(&local, now),
-            strings(&["reset", "--keep", &self.head]),
-        ];
-        let redo = vec![
-            expect_symref("HEAD", &local),
-            expect_ref_at(&local, &self.head),
-            strings(&["reset", "--keep", now]),
-        ];
-        (undo, redo)
+        let reset = |from: &str, to: &str| {
+            OperationPlan::default()
+                .reset_checked_out(&self.local(), from, to)
+                .encode()
+        };
+        (reset(now, &self.head), reset(&self.head, now))
     }
 
     /// The commits the plan signs off, which the DCO check refuses now.

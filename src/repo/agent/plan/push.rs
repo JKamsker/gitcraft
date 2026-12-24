@@ -72,7 +72,10 @@ pub(super) fn push(repo: &Path, here: &Here, force: bool) -> Result<Plan, String
     let at = local.target.clone();
     Ok(Plan {
         label: format!("{} {branch}", if force { "Force push" } else { "Push" }),
-        ops: vec![expect_ref_at(&format!("refs/heads/{branch}"), &at), step],
+        ops: OperationPlan::default()
+            .expect_ref_at(&format!("refs/heads/{branch}"), &at)
+            .git(&step)
+            .encode(),
         refresh: Refresh::All,
         undo: Undo::None,
         ask: Some(Ask::from_presentation(AskPresentation::Push {

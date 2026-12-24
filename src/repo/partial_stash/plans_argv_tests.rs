@@ -2,6 +2,7 @@
 //! typed steps.
 use super::*;
 use crate::repo::operations::read_back;
+use crate::repo::ops;
 
 #[test]
 fn popping_dropping_and_storing_save_the_same_argv() {

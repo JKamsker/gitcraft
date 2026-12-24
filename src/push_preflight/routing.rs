@@ -233,11 +233,9 @@ pub(super) fn resolve(
     let (mut base, tracking_ref) =
         lease::resolve(repo, &remote, &destination, &words, deleting, active)?;
     if destination.starts_with("refs/for/")
-        && let Some(check) = original
-            .iter()
-            .find(|o| o.first().is_some_and(|x| x == crate::gerrit::CHECK))
+        && let Some(reviewed) = crate::repo::operations::gerrit_base(original)
     {
-        base = check.get(1).cloned();
+        base = Some(reviewed.to_owned());
     }
     Ok(Route {
         initial_config,

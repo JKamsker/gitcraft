@@ -170,10 +170,10 @@ impl RepoTab {
 /// Applying the patch file `patch` as `pick` says. Only discarding is undone: applying the same
 /// patch forward brings the lines back.
 fn picked_patch_steps(pick: diff::Pick, patch: &str) -> (Vec<Vec<String>>, Undo) {
-    let steps = ops(&[&[pick.args(), &[patch]].concat()]);
+    let steps = crate::repo::operations::git_op(&[pick.args(), &[patch]].concat());
     let undo = if pick == diff::Pick::Discard {
         Undo::Custom {
-            undo: ops(&[&["apply", patch]]),
+            undo: crate::repo::operations::git_op(&["apply", patch]),
             redo: steps.clone(),
         }
     } else {

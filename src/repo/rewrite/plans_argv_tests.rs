@@ -2,6 +2,7 @@
 //! before they built typed steps, so building them typed changes no byte of a plan.
 use super::*;
 use crate::repo::operations::read_back;
+use crate::repo::ops;
 
 const MAIN: &str = "refs/heads/main";
 const ON_MAIN: [&str; 3] = ["\0expect-symref", "HEAD", MAIN];

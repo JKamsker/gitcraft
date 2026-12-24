@@ -1,8 +1,8 @@
 //! The steps of rewriting the checked-out branch, and how they are undone. Each runs only while
 //! `branch` (a full ref, empty when HEAD is detached: see `RepoTab::checked_out_ref`) is still
 //! what is checked out: another branch at the same commit passes a check of HEAD's commit.
-use crate::repo::operations::{expect_ref, expect_ref_at, expect_symref};
-use crate::repo::{Undo, ops};
+use crate::repo::Undo;
+use crate::repo::operations::OperationPlan;
 
 /// The rewrite `command` (a rebase whose todo list replaces the commits read), run only while
 /// `branch` is checked out and HEAD is still at `head`, where those commits were read.
@@ -11,11 +11,10 @@ pub(in crate::repo) fn guarded_rewrite(
     head: &str,
     command: Vec<String>,
 ) -> Vec<Vec<String>> {
-    vec![
-        expect_symref("HEAD", branch),
-        expect_ref_at("HEAD", head),
-        command,
-    ]
+    OperationPlan::default()
+        .expect_checkout(branch, head)
+        .git(&command)
+        .encode()
 }
 
 /// Amends the latest commit `hash` with `message` only, whatever is staged. HEAD as the last
@@ -39,16 +38,21 @@ pub(super) fn amend_message_steps(
     if !body.is_empty() {
         amend.extend(["-m", body]);
     }
+    let checked = OperationPlan::default().expect_checkout(branch, hash);
     if gerrit {
-        amend.insert(0, crate::gerrit::AMEND);
+        checked.gerrit_amend(&amend)
+    } else {
+        checked.git(&amend)
     }
-    guarded_rewrite(branch, hash, ops(&[&amend]).concat())
+    .encode()
 }
 
 /// A plain rebase of what is checked out (at `head`) onto the commit `onto`.
 pub(super) fn plain_rebase_steps(branch: &str, head: &str, onto: &str) -> Vec<Vec<String>> {
-    let rebase = ops(&[&["rebase", "--end-of-options", onto]]).concat();
-    guarded_rewrite(branch, head, rebase)
+    OperationPlan::default()
+        .expect_checkout(branch, head)
+        .git(&["rebase", "--end-of-options", onto])
+        .encode()
 }
 
 /// How to undo a rebase that moved other branches along (`refs`: their commit before, the
@@ -60,18 +64,23 @@ pub(super) fn moved_refs_undo(
     refs: &[(String, String)],
     steps: &[Vec<String>],
 ) -> Undo {
-    let mut undo = vec![expect_symref("HEAD", branch), expect_ref("HEAD")];
-    undo.extend(refs.iter().map(|(_, name)| expect_ref(name)));
-    undo.extend(ops(&[&["reset", "-q", "--keep", head]]));
+    let mut undo = OperationPlan::default()
+        .expect_symref("HEAD", branch)
+        .expect_ref("HEAD");
+    let mut redo = OperationPlan::default();
     for (before, name) in refs {
-        undo.extend(ops(&[&["update-ref", name, before]]));
+        undo = undo.expect_ref(name);
+        redo = redo.expect_ref_at(name, before);
     }
-    let mut redo: Vec<Vec<String>> = refs
-        .iter()
-        .map(|(before, name)| expect_ref_at(name, before))
-        .collect();
-    redo.extend(steps.iter().cloned());
-    Undo::Custom { undo, redo }
+    undo = undo.git(&["reset", "-q", "--keep", head]);
+    for (before, name) in refs {
+        undo = undo.git(&["update-ref", name, before]);
+    }
+    Undo::Custom {
+        undo: undo.encode(),
+        // The checks and rebase that just ran, as they were saved.
+        redo: redo.encoded(steps.iter().cloned()).encode(),
+    }
 }
 
 #[cfg(test)]

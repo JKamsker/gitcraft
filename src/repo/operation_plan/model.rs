@@ -6,7 +6,14 @@ use super::*;
 mod decode;
 #[path = "model_encode.rs"]
 mod encode;
-pub(in crate::repo) use encode::OperationPlan;
+pub(crate) use encode::{OperationPlan, git_op, git_ops};
+#[path = "model_saved.rs"]
+mod saved;
+pub(in crate::repo) use saved::{
+    gerrit_amend_args, is_bare_route_proof, is_expectation, is_fork_guard, is_reviewed_push,
+    unbound_review,
+};
+pub(crate) use saved::{gerrit_base, is_internal};
 
 /// What one saved step is. Every internal marker decodes to its own variant with its parsed
 /// operands; only a step that starts with a Git word is `Git`. The view is read-only: it never
@@ -223,6 +230,10 @@ mod parity_tests;
 #[cfg(test)]
 #[path = "model_encode_coverage_tests.rs"]
 mod encode_coverage_tests;
+
+#[cfg(test)]
+#[path = "model_saved_tests.rs"]
+mod saved_tests;
 
 #[cfg(test)]
 #[path = "model_read_back.rs"]

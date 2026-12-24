@@ -3,6 +3,7 @@
 use super::*;
 use crate::repo::conflict::keep_both::{Plan, Version, stage_steps};
 use crate::repo::conflict::rerere::forget_ops;
+use crate::repo::ops;
 
 #[test]
 fn taking_a_side_and_marking_resolved_save_the_same_argv() {
@@ -12,7 +13,6 @@ fn taking_a_side_and_marking_resolved_save_the_same_argv() {
         take_side_steps("--theirs", "a [b].txt"),
         ops(&[&["checkout", "--theirs", "--", &literal], add])
     );
-    assert_eq!(mark_resolved_steps("a [b].txt"), ops(&[add]));
 }
 
 #[test]

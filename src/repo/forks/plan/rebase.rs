@@ -176,24 +176,26 @@ impl Rebase {
         format!("refs/heads/{}", self.local)
     }
 
-    pub(in crate::repo::forks::plan) fn guards(&self) -> Vec<Vec<String>> {
-        self.destinations.iter().map(Destination::step).collect()
+    /// The captured destinations rechecked, and the branch still the one checked out.
+    pub(in crate::repo::forks::plan) fn guards(&self) -> OperationPlan {
+        self.destinations
+            .iter()
+            .fold(OperationPlan::default(), |plan, destination| {
+                plan.expect_fork_guard(destination.step())
+            })
     }
-    pub(in crate::repo::forks::plan) fn rebase(&self) -> Vec<String> {
-        strings(&["-c", "rebase.updateRefs=false", "rebase", &self.base_head])
+    pub(in crate::repo::forks::plan) fn rebase(&self) -> [&str; 4] {
+        ["-c", "rebase.updateRefs=false", "rebase", &self.base_head]
     }
 
     /// The guarded local stage. Its worker records Rewrite before any push preview.
     pub(in crate::repo::forks) fn local_steps(&self) -> Vec<Vec<String>> {
         let local = self.local_ref();
         self.guards()
-            .into_iter()
-            .chain([
-                expect_symref("HEAD", &local),
-                expect_ref_at(&local, &self.head),
-                self.rebase(),
-            ])
-            .collect()
+            .expect_symref("HEAD", &local)
+            .expect_ref_at(&local, &self.head)
+            .git(&self.rebase())
+            .encode()
     }
 
     /// Only successful, current, worker-owned rewrites can enter push review.
@@ -238,14 +240,11 @@ impl Rebase {
     pub(crate) fn steps(&self) -> Vec<Vec<String>> {
         let local = self.local_ref();
         self.guards()
-            .into_iter()
-            .chain([
-                expect_symref("HEAD", &local),
-                expect_ref_at(&local, &self.head),
-                self.rebase(),
-                self.push(&local, &self.seen),
-            ])
-            .collect()
+            .expect_symref("HEAD", &local)
+            .expect_ref_at(&local, &self.head)
+            .git(&self.rebase())
+            .git(&self.push(&local, &self.seen))
+            .encode()
     }
 
     /// Replace exactly the commit captured for this destination, independent of tracking refs.
@@ -263,69 +262,51 @@ impl Rebase {
     /// The push alone, of the branch as it is now (after a rebase continued past conflicts, or
     /// to retry after signing in): replacing the fork's branch only if it is still `seen`.
     pub(crate) fn push_now(&self, tip: &str) -> Vec<Vec<String>> {
+        let local = self.local_ref();
         self.guards()
-            .into_iter()
-            .chain([
-                expect_symref("HEAD", &self.local_ref()),
-                expect_ref_at(&self.local_ref(), tip),
-                self.push(tip, &self.seen),
-            ])
-            .collect()
+            .expect_symref("HEAD", &local)
+            .expect_ref_at(&local, tip)
+            .git(&self.push(tip, &self.seen))
+            .encode()
     }
 
     /// The fork's branch back as it was, only while it is what was pushed.
     pub(crate) fn fork_undo_steps(&self) -> Vec<Vec<String>> {
         self.guards()
-            .into_iter()
-            .chain([
-                expect_ref(&self.tracking),
-                self.push(&self.head, crate::repo::forks::guard::PUSHED_TIP),
-            ])
-            .collect()
+            .expect_ref(&self.tracking)
+            .git(&self.push(&self.head, crate::repo::forks::guard::PUSHED_TIP))
+            .encode()
     }
 
     /// Back as it was: on the fork first, then here.
     pub(crate) fn undo_steps(&self) -> Vec<Vec<String>> {
         let local = self.local_ref();
         self.guards()
-            .into_iter()
-            .chain([
-                expect_symref("HEAD", &local),
-                expect_ref(&local),
-                expect_ref(&self.tracking),
-                self.push(&self.head, crate::repo::forks::guard::PUSHED_TIP),
-                strings(&["reset", "--keep", &self.head]),
-            ])
-            .collect()
+            .expect_symref("HEAD", &local)
+            .expect_ref(&local)
+            .expect_ref(&self.tracking)
+            .git(&self.push(&self.head, crate::repo::forks::guard::PUSHED_TIP))
+            .git(&["reset", "--keep", &self.head])
+            .encode()
     }
 
     pub(crate) fn redo_steps(&self) -> Vec<Vec<String>> {
         let local = self.local_ref();
         self.guards()
-            .into_iter()
-            .chain([
-                expect_symref("HEAD", &local),
-                expect_ref(&local),
-                self.rebase(),
-                self.push(&local, &self.head),
-            ])
-            .collect()
+            .expect_symref("HEAD", &local)
+            .expect_ref(&local)
+            .git(&self.rebase())
+            .git(&self.push(&local, &self.head))
+            .encode()
     }
 
     /// The undo of a rebase whose push failed: the branch back, here only.
     pub(crate) fn local_undo(&self, now: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-        let local = self.local_ref();
-        (
-            vec![
-                expect_symref("HEAD", &local),
-                expect_ref_at(&local, now),
-                strings(&["reset", "--keep", &self.head]),
-            ],
-            vec![
-                expect_symref("HEAD", &local),
-                expect_ref_at(&local, &self.head),
-                strings(&["reset", "--keep", now]),
-            ],
-        )
+        let reset = |from: &str, to: &str| {
+            OperationPlan::default()
+                .reset_checked_out(&self.local_ref(), from, to)
+                .encode()
+        };
+        (reset(now, &self.head), reset(&self.head, now))
     }
 }

@@ -7,6 +7,7 @@ pub(crate) use preflight_dialog::*;
 
 use super::dialogs::Outcome;
 use super::messages::spawn_or;
+use super::operations::OperationPlan;
 use super::{Action, Dialog, Msg, Refresh, RepoTab, Undo};
 use crate::push_preflight::{self as check, Kind, Plan};
 use crate::settings::Settings;
@@ -168,15 +169,15 @@ impl RepoTab {
             "remote" => crate::i18n::text("repo-core-3117").into(),
             _ => return,
         };
-        let mut step = check::register(plan);
-        step[0] = check::FIX.into();
-        step.push(kind.into());
+        let fix = OperationPlan::default()
+            .preflight_fix(&check::register(plan), kind)
+            .encode();
         self.dialog = Some(
             Dialog::confirm(
                 "Fix outgoing history",
                 crate::i18n::message("repo-core-3119", &[("text", text.to_string().into())]),
                 crate::i18n::text("repo-core-3120"),
-                vec![step],
+                fix,
                 None,
             )
             .undo(Undo::HeadMove { mode: "--merge" }),

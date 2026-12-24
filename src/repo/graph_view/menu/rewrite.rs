@@ -180,23 +180,3 @@ pub(in crate::repo) fn reset_items(ui: &mut Ui, r: &Rewrite<'_>, acts: &mut Vec<
         }
     }
 }
-
-/// `git reset <mode> <hash>` of the branch `target` (or of a detached `HEAD`), which the dialog
-/// asking first named, at `head`: it resets whatever is checked out when it runs, so it refuses
-/// once that has moved (another branch checked out, a commit made, in the terminal, while the
-/// dialog was open). A hard reset would throw away that branch's uncommitted work. That it is
-/// still `target` that is checked out is checked by name: another branch at the same commit
-/// resolves the same.
-pub(super) fn reset_steps(mode: &str, hash: &str, target: &str, head: &str) -> Vec<Vec<String>> {
-    let checked_out = if target == "HEAD" {
-        String::new()
-    } else {
-        format!("refs/heads/{target}")
-    };
-    let mut steps = vec![
-        expect_symref("HEAD", &checked_out),
-        expect_ref_at("HEAD", head),
-    ];
-    steps.extend(ops(&[&["reset", mode, hash]]));
-    steps
-}
