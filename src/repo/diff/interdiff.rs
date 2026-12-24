@@ -4,21 +4,35 @@
 
 use egui::{Sense, Ui, vec2};
 
+use super::load::highlight_sides;
 use super::paint::paint_line;
-use super::parse::pair_lines;
+use super::parse::{pair_lines, parse};
 use super::select::Side;
-use super::{DiffData, DiffLine, Kind, LINE_H};
-use crate::repo::highlight::{MAX_LINE_CHARS, cap_line};
+use super::{DiffData, DiffLine, Kind, LINE_H, MARK_W, NUM_W};
+use crate::repo::highlight::{MAX_LINE_CHARS, Spans, cap_line};
 use crate::theme::{self, Tokens};
 
 /// The lines of a diff of patches (each starting with its outer mark: ` `, `-`, `+` or `@`,
 /// then the patch's own line) made ready to draw.
 pub(in crate::repo) fn interdiff_data(body: &[String]) -> DiffData {
-    let mut lines: Vec<DiffLine> = body.iter().map(|raw| interdiff_line(raw)).collect();
+    let lines: Vec<DiffLine> = body.iter().map(|raw| interdiff_line(raw)).collect();
+    let spans = vec![None; lines.len()];
+    drawable(lines, spans)
+}
+
+/// The patch of the file at `path` as a forge gives it, from its first hunk on, made ready to
+/// draw. It is all there is to it: neither the file nor a repository is at hand.
+pub(in crate::repo) fn forge_patch(path: &str, patch: &str, dark: bool) -> DiffData {
+    let lines = parse(patch);
+    let spans = highlight_sides(path, &lines, dark);
+    drawable(lines, spans)
+}
+
+fn drawable(mut lines: Vec<DiffLine>, mut spans: Vec<Option<Spans>>) -> DiffData {
     let (mut changed, split) = pair_lines(&lines);
     let mut uncut = std::collections::HashMap::new();
-    for (i, line) in lines.iter_mut().enumerate() {
-        if let Some(whole) = cap_line(&mut line.text, None) {
+    for (i, (line, spans)) in lines.iter_mut().zip(&mut spans).enumerate() {
+        if let Some(whole) = cap_line(&mut line.text, spans.as_mut()) {
             uncut.insert(i, whole);
         }
     }
@@ -31,7 +45,7 @@ pub(in crate::repo) fn interdiff_data(body: &[String]) -> DiffData {
         .max()
         .unwrap_or(0);
     DiffData {
-        spans: vec![None; lines.len()],
+        spans,
         lines,
         changed,
         split,
@@ -80,6 +94,26 @@ pub(in crate::repo) fn interdiff_rows(
     data: &DiffData,
     id: impl std::hash::Hash + std::fmt::Debug,
 ) {
+    rows(ui, data, ("interdiff", id), Side::Both, None);
+}
+
+/// Draws a [`forge_patch`] with its line numbers. `line`: the one to scroll to, as an index.
+pub(in crate::repo) fn forge_patch_rows(
+    ui: &mut Ui,
+    data: &DiffData,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    line: Option<usize>,
+) {
+    rows(ui, data, ("forge-patch", id), Side::Unified, line);
+}
+
+fn rows(
+    ui: &mut Ui,
+    data: &DiffData,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    side: Side,
+    line: Option<usize>,
+) {
     let t = Tokens::get(ui.ctx());
     let font = theme::mono(12.0);
     let char_w = ui
@@ -88,29 +122,24 @@ pub(in crate::repo) fn interdiff_rows(
         .size()
         .x;
     ui.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::both()
-        .id_salt(("interdiff", id))
-        .auto_shrink(false)
-        .show_rows(ui, LINE_H, data.lines.len(), |ui, range| {
-            let width = (24.0 + data.longest as f32 * char_w + 24.0).max(ui.available_width());
-            for i in range {
-                let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), Sense::hover());
-                paint_line(
-                    ui,
-                    rect,
-                    data,
-                    i,
-                    Side::Both,
-                    0.0,
-                    &font,
-                    &t,
-                    false,
-                    None,
-                    None,
-                    None,
-                );
-            }
-        });
+    let gutter = if side == Side::Both {
+        24.0
+    } else {
+        NUM_W * 2.0 + MARK_W
+    };
+    let mut scroll = egui::ScrollArea::both().id_salt(id).auto_shrink(false);
+    if let Some(line) = line {
+        scroll = scroll.vertical_scroll_offset(line.saturating_sub(3) as f32 * LINE_H);
+    }
+    scroll.show_rows(ui, LINE_H, data.lines.len(), |ui, range| {
+        let width = (gutter + data.longest as f32 * char_w + 24.0).max(ui.available_width());
+        for i in range {
+            let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), Sense::hover());
+            paint_line(
+                ui, rect, data, i, side, 0.0, &font, &t, false, None, None, None,
+            );
+        }
+    });
 }
 
 #[cfg(test)]
@@ -156,6 +185,26 @@ mod tests {
         // A removed line and the added one after it have their changed part marked.
         assert!(data.changed[2].is_some() && data.changed[3].is_some());
         assert_eq!(data.longest, "    change ten (again)".len());
+    }
+
+    #[test]
+    fn a_patch_from_a_forge_keeps_its_line_numbers() {
+        let data = forge_patch(
+            "a.rs",
+            "@@ -1,2 +1,2 @@\n fn a() {}\n-let old = 1;\n+let new = 1;",
+            true,
+        );
+        let numbers: Vec<_> = data.lines.iter().map(|l| (l.kind, l.old, l.new)).collect();
+        assert_eq!(
+            numbers,
+            [
+                (Kind::Hunk, None, None),
+                (Kind::Context, Some(1), Some(1)),
+                (Kind::Del, Some(2), None),
+                (Kind::Add, None, Some(2)),
+            ]
+        );
+        assert!(data.spans[1].is_some() && data.changed[2].is_some());
     }
 
     #[test]

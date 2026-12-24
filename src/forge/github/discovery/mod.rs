@@ -1,6 +1,6 @@
 //! GitHub discovery; account lists use gh, public queries always use anonymous HTTP.
 mod endpoints;
-mod response;
+pub(in crate::forge::github) mod response;
 #[cfg(test)]
 mod tests;
 use crate::forge::discovery::*;

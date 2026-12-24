@@ -1,0 +1,219 @@
+//! Reading a pull request without a clone, against a `gh` that answers from files.
+#![cfg(unix)]
+
+use serde_json::json;
+
+use crate::forge::clone_free::fake::{self, BASE, FILES, FakeGh, HEAD, MERGE_BASE};
+use crate::forge::clone_free::{ReadError, Source};
+
+type Done = Result<(), Box<dyn std::error::Error>>;
+
+fn source() -> Result<Source, &'static str> {
+    fake::source().ok_or("github.com can be reviewed without a clone")
+}
+
+/// Runs `f` as gitcraft does in the background, turning its refusal into a test failure.
+fn read<T>(result: Result<T, ReadError>) -> Result<T, String> {
+    result.map_err(|error| format!("{error:?}"))
+}
+
+#[test]
+fn a_pull_request_is_read_without_a_clone() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let source = source()?;
+    let (details, repository) = read(source.overview())?;
+    assert_eq!(repository, "o/r");
+    assert_eq!(
+        (details.title.as_str(), details.state.as_str()),
+        ("Add two", "OPEN")
+    );
+    assert_eq!(
+        (details.base_oid.as_str(), details.head_oid.as_str()),
+        (BASE, HEAD)
+    );
+    assert_eq!(details.extras.head_repo.as_deref(), Some("ada/r"));
+
+    let page = read(source.files(HEAD, 1))?;
+    assert_eq!(page.next, None);
+    let [changed, added] = page.files.as_slice() else {
+        return Err(format!("{:?}", page.files).into());
+    };
+    assert_eq!((changed.file.status, changed.file.added), ('M', Some(1)));
+    assert!(
+        changed
+            .patch
+            .as_deref()
+            .is_some_and(|p| p.contains("+fn two"))
+    );
+    assert_eq!((added.file.status, added.patch.as_deref()), ('A', None));
+
+    // Nothing of the files themselves was read for the list.
+    assert_eq!(gh.asked("/contents/"), 0);
+    assert_eq!(read(source.merge_base(BASE, HEAD))?, MERGE_BASE);
+    assert_eq!(
+        read(source.file(MERGE_BASE, "src/lib.rs"))?,
+        b"fn one() {}\n"
+    );
+    assert_eq!(gh.asked("/contents/"), 1);
+    Ok(())
+}
+
+#[test]
+fn the_conversation_brings_checks_reviews_and_threads() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let details = read(source()?.conversation(HEAD))?;
+    assert_eq!(details.checks.len(), 2);
+    assert_eq!(details.commits.len(), 1);
+    assert_eq!(details.extras.threads.len(), 1);
+    assert_eq!(details.inline_error, None);
+    assert_eq!(gh.asked("--repo github.com/o/r"), 1);
+    // A push since the page was opened: its threads belong to other lines.
+    assert_eq!(source()?.conversation(BASE).err(), Some(ReadError::Moved));
+    Ok(())
+}
+
+#[test]
+fn a_long_list_of_files_comes_in_pages() -> Done {
+    let gh = FakeGh::new()?;
+    let body = json!([fake::changed(HEAD)]).to_string();
+    let link = "Link: <https://api.github.com/x?page=2>; rel=\"next\"";
+    gh.replies(FILES, "200 OK", &[link], &body)?;
+    assert_eq!(read(source()?.files(HEAD, 1))?.next, Some(2));
+    // After the last page GitHub lists, there is no next one, whatever it says.
+    let last = "repos/o/r/pulls/7/files?per_page=50&page=60";
+    gh.replies(last, "200 OK", &[link], &body)?;
+    assert_eq!(read(source()?.files(HEAD, 60))?.next, None);
+    // The files of a commit pushed in between are not mixed with those already here.
+    assert_eq!(source()?.files(BASE, 1).err(), Some(ReadError::Moved));
+    Ok(())
+}
+
+#[test]
+fn refusals_are_told_apart() -> Done {
+    let gh = FakeGh::new()?;
+    let pull = "repos/o/r/pulls/7";
+    let refusal = |status: &str, headers: &[&str], message: &str| {
+        gh.replies(
+            pull,
+            status,
+            headers,
+            &json!({"message": message}).to_string(),
+        )
+        .map_err(|error| error.to_string())?;
+        source()?.overview().err().ok_or("read".to_owned())
+    };
+    assert_eq!(source()?.overview().err(), Some(ReadError::NotFound));
+    assert_eq!(
+        refusal("401 Unauthorized", &[], "Bad credentials")?,
+        ReadError::Refused
+    );
+    assert_eq!(
+        refusal(
+            "403 Forbidden",
+            &["X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 2000000000"],
+            "API rate limit exceeded"
+        )?,
+        ReadError::RateLimited {
+            retry_at: Some(2_000_000_000)
+        }
+    );
+    assert_eq!(
+        refusal(
+            "403 Forbidden",
+            &[],
+            "You have exceeded a secondary rate limit"
+        )?,
+        ReadError::RateLimited { retry_at: None }
+    );
+    assert_eq!(
+        refusal("403 Forbidden", &[], "Resource protected by SAML")?,
+        ReadError::Forbidden("Resource protected by SAML".into())
+    );
+    assert_eq!(
+        refusal("502 Bad Gateway", &[], "Server Error")?,
+        ReadError::Other("HTTP 502: Server Error".into())
+    );
+    gh.fails(
+        pull,
+        "To get started with GitHub CLI, please run:  gh auth login",
+    )?;
+    assert!(matches!(
+        source()?.overview().err(),
+        Some(ReadError::SignIn { host }) if host == "github.com"
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_used_up_graphql_limit_says_when_it_ends() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    gh.fails("pr_view", "GraphQL: API rate limit exceeded for user ID 1.")?;
+    gh.answers(
+        "rate_limit",
+        &json!({"resources": {"graphql": {"remaining": 0, "reset": 2_000_000_000}}}),
+    )?;
+    assert_eq!(
+        source()?.conversation(HEAD).err(),
+        Some(ReadError::RateLimited {
+            retry_at: Some(2_000_000_000)
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn what_the_server_says_is_not_trusted_as_an_address() -> Done {
+    let gh = FakeGh::new()?;
+    for (pointer, value) in [
+        ("/head/sha", json!("main?x=")),
+        ("/base/sha", json!("../../user")),
+        ("/base/repo/full_name", json!("o/r?per_page=1")),
+        ("/number", json!(8)),
+    ] {
+        let mut body = fake::overview();
+        *body.pointer_mut(pointer).ok_or("missing")? = value;
+        gh.answers("repos/o/r/pulls/7", &body)?;
+        assert!(
+            matches!(source()?.overview(), Err(ReadError::Other(_))),
+            "{pointer}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_too_large_to_show_is_refused() -> Done {
+    let gh = FakeGh::new()?;
+    gh.file(HEAD, "big.txt", &"x".repeat(super::FILE_LIMIT + 1))?;
+    gh.file(HEAD, "huge.txt", &"x".repeat(super::FILE_LIMIT + 64 * 1024))?;
+    gh.file(HEAD, "fits.txt", &"x".repeat(super::FILE_LIMIT))?;
+    assert_eq!(
+        source()?.file(HEAD, "big.txt").err(),
+        Some(ReadError::TooLarge)
+    );
+    assert_eq!(
+        source()?.file(HEAD, "huge.txt").err(),
+        Some(ReadError::TooLarge)
+    );
+    assert_eq!(
+        read(source()?.file(HEAD, "fits.txt"))?.len(),
+        super::FILE_LIMIT
+    );
+    Ok(())
+}
+
+#[test]
+fn only_repositories_gh_reaches_are_taken() {
+    let taken = |change: fn(&mut crate::forge::Hosting)| {
+        let mut hosting = fake::hosting();
+        change(&mut hosting);
+        Source::new(hosting, 7).is_some()
+    };
+    assert!(taken(|_| {}));
+    assert!(!taken(|h| h.forge = crate::forge::Forge::GitLab));
+    assert!(!taken(|h| h.web = "http://github.com".into()));
+    assert!(!taken(|h| h.web = "https://github.com:8443".into()));
+    assert!(!taken(|h| h.path = "o/r/x".into()));
+    assert!(!taken(|h| h.path = "o/..".into()));
+    assert!(!taken(|h| h.path = "o/r?x".into()));
+}

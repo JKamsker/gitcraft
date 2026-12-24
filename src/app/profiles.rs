@@ -53,7 +53,7 @@ impl App {
             .chain(self.windows.parked.values().flat_map(|w| &w.tabs))
             .filter_map(|t| match t {
                 Tab::Repo(r) => Some(r.path.clone()),
-                Tab::Home | Tab::Settings => None,
+                Tab::Home | Tab::Settings | Tab::Review(_) => None,
             })
             .collect();
         let active = self

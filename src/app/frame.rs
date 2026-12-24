@@ -39,6 +39,16 @@ impl App {
                     .frame(egui::Frame::new().fill(t.dock))
                     .show(ui, |ui| self.settings_page(ui));
             }
+            Some(Tab::Review(review)) => {
+                let scope = egui::Id::new(("tab-review", review.web_url()));
+                let intent = egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(t.dock))
+                    .show(ui, |ui| ui.push_id(scope, |ui| review.ui(ui)).inner)
+                    .inner;
+                if let Some(intent) = intent {
+                    self.review_intent(intent, &ctx);
+                }
+            }
             _ => {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(t.dock))

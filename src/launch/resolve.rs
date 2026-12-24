@@ -40,6 +40,18 @@ pub enum Then {
     },
     /// No clone of a linked repository was found: offer to clone it from this URL.
     Clone(String),
+    /// A linked pull request no clone was found for: review it without one.
+    Review {
+        hosting: crate::forge::Hosting,
+        number: u64,
+    },
+    /// A pull request to work on here, no clone of which was found: offer to clone its
+    /// repository from one of these addresses, then open it there.
+    CloneToReview {
+        https: String,
+        ssh: String,
+        number: u64,
+    },
     /// Two commits, by full hash, with the names they were given.
     Compare {
         base: String,

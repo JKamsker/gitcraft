@@ -359,4 +359,5 @@ mod routing;
 pub(crate) use routing::tool_location;
 use routing::*;
 
+pub(super) mod api;
 pub(super) mod discovery;

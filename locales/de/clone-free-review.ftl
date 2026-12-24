@@ -1,0 +1,50 @@
+clone-free-title = { $repository } #{ $number }
+clone-free-unexpected = GitHub hat etwas geantwortet, das gitcraft nicht versteht
+clone-free-read-only = Ohne Klon angezeigt, daher hier nur lesbar. Zum Kommentieren, Bearbeiten oder Ausführen lokal auschecken.
+clone-free-check-out = Lokal auschecken …
+clone-free-check-out-why = Auf diesem Rechner kommentieren, bearbeiten und ausführen: öffnet es im vorhandenen Klon oder klont das Repository zuerst
+clone-free-in-browser = Im Browser öffnen
+clone-free-reload = Neu laden
+clone-free-again = Erneut versuchen
+clone-free-settings = Verbindungseinstellungen …
+clone-free-conversation = UNTERHALTUNG
+clone-free-back = Zurück zum Pull Request
+clone-free-changes = Änderungen
+clone-free-after = Datei danach
+clone-free-before = Datei davor
+clone-free-added = Der Pull Request fügt diese Datei hinzu: Davor gibt es sie nicht.
+clone-free-deleted = Der Pull Request löscht diese Datei: Danach gibt es sie nicht mehr.
+clone-free-only-renamed = Nur der Name der Datei hat sich geändert.
+clone-free-no-patch = GitHub sendet für diese Datei keine Änderungen: Sie ist binär, oder die Änderungen sind zu groß. Die Datei danach und davor lässt sich trotzdem anzeigen.
+clone-free-no-history = Der Verlauf einer Datei braucht einen Klon
+clone-free-file-not-listed = Diese Datei gehört nicht mehr zu denen, die der Pull Request ändert.
+clone-free-no-files = Es sind keine Dateien geändert.
+clone-free-more-files = Weitere Dateien anzeigen (noch { $count })
+clone-free-files-left-out =
+    { $count ->
+        [one] GitHub führt 1 weitere Datei dieses Pull Requests nicht auf.
+       *[other] GitHub führt { $count } weitere Dateien dieses Pull Requests nicht auf.
+    }
+clone-free-threads =
+    { $count ->
+        [one] 1 Diskussion zu dieser Datei
+       *[other] { $count } Diskussionen zu dieser Datei
+    }
+clone-free-line = Zeile { $line }
+clone-free-outdated = Zu einer früheren Version
+clone-free-resolved = Erledigt
+clone-free-more-comments = Es gibt mehr Kommentare, als hier angezeigt werden.
+clone-free-sign-in = Das Kommandozeilenwerkzeug von GitHub ist bei { $host } nicht angemeldet. Anmelden mit: gh auth login --hostname { $host }
+clone-free-refused = GitHub hat die Anmeldung abgelehnt: Sie ist abgelaufen oder wurde widerrufen. Mit gh auth login neu anmelden oder in den Verbindungseinstellungen ein anderes Konto wählen.
+clone-free-forbidden = GitHub lässt dieses Konto das nicht lesen: { $reason }
+clone-free-not-found = GitHub kennt diesen Pull Request oder diese Datei nicht, oder dieses Konto darf sie nicht sehen.
+clone-free-rate-limit = GitHub nimmt von diesem Konto vorerst keine Anfragen mehr an. Später erneut versuchen.
+clone-free-rate-limit-until = GitHub nimmt von diesem Konto bis { $time } keine Anfragen mehr an.
+clone-free-moved = Der Pull Request hat sich geändert, seit er hier geöffnet wurde.
+clone-free-too-large = Das ist zu groß, um hier angezeigt zu werden.
+clone-free-stopped = Das Laden wurde abgebrochen.
+clone-free-failed = Laden fehlgeschlagen: { $reason }
+clone-free-no-reason = Laden fehlgeschlagen, und GitHub hat keinen Grund genannt.
+clone-free-review = Ohne Klonen ansehen
+clone-free-review-why = Öffnet den Pull Request direkt von GitHub, zum Lesen: Es wird nichts geklont
+clone-free-github-only = Ohne Klonen lassen sich nur Pull Requests auf GitHub ansehen. Den Link stattdessen öffnen, um das Repository zu klonen.

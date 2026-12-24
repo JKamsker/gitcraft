@@ -129,7 +129,7 @@ pub(super) fn page(raw: Response, query: &Query, endpoint: &str) -> Result<Page,
     })
 }
 
-pub(super) fn status(raw: &Response) -> Result<RateLimit, DiscoveryError> {
+pub(in crate::forge::github) fn status(raw: &Response) -> Result<RateLimit, DiscoveryError> {
     let number = |name| raw.header(name).and_then(|v| v.parse::<u64>().ok());
     let rate = RateLimit {
         remaining: number("x-ratelimit-remaining"),

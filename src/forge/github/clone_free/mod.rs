@@ -1,0 +1,137 @@
+//! GitHub's side of a review without a clone (see `forge::clone_free`), through `gh api`.
+
+mod parse;
+#[cfg(test)]
+mod tests;
+
+use crate::forge::cli::api;
+use crate::forge::clone_free::{FilesPage, ReadError};
+use crate::forge::discovery::{DiscoveryError, Response};
+use crate::forge::{Hosting, Provider};
+use crate::pull_request::PrDetails;
+
+const JSON: &str = "application/vnd.github+json";
+const RAW: &str = "application/vnd.github.raw+json";
+/// A page of files holds the patch of each, so its size is bounded by their number too.
+const PER_PAGE: u32 = 50;
+/// GitHub lists no more files than this of a pull request, however many it changes.
+const MAX_FILES: u32 = 3000;
+const LIST_LIMIT: usize = 16 * 1024 * 1024;
+/// A file is shown up to this size.
+const FILE_LIMIT: usize = 2 * 1024 * 1024;
+
+/// The answer to `endpoint` if it is one, else what its status means.
+fn get(
+    hosting: &Hosting,
+    endpoint: &str,
+    accept: &str,
+    limit: usize,
+) -> Result<Response, ReadError> {
+    let response = api::get(hosting, endpoint, accept, limit)?;
+    match super::discovery::response::status(&response) {
+        Ok(_) => Ok(response),
+        Err(error) => Err(refusal(&response, error)),
+    }
+}
+
+fn refusal(response: &Response, error: DiscoveryError) -> ReadError {
+    let message = parse::message(&response.body);
+    match error {
+        DiscoveryError::RateLimited { retry_at } => ReadError::RateLimited { retry_at },
+        // A secondary limit can come without any header that says so.
+        _ if matches!(response.status, 403 | 429)
+            && message.to_lowercase().contains("rate limit") =>
+        {
+            ReadError::RateLimited { retry_at: None }
+        }
+        DiscoveryError::AuthRefused => ReadError::Refused,
+        DiscoveryError::NotFound => ReadError::NotFound,
+        DiscoveryError::Forbidden => ReadError::Forbidden(message),
+        _ => ReadError::Other(format!("HTTP {}: {message}", response.status)),
+    }
+}
+
+pub(in crate::forge) fn overview(
+    hosting: &Hosting,
+    number: u64,
+) -> Result<(PrDetails, String), ReadError> {
+    let endpoint = format!("repos/{}/pulls/{number}", hosting.path);
+    parse::overview(&get(hosting, &endpoint, JSON, LIST_LIMIT)?.body, number)
+}
+
+pub(in crate::forge) fn files(
+    hosting: &Hosting,
+    number: u64,
+    head: &str,
+    page: u32,
+) -> Result<FilesPage, ReadError> {
+    let endpoint = format!(
+        "repos/{}/pulls/{number}/files?per_page={PER_PAGE}&page={page}",
+        hosting.path
+    );
+    let response = get(hosting, &endpoint, JSON, LIST_LIMIT)?;
+    let files = parse::files(&response.body, head)?;
+    let more = response
+        .header("link")
+        .is_some_and(|link| link.contains("rel=\"next\""));
+    let next = (more && !files.is_empty() && page < MAX_FILES / PER_PAGE).then_some(page + 1);
+    Ok(FilesPage { files, next })
+}
+
+pub(in crate::forge) fn merge_base(
+    hosting: &Hosting,
+    base: &str,
+    head: &str,
+) -> Result<String, ReadError> {
+    // The files compared come with the first page only: none of them is needed here.
+    let endpoint = format!(
+        "repos/{}/compare/{base}...{head}?per_page=1&page=2",
+        hosting.path
+    );
+    parse::merge_base(&get(hosting, &endpoint, JSON, LIST_LIMIT)?.body)
+}
+
+pub(in crate::forge) fn file(
+    hosting: &Hosting,
+    commit: &str,
+    path: &str,
+) -> Result<Vec<u8>, ReadError> {
+    // The repository proposed to has the commits of a fork's pull request as well.
+    let endpoint = format!(
+        "repos/{}/contents/{}?ref={commit}",
+        hosting.path,
+        crate::pr_post::encode_path(path)
+    );
+    Ok(get(hosting, &endpoint, RAW, FILE_LIMIT)?.body)
+}
+
+pub(in crate::forge) fn conversation(
+    hosting: &Hosting,
+    number: u64,
+    head: &str,
+) -> Result<PrDetails, ReadError> {
+    api::authorize(hosting)?;
+    let pages = super::GitHub
+        .pages()
+        .ok_or_else(|| ReadError::Other("GitHub has no pull request page".into()))?;
+    // Any folder does: the repository is named to `gh`, which isn't run in it.
+    let details = pages
+        .details(&std::env::temp_dir(), hosting, number)
+        .map_err(|error| dated(hosting, api::said(hosting, &error)))?;
+    if details.head_oid == head {
+        Ok(details)
+    } else {
+        Err(ReadError::Moved)
+    }
+}
+
+/// A rate limit `gh` reported without its end: asking for that costs nothing of the limit.
+fn dated(hosting: &Hosting, error: ReadError) -> ReadError {
+    if error != (ReadError::RateLimited { retry_at: None }) {
+        return error;
+    }
+    let retry_at = get(hosting, "rate_limit", JSON, FILE_LIMIT)
+        .ok()
+        .and_then(|response| parse::graphql_reset(&response.body));
+    ReadError::RateLimited { retry_at }
+}
