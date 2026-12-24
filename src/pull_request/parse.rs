@@ -26,6 +26,7 @@ pub(crate) fn check(v: &Value) -> Check {
             state: crate::ci::github::rollup_state(at(v, "/state")),
             detail: at(v, "/description").to_owned(),
             url: at(v, "/targetUrl").to_owned(),
+            at: first_time(v, &["/createdAt", "/startedAt"]),
         };
     }
     Check {
@@ -33,7 +34,17 @@ pub(crate) fn check(v: &Value) -> Check {
         state: crate::ci::github::state(at(v, "/status"), at(v, "/conclusion")),
         detail: at(v, "/workflowName").to_owned(),
         url: at(v, "/detailsUrl").to_owned(),
+        at: first_time(v, &["/completedAt", "/startedAt"]),
     }
+}
+
+/// The first of the times at `pointers` that is one. What hasn't happened yet is no time, however
+/// the forge writes it: `gh` says a running check completed in the year 1.
+pub(crate) fn first_time(v: &Value, pointers: &[&str]) -> Option<i64> {
+    pointers
+        .iter()
+        .filter_map(|pointer| parse_time(at(v, pointer)))
+        .find(|time| *time > 0)
 }
 
 /// Seconds since the epoch of a time like `2026-11-02T20:37:34Z` or `2026-11-02T21:37:34+01:00`.
@@ -83,6 +94,31 @@ pub(crate) fn parse_time(iso: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_check_says_when_it_ended_or_else_started() {
+        let run = |completed: &str| {
+            check(&serde_json::json!({
+                "__typename": "CheckRun", "name": "test",
+                "startedAt": "1970-01-01T00:01:00Z", "completedAt": completed,
+            }))
+            .at
+        };
+        assert_eq!(run("1970-01-01T00:02:00Z"), Some(120));
+        assert_eq!(run("0001-01-01T00:00:00Z"), Some(60), "still running");
+        assert_eq!(run(""), Some(60));
+        let status = |json| check(&json).at;
+        assert_eq!(
+            status(serde_json::json!({
+                "__typename": "StatusContext", "startedAt": "1970-01-01T00:01:00Z",
+            })),
+            Some(60)
+        );
+        assert_eq!(
+            status(serde_json::json!({ "__typename": "StatusContext" })),
+            None
+        );
+    }
 
     #[test]
     fn parses_utc_times() {

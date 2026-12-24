@@ -13,8 +13,8 @@ use super::{Api, is_draft_title, user};
 use crate::forge::{Forge, Hosting};
 use crate::pr_threads::{PrExtras, Thread, ThreadComment};
 use crate::pull_request::{
-    Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, at, items, line_entries,
-    parse_time,
+    Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, at, first_time, items,
+    line_entries, parse_time,
 };
 
 /// Everything the API was asked for one pull request.
@@ -406,6 +406,7 @@ fn check(v: &Value, web: &str) -> Check {
         },
         detail: at(v, "/description").to_owned(),
         url: absolute_url(at(v, "/target_url"), web),
+        at: first_time(v, &["/updated_at", "/created_at"]),
     }
 }
 
