@@ -61,6 +61,9 @@ fn only_the_place_a_submodule_is_said_to_come_from_counts() -> Result<(), String
     assert_eq!(pin(&repo)?.unpublished_submodules, ["sdk"]);
     git(&sdk, &["update-ref", "refs/remotes/origin/main", "HEAD"])?;
     assert_eq!(pin(&repo)?.unpublished_submodules, [""; 0]);
+    // Nor does the stick count when it is the only remote left.
+    git(&sdk, &["remote", "remove", "origin"])?;
+    assert_eq!(pin(&repo)?.unpublished_submodules, ["sdk"]);
     Ok(())
 }
 

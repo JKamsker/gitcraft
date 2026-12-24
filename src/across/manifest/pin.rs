@@ -95,13 +95,15 @@ fn submodule_held(
     let from_there = |urls: &[String]| {
         (urls.iter()).any(|url| address::key(url).is_some_and(|key| sources.contains(&key)))
     };
-    let mut refs: Vec<String> = (super::remotes(inside)?.into_iter())
+    let refs: Vec<String> = (super::remotes(inside)?.into_iter())
         .filter(|(_, urls)| from_there(urls))
         .map(|(name, _)| format!("refs/remotes/{name}"))
         .collect();
-    // Its remotes go by other addresses: any of them can be that place.
     if refs.is_empty() {
-        refs.push("refs/remotes".to_owned());
+        // None of its remotes is that place. Any can be it only if its address says nothing, as
+        // that of a folder.
+        let anywhere = held(inside, &submodule.hash, &["refs/remotes"])?;
+        return Ok(anywhere && sources.is_empty());
     }
     let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
     held(inside, &submodule.hash, &refs)

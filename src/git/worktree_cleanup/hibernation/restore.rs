@@ -68,23 +68,20 @@ fn check_out(repo: &Path, record: &Record) -> Result<Option<String>, String> {
 
 /// Puts the worktree that is back on its branch, or detaches it where the branch is somewhere
 /// else: its index and files are of the recorded commit, and git would show the difference as
-/// changes made there. The branch is looked at now that it is back, since anyone can move it
-/// at any time.
+/// changes made there. The branch is looked at now that it is back, and again once it is on it:
+/// anyone can move the branch or check it out at any time.
 fn settle(repo: &Path, record: &Record) -> Result<Option<Detached>, String> {
     let here = Some(record.path.as_path());
-    let mut others = git::worktree_list(repo, None)?;
-    others.retain(|w| !crate::remote::same_dir(&w.path, &record.path));
-    let mut detached = off_branch(repo, record, &others);
+    let off = || -> Result<Option<Detached>, String> {
+        let mut others = git::worktree_list(repo, None)?;
+        others.retain(|w| !crate::remote::same_dir(&w.path, &record.path));
+        Ok(off_branch(repo, record, &others))
+    };
+    let mut detached = off()?;
     if detached.is_none() {
         let branch = format!("refs/heads/{}", record.branch);
         git::run(here, &["symbolic-ref", "HEAD", &branch])?;
-        let args = ["rev-parse", "--verify", "--quiet", "HEAD"];
-        let at = git::run_ok_codes(here, &args, &[0, 1])?;
-        detached = match at.trim() {
-            "" => Some(Detached::Gone),
-            at if at != record.head => Some(Detached::Moved(at.to_owned())),
-            _ => None,
-        };
+        detached = off()?;
     }
     if detached.is_some() {
         git::run(here, &["update-ref", "--no-deref", "HEAD", &record.head])?;
