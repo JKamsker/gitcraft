@@ -2,6 +2,7 @@
 use crate::git::repository_tools::tracking::{self, View};
 use crate::repo::dialogs::Outcome;
 use crate::repo::{Action, Dialog, Refresh, RepoTab, Undo};
+use plans::Plan;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -12,6 +13,7 @@ use std::{
 };
 
 mod catalog;
+mod plans;
 use catalog::Catalog;
 
 pub struct Form {
@@ -79,10 +81,10 @@ impl Form {
                     } else {
                         self.selected.as_deref()
                     };
-                    let next = view.plan(selected);
-                    let prior = self.view.as_ref().map(|v| v.plan(selected));
+                    let next = plans::plan(&view, selected);
+                    let prior = self.view.as_ref().map(|v| plans::plan(v, selected));
                     if prior.as_ref() == Some(&next)
-                        && let Ok(tracking::Plan { ops, undo, redo }) = next
+                        && let Ok(Plan { ops, undo, redo }) = next
                     {
                         return Some(Outcome::Done(Box::new(Action::UndoableOps {
                             label: crate::i18n::text("tracking-change").into(),

@@ -261,7 +261,8 @@ mod tests {
         // folder a `git` still running there holds (os error 32), so wait until all of it ends.
         (*tab).close_and_wait(Duration::from_secs(30))?;
         drop(harness);
-        std::fs::remove_dir_all(root).map_err(|e| e.to_string())?;
+        // A scanner may still hold a file for a moment there; the retries outlast it.
+        crate::repo::hang_diagnostics::remove_fixture(&root);
         Ok(())
     }
 }
