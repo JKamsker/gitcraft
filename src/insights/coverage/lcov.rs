@@ -2,7 +2,7 @@
 //! a line ran, `end_of_record` ends the file, and a `TN:` line names the test the records
 //! after it are of. Only line hits are read.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{FileCov, Format, Report};
 
@@ -14,6 +14,7 @@ pub fn parse(text: &str) -> Result<Report, String> {
     let mut by_path: HashMap<String, usize> = HashMap::new();
     let mut tests: HashMap<&str, usize> = HashMap::new();
     let mut test: Option<usize> = None;
+    let mut seen = HashSet::new();
     let mut file: Option<usize> = None;
     let mut records = 0;
     for line in text.lines() {
@@ -36,6 +37,9 @@ pub fn parse(text: &str) -> Result<Report, String> {
                 });
                 report.files.len() - 1
             });
+            if !seen.insert((at, test)) {
+                report.repeated.insert(report.files[at].path.clone());
+            }
             file = Some(at);
         } else if let Some(data) = line.strip_prefix("DA:") {
             let Some(at) = file else {

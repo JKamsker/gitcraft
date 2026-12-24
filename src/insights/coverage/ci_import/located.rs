@@ -63,7 +63,7 @@ pub(super) struct Located {
 }
 
 /// Where a report was made, against the commit's top folder.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Place {
     /// Its absolute names start with this path of the top folder on that machine.
     Top(String),
@@ -190,13 +190,14 @@ pub(super) fn located(report: &Report, at: &str, tracked: &Tracked<'_>) -> Locat
         .iter()
         .map(|f| named(&f.path, &sources, tracked))
         .collect();
-    let tops: Vec<Place> = files
+    // A report can be of several machines' runs, each with a checkout of its own.
+    let mut tops: Vec<Place> = files
         .iter()
         .flat_map(|f| &f.names)
-        .find_map(|n| checkout(n))
-        .map(|top| Place::Top(top.to_owned()))
-        .into_iter()
+        .filter_map(|n| Some(Place::Top(checkout(n)?.to_owned())))
         .collect();
+    tops.sort_unstable();
+    tops.dedup();
     // The folders the report was in, the deepest first. That it is in the top one says nothing.
     let folders: Vec<Place> = at
         .rmatch_indices('/')
@@ -204,7 +205,8 @@ pub(super) fn located(report: &Report, at: &str, tracked: &Tracked<'_>) -> Locat
         .collect();
     let top = best(&files, true, &tops);
     let folder = best(&files, false, &folders);
-    let chosen = |p: &Place| Some(p) == top.as_ref() || Some(p) == folder.as_ref();
+    let chosen =
+        |p: &Place| Some(p) == top.as_ref() || Some(p) == folder.as_ref() || tops.contains(p);
     let relative = |p: &Place| matches!(p, Place::Folder(_));
     // Reports of several folders put into one: a relative name could be of any.
     let mixed = folder.is_some()
@@ -221,7 +223,9 @@ pub(super) fn located(report: &Report, at: &str, tracked: &Tracked<'_>) -> Locat
             .collect();
         paths.sort_unstable();
         paths.dedup();
-        let of_any = mixed && file.fits.len() > 1 && file.fits.iter().any(|(p, _)| relative(p));
+        let of_any = (mixed || report.repeated.contains(file.raw))
+            && file.fits.len() > 1
+            && file.fits.iter().any(|(p, _)| relative(p));
         match paths.as_slice() {
             [path] if !of_any => {
                 out.files.insert(file.raw.to_owned(), (*path).to_owned());
@@ -374,6 +378,11 @@ mod tests {
         assert_eq!(settled, ["a/src/x.ts", "a/src/z.ts"]);
         let doubtful: Vec<&String> = both.doubtful.iter().collect();
         assert_eq!(doubtful, ["a/src/index.ts", "b/src/index.ts", "b/src/y.ts"]);
+        // The smaller package's names are all the bigger one's too.
+        let within = of(&["src/index.ts", "src/x.ts", "src/index.ts"])?;
+        let settled: Vec<&String> = within.files.values().collect();
+        assert_eq!(settled, ["a/src/x.ts"]);
+        assert_eq!(within.doubtful.len(), 2);
         // Nothing tells which it is of: both may have more than another report says.
         let one = of(&["src/index.ts"])?;
         assert!(one.files.is_empty());

@@ -44,7 +44,7 @@ impl RepoTab {
     }
 
     /// [`Self::then_or`] for work that takes minutes and nothing else waits for: some workers
-    /// are always left to the rest, in every tab.
+    /// are always left to reads, in every tab.
     pub(in crate::repo) fn then_or_slowly<T: Send + 'static>(
         &self,
         ctx: &egui::Context,

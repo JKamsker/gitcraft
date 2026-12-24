@@ -78,7 +78,7 @@ impl Import {
     /// Nothing says it is of the commit, since a pull request's run tests the merge.
     pub fn of_merge(&self) -> bool {
         let unsaid = self.recorded.is_none() && !self.unusable;
-        unsaid && !self.direct && self.event.starts_with("pull_request")
+        unsaid && !self.direct && self.event == "pull_request"
     }
 
     /// What it is called where a report's path is shown.

@@ -31,6 +31,28 @@ fn a_report_that_cannot_be_settled_leaves_its_files_unknown() -> Result<(), Stri
 }
 
 #[test]
+fn a_file_named_in_several_ways_is_one_file() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    // Unit and end-to-end tests put together, and two machines'.
+    for (one, two) in [
+        ("src/lib.rs", "/home/runner/work/r/r/src/lib.rs"),
+        (
+            "/home/runner/work/r/r/src/lib.rs",
+            "/Users/runner/work/r/r/src/lib.rs",
+        ),
+    ] {
+        let text = format!("SF:{one}\nDA:5,0\nend_of_record\nSF:{two}\nDA:5,3\nend_of_record\n");
+        let uploaded: &[_] = &[(1, "coverage", &[("lcov.info", text.as_str())] as &[_])];
+        of(get(&Recorded::default().run(7, "push", uploaded)?, None))?;
+        let (import, source) = kept(SHA)?;
+        let report = store::read(&import, &source)?;
+        let (file, _) = report.file("src/lib.rs", "/x").ok_or("no file")?;
+        assert_eq!(file.lines.get(&5), Some(&3), "{one} {two}");
+    }
+    Ok(())
+}
+
+#[test]
 fn an_artifact_with_nothing_of_the_commit_is_not_its_report() -> Result<(), String> {
     let _kept = Kept::new()?;
     let clover =
@@ -81,6 +103,7 @@ fn what_started_a_run_says_what_it_tested() -> Result<(), String> {
         ("merge_group", Evidence::Inferred, false),
         ("release", Evidence::Inferred, false),
         ("pull_request", Evidence::Unknown, true),
+        ("pull_request_target", Evidence::Unknown, false),
         ("workflow_run", Evidence::Unknown, false),
     ] {
         let uploaded: &[_] = &[(1, "coverage", &[("lcov.info", LCOV)] as &[_])];

@@ -19,11 +19,15 @@ fn names(path: &str, sources: &[String]) -> Vec<String> {
     }
 }
 
-/// `parts` as one report. Each part's file names are first joined to its own `<source>`
+/// `parts` as one report, with each file in it once. Each part's file names are first joined to its own `<source>`
 /// folders, so a relative name of one part is never looked for in another part's folder.
 pub(super) fn merged(mut parts: Vec<Report>) -> Report {
-    if parts.len() == 1 {
-        return parts.remove(0);
+    if let [one] = parts.as_slice() {
+        let paths: std::collections::HashSet<&str> =
+            one.files.iter().map(|f| f.path.as_str()).collect();
+        if paths.len() == one.files.len() {
+            return parts.remove(0);
+        }
     }
     let mut out = Report {
         format: parts.first().map(|p| p.format).unwrap_or_default(),

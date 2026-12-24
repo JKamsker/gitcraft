@@ -234,7 +234,8 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   downloaded before you ask, and nothing in offline mode.
   - The artifact is the one whose name has `coverage`, `lcov` or `cobertura` in it, or the one
     set with `git config gitcraft.coverageArtifact <name>`. When none fits, _Choose the
-    artifact_ lists what the runs uploaded and sets it. At most the 10 newest runs and 4
+    artifact_ lists what the runs uploaded, and sets the one you choose once it gave a report of
+    the commit. At most the 10 newest runs and 4
     artifacts are looked at, and one artifact is used, a report known to be of the commit before
     another. Its lcov files
     (`*.lcov`, and `*.info` with `lcov` or `coverage` in the name) are added up; without any,
