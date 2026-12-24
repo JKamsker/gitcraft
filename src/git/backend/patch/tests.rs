@@ -123,18 +123,39 @@ fn patches_made_in_process_are_those_git_prints() -> Result<(), String> {
     Ok(())
 }
 
-/// Git cuts a hunk's function line at 80 bytes, and what it prints of a character cut there
-/// depends on its version: it is asked. One cut between two characters is made here.
+/// Git prints at most 80 bytes of a hunk's function line, and of those only what comes before
+/// the first that isn't UTF-8: it is asked for one with such a byte.
 #[test]
-fn a_function_line_cut_inside_a_character_is_left_to_git() -> Result<(), String> {
+fn a_function_line_that_is_not_utf8_there_is_left_to_git() -> Result<(), String> {
     let repo = Repo::new("native-function-line")?;
-    for (cut_inside, before) in [(true, 79), (false, 78)] {
-        let name = format!("f{}üüü\n", "x".repeat(before - 1));
-        let text = |last: &str| format!("{name}{}{last}\n", " a\n".repeat(9));
-        repo.commit("before", &[("code.rs", Some(&text(" old")))])?;
-        let hash = repo.commit("after", &[("code.rs", Some(&text(" new")))])?;
+    let long = |ascii: usize| format!("{}\u{fc}\u{fc}\u{fc}", "f".repeat(ascii)).into_bytes();
+    let latin1 = |ascii: usize| {
+        let mut line = "f".repeat(ascii).into_bytes();
+        line.extend_from_slice(b"\xe9 au lait");
+        line
+    };
+    for (name, ours) in [
+        (long(79), false),
+        (long(78), true),
+        (latin1(12), false),
+        (latin1(79), false),
+        (latin1(80), true),
+    ] {
+        for (summary, last) in [("before", "old"), ("after", "new")] {
+            let text = format!("\n{}{last}\n", " a\n".repeat(9));
+            let text = [name.as_slice(), text.as_bytes()].concat();
+            std::fs::write(repo.path().join("code.rs"), text).map_err(|e| e.to_string())?;
+            repo.git(&["add", "code.rs"])?;
+            repo.git(&["commit", "-q", "-m", summary])?;
+        }
+        let hash = repo.rev("HEAD")?;
         let made = same_as_git(repo.path(), &[hash], &[DiffOptions::default()])?;
-        assert_eq!(made, usize::from(!cut_inside), "{before} bytes before");
+        assert_eq!(
+            made,
+            usize::from(ours),
+            "{:?}",
+            String::from_utf8_lossy(&name)
+        );
     }
     Ok(())
 }

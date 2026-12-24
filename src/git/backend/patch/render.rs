@@ -244,8 +244,8 @@ pub(super) fn quoted(prefix: &str, path: &BStr, fully: bool) -> Vec<u8> {
 /// twice the context apart share a hunk; each header names the nearest line above it that
 /// starts with a letter, `_` or `$` (searched no further up than the previous hunk).
 ///
-/// Not made when a function line's cut falls inside a character: whether its first bytes are
-/// printed depends on Git's version.
+/// Not made when what is printed of a function line isn't UTF-8 (another encoding, or a
+/// character cut at its end): Git stops at the first such byte, by rules of its own.
 fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Result<Vec<u8>, String> {
     let input = InternedInput::new(byte_lines(before), byte_lines(after));
     let mut diff = Diff::compute(settings.algorithm, &input);
@@ -276,11 +276,9 @@ fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Result<Vec<u8>, St
         let e2 = end.after.end as usize + (e1 - end.before.end as usize);
         let mut at = s1 as isize - 1;
         while at > searched_to && at >= 0 {
-            let line = old[at as usize];
-            if let Some(name) = function_name(line) {
-                // UTF-8's bytes after a character's first are all 10xxxxxx.
-                if line.get(FUNCTION_BYTES).is_some_and(|b| b & 0xc0 == 0x80) {
-                    return Err("cut function line".into());
+            if let Some(name) = function_name(old[at as usize]) {
+                if std::str::from_utf8(name).is_err() {
+                    return Err("function line not UTF-8".into());
                 }
                 func = name.to_vec();
                 break;

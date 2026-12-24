@@ -67,11 +67,11 @@ highlighted text and colours are the same.
 - Two runs of each, the lower one counted: the median case takes 1.4% more CPU time after,
   while the same binary differs from itself by 5.2% in the median case and by up to 80%.
 - 22 cases looked over 10% slower there. They and the rest of their groups, 37 cases, were
-  repeated four times each with 15 samples and alternating order. In 35 the median is between
-  7.0% less and 2.7% more CPU time.
+  repeated four times each (one of them eight) with 15 samples and alternating order. In 35
+  the median of all repeats is between 7.0% less and 2.7% more CPU time.
 - `mcp/status-json-response` takes either 1.7 or 3.0 ms in both versions, and which one
   changes from run to run, so it says nothing about the change.
-- `text/cap-50000-source-lines` is 9% slower in all four runs: 0.04 ms over 50,000 calls of
+- `text/cap-50000-source-lines` is slower in all four runs, 9% in the median: 0.04 ms over 50,000 calls of
   `highlight::cap_line`, under 1 ns each. That function and its caller did not change; the
   likely reason, not verified, is where the compiler placed the code.
 

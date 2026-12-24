@@ -4,14 +4,9 @@ use crate::git::{self, Stopper};
 use std::{collections::VecDeque, path::Path};
 
 /// The alias git runs the user's command with, at the top of the worktree, in its own `sh`
-/// (so none is needed on PATH, on Windows either). What git sets for an alias run in a linked
-/// worktree (`GIT_DIR`…) is unset: a test suite that makes repositories of its own would
-/// otherwise have them all be this one.
+/// (so none is needed on PATH, on Windows either), without the repository git names to it.
 pub(super) fn command_alias(command: &str) -> String {
-    format!(
-        "alias.gitcraft-test=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_INDEX_FILE \
-         GIT_CONFIG_PARAMETERS GIT_OPTIONAL_LOCKS; {command}"
-    )
+    format!("alias.gitcraft-test=!{}; {command}", git::UNSET_REPOSITORY)
 }
 
 /// Runs `command` in the worktree `dir` until it ends or `stopper` stops it: its exit code

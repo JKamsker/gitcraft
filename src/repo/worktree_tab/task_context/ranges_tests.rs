@@ -163,6 +163,8 @@ fn each_name_of_head_is_the_contexts_branch() -> Result<(), String> {
         ("HEAD@{upstream}..HEAD", &pushed),
         ("@{1}..HEAD", &pushed),
         ("topic@{U}..topic", &pushed),
+        // The branch checked out before, whichever that was: here `topic`.
+        ("@{-1}~2..HEAD", &base),
     ] {
         let mut ranges = [range(spec)?];
         ranges::resolve(repo.path(), &refname("topic"), Some(&tip), &mut ranges)?;
@@ -262,6 +264,16 @@ fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
     );
     assert_eq!(ran("(exit 3)\necho c")?, (String::new(), Some(3)));
     assert_eq!(ran("echo a \\\n  b\necho c")?, ("a b\nc\n".into(), Some(0)));
+    assert_eq!(
+        ran("echo src/\\\nmain.rs")?,
+        ("src/main.rs\n".into(), Some(0))
+    );
+    // Nothing goes on after these, so what follows is a command of its own.
+    assert_eq!(
+        ran("# built in C:\\work\\\nfalse")?,
+        (String::new(), Some(1))
+    );
+    assert_eq!(ran("echo a\\\\\nfalse")?, ("a\\\n".into(), Some(1)));
     assert_eq!(run::script(" \n "), None);
     Ok(())
 }

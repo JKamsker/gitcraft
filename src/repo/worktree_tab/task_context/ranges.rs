@@ -90,12 +90,16 @@ pub(super) fn tidy(ranges: &[Range]) -> Vec<Range> {
 }
 
 /// `name` as Git is asked for it: `HEAD`, `@` and a lone `@{…}` are the context's branch,
-/// whichever is checked out where the window is open.
+/// whichever is checked out where the window is open. Not `@{-1}`, the one checked out before.
 fn on_branch_of(name: &str, refname: &str) -> String {
     let rest = match (name.strip_prefix("HEAD"), name.strip_prefix('@')) {
-        (Some(rest), _) if rest.is_empty() || rest.starts_with(['~', '^', '@']) => rest,
+        (Some(rest), _)
+            if rest.is_empty() || rest.starts_with(['~', '^']) || rest.starts_with("@{") =>
+        {
+            rest
+        }
         (_, Some(rest)) if rest.is_empty() || rest.starts_with(['~', '^']) => rest,
-        (_, Some(rest)) if rest.starts_with('{') => name,
+        (_, Some(rest)) if rest.starts_with('{') && !rest.starts_with("{-") => name,
         _ => return name.to_owned(),
     };
     // Only a branch's short name has an upstream to Git (`topic@{u}`), only the full one is

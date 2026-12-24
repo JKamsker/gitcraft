@@ -186,6 +186,23 @@ fn resume_after_an_undo_refuses_and_skip_goes_on() {
     assert_eq!(after_skip, [Status::Done, Status::Skipped]);
 }
 
+/// A release closed while its step ran leaves no clock: the next operation that has none
+/// would be said to have taken as long.
+#[test]
+fn a_release_closed_during_its_step_leaves_no_clock() {
+    let (dir, bare) = project("closed");
+    let ctx = egui::Context::default();
+    let mut tab = open(&dir, &ctx);
+    tab.release_act(ReleaseAct::Close, &ctx);
+    tab.begin_op("Cut release v2.3.2");
+    tab.next_release_step(&ctx);
+    let left = (tab.busy_op.clone(), tab.op_started);
+    drop(tab);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&bare);
+    assert_eq!(left, (None, None));
+}
+
 #[test]
 fn adversarial_unrelated_catalog_edit_keeps_release_completion_and_undo() {
     let _pause = crate::network::test_pause::set(Some(crate::network::Pause::Switch));

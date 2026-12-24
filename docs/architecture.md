@@ -480,9 +480,9 @@ invalidation, the review document and a storyboard card's code followed later, e
 its row pinned on the old code first, and then the editors that split a commit, move
 changes or distribute fixes. Still written by hand, by the coordinator: what opening a
 comparison closes (`RepoTab::compare`), what selecting a commit or a stash closes
-(`navigate.rs`), and the lenses that `prepare_repo_action` closes before some actions; and
-the fixups before a push (`push_preflight.rs`), which open the rebase editor over the diff
-alone.
+(`navigate.rs`), and the lenses that `prepare_repo_action` closes before some actions. The
+fixups before a push (`push_preflight.rs`) open the rebase editor too, but close only the
+diff.
 
 The same issue then gave these their owners. Their fields are private to their feature,
 except `DiffView`'s, which the rest of `repo` can still name to read them. The fitness gate
@@ -520,7 +520,9 @@ that feature, with one new `TaskAct` variant. `RepoTab`'s fields, its constructo
 A feature may not depend on another, so it asks the `RepoTab` for that with
 `run_in_terminal(name, command)`, which the terminal domain implements in
 `custom_commands/run.rs`: that one method, split from the custom commands' own, is the only
-Rust code changed outside the feature.
+Rust code it changed outside the feature. (Running commands that make repositories of their
+own later showed that every custom command got `GIT_DIR` in a linked worktree; the fix is in
+`git/command/shell.rs`, for all of them.)
 The [validation evidence](validation/architecture-194.md) has the counts before and after,
 what each doesn't say, and the speed comparison.
 
