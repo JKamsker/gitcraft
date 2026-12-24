@@ -12,6 +12,8 @@ mod ranges;
 #[cfg(test)]
 mod ranges_tests;
 mod run;
+#[cfg(all(test, unix))]
+mod run_tests;
 mod store;
 #[cfg(test)]
 mod tab_tests;

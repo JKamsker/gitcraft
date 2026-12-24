@@ -1,12 +1,11 @@
-//! Pinned commit ranges and running the commands, on real repositories: a pin stays on the
-//! commits it was saved with, and the commands run only where the branch is checked out.
+//! Pinned commit ranges, on real repositories: a pin stays on the commits it was saved with.
 
 use super::ranges::{self, Range, State};
 use super::store::{self, Task};
 use super::tab_tests::{act, opened};
-use super::{TaskAct, refname, run};
+use super::{TaskAct, refname};
 use crate::git::stack::test_repo::TestRepo;
-use crate::repo::{Action, RepoTab};
+use crate::repo::RepoTab;
 
 fn range(spec: &str) -> Result<Range, String> {
     Range::typed(spec).ok_or_else(|| format!("{spec} not taken"))
@@ -235,82 +234,5 @@ fn ends_that_are_no_hashes_are_not_given_to_git() -> Result<(), String> {
     assert!(refused.is_err());
     let without = serde_json::to_string(&Task::default()).map_err(|e| e.to_string())?;
     assert!(!without.contains("ranges"), "{without}");
-    Ok(())
-}
-
-/// Run by a shell: a line that fails stops the ones after it, also when it fails left of
-/// `&&`, and its status is the script's.
-#[cfg(unix)]
-#[test]
-fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
-    let ran = |commands: &str| -> Result<(String, Option<i32>), String> {
-        let script = run::script(commands).ok_or("nothing to run")?;
-        // The same once saved and opened again.
-        let draft = super::Draft {
-            commands: commands.to_owned(),
-            ..super::Draft::default()
-        };
-        let again = super::Draft::of(&draft.task()).commands;
-        assert_eq!(run::script(&again).as_ref(), Some(&script), "{commands:?}");
-        let out = std::process::Command::new("/bin/sh")
-            .args(["-c", &script])
-            .output()
-            .map_err(|e| e.to_string())?;
-        Ok((
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            out.status.code(),
-        ))
-    };
-    assert_eq!(
-        ran(" echo 'a  b' \n\n# a note\n x=1\n echo $x")?,
-        ("a  b\n1\n".into(), Some(0))
-    );
-    assert_eq!(
-        ran("echo a\nfalse && echo b\necho c")?,
-        ("a\n".into(), Some(1))
-    );
-    assert_eq!(ran("(exit 3)\necho c")?, (String::new(), Some(3)));
-    assert_eq!(ran("echo a \\\n  b\necho c")?, ("a b\nc\n".into(), Some(0)));
-    assert_eq!(
-        ran("echo src/\\\nmain.rs")?,
-        ("src/main.rs\n".into(), Some(0))
-    );
-    assert_eq!(
-        ran("printf '<%s>' one\\\n --all \\ \n\nprintf '<%s>' two")?,
-        ("<one><--all><two>".into(), Some(0))
-    );
-    // Nothing goes on after these, so what follows is a command of its own.
-    assert_eq!(
-        ran("# built in C:\\work\\\nfalse")?,
-        (String::new(), Some(1))
-    );
-    assert_eq!(ran("echo a\\\\\nfalse")?, ("a\\\n".into(), Some(1)));
-    assert_eq!(run::script(" \n "), None);
-    Ok(())
-}
-
-/// Run opens one terminal tab, with the commands' branch as its name, and only where that
-/// branch is checked out.
-#[cfg(unix)]
-#[test]
-fn commands_run_in_a_terminal_only_where_the_branch_is_checked_out() -> Result<(), String> {
-    let repo = TestRepo::new("task run")?;
-    repo.git(&["branch", "other"])?;
-    let ctx = egui::Context::default();
-    let mut tab = opened(&repo, &ctx)?;
-    let run = |tab: &mut RepoTab, branch: &str| -> Result<usize, String> {
-        act(tab, TaskAct::Open(Some(branch.to_owned())), &ctx)?;
-        let window = tab.task_context.window.as_mut().ok_or("not open")?;
-        window.draft.commands = "true\n".to_owned();
-        tab.apply(Action::TaskContext(TaskAct::Run), &ctx);
-        Ok(tab.terminals.len())
-    };
-    assert_eq!(run(&mut tab, "other")?, 0, "not checked out here");
-    let opened = run(&mut tab, "main")?;
-    let label = tab.terminals.shells().last().map(|t| t.shell.clone());
-    let error = tab.terminals.error().map(str::to_owned);
-    tab.terminals.clear();
-    assert_eq!((opened, error), (1, None));
-    assert_eq!(label.as_deref(), Some("main"));
     Ok(())
 }
