@@ -40,10 +40,7 @@ impl CloneForm {
         let source = self.source.as_ref()?;
         let number = source.pull_request?;
         let url = self.url.trim();
-        (url == source.https || url == source.ssh).then(|| Then::PullRequest {
-            number,
-            remote: "origin".to_owned(),
-        })
+        (url == source.https || url == source.ssh).then_some(Then::ClonedPullRequest(number))
     }
 }
 
@@ -128,14 +125,10 @@ mod tests {
     #[test]
     fn a_pull_request_opens_only_in_a_clone_of_its_repository() {
         let mut form = form();
-        let opens = |form: &CloneForm| match form.pull_request() {
-            Some(Then::PullRequest { number, remote }) => Some((number, remote)),
-            _ => None,
-        };
-        assert_eq!(opens(&form), Some((7, "origin".to_owned())));
+        assert_eq!(form.pull_request(), Some(Then::ClonedPullRequest(7)));
         form.url = "git@github.com:owner/repo.git ".into();
-        assert!(opens(&form).is_some());
+        assert_eq!(form.pull_request(), Some(Then::ClonedPullRequest(7)));
         form.url = "https://github.com/me/another.git".into();
-        assert_eq!(opens(&form), None);
+        assert_eq!(form.pull_request(), None);
     }
 }

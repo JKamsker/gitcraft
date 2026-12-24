@@ -49,6 +49,7 @@ impl App {
             match self.tabs.get(self.active) {
                 Some(Tab::Repo(r)) => r.key_scopes(ctx),
                 Some(Tab::Settings) => vec![keymap::Scope::Window, keymap::Scope::Settings],
+                Some(Tab::Review(review)) => review.key_scopes(),
                 _ => vec![keymap::Scope::Window],
             },
         );

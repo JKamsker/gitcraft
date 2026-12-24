@@ -26,6 +26,9 @@ case "$1 $2" in
 *) key=$(printf '%s' "$endpoint" | tr -c 'A-Za-z0-9' '_');;
 esac
 if test -f "$here/$key.error"; then cat "$here/$key.error" >&2; exit 1; fi
+if test -f "$here/$key.cut"; then
+  cat "$here/$key.cut"; echo 'transform: short source buffer' >&2; exit 1
+fi
 if test -f "$here/$key"; then cat "$here/$key"; exit 0; fi
 printf 'HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}'
 exit 1
@@ -92,6 +95,12 @@ impl FakeGh {
     /// Fails for `endpoint` with `text` as the error.
     pub(crate) fn fails(&self, endpoint: &str, text: &str) -> std::io::Result<()> {
         std::fs::write(self.dir.path().join(key(endpoint) + ".error"), text)
+    }
+
+    /// Starts to answer `endpoint` with `body`, and fails before its end.
+    pub(crate) fn breaks_off(&self, endpoint: &str, body: &str) -> std::io::Result<()> {
+        let text = format!("HTTP/2.0 200 OK\r\n\r\n{body}");
+        std::fs::write(self.dir.path().join(key(endpoint) + ".cut"), text)
     }
 
     pub(crate) fn file(&self, commit: &str, path: &str, text: &str) -> std::io::Result<()> {

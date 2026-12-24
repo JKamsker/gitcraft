@@ -76,14 +76,60 @@ fn checking_out_offers_the_clone_and_opens_the_pull_request_in_it()
     let root = folder.path().to_owned();
     app.finish_recorded_clone(root.clone(), &egui::Context::default());
     assert!(app.clone_form.is_none());
-    assert!(app.awaits(
-        &root,
-        &Then::PullRequest {
-            number: 7,
-            remote: "origin".into()
-        }
-    ));
+    assert!(app.awaits(&root, &Then::ClonedPullRequest(7)));
     Ok(())
+}
+
+/// The app with the dialog to clone pull request 7's repository open.
+fn cloning() -> App {
+    let mut app = app();
+    resolved(
+        &mut app,
+        Then::CloneToReview {
+            https: "https://github.com/o/r.git".into(),
+            ssh: "git@github.com:o/r.git".into(),
+            number: 7,
+        },
+    );
+    app
+}
+
+#[test]
+fn a_clone_that_did_not_open_shows_no_pull_request() -> Result<(), Box<dyn std::error::Error>> {
+    let ctx = egui::Context::default();
+    let folder = tempfile::tempdir()?;
+    let root = folder.path().to_owned();
+    for (cancelled, open_after) in [(true, true), (false, false)] {
+        let mut app = cloning();
+        app.end_recorded_clone(root.clone(), cancelled, open_after, &ctx);
+        assert!(!app.awaits(&root, &Then::ClonedPullRequest(7)));
+        assert!(matches!(app.tabs.as_slice(), [Tab::Home]));
+        // Nor is it kept for the next clone.
+        app.start_clone();
+        app.finish_recorded_clone(root.clone(), &ctx);
+        assert!(!app.awaits(&root, &Then::ClonedPullRequest(7)));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_clone_on_another_machine_opens_it_under_the_folder_found_there() {
+    let ctx = egui::Context::default();
+    let mut app = cloning();
+    // No such machine is reached: what is checked is what goes along with it.
+    let cloned = PathBuf::from("ssh://gitcraft-never-connected.invalid/~/link");
+    app.end_recorded_clone(cloned.clone(), false, true, &ctx);
+    let then = app.connecting.pop().and_then(|connecting| connecting.then);
+    assert_eq!(then, Some(Then::ClonedPullRequest(7)));
+
+    let folder = PathBuf::from("/home/ada/r");
+    app.recorded_connection_completion(egui::ViewportId::ROOT, folder.clone());
+    if let Some(connecting) = app.connecting.last_mut() {
+        connecting.then = then;
+    }
+    app.poll_connecting(&ctx);
+    assert!(app.awaits(&folder, &Then::ClonedPullRequest(7)));
+    assert!(!app.awaits(&cloned, &Then::ClonedPullRequest(7)));
 }
 
 #[test]

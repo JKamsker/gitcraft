@@ -2,6 +2,7 @@
 //! of repositories. Everything in it is asked of the forge ([`crate::forge::clone_free`]), each
 //! file only once it is looked at. It reads and never writes; a clone is made only when asked for.
 
+mod arrive;
 mod file;
 mod files;
 mod page;
@@ -18,14 +19,15 @@ use egui_commonmark::CommonMarkCache;
 
 use crate::forge::clone_free::{ReadError, Source};
 use crate::git::ChangedFile;
+use crate::keymap::Scope;
 use crate::pull_request::{Block, DiffSide, PrDetails, PrFiles};
 use crate::repo::diff::DiffData;
 use crate::repo::file_text::FileText;
 use crate::repo::find::Find;
 use crate::repo::pr_review::{LineTarget, PrDraft};
 use recent::Recent;
-#[cfg(test)]
-pub(crate) use work::run_held;
+#[cfg(all(test, unix))]
+use work::run_held;
 use work::{Limits, Pending};
 
 /// What the tab asks of the window.
@@ -33,10 +35,11 @@ use work::{Limits, Pending};
 pub(crate) enum Intent {
     /// The connection settings.
     Settings,
-    /// Work on the pull request at `url` on this machine: in a clone that is here already, else
-    /// in a new one, made from one of the addresses.
+    /// Work on the pull request on this machine: in a clone that is here already, else in a new
+    /// one, made from one of the addresses. A renamed repository's clone may still have its old
+    /// name, so there is one of `urls` for each.
     CheckOut {
-        url: String,
+        urls: Vec<String>,
         https: String,
         ssh: String,
     },
@@ -49,15 +52,29 @@ enum Pane {
     Whole(DiffSide),
 }
 
+/// The version of the pull request whose files are listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Version {
+    base_branch: String,
+    base: String,
+    head: String,
+}
+
 pub(crate) struct CloneFreeReview {
+    /// Tells the tabs of reviews apart: two links can turn out to be of the same one.
+    id: u64,
     source: Source,
+    /// The repository's path as it was opened, if it has been renamed since.
+    renamed: Option<String>,
     pending: Vec<Pending>,
     limits: Limits,
     /// The pull request: first without what was said on it, then in full.
     details: Option<PrDetails>,
     error: Option<ReadError>,
-    /// Whether what was said on it, its checks and its commits are there; `None`: not yet.
-    talk: Option<Result<(), ReadError>>,
+    version: Option<Version>,
+    /// What was said on it, its checks and its commits are in `details`.
+    talk: bool,
+    talk_error: Option<ReadError>,
     body: Vec<Block>,
     entries: Vec<Vec<Block>>,
     thread_bodies: HashMap<String, Vec<Block>>,
@@ -85,13 +102,18 @@ pub(crate) struct CloneFreeReview {
 
 impl CloneFreeReview {
     pub(crate) fn new(source: Source) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             source,
+            renamed: None,
             pending: Vec::new(),
             limits: Limits::default(),
             details: None,
             error: None,
-            talk: None,
+            version: None,
+            talk: false,
+            talk_error: None,
             body: Vec::new(),
             entries: Vec::new(),
             thread_bodies: HashMap::new(),
@@ -116,7 +138,26 @@ impl CloneFreeReview {
         let hosting = &self.source.hosting;
         self.source.number == number
             && hosting.host.eq_ignore_ascii_case(host)
-            && hosting.path.eq_ignore_ascii_case(path)
+            && self.paths().any(|known| known.eq_ignore_ascii_case(path))
+    }
+
+    /// The repository's path, and the one it was opened by.
+    fn paths(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.source.hosting.path.as_str()).chain(self.renamed.as_deref())
+    }
+
+    /// What its tab and all in it are told apart from others' by.
+    pub(crate) fn id(&self) -> egui::Id {
+        egui::Id::new(("tab-review", self.id))
+    }
+
+    /// The keys that do something here: lines are picked and copied in a whole file.
+    pub(crate) fn key_scopes(&self) -> Vec<Scope> {
+        let mut scopes = vec![Scope::Window];
+        if self.open.is_some() && matches!(self.pane, Pane::Whole(_)) {
+            scopes.push(Scope::Selection);
+        }
+        scopes
     }
 
     /// What the tab is called: the repository's name and the number.
@@ -124,11 +165,6 @@ impl CloneFreeReview {
         let path = &self.source.hosting.path;
         let name = path.rsplit('/').next().unwrap_or(path);
         format!("{name} #{}", self.source.number)
-    }
-
-    /// The page of it on the web, which tells the tabs of reviews apart.
-    pub(crate) fn web_url(&self) -> String {
-        self.source.web_url()
     }
 
     /// The whole of it, for the tab's tooltip: the title once it is known, and the address.
@@ -143,7 +179,10 @@ impl CloneFreeReview {
     fn check_out(&self) -> Intent {
         let (https, ssh) = self.source.clone_urls();
         Intent::CheckOut {
-            url: self.source.web_url(),
+            urls: self
+                .paths()
+                .map(|path| self.source.web_url_at(path))
+                .collect(),
             https,
             ssh,
         }

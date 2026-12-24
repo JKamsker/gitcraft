@@ -16,6 +16,12 @@ pub(crate) enum ReadError {
     SignIn {
         host: String,
     },
+    /// The settings choose an account on another host.
+    OtherAccount {
+        account: String,
+        on: String,
+        host: String,
+    },
     /// The login was refused: it expired or was revoked.
     Refused,
     /// The login may not read this; the server's words.
@@ -93,12 +99,13 @@ impl Source {
     }
 
     pub(crate) fn web_url(&self) -> String {
-        format!(
-            "{}/{}/pull/{}",
-            self.hosting.web.trim_end_matches('/'),
-            self.hosting.path,
-            self.number
-        )
+        self.web_url_at(&self.hosting.path)
+    }
+
+    /// [`Self::web_url`] under another name of the repository.
+    pub(crate) fn web_url_at(&self, path: &str) -> String {
+        let web = self.hosting.web.trim_end_matches('/');
+        format!("{web}/{path}/pull/{}", self.number)
     }
 
     /// The addresses to clone the repository from: HTTPS, then SSH.

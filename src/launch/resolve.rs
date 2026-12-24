@@ -40,6 +40,8 @@ pub enum Then {
     },
     /// No clone of a linked repository was found: offer to clone it from this URL.
     Clone(String),
+    /// A pull request of the repository just cloned: its only remote is the forge.
+    ClonedPullRequest(u64),
     /// A linked pull request no clone was found for: review it without one.
     Review {
         hosting: crate::forge::Hosting,

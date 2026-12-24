@@ -46,15 +46,18 @@ impl App {
     pub(super) fn review_intent(&mut self, intent: Intent, ctx: &egui::Context) {
         match intent {
             Intent::Settings => self.open_settings(),
-            Intent::CheckOut { url, https, ssh } => match parse_web_url(&url) {
-                Ok(link) => {
-                    let clones = self.known_clones();
-                    self.resolve_launch(ctx, move || {
-                        open_link::check_out(&link, &clones, https, ssh)
-                    });
+            Intent::CheckOut { urls, https, ssh } => {
+                let links: Result<Vec<_>, _> = urls.iter().map(|url| parse_web_url(url)).collect();
+                match links {
+                    Ok(links) => {
+                        let clones = self.known_clones();
+                        self.resolve_launch(ctx, move || {
+                            open_link::check_out(&links, &clones, https, ssh)
+                        });
+                    }
+                    Err(error) => self.report(error),
                 }
-                Err(error) => self.report(error),
-            },
+            }
         }
     }
 }

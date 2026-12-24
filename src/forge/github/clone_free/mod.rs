@@ -11,7 +11,9 @@ use crate::forge::{Hosting, Provider};
 use crate::pull_request::PrDetails;
 
 const JSON: &str = "application/vnd.github+json";
-const RAW: &str = "application/vnd.github.raw+json";
+/// Not `raw+json`: `gh` takes that for JSON and rewrites control characters in it, which breaks
+/// any file that isn't text.
+const RAW: &str = "application/vnd.github.raw";
 /// A page of files holds the patch of each, so its size is bounded by their number too.
 const PER_PAGE: u32 = 50;
 /// GitHub lists no more files than this of a pull request, however many it changes.

@@ -37,7 +37,7 @@ impl CloneFreeReview {
             });
         match remedy {
             Some(say::Remedy::Again) => {
-                self.talk = None;
+                self.talk_error = None;
                 self.ask(Ask::Conversation, &ctx);
             }
             Some(say::Remedy::Reload) => self.reload(&ctx),
@@ -74,7 +74,7 @@ impl CloneFreeReview {
         let details = self.details.as_ref()?;
         title(ui, details);
         ui.add_space(6.0);
-        if self.talk == Some(Ok(())) {
+        if self.talk {
             ui.horizontal_wrapped(|ui| chips(ui, details));
         }
         ui.add_space(6.0);
@@ -92,17 +92,17 @@ impl CloneFreeReview {
             );
         }
         blocks(ui, &mut self.markdown, "body", &self.body, width);
-        match &self.talk {
-            None => {
-                ui.add_space(22.0);
-                ui.add(Spinner::new());
-                return None;
-            }
-            Some(Err(error)) => {
-                section(ui, text("clone-free-conversation"));
-                return say::show(ui, error, intent);
-            }
-            Some(Ok(())) => {}
+        let mut remedy = None;
+        if let Some(error) = &self.talk_error {
+            section(ui, text("clone-free-conversation"));
+            remedy = say::show(ui, error, intent);
+        } else if !self.talk {
+            ui.add_space(22.0);
+            ui.add(Spinner::new());
+        }
+        // What was read before an error stays.
+        if !self.talk {
+            return remedy;
         }
         section(ui, text("repo-workflows-pr_view-page-7503c27e"));
         checks(ui, details, acts);
@@ -131,6 +131,6 @@ impl CloneFreeReview {
             ),
         );
         commits(ui, details, None);
-        None
+        remedy
     }
 }

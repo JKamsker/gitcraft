@@ -48,3 +48,5 @@ clone-free-no-reason = Laden fehlgeschlagen, und GitHub hat keinen Grund genannt
 clone-free-review = Ohne Klonen ansehen
 clone-free-review-why = Öffnet den Pull Request direkt von GitHub, zum Lesen: Es wird nichts geklont
 clone-free-github-only = Ohne Klonen lassen sich nur Pull Requests auf GitHub ansehen. Den Link stattdessen öffnen, um das Repository zu klonen.
+clone-free-files-listed = von insgesamt { $count } Dateien
+clone-free-other-account = In den Verbindungseinstellungen ist das GitHub-Konto { $account } auf { $on } gewählt, das auf { $host } nicht gilt.

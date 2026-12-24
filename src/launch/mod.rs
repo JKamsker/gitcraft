@@ -66,6 +66,7 @@ pub(crate) fn actions(then: Then) -> Vec<Action> {
         )],
         Then::Commit(hash) => vec![Action::SelectHash(hash)],
         Then::PullRequest { number, remote } => vec![Action::OpenLinkedPr { number, remote }],
+        Then::ClonedPullRequest(number) => vec![Action::OpenPr(number)],
         // Cloned first, or shown without a clone, by the window (see `app::launch`).
         Then::Clone(_) | Then::Review { .. } | Then::CloneToReview { .. } => Vec::new(),
         Then::Compare {

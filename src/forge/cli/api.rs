@@ -17,9 +17,19 @@ const HEAD_ROOM: usize = 32 * 1024;
 pub(in crate::forge) fn authorize(hosting: &Hosting) -> Result<(), ReadError> {
     match trusted_host(Forge::GitHub, "gh", &hosting.host) {
         Ok(true) => Ok(()),
-        Ok(false) => Err(sign_in(hosting)),
+        Ok(false) => Err(other_account(hosting).unwrap_or_else(|| sign_in(hosting))),
         Err(error) => Err(ReadError::Other(error)),
     }
+}
+
+/// The account chosen in the settings, if it is why `hosting` can't be asked.
+fn other_account(hosting: &Hosting) -> Option<ReadError> {
+    let account = crate::connections::current().choices.github;
+    account.selected().then(|| ReadError::OtherAccount {
+        account: account.user,
+        on: account.host,
+        host: hosting.host.clone(),
+    })
 }
 
 fn sign_in(hosting: &Hosting) -> ReadError {
@@ -69,6 +79,10 @@ pub(in crate::forge) fn get(
     let output = output.complete().map_err(ReadError::Other)?;
     // `gh` ends with an error for a refusal too, after printing what the server answered.
     match discovery::parse(&output.stdout, limit) {
+        // It printed the start of an answer it couldn't read to its end.
+        Ok(response) if response.status < 300 && !output.status.success() => {
+            Err(said(hosting, &failure("gh", &output)))
+        }
         Ok(response) => Ok(response),
         Err(DiscoveryError::Malformed) if output.stdout.starts_with(b"HTTP/") => {
             Err(ReadError::TooLarge)

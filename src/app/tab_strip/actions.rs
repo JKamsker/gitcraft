@@ -61,7 +61,7 @@ impl App {
                     egui::Id::new(("tab-home", homes))
                 }
                 Tab::Settings => egui::Id::new("tab-settings"),
-                Tab::Review(review) => egui::Id::new(("tab-review", review.web_url())),
+                Tab::Review(review) => review.id(),
             })
             .collect()
     }

@@ -10,7 +10,9 @@ use crate::spinner::Spinner;
 
 impl CloneFreeReview {
     pub(super) fn file_list(&mut self, ui: &mut Ui, intent: &mut Option<Intent>) {
-        files_header(ui, &self.files.files, None);
+        // The header counts those listed: say so while that isn't all of them.
+        let more = (self.left_out() > 0).then(|| self.more_note());
+        files_header(ui, &self.files.files, more.as_deref());
         let ctx = ui.ctx().clone();
         let loading = self.waits(|ask| matches!(ask, super::work::Ask::Files(_)));
         egui::Panel::bottom("clone_free_more_files")
@@ -67,6 +69,11 @@ impl CloneFreeReview {
     fn left_out(&self) -> u64 {
         let all = self.details.as_ref().map_or(0, |d| d.changed_files);
         all.saturating_sub(self.files.files.len() as u64)
+    }
+
+    fn more_note(&self) -> String {
+        let all = self.details.as_ref().map_or(0, |d| d.changed_files);
+        message("clone-free-files-listed", &[("count", all.into())])
     }
 
     fn more_label(&self) -> String {

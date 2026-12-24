@@ -42,18 +42,23 @@ pub(crate) fn review(link: &ForgeLink) -> Result<Resolved, String> {
         .ok_or_else(|| crate::i18n::text("clone-free-github-only").to_owned())
 }
 
-/// The pull request `link` names, to work on here: in its clone, else once it is cloned from
-/// one of the addresses given.
+/// The pull request `links` name, each by another name of its repository, to work on here: in
+/// its clone, else once it is cloned from one of the addresses given.
 pub(crate) fn check_out(
-    link: &ForgeLink,
+    links: &[ForgeLink],
     clones: &[Known],
     https: String,
     ssh: String,
 ) -> Result<Resolved, String> {
-    in_clone(link, clones).unwrap_or_else(|| match link.target {
-        Target::PullRequest(number) => Ok(elsewhere(Then::CloneToReview { https, ssh, number })),
-        _ => Ok(elsewhere(Then::Clone(link.clone_url()))),
-    })
+    if let Some(opened) = links.iter().find_map(|link| in_clone(link, clones)) {
+        return opened;
+    }
+    match links.first().map(|link| &link.target) {
+        Some(&Target::PullRequest(number)) => {
+            Ok(elsewhere(Then::CloneToReview { https, ssh, number }))
+        }
+        _ => Ok(elsewhere(Then::Clone(https))),
+    }
 }
 
 /// What there is no repository here for.
@@ -284,9 +289,18 @@ mod tests {
             in_clone(&link, &only_mine).map(|opened| opened.map(|o| o.root)),
             Some(Ok(mine.clone()))
         );
+        // Under its old name too.
+        let renamed = parse_web_url("https://github.com/o/new-name/pull/12")?;
+        let opened = check_out(
+            &[renamed, link.clone()],
+            &only_mine,
+            String::new(),
+            String::new(),
+        );
+        assert_eq!(opened.map(|o| o.root), Ok(mine.clone()));
         let (https, ssh) = ("https".to_owned(), "ssh".to_owned());
         assert_eq!(
-            check_out(&link, &[], https.clone(), ssh.clone())?.then,
+            check_out(std::slice::from_ref(&link), &[], https.clone(), ssh.clone())?.then,
             Then::CloneToReview {
                 https,
                 ssh,

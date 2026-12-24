@@ -27,6 +27,14 @@ pub(super) fn words(error: &ReadError) -> String {
         ReadError::SignIn { host } => {
             message("clone-free-sign-in", &[("host", host.as_str().into())])
         }
+        ReadError::OtherAccount { account, on, host } => message(
+            "clone-free-other-account",
+            &[
+                ("account", account.as_str().into()),
+                ("on", on.as_str().into()),
+                ("host", host.as_str().into()),
+            ],
+        ),
         ReadError::Refused => text("clone-free-refused").to_owned(),
         ReadError::Forbidden(why) => because("clone-free-forbidden", why),
         ReadError::NotFound => text("clone-free-not-found").to_owned(),
@@ -56,9 +64,11 @@ pub(super) fn show(ui: &mut Ui, error: &ReadError, intent: &mut Option<Intent>) 
     ui.colored_label(t.danger, words(error));
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        if matches!(error, ReadError::SignIn { .. } | ReadError::Refused)
-            && ui.button(text("clone-free-settings")).clicked()
-        {
+        let login = matches!(
+            error,
+            ReadError::SignIn { .. } | ReadError::OtherAccount { .. } | ReadError::Refused
+        );
+        if login && ui.button(text("clone-free-settings")).clicked() {
             *intent = Some(Intent::Settings);
         }
         if *error == ReadError::Moved {

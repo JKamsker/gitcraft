@@ -35,10 +35,16 @@ impl CloneFreeReview {
         self.file_bar(ui, &open);
         self.threads(ui, &open);
         let Some(file) = self.opened().cloned() else {
-            if self.next.is_some() && self.files_error.is_none() {
-                spinner(ui);
-            } else {
-                note(ui, text("clone-free-file-not-listed"));
+            // It may be on a page not listed yet.
+            let remedy = match &self.files_error {
+                Some(error) => failed(ui, error, intent),
+                None if self.next.is_some() => return spinner(ui),
+                None => return note(ui, text("clone-free-file-not-listed")),
+            };
+            match remedy {
+                Some(say::Remedy::Again) => self.more_files(ui.ctx()),
+                Some(say::Remedy::Reload) => self.reload(ui.ctx()),
+                None => {}
             }
             return;
         };
@@ -111,7 +117,7 @@ impl CloneFreeReview {
     fn show_in_file(&mut self, ui: &Ui, line: &LineTarget) {
         self.pane = Pane::Whole(line.side);
         let row = usize::try_from(line.line).unwrap_or(1).saturating_sub(1);
-        file_text::focus(ui.ctx(), text_id(&line.path, line.side), row);
+        file_text::focus(ui.ctx(), text_id(self.id, &line.path, line.side), row);
     }
 
     fn whole(
@@ -143,7 +149,7 @@ impl CloneFreeReview {
                 };
                 file_text::show_text(
                     ui,
-                    text_id(&file.path, side),
+                    text_id(self.id, &file.path, side),
                     shown,
                     &mut self.find,
                     source,
@@ -274,8 +280,8 @@ pub(super) fn why_no_patch(file: &ChangedFile) -> &'static str {
     }
 }
 
-fn text_id(path: &str, side: DiffSide) -> (&'static str, String, bool) {
-    ("clone-free", path.to_owned(), side == DiffSide::Left)
+fn text_id(review: u64, path: &str, side: DiffSide) -> (u64, String, bool) {
+    (review, path.to_owned(), side == DiffSide::Left)
 }
 
 fn failed(ui: &mut Ui, error: &ReadError, intent: &mut Option<Intent>) -> Option<say::Remedy> {

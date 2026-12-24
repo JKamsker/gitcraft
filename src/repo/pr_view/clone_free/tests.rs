@@ -6,9 +6,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::work::Ask;
 use super::*;
 use crate::forge::clone_free::fake::{self, BASE, FILES, FakeGh, HEAD, MERGE_BASE};
+use crate::keymap;
+
+mod versions;
 
 type Done = Result<(), Box<dyn std::error::Error>>;
 
@@ -40,6 +42,8 @@ fn opened<'a>() -> Result<Page<'a>, &'static str> {
                     tab.styled = true;
                     return;
                 }
+                // As the window does for the tab shown.
+                keymap::active(ui.ctx(), tab.review.key_scopes());
                 egui::CentralPanel::default().show(ui, |ui| {
                     tab.intents.extend(tab.review.ui(ui));
                 });
@@ -240,75 +244,6 @@ fn a_missing_login_leads_to_the_settings() -> Done {
 }
 
 #[test]
-fn a_push_meanwhile_is_not_mixed_in() -> Done {
-    let gh = FakeGh::with_pull_request()?;
-    let mut page = opened()?;
-    run_held();
-    // The first answer is here; before the next ones, there is another commit.
-    let head = "d".repeat(40);
-    let mut view = fake::view();
-    view["headRefOid"] = json!(head);
-    let mut threads = fake::threads();
-    threads["data"]["repository"]["pullRequest"]["headRefOid"] = json!(head);
-    gh.says("pr_view", &view.to_string())?;
-    gh.says("graphql", &threads.to_string())?;
-    gh.answers(FILES, &json!([fake::changed(&head)]))?;
-    settle(&mut page);
-    let review = &page.state().review;
-    assert_eq!(review.files_error, Some(ReadError::Moved));
-    assert_eq!(review.talk, Some(Err(ReadError::Moved)));
-
-    let mut overview = fake::overview();
-    overview["head"]["sha"] = json!(head);
-    gh.answers("repos/o/r/pulls/7", &overview)?;
-    page.query_all_by_label("Load again")
-        .next()
-        .ok_or("no button")?
-        .click();
-    page.step();
-    settle(&mut page);
-    let review = &page.state().review;
-    assert_eq!(review.files.to, head);
-    assert_eq!(review.files.files.len(), 1);
-    assert_eq!(review.talk, Some(Ok(())));
-    Ok(())
-}
-
-#[test]
-fn loading_again_keeps_what_is_there_until_then() -> Done {
-    let gh = FakeGh::with_pull_request()?;
-    let mut page = read()?;
-    let mut overview = fake::overview();
-    overview["title"] = json!("Add three");
-    gh.answers("repos/o/r/pulls/7", &overview)?;
-    gh.fails("pr_view", "connection reset")?;
-    page.get_by_label("Load again").click();
-    page.step();
-    assert!(shows(&page, "Nice idea"));
-    settle(&mut page);
-    assert!(shows(&page, "Add three") && shows(&page, "Loading it failed: connection reset"));
-    // The same commits: the files weren't read again.
-    assert_eq!(gh.asked("/files?"), 1);
-    Ok(())
-}
-
-#[test]
-fn another_account_starts_over() -> Done {
-    let _gh = FakeGh::with_pull_request()?;
-    let mut page = read()?;
-    let review = &mut page.state_mut().review;
-    review.source.outdate();
-    assert!(!review.source.valid());
-    page.step();
-    let review = &page.state().review;
-    assert!(review.source.valid() && review.details.is_none());
-    assert!(review.waits(|ask| *ask == Ask::Overview));
-    settle(&mut page);
-    assert!(shows(&page, "Add two"));
-    Ok(())
-}
-
-#[test]
 fn a_file_passed_over_is_not_read() -> Done {
     let gh = FakeGh::with_pull_request()?;
     let mut page = read()?;
@@ -331,7 +266,7 @@ fn checking_out_names_where_to_clone_from() -> Done {
     assert_eq!(
         page.state().intents,
         [Intent::CheckOut {
-            url: "https://github.com/o/r/pull/7".into(),
+            urls: vec!["https://github.com/o/r/pull/7".into()],
             https: "https://github.com/o/r.git".into(),
             ssh: "git@github.com:o/r.git".into(),
         }]
@@ -353,5 +288,75 @@ fn a_renamed_file_is_read_under_its_old_name() -> Done {
     click(&mut page, "File before");
     assert!(shows(&page, "fn older() {}"));
     assert_eq!(gh.asked(BASE), 1);
+    Ok(())
+}
+
+#[test]
+fn a_whole_file_can_be_copied() -> Done {
+    let _gh = FakeGh::with_pull_request()?;
+    let mut page = read()?;
+    page.state_mut().review.open_file("src/lib.rs", None);
+    page.state_mut().review.pane = Pane::Whole(DiffSide::Right);
+    settle(&mut page);
+    page.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    page.step();
+    page.event(egui::Event::Copy);
+    page.step();
+    let copied = page
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .any(|command| {
+            matches!(command, egui::OutputCommand::CopyText(text)
+            if text == "fn one() {}\nfn two() {}")
+        });
+    assert!(copied);
+    Ok(())
+}
+
+#[test]
+fn a_file_on_a_page_that_failed_says_why() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let next = "repos/o/r/pulls/7/files?per_page=50&page=2";
+    let link = "Link: <https://api.github.com/x>; rel=\"next\"";
+    let body = json!([fake::changed(HEAD)]).to_string();
+    gh.replies(FILES, "200 OK", &[link], &body)?;
+    gh.fails(next, "connection reset")?;
+    let mut page = read()?;
+    page.state_mut().review.open_file("logo.png", None);
+    settle(&mut page);
+    assert!(shows(&page, "connection reset"));
+    assert!(!shows(
+        &page,
+        crate::i18n::text("clone-free-file-not-listed")
+    ));
+    gh.answers(next, &json!([fake::added(HEAD)]))?;
+    // Beside the file, not under the list.
+    page.query_all_by_label("Try again")
+        .next()
+        .ok_or("no button")?
+        .click();
+    page.step();
+    settle(&mut page);
+    assert!(page.state().review.opened().is_some());
+    Ok(())
+}
+
+#[test]
+fn an_account_on_another_host_is_named() -> Done {
+    let _gh = FakeGh::with_pull_request()?;
+    let mut page = read()?;
+    page.state_mut().review.error = Some(ReadError::OtherAccount {
+        account: "ada".into(),
+        on: "github.example".into(),
+        host: "github.com".into(),
+    });
+    page.step();
+    assert!(shows(
+        &page,
+        "choose the GitHub account ada on github.example"
+    ));
+    assert!(shows(&page, "Connection settings…"));
     Ok(())
 }

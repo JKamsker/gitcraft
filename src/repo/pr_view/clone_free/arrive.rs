@@ -1,0 +1,137 @@
+//! What becomes of the answers the review gets, those of two versions never mixed.
+
+use egui::Context;
+
+use super::work::{Answer, Ask, LONGEST_LIMIT, Reply, now};
+use super::{CloneFreeReview, Version, no_files};
+use crate::forge::clone_free::{FilesPage, ReadError};
+use crate::pull_request::{self as pr, PrDetails};
+
+impl CloneFreeReview {
+    pub(super) fn take(&mut self, ask: Ask, reply: Reply, ctx: &Context) {
+        if let Err(ReadError::RateLimited {
+            retry_at: Some(retry_at),
+        }) = &reply
+        {
+            *self.limits.of(&ask) = Some((*retry_at).min(now() + LONGEST_LIMIT));
+        }
+        match reply {
+            Ok(Answer::Overview(details, repository)) => {
+                self.overview_arrived(*details, repository, ctx);
+            }
+            Ok(Answer::Conversation(details)) => {
+                self.conversation_arrived(*details);
+            }
+            Ok(Answer::Files(page)) => self.files_arrived(page),
+            Ok(Answer::Patch(data)) => {
+                if let Ask::Patch(path) = ask {
+                    self.drawn.put(path, Ok(*data));
+                }
+            }
+            Ok(Answer::Content(text, from)) => {
+                if let Some(from) = from {
+                    self.files.from = from;
+                }
+                if let Ask::Content(path, side) = ask {
+                    self.contents.put((path, side), Ok(text));
+                }
+            }
+            Err(error) => match ask {
+                Ask::Overview => self.error = Some(error),
+                Ask::Conversation => self.talk_error = Some(error),
+                Ask::Files(_) => self.files_error = Some(error),
+                Ask::Patch(path) => self.drawn.put(path, Err(error)),
+                Ask::Content(path, side) => self.contents.put((path, side), Err(error)),
+            },
+        }
+    }
+
+    fn overview_arrived(&mut self, details: PrDetails, repository: String, ctx: &Context) {
+        let before = std::mem::replace(&mut self.source.hosting.path, repository);
+        if before != self.source.hosting.path {
+            self.renamed.get_or_insert(before);
+        }
+        let version = Some(Version {
+            base_branch: details.base_branch.clone(),
+            base: details.base_oid.clone(),
+            head: details.head_oid.clone(),
+        });
+        if self.version == version {
+            self.pending.retain(|p| p.ask != Ask::Conversation);
+            // What was said on it stays until it was read again too.
+            let shown = self.details.take().unwrap_or_default();
+            self.show_details(PrDetails {
+                title: details.title,
+                body: details.body,
+                state: details.state,
+                draft: details.draft,
+                updated_at: details.updated_at,
+                labels: details.labels,
+                ..shown
+            });
+        } else {
+            // Asked for since, with the commits of the version before.
+            self.pending.clear();
+            self.version = version;
+            self.files = no_files(details.head_oid.clone());
+            self.patches.clear();
+            self.next = Some(1);
+            self.drawn.clear();
+            self.contents.clear();
+            self.talk = false;
+            self.show_details(details);
+        }
+        self.talk_error = None;
+        self.files_error = None;
+        if self.next == Some(1) {
+            self.more_files(ctx);
+        }
+        self.ask(Ask::Conversation, ctx);
+    }
+
+    fn conversation_arrived(&mut self, details: PrDetails) {
+        let Some(version) = &self.version else {
+            return;
+        };
+        // Proposed to another branch meanwhile: the files listed aren't those any more.
+        if details.base_branch != version.base_branch {
+            self.talk_error = Some(ReadError::Moved);
+            return;
+        }
+        self.talk = true;
+        self.talk_error = None;
+        self.show_details(details);
+    }
+
+    fn files_arrived(&mut self, page: FilesPage) {
+        self.next = page.next;
+        for file in page.files {
+            if let Some(patch) = file.patch {
+                self.patches.insert(file.file.path.clone(), patch);
+            }
+            self.files.files.push(file.file);
+        }
+    }
+
+    /// Takes `details` as what is shown, its texts made safe.
+    fn show_details(&mut self, mut details: PrDetails) {
+        // The checks open in the browser: the view of a pipeline is one of a repository's tab.
+        details.forge = None;
+        // Nothing is written from here, so no review is offered to be dismissed.
+        for entry in &mut details.timeline {
+            entry.review_id = None;
+        }
+        let host = self.source.hosting.host.clone();
+        let prepare = |text: &str| pr::safe_blocks(text, &host);
+        self.body = prepare(&details.body);
+        self.entries = details.timeline.iter().map(|e| prepare(&e.body)).collect();
+        self.thread_bodies = details
+            .extras
+            .threads
+            .iter()
+            .flat_map(|thread| &thread.comments)
+            .map(|comment| (comment.id.clone(), prepare(&comment.body)))
+            .collect();
+        self.details = Some(details);
+    }
+}

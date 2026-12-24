@@ -53,9 +53,9 @@ impl App {
                         )
                         .ok()
                     });
-                self.connect(dest.clone(), creds, ctx);
-                if let Some(then) = pull_request {
-                    self.show_once_open(dest, then);
+                self.connect(dest, creds, ctx);
+                if let Some(connecting) = self.connecting.last_mut() {
+                    connecting.then = pull_request;
                 }
             }
             Ok(root) => {
@@ -130,8 +130,23 @@ impl App {
     /// Finishes the clone the dialog open is for, as if it had been made at `root`.
     #[cfg(test)]
     pub(in crate::app) fn finish_recorded_clone(&mut self, root: PathBuf, ctx: &egui::Context) {
+        self.end_recorded_clone(root, false, true, ctx);
+    }
+    #[cfg(test)]
+    pub(in crate::app) fn end_recorded_clone(
+        &mut self,
+        root: PathBuf,
+        cancelled: bool,
+        open_after: bool,
+        ctx: &egui::Context,
+    ) {
         self.cloning_form = self.clone_form.take();
-        self.finish_clone(root.clone(), false, true, Ok(root), ctx);
+        let result = if cancelled {
+            Err("cancelled".to_owned())
+        } else {
+            Ok(root.clone())
+        };
+        self.finish_clone(root, cancelled, open_after, result, ctx);
     }
     #[cfg(test)]
     pub(in crate::app) fn recorded_clone_without_open(

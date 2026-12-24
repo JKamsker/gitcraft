@@ -48,3 +48,5 @@ clone-free-no-reason = Loading it failed, and GitHub didn't say why.
 clone-free-review = Review without cloning
 clone-free-review-why = Opens the pull request here straight from GitHub, to read: nothing is cloned
 clone-free-github-only = Only pull requests on GitHub can be reviewed without cloning. Open the link to clone the repository instead.
+clone-free-files-listed = of { $count } files in all
+clone-free-other-account = The connection settings choose the GitHub account { $account } on { $on }, which can't be used on { $host }.

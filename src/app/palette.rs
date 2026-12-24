@@ -303,6 +303,8 @@ impl Palette {
         }
         let link = super::links::palette_link(&self.query);
         let (mut open_link, mut review) = (false, false);
+        let review_keys = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Enter);
+        let to_review = enter && ctx.input(|i| i.modifiers.command);
         let moved = up || down;
         let mut outcome = if esc { Outcome::Close } else { Outcome::Stay };
         let frame = egui::Frame::new()
@@ -332,10 +334,13 @@ impl Palette {
                             open_link = true;
                         }
                         if super::clone_free::reviewable(link) {
+                            let label = crate::i18n::text("clone-free-review");
+                            let keys = ctx.format_shortcut(&review_keys);
                             review = ui
-                                .button(crate::i18n::text("clone-free-review"))
+                                .add(egui::Button::new(label).shortcut_text(keys))
                                 .on_hover_text(crate::i18n::text("clone-free-review-why"))
-                                .clicked();
+                                .clicked()
+                                || to_review;
                         }
                     }
                     Some(Err(why)) => {

@@ -217,3 +217,37 @@ fn only_repositories_gh_reaches_are_taken() {
     assert!(!taken(|h| h.path = "o/..".into()));
     assert!(!taken(|h| h.path = "o/r?x".into()));
 }
+
+#[test]
+fn an_answer_that_breaks_off_is_none() -> Done {
+    let gh = FakeGh::new()?;
+    let endpoint = format!("repos/o/r/contents/logo.png?ref={HEAD}");
+    gh.breaks_off(&endpoint, "PNG")?;
+    assert_eq!(
+        source()?.file(HEAD, "logo.png").err(),
+        Some(ReadError::Other("transform: short source buffer".into()))
+    );
+    // Asked for as it is: `gh` rewrites what it takes for JSON.
+    assert_eq!(gh.asked("application/vnd.github.raw -H"), 1);
+    Ok(())
+}
+
+#[test]
+fn an_account_chosen_on_another_host_is_told_apart() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let mut context = crate::connections::Context::default();
+    context.choices.github.host = "github.example".into();
+    context.choices.github.user = "ada".into();
+    let source = source()?;
+    let refused = ReadError::OtherAccount {
+        account: "ada".into(),
+        on: "github.example".into(),
+        host: "github.com".into(),
+    };
+    context.run(|| {
+        assert_eq!(source.overview().err(), Some(refused.clone()));
+        assert_eq!(source.conversation(HEAD).err(), Some(refused));
+    });
+    assert_eq!(gh.log(), "");
+    Ok(())
+}
