@@ -45,14 +45,31 @@ pub(super) fn notes(window: &Window) -> Vec<(String, Tone)> {
     };
     let here = refname(&window.branch);
     let mut notes = Vec::new();
+    if followed.gone && read.saved == Ok(None) {
+        let text = crate::i18n::text("task-context-gone-none").to_owned();
+        notes.push((text, Tone::Danger));
+    }
     if let Some((from, _)) = followed.moved.iter().find(|(_, to)| *to == here) {
         let args = [("from", short_name(from).to_owned().into())];
         let text = crate::i18n::message("task-context-renamed", &args);
         notes.push((text, Tone::Plain));
+    } else if let Some(was) = &window.was {
+        let args = [("from", was.clone().into())];
+        let text = crate::i18n::message("task-context-was", &args);
+        notes.push((text, Tone::Plain));
+    }
+    if window.differs().is_some() {
+        let text = crate::i18n::text("task-context-differs").to_owned();
+        notes.push((text, Tone::Warning));
     }
     if let Some((_, to)) = followed.blocked.iter().find(|(from, _)| *from == here) {
         let args = [("to", short_name(to).to_owned().into())];
         let text = crate::i18n::message("task-context-blocked", &args);
+        notes.push((text, Tone::Warning));
+    }
+    for (from, _) in followed.blocked.iter().filter(|(_, to)| *to == here) {
+        let args = [("from", short_name(from).to_owned().into())];
+        let text = crate::i18n::message("task-context-blocked-here", &args);
         notes.push((text, Tone::Warning));
     }
     if followed.unreadable > 0 && read.saved.is_ok() {
@@ -109,9 +126,17 @@ fn row(ui: &mut Ui, window: &Window, saved: &Saved, acts: &mut Vec<Action>) {
             acts.push(Action::TaskContext(TaskAct::Discard(saved.refname.clone())));
         }
     });
-    if let Some(step) = saved.task.next_step.lines().next() {
-        ui.add(egui::Label::new(RichText::new(step).color(t.text_dim)).truncate())
-            .on_hover_text(whole(saved));
+    let blocked = window.followed().map_or(&[][..], |f| &f.blocked);
+    if let Some((_, to)) = blocked.iter().find(|(from, _)| *from == saved.refname) {
+        let args = [("to", short_name(to).to_owned().into())];
+        let text = crate::i18n::message("task-context-leftover-blocked", &args);
+        ui.add(egui::Label::new(RichText::new(text).color(t.warning)).wrap());
+    }
+    // Something to know it by, whichever field that is in.
+    let whole = whole(saved);
+    if let Some(line) = whole.lines().find(|line| !line.trim().is_empty()) {
+        ui.add(egui::Label::new(RichText::new(line).color(t.text_dim)).truncate())
+            .on_hover_text(&whole);
     }
 }
 

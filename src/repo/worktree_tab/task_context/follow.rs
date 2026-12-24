@@ -13,6 +13,9 @@ use super::refname;
 use super::store::{self, Saved};
 use crate::git;
 
+/// The reflogs of this many branches are read by one `git log`.
+const AT_ONCE: usize = 100;
+
 /// What a branch's reflog says about its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum What {
@@ -40,10 +43,12 @@ pub(super) struct Followed {
     pub moved: Vec<(String, String)>,
     /// Those that couldn't be: the branch's new name has a context of its own.
     pub blocked: Vec<(String, String)>,
-    /// The contexts whose branch is gone.
+    /// The contexts whose branch is gone, but for the one of the branch asked about.
     pub leftovers: Vec<Saved>,
     /// How many files hold a context that can't be read: they stay as they are.
     pub unreadable: usize,
+    /// Whether the branch asked about is gone.
+    pub gone: bool,
 }
 
 /// Moves every context in `folder` whose branch was renamed since it was saved to the branch's
@@ -58,8 +63,9 @@ pub(super) fn follow(
     _held: &Held,
 ) -> Result<Followed, String> {
     let (mut contexts, unreadable) = store::all(folder, usize::MAX)?;
-    let branches = branches(repo)?;
-    let logs = Logs::read(repo)?;
+    let born = born(repo)?;
+    let logs = Logs::read(repo, &born)?;
+    let branches: BTreeSet<String> = born.into_iter().chain(checked_out(repo)?).collect();
     let mut followed = Followed {
         name: name.to_owned(),
         since,
@@ -95,6 +101,7 @@ pub(super) fn follow(
     }
     contexts.retain(|saved| !branches.contains(&saved.refname) && saved.refname != followed.name);
     followed.leftovers = contexts;
+    followed.gone = !branches.contains(&followed.name);
     Ok(followed)
 }
 
@@ -105,25 +112,27 @@ struct Logs<'a> {
 }
 
 impl Logs<'_> {
-    fn read(repo: &Path) -> Result<Logs<'_>, String> {
-        let out = git::run(
-            Some(repo),
-            &[
+    /// Of `branches` (full names). Git compares each entry it reads with every ref it was
+    /// given, so a repository with thousands of branches is read some at a time.
+    fn read<'a>(repo: &'a Path, branches: &[String]) -> Result<Logs<'a>, String> {
+        let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
+        for some in branches.chunks(AT_ONCE) {
+            let mut args = vec![
                 "log",
                 "--walk-reflogs",
-                // Unlike `--branches`, this has the names listed in full.
-                "--glob=refs/heads/",
                 "--no-show-signature",
                 "--date=unix",
                 "--format=%gD%x00%gs",
                 "--basic-regexp",
                 "--grep-reflog=^Branch: renamed ",
                 "--grep-reflog=^Branch: copied ",
-            ],
-        )?;
-        let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
-        for (branch, entry) in out.lines().filter_map(entry) {
-            entries.entry(branch).or_default().push(entry);
+            ];
+            args.extend(some.iter().map(String::as_str));
+            args.push("--");
+            let out = git::run(Some(repo), &args)?;
+            for (branch, entry) in out.lines().filter_map(entry) {
+                entries.entry(branch).or_default().push(entry);
+            }
         }
         Ok(Logs { repo, entries })
     }
@@ -135,27 +144,27 @@ impl Logs<'_> {
     fn name_now(&self, name: &str, since: i64, there: bool) -> Option<(String, i64)> {
         let mut found = (self.entries.iter())
             .filter(|(_, entries)| was_called(entries, name, since, there))
-            .filter(|(branch, _)| self.oldest(branch).is_some_and(|at| at <= since));
+            .filter(|(branch, _)| oldest(self.repo, branch).is_some_and(|at| at <= since));
         let (to, entries) = found.next()?;
         let renamed = entries.first()?.at + 1;
         (found.next().is_none() && to != name).then(|| (to.clone(), renamed))
     }
+}
 
-    /// When the oldest entry `branch` has is of. A branch without one from before a context was
-    /// saved may have been made after, however that was done (or its reflog has expired).
-    fn oldest(&self, branch: &str) -> Option<i64> {
-        let args = [
-            "log",
-            "--walk-reflogs",
-            "--no-show-signature",
-            "--date=unix",
-            "--format=%gD",
-            branch,
-            "--",
-        ];
-        let out = git::run(Some(self.repo), &args).ok()?;
-        out.lines().last().and_then(selector).map(|(_, at)| at)
-    }
+/// When the oldest entry in the reflog of `branch` is of. A branch without one from before a
+/// context was saved may have been made after, however that was done (or its reflog has expired).
+pub(super) fn oldest(repo: &Path, branch: &str) -> Option<i64> {
+    let args = [
+        "log",
+        "--walk-reflogs",
+        "--no-show-signature",
+        "--date=unix",
+        "--format=%gD",
+        branch,
+        "--",
+    ];
+    let out = git::run(Some(repo), &args).ok()?;
+    out.lines().last().and_then(selector).map(|(_, at)| at)
 }
 
 /// Whether the branch with these entries was called `name` at the time `since`, and renamed
@@ -183,13 +192,18 @@ fn was_called(entries: &[Entry], name: &str, since: i64, there: bool) -> bool {
     false
 }
 
-/// The full names of the local branches, those checked out without a commit yet included.
-pub(super) fn branches(repo: &Path) -> Result<BTreeSet<String>, String> {
+/// The full names of the local branches that have a commit.
+fn born(repo: &Path) -> Result<Vec<String>, String> {
     let args = ["for-each-ref", "--format=%(refname)", "refs/heads"];
     let out = git::run(Some(repo), &args)?;
-    let checked_out = git::worktree_list(repo, None)?.into_iter();
-    Ok((out.lines().map(str::to_owned))
-        .chain(checked_out.filter_map(|w| Some(refname(&w.branch?))))
+    Ok(out.lines().map(str::to_owned).collect())
+}
+
+/// The full names of the branches checked out, those without a commit yet included.
+fn checked_out(repo: &Path) -> Result<Vec<String>, String> {
+    let worktrees = git::worktree_list(repo, None)?.into_iter();
+    Ok(worktrees
+        .filter_map(|w| Some(refname(&w.branch?)))
         .collect())
 }
 

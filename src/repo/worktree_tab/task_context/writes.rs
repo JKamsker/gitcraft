@@ -3,7 +3,7 @@
 //! the branches renamed meanwhile, makes sure that what it replaces or removes is what the user
 //! was shown, and writes.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::follow::{self, Followed};
 use super::held::hold;
@@ -18,8 +18,6 @@ struct Place<'a> {
     folder: &'a Path,
     /// The window's branch and the contexts now.
     followed: &'a Followed,
-    /// What is saved for the window's branch.
-    stored: Option<Saved>,
 }
 
 /// What a write is about, and what it means for the window's draft.
@@ -31,7 +29,8 @@ enum Kind {
     Remove,
     /// Another branch's context came: the draft is filled in from it.
     Adopt,
-    /// Another branch's context went: nothing to do with the draft.
+    /// Another branch's context went: nothing to do with the draft, nor with what is saved
+    /// for the window's branch.
     Discard,
 }
 
@@ -51,7 +50,8 @@ impl RepoTab {
         };
         let task = window.draft.task();
         let here = self.path.clone();
-        self.write_task_context(ctx, "task-context-saved", Kind::Save, move |place| {
+        let done = crate::i18n::text("task-context-saved").to_owned();
+        self.write_task_context(ctx, done, Kind::Save, move |place| {
             let name = &place.followed.name;
             let tip = check::tip(place.repo, name);
             store::save(place.folder, name, tip, &here, task, now())
@@ -60,7 +60,8 @@ impl RepoTab {
 
     /// Removes the window's context, and what is typed with it.
     pub(super) fn delete_task_context(&mut self, ctx: &egui::Context) {
-        self.write_task_context(ctx, "task-context-removed", Kind::Remove, move |place| {
+        let done = crate::i18n::text("task-context-removed").to_owned();
+        self.write_task_context(ctx, done, Kind::Remove, move |place| {
             store::delete(place.folder, &place.followed.name)?;
             Ok(None)
         });
@@ -72,7 +73,8 @@ impl RepoTab {
         let Some(saved) = window.filter(|w| w.adopts()).and_then(|w| w.leftover(from)) else {
             return;
         };
-        self.write_task_context(ctx, "task-context-adopted", Kind::Adopt, move |place| {
+        let done = crate::i18n::text("task-context-adopted").to_owned();
+        self.write_task_context(ctx, done, Kind::Adopt, move |place| {
             place.still_left_over(&saved)?;
             let occupied = || crate::i18n::text("task-context-adopt-occupied").to_owned();
             store::rename(place.folder, &saved, &place.followed.name, now())?
@@ -87,10 +89,12 @@ impl RepoTab {
         let Some(saved) = window.and_then(|w| w.leftover(from)) else {
             return;
         };
-        self.write_task_context(ctx, "task-context-removed", Kind::Discard, move |place| {
+        let args = [("branch", short_name(from).to_owned().into())];
+        let done = crate::i18n::message("task-context-discarded", &args);
+        self.write_task_context(ctx, done, Kind::Discard, move |place| {
             place.still_left_over(&saved)?;
             store::delete(place.folder, &saved.refname)?;
-            Ok(place.stored)
+            Ok(None)
         });
     }
 
@@ -101,12 +105,10 @@ impl RepoTab {
     fn write_task_context(
         &mut self,
         ctx: &egui::Context,
-        done: &'static str,
+        done: String,
         kind: Kind,
         write: impl FnOnce(Place<'_>) -> Result<Option<Saved>, String> + Send + 'static,
     ) {
-        self.task_context.requests += 1;
-        let request = self.task_context.requests;
         let repo = self.path.clone();
         let Some(window) = &mut self.task_context.window else {
             return;
@@ -114,24 +116,22 @@ impl RepoTab {
         if window.pending.is_some() || window.unavailable {
             return;
         }
-        window.pending = Some(request);
+        self.task_context.requests += 1;
+        let request = self.task_context.requests;
+        (window.pending, window.saving) = (Some(request), kind == Kind::Save);
         let (name, since) = (refname(&window.branch), window.since);
         let base = (kind != Kind::Discard).then(|| window.base.clone());
         let typed = window.draft.clone();
         let work = move || run(&repo, &name, since, base.as_ref(), write);
-        self.then(ctx, work, move |tab, result, ctx| {
+        self.then_or(ctx, false, Err, work, move |tab, result, ctx| {
             tab.task_context.index_read = None;
-            let Some(window) = &mut tab.task_context.window else {
+            let Some(window) = tab.asking_task_context(request) else {
                 return;
             };
-            if window.pending != Some(request) {
-                return;
-            }
-            window.pending = None;
+            (window.pending, window.saving) = (None, false);
             window.said = Some(match result {
                 Ok(Outcome::Done(followed, saved)) => {
-                    (window.branch, window.since) =
-                        (short_name(&followed.name).to_owned(), followed.since);
+                    window.known_as(&followed);
                     match kind {
                         Kind::Save => window.base = Ok(saved),
                         Kind::Remove => {
@@ -144,23 +144,23 @@ impl RepoTab {
                         Kind::Adopt => window.take_in(&Ok(saved)),
                         Kind::Discard => {}
                     }
-                    (crate::i18n::text(done).to_owned(), false)
+                    (done, false)
                 }
                 Ok(Outcome::Changed(followed, stored)) => {
-                    (window.branch, window.since) =
-                        (short_name(&followed.name).to_owned(), followed.since);
+                    window.known_as(&followed);
                     let text = changed_line(&window.branch, &stored);
-                    // Shown now, in the fields or the text: doing it again replaces it. With
-                    // nothing to show instead, the fields may hold the last copy.
-                    if matches!(stored, Ok(Some(_))) {
-                        window.take_in(&stored);
-                    }
+                    // Shown now, in the fields or the text: doing it again replaces it.
+                    window.take_in(&stored);
                     window.base = stored;
                     (text, true)
                 }
                 Err(e) => (e, true),
             });
-            tab.read_task_context(ctx);
+            tab.settle_left_task_contexts();
+            let idle = |w: &super::Window| w.pending.is_none();
+            if tab.task_context.window.as_ref().is_some_and(idle) {
+                tab.read_task_context(ctx);
+            }
         });
     }
 }
@@ -179,7 +179,7 @@ impl Place<'_> {
 /// Runs `write` for the branch that was called `name` at the time `since`, unless what is saved
 /// for it isn't `base`.
 fn run(
-    repo: &PathBuf,
+    repo: &Path,
     name: &str,
     since: i64,
     base: Option<&Stored>,
@@ -190,12 +190,17 @@ fn run(
     let followed = match follow::follow(repo, &folder, name, since, &held) {
         Ok(followed) => followed,
         // The reflogs can't be read (a damaged branch is enough): a branch that is there keeps
-        // its name.
-        Err(_) if check::tip(repo, name).is_some() => Followed {
-            name: name.to_owned(),
-            since,
-            ..Followed::default()
-        },
+        // its name, unless its own reflog says that it was made since.
+        Err(_)
+            if check::tip(repo, name).is_some()
+                && follow::oldest(repo, name).is_none_or(|at| at <= since) =>
+        {
+            Followed {
+                name: name.to_owned(),
+                since,
+                ..Followed::default()
+            }
+        }
         Err(e) => {
             let args = [("error", e.into())];
             return Err(crate::i18n::message("task-context-renames-unknown", &args));
@@ -209,7 +214,6 @@ fn run(
         repo,
         folder: &folder,
         followed: &followed,
-        stored: stored.ok().flatten(),
     };
     let saved = write(place)?;
     Ok(Outcome::Done(followed, saved))

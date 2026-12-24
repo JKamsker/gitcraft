@@ -5,15 +5,15 @@ use super::{TaskAct, now, refname, store};
 use crate::git::stack::test_repo::TestRepo;
 use crate::repo::{Action, RepoTab};
 
-struct Fixture {
-    repo: TestRepo,
-    ctx: egui::Context,
-    tab: RepoTab,
+pub(super) struct Fixture {
+    pub repo: TestRepo,
+    pub ctx: egui::Context,
+    pub tab: RepoTab,
 }
 
 impl Fixture {
     /// A repository with the branches `a` and `b`, open in a tab.
-    fn new(name: &str) -> Result<Fixture, String> {
+    pub fn new(name: &str) -> Result<Fixture, String> {
         let repo = TestRepo::new(name)?;
         repo.git(&["branch", "a"])?;
         repo.git(&["branch", "b"])?;
@@ -23,22 +23,22 @@ impl Fixture {
         Ok(Fixture { repo, ctx, tab })
     }
 
-    fn act(&mut self, what: TaskAct) -> Result<(), String> {
+    pub fn act(&mut self, what: TaskAct) -> Result<(), String> {
         act(&mut self.tab, what, &self.ctx)
     }
 
-    fn open(&mut self, branch: &str) -> Result<(), String> {
+    pub fn open(&mut self, branch: &str) -> Result<(), String> {
         self.act(TaskAct::Open(Some(branch.to_owned())))
     }
 
-    fn type_step(&mut self, step: &str) -> Result<(), String> {
+    pub fn type_step(&mut self, step: &str) -> Result<(), String> {
         let window = self.tab.task_context.window.as_mut().ok_or("not open")?;
         window.draft.next_step = step.to_owned();
         Ok(())
     }
 
     /// Saves `step` for `branch` as another window would.
-    fn elsewhere(&self, branch: &str, step: &str) -> Result<(), String> {
+    pub fn elsewhere(&self, branch: &str, step: &str) -> Result<(), String> {
         let task = store::Task {
             next_step: step.to_owned(),
             ..Default::default()
@@ -55,14 +55,14 @@ impl Fixture {
         .map(drop)
     }
 
-    fn step(&self, branch: &str) -> Result<Option<String>, String> {
+    pub fn step(&self, branch: &str) -> Result<Option<String>, String> {
         store::load(&store::folder(self.repo.path())?, &refname(branch))
             .map(|saved| saved.map(|s| s.task.next_step))
             .map_err(|p| format!("{p:?}"))
     }
 
     /// The window's branch, what is typed, and what it said last with whether that failed.
-    fn window(&self) -> Result<(&str, &str, &str, bool), String> {
+    pub fn window(&self) -> Result<(&str, &str, &str, bool), String> {
         let window = self.tab.task_context.window.as_ref().ok_or("not open")?;
         let (said, failed) = window.said.as_ref().map_or(("", false), |(s, f)| (s, *f));
         Ok((&window.branch, &window.draft.next_step, said, failed))

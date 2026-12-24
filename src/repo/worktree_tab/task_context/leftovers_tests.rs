@@ -89,13 +89,14 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
         renamed: None,
         worktree: "/code/acme".to_owned(),
         task: Task {
-            next_step: "inspect ReadHeader".to_owned(),
+            commands: vec!["cargo test header".to_owned()],
             ..Task::default()
         },
     };
     let window = Window {
         branch: "topic".to_owned(),
         since: 0,
+        was: None,
         draft: Draft::default(),
         base: Ok(None),
         read: Some(Ok(Read {
@@ -104,22 +105,27 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
             followed: Ok(Followed {
                 name: refname("topic"),
                 moved: vec![(refname("before"), refname("topic"))],
-                blocked: vec![(refname("topic"), refname("after"))],
+                blocked: vec![
+                    (refname("topic"), refname("after")),
+                    (refname("gone"), refname("topic")),
+                ],
                 leftovers: vec![left],
                 unreadable: 2,
                 ..Followed::default()
             }),
         })),
         pending: None,
+        saving: false,
         said: None,
         new_pin: String::new(),
         unavailable: false,
     };
     let notes = super::leftovers::notes(&window);
-    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
     assert!(notes[0].0.contains("came along from before"), "{notes:?}");
     assert!(notes[1].0.contains("called after now"), "{notes:?}");
-    assert!(notes[2].0.contains("2 saved contexts"), "{notes:?}");
+    assert!(notes[2].0.contains("was called gone"), "{notes:?}");
+    assert!(notes[3].0.contains("2 saved contexts"), "{notes:?}");
     let mut harness = egui_kittest::Harness::builder().build_ui_state(
         |ui, (window, acts): &mut (Window, Vec<Action>)| {
             super::leftovers::show(ui, window, acts);
@@ -130,7 +136,9 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
         .get_by_label("1 context of a branch that no longer exists")
         .click();
     harness.run();
-    harness.get_by_label("inspect ReadHeader");
+    // Known by what it holds, a next step or not.
+    harness.get_by_label("cargo test header");
+    harness.get_by_label_contains("is called topic now");
     harness.get_by_label("Use for this branch").click();
     harness.run();
     harness.get_by_label("Remove").click();

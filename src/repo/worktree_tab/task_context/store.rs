@@ -17,6 +17,8 @@ use crate::git;
 pub(super) const FORMAT: u32 = 1;
 /// The largest file read; a context is a few lines of text.
 const MAX_FILE: u64 = 256 * 1024;
+/// The largest one written: a context may grow a little when it moves to a longer name.
+const MAX_SAVED: usize = MAX_FILE as usize - 16 * 1024;
 /// At most this many files are looked at for the switcher's list.
 const MAX_LISTED: usize = 500;
 /// At most this many pins and commands are kept.
@@ -163,6 +165,10 @@ pub(super) fn save(
         task,
     };
     let bytes = serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_SAVED {
+        let args = [("limit", (MAX_SAVED / 1024).into())];
+        return Err(crate::i18n::message("task-context-too-large", &args));
+    }
     write_whole(&file_of(folder, refname), &bytes)?;
     Ok(Some(saved))
 }
@@ -271,6 +277,9 @@ pub(super) fn rename(
     match load(folder, to) {
         Ok(None) => {
             let bytes = serde_json::to_vec_pretty(&moved).map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > MAX_FILE {
+                return Ok(None);
+            }
             write_whole(&file_of(folder, to), &bytes)?;
         }
         // Written by a move that was interrupted before it removed the old file.

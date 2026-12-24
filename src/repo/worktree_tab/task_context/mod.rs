@@ -13,6 +13,9 @@ mod follow;
 mod follow_tests;
 mod held;
 mod jobs;
+mod left;
+#[cfg(test)]
+mod left_tests;
 mod leftovers;
 #[cfg(test)]
 mod leftovers_tests;
@@ -27,7 +30,7 @@ mod writes;
 #[cfg(test)]
 mod writes_tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -45,17 +48,31 @@ const INDEX_FOR: Duration = Duration::from_secs(60);
 #[derive(Default)]
 pub(in crate::repo) struct State {
     window: Option<Window>,
+    /// Windows left while their save was under way, until it is done (see `left`).
+    left: Vec<Window>,
     /// The next step of each branch that has a context, by its full ref name.
     index: BTreeMap<String, String>,
     /// When the index was last read (or a read started), and for which folder.
     index_read: Option<(Instant, PathBuf)>,
+    /// The local branches when contexts were last found whose branch isn't among them, and the
+    /// names those have: until either changes, there is no rename to look for.
+    index_settled: Option<Settled>,
     requests: u64,
 }
+
+/// The full ref names of the local branches, and those the contexts are kept under.
+type Settled = (BTreeSet<String>, BTreeSet<String>);
 
 impl State {
     /// The next step saved for the branch `branch` (short name), if it has a context.
     pub fn next_step(&self, branch: &str) -> Option<&str> {
         self.index.get(&refname(branch)).map(String::as_str)
+    }
+
+    /// Whether something is being read or written: a tab that sleeps meanwhile would lose the
+    /// answer.
+    pub fn busy(&self) -> bool {
+        (self.window.iter().chain(&self.left)).any(|w| w.pending.is_some())
     }
 }
 
@@ -66,6 +83,8 @@ struct Window {
     /// Since when the branch is known by that name (seconds since the epoch): a later rename
     /// is followed.
     since: i64,
+    /// What it was called before it was renamed with the window open.
+    was: Option<String>,
     /// What is typed: saved with _Save_.
     draft: Draft,
     /// What was saved when `draft` was last filled in from it, or the user was told what is:
@@ -75,6 +94,8 @@ struct Window {
     read: Option<Result<Read, String>>,
     /// The read or save under way, by its number.
     pending: Option<u64>,
+    /// Whether that is a save.
+    saving: bool,
     /// What the last save or removal said, and whether it failed.
     said: Option<(String, bool)>,
     /// A path being typed to pin.
@@ -159,9 +180,28 @@ impl Window {
         self.draft.task() == Draft::of_stored(&self.base).task() && self.new_pin.trim().is_empty()
     }
 
-    /// Takes in what is saved now: shown when nothing was typed; what was typed stays.
+    /// What is saved for the branch when that is another context than the one the fields go
+    /// back to: a save is refused first.
+    fn differs(&self) -> Option<&Saved> {
+        let saved = &self.read.as_ref()?.as_ref().ok()?.saved;
+        let other = !same_save(&self.base, saved);
+        saved.as_ref().ok()?.as_ref().filter(|_| other)
+    }
+
+    /// Goes along with the branch when it was renamed.
+    fn known_as(&mut self, followed: &Followed) {
+        let name = short_name(&followed.name);
+        if name != self.branch {
+            self.was = Some(std::mem::replace(&mut self.branch, name.to_owned()));
+        }
+        self.since = followed.since;
+    }
+
+    /// Takes in what is saved now: shown when nothing was typed; what was typed stays. So does
+    /// what is shown when nothing readable is there instead: it may be the last copy.
     fn take_in(&mut self, stored: &Stored) {
-        if self.untouched() {
+        let shown = matches!(stored, Ok(Some(_))) || self.draft.task().is_empty();
+        if self.untouched() && shown {
             let draft = Draft::of_stored(stored);
             if draft.task() != self.draft.task() {
                 self.draft = draft;

@@ -124,9 +124,11 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   the pinned paths changed since. When a branch is renamed, in gitcraft or elsewhere, its context
   goes along, as long as the branch's reflog records the rename and still reaches back to when
   the context was saved, and the new name has no context yet. Saving never replaces a context
-  that changed meanwhile without saying so first. The window lists the contexts of branches that
-  no longer exist: _Use for this branch_ moves one to a branch without a context, _Remove_
-  deletes it. Nothing is removed by itself.
+  that changed meanwhile without saying so first. When the new name already has a context, for
+  example one left by a deleted branch, the window shows that one and says that the renamed
+  branch's waits: _Remove_ brings it in. The window lists the contexts of branches that no longer
+  exist: _Use for this branch_ moves one to a branch without a context, _Remove_ deletes it.
+  Nothing is removed by itself.
 
 ## Submodules
 

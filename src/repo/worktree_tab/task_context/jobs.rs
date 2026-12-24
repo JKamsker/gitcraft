@@ -1,13 +1,13 @@
 //! The task context's background reads: a branch's context, checked against the repository, and
-//! the next steps the worktree switcher shows. Both first let the contexts follow the branches
-//! renamed meanwhile. Answers to an earlier request than the window's latest are dropped.
+//! the next steps the worktree switcher shows. The first lets the contexts follow the branches
+//! renamed meanwhile; so does the other when it finds one whose branch it doesn't know. Answers to an earlier request than the window's latest are dropped.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use super::held::hold;
-use super::{Draft, INDEX_FOR, Read, Window, check, follow, now, refname, short_name, store};
+use super::{Draft, INDEX_FOR, Read, Window, check, follow, now, refname, store};
 use crate::repo::RepoTab;
 
 impl RepoTab {
@@ -24,14 +24,25 @@ impl RepoTab {
         let Some(branch) = branch.or_else(|| self.refs.current.clone()) else {
             return;
         };
+        self.leave_task_context();
+        if let Some(left) = self.left_task_context(&branch) {
+            let reading = left.pending.is_some();
+            self.task_context.window = Some(left);
+            if !reading {
+                self.read_task_context(ctx);
+            }
+            return;
+        }
         let unavailable = crate::remote::is_remote(&self.path);
         self.task_context.window = Some(Window {
             branch,
             since: now(),
+            was: None,
             draft: Draft::default(),
             base: Ok(None),
             read: None,
             pending: None,
+            saving: false,
             said: None,
             new_pin: String::new(),
             unavailable,
@@ -44,22 +55,22 @@ impl RepoTab {
     /// Reads the window's context again and checks it against the repository; what is typed
     /// stays.
     pub(super) fn read_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
+        let Some(window) = &mut self.task_context.window else {
             return;
         };
         if window.unavailable {
             return;
         }
+        self.task_context.requests += 1;
+        let request = self.task_context.requests;
+        (window.pending, window.saving) = (Some(request), false);
         let (branch, since) = (window.branch.clone(), window.since);
         let worktree = self.task_worktree(&branch);
         let repo = self.path.clone();
-        self.task_context.requests += 1;
-        let request = self.task_context.requests;
-        if let Some(window) = &mut self.task_context.window {
-            window.pending = Some(request);
-        }
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || {
                 let folder = store::folder(&repo)?;
                 let asked = refname(&branch);
@@ -78,24 +89,22 @@ impl RepoTab {
                 })
             },
             move |tab, read: Result<Read, String>, _| {
-                let Some(window) = &mut tab.task_context.window else {
+                let Some(window) = tab.asking_task_context(request) else {
                     return;
                 };
-                if window.pending != Some(request) {
-                    return;
-                }
                 window.pending = None;
+                let mut moved = false;
                 if let Ok(read) = &read {
                     if let Ok(followed) = &read.followed {
-                        window.branch = short_name(&followed.name).to_owned();
-                        window.since = followed.since;
-                        if !followed.moved.is_empty() {
-                            tab.task_context.index_read = None;
-                        }
+                        window.known_as(followed);
+                        moved = !followed.moved.is_empty();
                     }
                     window.take_in(&read.saved);
                 }
                 window.read = Some(read);
+                if moved {
+                    tab.task_context.index_read = None;
+                }
             },
         );
     }
@@ -116,22 +125,30 @@ impl RepoTab {
         self.task_context.index_read = Some((Instant::now(), key.clone()));
         let repo = self.path.clone();
         let known: BTreeSet<String> = self.refs.local.iter().map(|b| refname(&b.name)).collect();
+        let settled = self.task_context.index_settled.clone();
         self.then(
             ctx,
             move || {
                 let folder = store::folder(&repo)?;
                 let index = store::list(&folder);
                 if index.keys().all(|name| known.contains(name)) {
-                    return Ok(index);
+                    return Ok((index, None));
+                }
+                let now = (known, index.keys().cloned().collect());
+                if settled.as_ref() == Some(&now) {
+                    return Ok((index, settled));
                 }
                 // The names can be read without this; the window says why it failed.
                 let _ = hold(&folder).and_then(|held| follow::follow(&repo, &folder, "", 0, &held));
-                Ok(store::list(&folder))
+                let index = store::list(&folder);
+                let settled = (now.0, index.keys().cloned().collect());
+                Ok((index, Some(settled)))
             },
-            move |tab, index: Result<_, String>, _| {
-                let same = (tab.task_context.index_read.as_ref()).is_some_and(|(_, k)| *k == key);
-                if let (true, Ok(index)) = (same, index) {
-                    tab.task_context.index = index;
+            move |tab, read: Result<_, String>, _| {
+                let state = &mut tab.task_context;
+                let same = state.index_read.as_ref().is_some_and(|(_, k)| *k == key);
+                if let (true, Ok((index, settled))) = (same, read) {
+                    (state.index, state.index_settled) = (index, settled);
                 }
             },
         );

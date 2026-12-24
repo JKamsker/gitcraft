@@ -237,11 +237,6 @@ fn a_context_settles_when_two_branches_swap_names() -> Result<(), String> {
     f.git(&["branch", "-m", "b", "c"])?;
     f.follow("main")?;
     assert_eq!(f.step("c")?.as_deref(), Some("inspect"));
-    // Nor does it go to the branch it swapped names with once its own is gone.
-    f.git(&["branch", "-m", "c", "b"])?;
-    f.git(&["branch", "-D", "b"])?;
-    f.follow("main")?;
-    assert_eq!(f.step("a")?, None);
     Ok(())
 }
 
@@ -335,14 +330,48 @@ fn of_two_contexts_of_one_branch_the_latest_goes_along() -> Result<(), String> {
     let f = Fixture::new("task follow latest")?;
     f.branch("a")?;
     f.git(&["branch", "-m", "a", "b"])?;
-    f.age("b", 3600)?;
-    f.save("b", "latest", 30)?;
+    f.age_renames("b")?;
+    f.save("b", "latest", 10)?;
     // Left under the first name by a version that didn't follow renames.
-    f.save("a", "stale", 3600)?;
+    f.save("a", "stale", 60)?;
     f.git(&["branch", "-m", "b", "c"])?;
-    f.follow("main")?;
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved, [(refname("b"), refname("c"))]);
+    assert_eq!(followed.blocked, [(refname("a"), refname("c"))]);
     assert_eq!(f.step("c")?.as_deref(), Some("latest"));
     assert_eq!(f.step("a")?.as_deref(), Some("stale"));
+    Ok(())
+}
+
+#[test]
+fn a_context_waits_for_the_one_at_its_new_name_to_move_on() -> Result<(), String> {
+    let f = Fixture::new("task follow chain")?;
+    f.branch("a")?;
+    f.branch("b")?;
+    f.save("b", "of b", 60)?;
+    // Saved later, so it is looked at first, when `b` is still taken.
+    f.save("a", "of a", 40)?;
+    f.git(&["branch", "-m", "b", "c"])?;
+    f.git(&["branch", "-m", "a", "b"])?;
+    let followed = f.follow("main")?;
+    assert_eq!(followed.moved.len(), 2, "{followed:?}");
+    assert_eq!(followed.blocked, []);
+    assert_eq!(f.step("b")?.as_deref(), Some("of a"));
+    assert_eq!(f.step("c")?.as_deref(), Some("of b"));
+    Ok(())
+}
+
+#[test]
+fn a_rename_is_found_among_more_branches_than_are_read_at_once() -> Result<(), String> {
+    let f = Fixture::new("task follow many")?;
+    f.branch("zz-old")?;
+    f.save("zz-old", "inspect", 60)?;
+    f.git(&["branch", "-m", "zz-old", "zz-new"])?;
+    for n in 0..120 {
+        f.git(&["branch", &format!("b{n}")])?;
+    }
+    assert_eq!(f.follow("zz-old")?.name, refname("zz-new"));
+    assert_eq!(f.step("zz-new")?.as_deref(), Some("inspect"));
     Ok(())
 }
 
@@ -378,6 +407,11 @@ fn reflogs_that_cannot_be_read_are_an_error_not_an_absence() -> Result<(), Strin
 fn the_contexts_are_held_by_one_at_a_time() -> Result<(), String> {
     let f = Fixture::new("task held")?;
     let held = hold(&f.folder)?;
+    let another = std::fs::File::open(f.folder.join("lock")).map_err(|e| e.to_string())?;
+    assert!(
+        matches!(another.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+        "other processes aren't kept out"
+    );
     let (tell, told) = std::sync::mpsc::channel();
     let folder = f.folder.clone();
     let next = std::thread::spawn(move || {
