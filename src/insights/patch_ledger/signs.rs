@@ -91,21 +91,26 @@ pub(super) fn brief(repo: &Path, rev: &str) -> Result<Brief, String> {
         .ok_or_else(|| crate::i18n::text("patch-ledger-error-commit").to_owned())
 }
 
-/// The latest commit since `hash` on `tip` whose message says, as `git revert` writes it, that
+/// The latest commit since `since` on `tip` whose message says, as `git revert` writes it, that
 /// it reverts `hash`; none when that was reverted in turn.
-pub(super) fn reverted(repo: &Path, hash: &str, tip: &str) -> Result<Option<Brief>, String> {
-    let latest = |hash: &str| -> Result<Option<Brief>, String> {
+pub(super) fn reverted(
+    repo: &Path,
+    hash: &str,
+    since: &str,
+    tip: &str,
+) -> Result<Option<Brief>, String> {
+    let latest = |hash: &str, since: &str| -> Result<Option<Brief>, String> {
         let grep = format!("--grep=This reverts commit {hash}");
-        let range = format!("{hash}..{tip}");
+        let range = format!("{since}..{tip}");
         let args = ["--fixed-strings", "-n1", &grep, &range, "--"];
         Ok(log(repo, &args)?.pop())
     };
-    let Some(revert) = latest(hash)? else {
+    let Some(revert) = latest(hash, since)? else {
         return Ok(None);
     };
     // Taken back and forth: every other one leaves it there.
     let (mut last, mut standing) = (revert.clone(), true);
-    while let Some(next) = latest(&last.hash)? {
+    while let Some(next) = latest(&last.hash, &last.hash)? {
         (last, standing) = (next, !standing);
     }
     Ok(standing.then_some(revert))
@@ -119,14 +124,14 @@ pub(super) fn of(
     upstream: &str,
 ) -> Result<Vec<Sign>, String> {
     if git::is_ancestor(repo, &patch.hash, upstream) {
-        let back = reverted(repo, &patch.hash, upstream)?.map(Sign::TakenBack);
+        let back = reverted(repo, &patch.hash, &patch.hash, upstream)?.map(Sign::TakenBack);
         return Ok([Sign::Contains].into_iter().chain(back).collect());
     }
     let mut signs = Vec::new();
     // The latest: an earlier one was reverted, or there would be nothing to change again.
     if let Some(same) = same_patch::find(repo, &patch.hash, upstream)?.first() {
         signs.push(Sign::Same(brief(repo, same)?));
-        signs.extend(reverted(repo, same, upstream)?.map(Sign::TakenBack));
+        signs.extend(reverted(repo, same, same, upstream)?.map(Sign::TakenBack));
     }
     for named in named(repo, entry, patch, upstream)? {
         // Each commit is said once.

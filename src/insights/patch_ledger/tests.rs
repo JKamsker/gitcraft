@@ -195,6 +195,14 @@ fn a_revert_rebased_with_its_patch_is_still_told() -> Result<(), String> {
     let revert = found.reverted.as_ref().map(|c| c.hash.clone());
     assert_eq!(revert, Some(repo.rev("HEAD")?));
     assert_eq!(found.flags(Status::Carried), [Flag::PossiblyReverted]);
+    // Picked again after the revert, it is there.
+    repo.git(&["cherry-pick", &ours])?;
+    let found = check(repo.path(), &ledger(&[&ours]))?.entries.remove(0);
+    assert_eq!(found.reverted, None);
+    let Standing::Rewritten(now) = &found.standing else {
+        return Err(format!("{found:?}"));
+    };
+    assert_eq!(now.hash, repo.rev("HEAD")?);
     Ok(())
 }
 

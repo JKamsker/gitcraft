@@ -59,10 +59,11 @@ pub(super) fn locate(repo: &Path, commit: &str, branch: &str, upstream: Option<&
     let recorded = patch.hash.clone();
     found.patch = Some(patch);
     // Rebased with the patch, a revert names the commit there was before.
-    let hashes = found.on_branch().map(|now| [now, &recorded]);
-    let reverts = hashes.into_iter().flatten();
-    let reverted = reverts
-        .map(|hash| signs::reverted(repo, hash, branch))
+    let names = found.on_branch().map(|now| [(now, now), (&recorded, now)]);
+    let reverted = names
+        .into_iter()
+        .flatten()
+        .map(|(name, now)| signs::reverted(repo, name, now, branch))
         .find(|found| !matches!(found, Ok(None)));
     match reverted {
         Some(Ok(reverted)) => found.reverted = reverted,
