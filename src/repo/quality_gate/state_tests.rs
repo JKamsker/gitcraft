@@ -49,7 +49,11 @@ fn answer(name: &str, result: Result<Observation, Failure>) -> Answer {
 
 /// Reads `name` with `result`; whether what is shown may have changed.
 fn arrive(state: &mut State, name: &str, result: Result<Observation, Failure>) -> bool {
-    let number = state.start(wanted(name), Cancellation::default());
+    let number = state.start(
+        wanted(name),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
     state.arrived(number, answer(name, result))
 }
 
@@ -148,7 +152,7 @@ fn results_of_an_earlier_run_are_never_the_answer() {
 fn a_read_the_checkout_moved_on_from_is_stopped_and_its_answer_dropped() {
     let mut state = State::default();
     let cancel = Cancellation::default();
-    let number = state.start(wanted("main"), cancel.clone());
+    let number = state.start(wanted("main"), cancel.clone(), Cancellation::default());
     assert!(!state.slot(Some(&wanted("main"))), "one read at a time");
     assert!(!cancel.is_cancelled() && state.reading());
     // The new one waits for the request under way, so that reads never pile up.
@@ -159,7 +163,7 @@ fn a_read_the_checkout_moved_on_from_is_stopped_and_its_answer_dropped() {
     assert!(state.slot(Some(&wanted("feature"))));
     // A rate limit counts although the read was stopped.
     let cancel = Cancellation::default();
-    let number = state.start(wanted("main"), cancel.clone());
+    let number = state.start(wanted("main"), cancel.clone(), Cancellation::default());
     state.slot(None);
     assert!(cancel.is_cancelled(), "no branch, or no binding");
     state.arrived(number, answer("main", Err(Failure::RateLimited(Some(600)))));
@@ -171,7 +175,7 @@ fn cancelling_holds_off_the_same_read_only_and_keeps_the_last_answer() {
     let mut state = State::default();
     good(&mut state, "main");
     let cancel = Cancellation::default();
-    let number = state.start(wanted("main"), cancel.clone());
+    let number = state.start(wanted("main"), cancel.clone(), Cancellation::default());
     state.cancel(wanted("main"));
     assert!(cancel.is_cancelled() && !state.reading());
     let now = Instant::now();
@@ -181,7 +185,11 @@ fn cancelling_holds_off_the_same_read_only_and_keeps_the_last_answer() {
     state.arrived(number, answer("main", Err(Failure::Cancelled)));
     let kept = state.current(&query("main"), "c");
     assert!(kept.is_some_and(|a| a.result.is_ok()));
-    state.start(wanted("main"), Cancellation::default());
+    state.start(
+        wanted("main"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
     assert!(state.held(&wanted("main"), now).is_none(), "asked again");
 }
 
@@ -206,16 +214,99 @@ fn only_a_different_answer_changes_what_is_shown() {
 }
 
 #[test]
-fn a_changed_binding_forgets_everything_and_takes_no_late_answer() {
+fn a_changed_binding_forgets_everything_but_the_read_winding_down() {
     let mut state = State::default();
     good(&mut state, "main");
     let cancel = Cancellation::default();
-    let late = state.start(wanted("main"), cancel.clone());
+    let late = state.start(wanted("main"), cancel.clone(), Cancellation::default());
     state.reset();
     assert!(cancel.is_cancelled());
     assert!(state.known(&query("main"), "c").is_none());
-    let next = state.start(wanted("main"), Cancellation::default());
-    assert_ne!(late, next);
+    assert!(
+        !state.slot(Some(&wanted("main"))),
+        "never two reads at once"
+    );
     assert!(!state.arrived(late, answer("main", Ok(observation("main")))));
-    assert!(state.answer.is_none() && state.loading.is_some());
+    assert!(state.answer.is_none() && state.slot(Some(&wanted("main"))));
+    let next = state.start(
+        wanted("main"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
+    assert_ne!(late, next);
+}
+
+#[test]
+fn a_failing_server_confirms_no_other_branch_either() {
+    let shown = |state: &State| state.current(&query("main"), "c").is_some();
+    let known = |state: &State| state.known(&query("main"), "c").is_some();
+    let mut state = State::default();
+    good(&mut state, "main");
+    arrive(&mut state, "feature", Err(Failure::Unreachable));
+    assert!(!shown(&state) && known(&state));
+    // A rate limit met while reading findings, also of a read that was stopped.
+    let limited = Answer {
+        report: Some(Err(Failure::RateLimited(Some(600)))),
+        ..answer("feature", Ok(observation("feature")))
+    };
+    good(&mut state, "main");
+    let cancel = Cancellation::default();
+    let number = state.start(wanted("feature"), cancel.clone(), Cancellation::default());
+    cancel.cancel();
+    state.arrived(number, limited);
+    // Main's is still the latest answer; after another one it is not shown any more.
+    let now = Instant::now();
+    assert!(state.limited(now) && !state.limited(now + Duration::from_secs(3_601)));
+    good(&mut state, "other");
+    assert!(!shown(&state) && known(&state) && !state.limited(now));
+    // Refused access is to the whole project, whichever part of the read met it.
+    let forbidden = Answer {
+        report: Some(Err(Failure::Forbidden)),
+        ..answer("feature", Ok(observation("feature")))
+    };
+    let number = state.start(
+        wanted("feature"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
+    state.arrived(number, forbidden);
+    assert!(!known(&state));
+    good(&mut state, "main");
+    arrive(&mut state, "feature", Err(Failure::Unauthorized));
+    assert!(!shown(&state) && !known(&state));
+}
+
+#[test]
+fn a_branch_without_an_analysis_any_more_has_no_last_result() {
+    let mut state = State::default();
+    good(&mut state, "main");
+    let gone = Observation {
+        analysis: None,
+        ..observation("main")
+    };
+    arrive(&mut state, "main", Ok(gone));
+    assert!(state.known(&query("main"), "c").is_none());
+}
+
+#[test]
+fn a_lost_read_is_a_timeout_and_a_suspended_tabs_frees_its_slot_at_once() {
+    let mut state = State::default();
+    let cancel = Cancellation::default();
+    state.start(wanted("main"), cancel.clone(), Cancellation::default());
+    if let Some(loading) = &mut state.loading
+        && let Some(long_ago) = loading.started.checked_sub(LOST_AFTER)
+    {
+        loading.started = long_ago;
+        assert!(state.slot(Some(&wanted("main"))));
+        assert!(cancel.is_cancelled());
+        let shown = state.current(&query("main"), "c").map(|a| a.result.clone());
+        assert_eq!(shown, Some(Err(Failure::Timeout)));
+        assert!(state.schedule.not_before.is_some(), "backed off from");
+    }
+    let mut state = State::default();
+    let tab = Cancellation::default();
+    state.start(wanted("main"), tab.child(), tab.clone());
+    tab.cancel();
+    assert!(state.slot(Some(&wanted("main"))));
+    assert!(state.schedule.not_before.is_none() && state.answer.is_none());
 }

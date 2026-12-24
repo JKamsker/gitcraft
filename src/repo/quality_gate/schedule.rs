@@ -25,6 +25,8 @@ pub(super) struct Schedule {
     pub next: Option<Instant>,
     /// After a failure: no read before this, whatever changed, unless asked for.
     pub not_before: Option<Instant>,
+    /// Whether that failure was a rate limit.
+    pub limited: bool,
     failures: u32,
     pending: u32,
 }
@@ -42,6 +44,7 @@ impl Schedule {
     pub(super) fn answered(&mut self, at: Instant, result: &Result<Observation, Failure>) {
         match result {
             Ok(observation) => {
+                self.limited = false;
                 self.failures = 0;
                 self.not_before = None;
                 self.pending = if observation.pending {
@@ -57,6 +60,7 @@ impl Schedule {
                 self.next = Some(at + wait);
             }
             Err(failure) => {
+                self.limited = matches!(failure, Failure::RateLimited(_));
                 self.failures = self.failures.saturating_add(1);
                 let mut wait = backoff(self.failures);
                 if let Failure::RateLimited(Some(seconds)) = failure {

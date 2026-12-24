@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use super::RepoTab;
 use crate::analysis::cache::Store;
 use crate::analysis::gate::Verdict;
+use crate::analysis::sonar::Account;
 use crate::analysis::{Failure, Query};
 use binding::Binding;
 use read::{Answer, Request, Wanted, read};
@@ -49,6 +50,17 @@ enum Badge {
     Verdict(Verdict),
 }
 
+/// Whose results these are: the connection `identity` as the profile's saved token reads it.
+/// Another profile's token may not see the same projects, so results are never shared.
+fn reader(identity: &str, account: &Account) -> String {
+    serde_json::json!([identity, account.secret_ref]).to_string()
+}
+
+/// Whether `binding` was made for the connection of the profile in use.
+fn bound_here(binding: &Binding) -> bool {
+    binding.connection == crate::connections::current().choices.sonar.identity()
+}
+
 impl RepoTab {
     /// The binding, connection and query for this checkout; `Err` is the badge without one.
     fn gate_context(&self, ctx: &egui::Context) -> Result<(Binding, Query, String), Option<Badge>> {
@@ -62,7 +74,8 @@ impl RepoTab {
         let query = binding
             .query(self.refs.current.as_deref(), &self.prs)
             .ok_or(Some(Badge::NoTarget))?;
-        Ok((binding, query, account.identity()))
+        let connection = reader(&account.identity(), &account);
+        Ok((binding, query, connection))
     }
 
     fn quality_gate_badge(&self, ctx: &egui::Context) -> Option<Badge> {
@@ -70,7 +83,7 @@ impl RepoTab {
             Ok(found) => found,
             Err(badge) => return badge,
         };
-        if binding.connection != connection {
+        if !bound_here(&binding) {
             return Some(Badge::Failed(Failure::BindingMismatch));
         }
         let head = Some(self.refs.head.as_str()).filter(|h| !h.is_empty());
@@ -83,6 +96,8 @@ impl RepoTab {
             None if gate.loading.is_none() && !crate::network::background_may_run() => {
                 Badge::Failed(Failure::Offline)
             }
+            // Nothing is read before the server's `Retry-After`, not for this branch either.
+            None if gate.limited(Instant::now()) => Badge::Failed(Failure::RateLimited(None)),
             None => Badge::Checking,
             Some(Answer { result: Err(f), .. }) => Badge::Failed(f.clone()),
             Some(Answer { result: Ok(o), .. }) => {
@@ -104,7 +119,7 @@ impl RepoTab {
     /// from; called while the toolbar is painted.
     fn poll_quality_gate(&mut self, ctx: &egui::Context, asked: bool) {
         let wanted = match self.gate_context(ctx) {
-            Ok((binding, query, connection)) if binding.connection == connection => {
+            Ok((binding, query, connection)) if bound_here(&binding) => {
                 Some(self.gate_wanted(query, connection))
             }
             _ => None,
@@ -114,6 +129,13 @@ impl RepoTab {
             // Marks of another branch's analysis must not stay, not even of the same commit.
             self.gate_target_changed();
             self.restore_quality_gate(ctx, wanted.as_ref());
+        }
+        if !std::mem::replace(&mut self.quality_gate.tidied, true) {
+            // Also without a connection or binding: results nobody reads any more expire.
+            let store = Store::user();
+            if store.keeps() {
+                self.then(ctx, move || store.tidy(), |_, (), _| {});
+            }
         }
         let free = self.quality_gate.slot(wanted.as_ref());
         let Some(wanted) = wanted else {
@@ -174,21 +196,15 @@ impl RepoTab {
 
     fn read_quality_gate(&mut self, ctx: &egui::Context, wanted: Wanted, asked: bool) {
         // Ends with the tab, and before that when it is cancelled or the checkout moves on.
-        let cancel = self.tx.cancel.child();
-        let number = self.quality_gate.start(wanted.clone(), cancel.clone());
+        let tab = self.tx.cancel.clone();
+        let cancel = tab.child();
+        let number = self.quality_gate.start(wanted.clone(), cancel.clone(), tab);
         let known = self
             .quality_gate
             .known(&wanted.query, &wanted.connection)
             .cloned();
         let lost = wanted.clone();
-        let failed = move |_: String| Answer {
-            query: lost.query,
-            connection: lost.connection,
-            head: lost.head,
-            result: Err(Failure::Busy),
-            report: None,
-            at: Instant::now(),
-        };
+        let failed = move |_: String| Answer::failed(lost, Failure::Busy);
         let request = Request {
             wanted,
             asked,
@@ -228,10 +244,14 @@ impl RepoTab {
         self.quality_gate.reset();
         self.gate_target_changed();
         let store = Store::user();
+        let connection = reader(
+            &old.connection,
+            &crate::connections::current().choices.sonar,
+        );
         if store.keeps() {
             self.then(
                 ctx,
-                move || store.forget_project(&old.connection, &old.project),
+                move || store.forget_project(&connection, &old.project),
                 |_, (), _| {},
             );
         }

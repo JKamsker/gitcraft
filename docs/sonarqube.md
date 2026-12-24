@@ -85,11 +85,13 @@ next regular refresh (5 minutes) or a **Refresh**. A read is also stopped as soo
 something else than what is checked out (another branch, pull request, commit or binding). A
 request already sent can't be interrupted: it ends by its answer or its 15-second timeout, and
 none follows it. The next read starts only then, so a tab never has two running. A rate limit
-met by a stopped read still holds off the next one.
+met by a stopped read still holds off the next one, and one that holds off reads of a branch
+without a result shows as **Unavailable**.
 
 **Switching branches.** A tab keeps the last good results of 8 branches or pull requests, and
 shows them at once when you switch back, compared with HEAD as always. They are read again
-when they are older than 5 minutes.
+when they are older than 5 minutes. After any failed read they are only the *last known* results
+(see below), since a server that fails for one branch confirms nothing about the others.
 
 **Findings are reused.** Every read asks for the quality gate and which analysis is the newest.
 If that is the same analysis (key, date and commit) whose findings were read less than 30
@@ -98,19 +100,19 @@ requests. The list then says when they were read. An issue resolved in SonarQube
 analysis can therefore stay listed for up to 30 minutes: **Refresh** always reads everything.
 
 **Across restarts.** The last results are saved on this computer, in the folder `analysis` of
-gitcraft's data folder (the portable one in portable mode), one file per connection, project
-and branch or pull request.
+gitcraft's data folder (the portable one in portable mode), one file per profile's connection,
+project and branch or pull request.
 
 - A saved result is **never** the badge. Until the server has answered, and after a failed
   read, the badge says *checking…* or **Unavailable**, and the popup adds the *last known
   result* with its commit and when it was read. Its findings are not shown, in the popup or in
   a diff, until the server reports the same analysis again.
-- At most 64 results are kept, each for 30 days after it was last read and at most 4 MB.
-  Damaged files and files of another version are ignored.
+- At most 64 results are kept, each for 30 days after it was last read and at most 4 MB;
+  older ones are deleted when a repository is opened. Damaged files and files of another version are ignored.
 - They hold what the popup shows: gate, metrics, and the findings' messages, rules, paths and
   links. Never the token, and no source files. On Linux and macOS only your user can read them.
-- They are deleted when the server refuses access (no or a refused token, no Browse permission,
-  project not found, another organization) and when you remove the binding or bind another
+- All results of a project are deleted when the server refuses access (no or a refused token, no
+  Browse permission, project not found, another organization) and when you remove the binding or bind another
   project.
 
 ## New code: metrics and findings
@@ -279,8 +281,8 @@ Their findings are listed as not in the diff, and opening one may not find its f
 At most 1,000 findings are read, in pages of 100. They are shared between the answer, the cache
 and the views instead of copied, the popup lays out only the rows in view, and placing them in
 a diff takes time in proportion to the findings plus the changed files. Tests in
-`src/repo/quality_gate/performance_tests.rs` cover 1,000 findings in a change of 20,000 files,
-a saved report of the longest messages, and the popup's list.
+`src/repo/quality_gate/performance_tests.rs` cover placing in a change of 20,000 files, a saved
+report of the longest messages, and the popup's list.
 
 ## Not verified yet
 

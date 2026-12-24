@@ -22,6 +22,12 @@ pub(super) fn connected() -> Context {
     }
 }
 
+/// The key of results read over `connection`.
+pub(super) fn reads_as(connection: &Context) -> String {
+    let account = &connection.choices.sonar;
+    reader(&account.identity(), account)
+}
+
 pub(super) fn tab(ctx: &egui::Context, connection: &Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred("/nonexistent/quality-gate-test".into(), ctx);
     tab.refs.current = Some("main".into());
@@ -44,7 +50,7 @@ pub(super) fn passed_answer(connection: &Context) -> Answer {
             project: "my:project".into(),
             target: Target::Branch("main".into()),
         },
-        connection: connection.choices.sonar.identity(),
+        connection: reads_as(connection),
         head: HEAD.into(),
         result: Ok(Observation {
             target: Target::Branch("main".into()),

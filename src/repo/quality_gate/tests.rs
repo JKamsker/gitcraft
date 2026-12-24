@@ -159,7 +159,11 @@ fn loading(number: u64) -> State {
         connection: "c".into(),
         head: String::new(),
     };
-    state.start(wanted, crate::tasks::Cancellation::default());
+    state.start(
+        wanted,
+        crate::tasks::Cancellation::default(),
+        crate::tasks::Cancellation::default(),
+    );
     state
 }
 

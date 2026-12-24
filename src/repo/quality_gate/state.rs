@@ -11,9 +11,9 @@ use crate::analysis::cache::Saved;
 use crate::analysis::{Failure, Query};
 use crate::tasks::Cancellation;
 
-/// A request whose answer never came (the tab was suspended) frees its slot after this; the
-/// requests themselves time out much sooner.
-const LOST_AFTER: Duration = Duration::from_secs(180);
+/// A read whose answer never came frees its slot after this: longer than the at most 23
+/// requests of one read can take, each with its 15-second timeout.
+pub(super) const LOST_AFTER: Duration = Duration::from_secs(400);
 /// The branches and pull requests whose last good results a tab keeps.
 pub(super) const KEPT: usize = 8;
 
@@ -32,6 +32,9 @@ pub(super) struct Loading {
     pub started: Instant,
     pub wanted: Wanted,
     pub cancel: Cancellation,
+    /// The lifetime of the tab it answers to: once that ended (the tab was suspended), the
+    /// answer never comes.
+    pub tab: Cancellation,
 }
 
 #[derive(Default)]
@@ -47,8 +50,9 @@ pub(in crate::repo) struct State {
     pub(super) asked: bool,
     /// What the user cancelled the read of, and until when it is left alone.
     held: Option<(Wanted, Instant)>,
-    /// The query and connection last followed, and whether its results were looked for on this
-    /// computer.
+    /// Whether expired results on this computer were cleared since the tab opened.
+    pub(super) tidied: bool,
+    /// The query and connection last followed.
     followed: Option<(Query, String)>,
 }
 
@@ -87,19 +91,27 @@ impl State {
         let Some(loading) = &self.loading else {
             return true;
         };
-        if loading.started.elapsed() >= LOST_AFTER {
-            loading.cancel.cancel();
+        if loading.tab.is_cancelled() {
             self.loading = None;
             return true;
         }
         if wanted != Some(&loading.wanted) {
             loading.cancel.cancel();
         }
-        false
+        if loading.started.elapsed() < LOST_AFTER {
+            return false;
+        }
+        // Counted as a timeout, so that it is backed off from like one.
+        let (number, wanted) = (loading.number, loading.wanted.clone());
+        let lost = Answer::failed(wanted, Failure::Timeout);
+        let cancel = loading.cancel.clone();
+        self.arrived(number, lost);
+        cancel.cancel();
+        true
     }
 
     /// Notes a read of `wanted` that starts now; its number, for [`Self::arrived`].
-    pub(super) fn start(&mut self, wanted: Wanted, cancel: Cancellation) -> u64 {
+    pub(super) fn start(&mut self, wanted: Wanted, cancel: Cancellation, tab: Cancellation) -> u64 {
         self.requests += 1;
         self.asked = false;
         self.held = None;
@@ -108,6 +120,7 @@ impl State {
             started: Instant::now(),
             wanted,
             cancel,
+            tab,
         });
         self.requests
     }
@@ -122,6 +135,11 @@ impl State {
         self.held = Some((wanted, Instant::now() + REFRESH));
     }
 
+    /// Whether the server's rate limit holds off reads.
+    pub(super) fn limited(&self, now: Instant) -> bool {
+        self.schedule.limited && self.schedule.not_before.is_some_and(|t| now < t)
+    }
+
     /// Until when the user's cancellation holds off reads of `wanted`.
     pub(super) fn held(&self, wanted: &Wanted, now: Instant) -> Option<Instant> {
         self.held
@@ -130,14 +148,16 @@ impl State {
             .map(|(_, until)| *until)
     }
 
-    /// Forgets everything (the binding changed). Request numbers go on, so that an answer
-    /// still on its way is never taken for a later one's.
+    /// Forgets everything (the binding changed), except the read on its way: that is stopped,
+    /// and the next one waits for it as always.
     pub(super) fn reset(&mut self) {
         if let Some(loading) = &self.loading {
             loading.cancel.cancel();
         }
         *self = Self {
             requests: self.requests,
+            loading: self.loading.take(),
+            tidied: self.tidied,
             ..Self::default()
         };
     }
@@ -154,6 +174,9 @@ impl State {
             _ => None,
         };
         // A rate limit holds off the next read, whichever part of the read met it.
+        if limit.is_some() {
+            self.doubt_kept();
+        }
         match limit {
             Some(limit) => self.schedule.answered(answer.at, &Err(limit)),
             None if loading.cancel.is_cancelled() => {}
@@ -177,9 +200,12 @@ impl State {
             .position(|k| k.saved.connection == answer.connection && k.saved.query == answer.query)
             .map(|at| self.kept.remove(at));
         let kept = match &answer.result {
-            Ok(observation) if !observation.pending && observation.analysis.is_some() => {
+            // The server has no analysis (any more).
+            Ok(observation) if !observation.pending && observation.analysis.is_none() => None,
+            Ok(observation) if !observation.pending => {
                 let read = match &answer.report {
                     Some(Ok(report)) => Some(Arc::clone(report)).filter(|r| r.consistent),
+                    Some(Err(failure)) if revoked(failure) => None,
                     // Findings of the same analysis stay known, also after a failed read.
                     _ => observation.analysis.as_ref().and_then(|analysis| {
                         before.and_then(|b| b.saved.report_of(analysis).cloned())
@@ -199,7 +225,26 @@ impl State {
             Err(failure) if revoked(failure) => None,
             _ => before.map(|b| Kept { answer: None, ..b }),
         };
+        if answer.result.as_ref().is_err_and(revoked)
+            || matches!(&answer.report, Some(Err(failure)) if revoked(failure))
+        {
+            // Access is to the whole project, not to one branch.
+            self.kept.retain(|k| {
+                k.saved.connection != answer.connection
+                    || k.saved.query.project != answer.query.project
+            });
+        } else if answer.result.is_err() {
+            self.doubt_kept();
+        }
         self.keep(kept);
+    }
+
+    /// A server that fails for one branch confirms nothing about the others: their results are
+    /// only the last known ones until they are read again.
+    fn doubt_kept(&mut self) {
+        for kept in &mut self.kept {
+            kept.answer = None;
+        }
     }
 
     fn keep(&mut self, kept: Option<Kept>) {

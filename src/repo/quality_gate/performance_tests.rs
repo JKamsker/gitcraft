@@ -1,6 +1,6 @@
-//! The most findings a report holds (1,000), end to end: placed in a very large change, kept on
-//! this computer and listed in the popup. The bounds are on the work done; the time limits only
-//! catch work that grows with findings times files, and are far above what it takes.
+//! The most findings a report holds (1,000): kept on this computer and listed in the popup; and
+//! twenty times as many placed in a change of 20,000 files, where work that grows with findings
+//! times files would take several times the limit and work linear in both a fraction of it.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -59,18 +59,19 @@ fn file(path: String, hunks: usize) -> FileHunks {
 }
 
 #[test]
-fn a_thousand_findings_are_placed_in_a_change_of_twenty_thousand_files() {
+fn placing_findings_does_not_grow_with_findings_times_files() {
+    const MANY: usize = 20_000;
     let path = |n: usize| format!("packages/component-{n}/src/index.ts");
-    let mut diff: Vec<FileHunks> = (0..20_000).map(|n| file(path(n), 2)).collect();
+    let mut diff: Vec<FileHunks> = (0..MANY).map(|n| file(path(n), 2)).collect();
     // One file with many hunks holds every tenth finding.
-    diff.push(file("src/huge.ts".into(), 5_000));
-    let findings: Vec<Finding> = (0..FINDINGS)
+    diff.push(file("src/huge.ts".into(), 200));
+    let findings: Vec<Finding> = (0..MANY)
         .map(|n| {
             if n % 10 == 0 {
                 finding(n, "src/huge.ts".into(), n * 10 + 1)
             } else {
                 // Named with the project's prefix, so the exact name is missed first.
-                finding(n, format!("my:project:{}", path(19_999 - n)), 1)
+                finding(n, format!("my:project:{}", path(MANY - 1 - n)), 1)
             }
         })
         .collect();
@@ -99,7 +100,7 @@ fn a_thousand_findings_are_placed_in_a_change_of_twenty_thousand_files() {
             revisions,
             Scope::ChangedFiles,
         );
-        assert_eq!(placement.placed.len(), FINDINGS);
+        assert_eq!(placement.placed.len(), MANY);
         let gutter = gutter_of(
             (&findings, "my:project", HEAD),
             &placement,
@@ -107,7 +108,7 @@ fn a_thousand_findings_are_placed_in_a_change_of_twenty_thousand_files() {
             "src/huge.ts",
             &Changed::default(),
         );
-        assert_eq!(gutter.map(|g| g.findings.len()), Some(FINDINGS / 10));
+        assert_eq!(gutter.map(|g| g.findings.len()), Some(MANY / 10));
     }
     let took = started.elapsed();
     assert!(took < LIMIT, "{took:?}");

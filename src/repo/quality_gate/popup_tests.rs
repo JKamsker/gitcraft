@@ -190,8 +190,8 @@ fn a_restart_shows_the_saved_result_as_last_known_until_the_server_answers() {
     connection.run(|| {
         let mut h = popup(&connection);
         h.run_steps(2);
-        // One job looks on this computer, one asks the server.
-        assert_eq!(h.state().jobs.len(), 2);
+        // One job looks on this computer, one clears expired results, one asks the server.
+        assert_eq!(h.state().jobs.len(), 3);
         let restore = h.state_mut().jobs.remove(0);
         let ctx = h.ctx.clone();
         h.state_mut().tab.handle(restore(), &ctx);
@@ -215,8 +215,9 @@ fn a_restart_shows_the_saved_result_as_last_known_until_the_server_answers() {
         h.get_by_label(text("analysis-binding-remove")).click();
         h.run_steps(3);
         assert!(shows(&h, &chip("analysis-gate-unbound")));
-        for job in std::mem::take(&mut h.state_mut().jobs).into_iter().skip(1) {
-            job();
+        assert_eq!(h.state().jobs.len(), 3);
+        if let Some(forget) = h.state_mut().jobs.pop() {
+            forget();
         }
         assert_eq!(std::fs::read_dir(&folder).map_or(0, Iterator::count), 0);
     });

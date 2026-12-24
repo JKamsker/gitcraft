@@ -212,6 +212,19 @@ fn an_analysis_of_another_commit_reads_no_findings_but_keeps_those_known() {
     assert!(moved.report.is_none());
     let back = setup.read(one(), HEAD, false, now);
     assert_eq!((setup.reads.get(), read_at(&back)), (1, Some(now)));
+    // Another tab of the same branch, which has read no findings, does not lose them.
+    let Wanted {
+        query, connection, ..
+    } = wanted(NEXT);
+    let bare = Saved::new(connection, query, observation("AX-1"), now, None);
+    let request = Request {
+        wanted: wanted(NEXT),
+        asked: false,
+        known: Some(Arc::new(bare)),
+        store: setup.store(),
+    };
+    read(Ok(one()), request, now);
+    assert!(setup.saved().is_some_and(|s| s.report.is_some()));
     // An unsettled analysis replaces nothing that is kept.
     let pending = Observation {
         pending: true,
@@ -266,6 +279,19 @@ fn transient_failures_keep_what_is_known_and_revoked_access_deletes_it() {
         assert_eq!(answer.result, Err(failure));
         assert!(setup.saved().is_none());
     }
+    // The gate may be read but not the issues: the findings known go.
+    setup.read(setup.fake(Ok(observation("AX-1"))), HEAD, false, now);
+    let mut refused = setup.fake(Ok(observation("AX-1")));
+    refused.new_code = Err(Failure::Forbidden);
+    setup.read(refused, HEAD, true, now);
+    assert!(setup.saved().is_some_and(|s| s.report.is_none()));
+    // The server has no analysis of the branch any more.
+    let gone = Observation {
+        analysis: None,
+        ..observation("AX-1")
+    };
+    setup.read(setup.fake(Ok(gone)), HEAD, false, now);
+    assert!(setup.saved().is_none());
 }
 
 #[test]

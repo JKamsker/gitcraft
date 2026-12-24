@@ -218,7 +218,7 @@ fn the_number_and_age_of_results_are_bounded() -> Result<(), String> {
     assert!(!temp.exists());
     assert_eq!(folder.files(), MAX_FILES);
     tidy(&folder.0, now + KEEP_FOR + Duration::from_secs(60));
-    assert_eq!(folder.files(), 0, "nobody read them for a month");
+    assert_eq!(folder.files(), 0, "not read again for a month");
     Ok(())
 }
 

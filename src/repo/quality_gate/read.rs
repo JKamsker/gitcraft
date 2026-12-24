@@ -42,6 +42,18 @@ pub(super) struct Answer {
 }
 
 impl Answer {
+    /// A read that gave nothing but `failure`.
+    pub(super) fn failed(wanted: Wanted, failure: Failure) -> Self {
+        Self {
+            query: wanted.query,
+            connection: wanted.connection,
+            head: wanted.head,
+            result: Err(failure),
+            report: None,
+            at: Instant::now(),
+        }
+    }
+
     pub(super) fn of(&self, query: &Query, connection: &str) -> bool {
         &self.query == query && self.connection == connection
     }
@@ -74,8 +86,13 @@ pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, no
     let (mut result, mut report) = match observed {
         Err(failure) => (Err(failure), None),
         Ok((observation, mut client)) => {
-            let known =
-                known.or_else(|| store.load(&wanted.connection, &wanted.query).map(Arc::new));
+            // This computer may have the findings of an analysis the tab has none of (another
+            // tab read them).
+            let known = observation.analysis.as_ref().and_then(|analysis| {
+                known
+                    .filter(|known| known.report_of(analysis).is_some())
+                    .or_else(|| store.load(&wanted.connection, &wanted.query).map(Arc::new))
+            });
             let report = match &observation.analysis {
                 // Results that could only be shown as stale are not read at all.
                 Some(analysis) if of_head(&observation, &wanted.head) => {
@@ -109,7 +126,8 @@ pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, no
     if let Err(failure) = &result
         && revoked(failure)
     {
-        store.forget(&wanted.connection, &wanted.query);
+        // Access is to the whole project, not to one branch.
+        store.forget_project(&wanted.connection, &wanted.query.project);
     }
     let limited = |f: &Failure| matches!(f, Failure::RateLimited(_));
     if crate::tasks::cancellation().is_cancelled()
@@ -155,18 +173,20 @@ fn keep(
     known: Option<Arc<Saved>>,
     now: i64,
 ) {
-    let Some(analysis) = observation
-        .analysis
-        .as_ref()
-        .filter(|_| !observation.pending)
-    else {
-        return;
-    };
-    if !store.keeps() {
+    if observation.pending || !store.keeps() {
         return;
     }
+    let Some(analysis) = &observation.analysis else {
+        // The server has no analysis (any more).
+        store.forget(&wanted.connection, &wanted.query);
+        return;
+    };
     let report = match report {
         Some(Ok(report)) => Some(Arc::clone(report)).filter(|r| r.consistent),
+        Some(Err(failure)) if revoked(failure) => {
+            store.forget_project(&wanted.connection, &wanted.query.project);
+            None
+        }
         _ => known.and_then(|known| known.report_of(analysis).cloned()),
     };
     store.save(&Saved::new(

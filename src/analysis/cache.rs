@@ -28,7 +28,7 @@ use super::{Query, Target};
 const FORMAT: u32 = 1;
 /// Results kept at most; the ones written longest ago go first.
 pub(super) const MAX_FILES: usize = 64;
-/// How long a result nobody read again is kept.
+/// How long a result is kept that wasn't read again.
 pub(super) const KEEP_FOR: Duration = Duration::from_secs(60 * 60 * 24 * 30);
 /// The largest file written or read: a full report (1,000 findings) is well below it.
 pub(super) const MAX_FILE: u64 = 4 * 1024 * 1024;
@@ -40,7 +40,7 @@ const TEMP: &str = ".tmp";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Saved {
     format: u32,
-    /// The connection's identity (`sonar::Account::identity`; no secret involved).
+    /// Which connection read it, as the caller tells connections apart (no secret involved).
     pub connection: String,
     pub query: Query,
     pub observation: Observation,
@@ -158,14 +158,23 @@ impl Store {
         }
     }
 
-    /// Lets go of the result of `query`, which the connection may not read (any more).
+    /// Lets go of results past the bounds; done with every save, and when a tab opens, so that
+    /// they also expire when nothing is saved any more.
+    pub(crate) fn tidy(&self) {
+        if let Some(folder) = &self.0 {
+            tidy(folder, SystemTime::now());
+        }
+    }
+
+    /// Lets go of the result of `query`, which the server has no analysis of (any more).
     pub(crate) fn forget(&self, connection: &str, query: &Query) {
         if let Some(folder) = &self.0 {
             let _ = fs::remove_file(folder.join(name(connection, query)));
         }
     }
 
-    /// Lets go of every result of `project` over `connection` (its binding was removed).
+    /// Lets go of every result of `project` over `connection`: it may not be read (any more),
+    /// or its binding was removed.
     pub(crate) fn forget_project(&self, connection: &str, project: &str) {
         let Some(folder) = &self.0 else {
             return;
