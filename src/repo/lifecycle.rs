@@ -38,7 +38,7 @@ pub(crate) struct Lifecycle {
     pub phase: Phase,
     /// When the tab was last shown (or made).
     shown_at: Instant,
-    /// How many of its jobs' answers the tab has taken in (see `messages::Answers`).
+    /// How many of its jobs' answers the tab has taken in (see `JobSender::answered`).
     pub(super) taken: u64,
     /// Idle but for answers still on their way, since when.
     awaiting: Option<Instant>,
@@ -139,7 +139,7 @@ impl super::RepoTab {
         let (mut life, mut awaiting) = (self.life, self.life.awaiting);
         let step = life.background(now, || {
             let idle = self.idle();
-            if !idle || self.tx.answers.are_all(self.life.taken) {
+            if !idle || self.tx.all_answered(self.life.taken) {
                 awaiting = None;
                 return idle;
             }
@@ -202,17 +202,8 @@ impl super::RepoTab {
         if let Some(view) = &mut self.file_view {
             view.retire_reads();
         }
-        let (sender, receiver) = std::sync::mpsc::channel();
         self._jobs = crate::tasks::Scope::default();
-        self.tx = super::messages::JobSender {
-            sender,
-            forge_generation: None,
-            forge_operation: false,
-            cancel: self._jobs.0.clone(),
-            repo: super::messages::mutation_key(&self.path),
-            answers: Default::default(),
-        };
-        self.rx = receiver;
+        (self.tx, self.rx) = super::messages::JobSender::channel(&self.path, &self._jobs);
         (self.life.taken, self.life.awaiting) = (0, None);
         // A read still on its way (see `background_tick`: one that took too long) answers to the
         // channel just dropped: what waits for it (one read at a time) is let go of, and asks

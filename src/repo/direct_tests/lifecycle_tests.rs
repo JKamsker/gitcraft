@@ -393,7 +393,7 @@ fn a_reload_wakes_a_restored_tab_once() {
 
 /// Whether the tab has taken in what every job it started answered.
 fn answered(tab: &crate::repo::RepoTab) -> bool {
-    tab.tx.answers.are_all(tab.life.taken)
+    tab.tx.all_answered(tab.life.taken)
 }
 
 /// A watcher set up before the tab was suspended, arriving after it was watched again, is

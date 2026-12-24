@@ -140,19 +140,6 @@ pub(in crate::repo) fn spawn_selection(
     spawn_with(tx, ctx, priority, None, cancel, failed, job);
 }
 
-/// [`spawn_or`] for setting up the tab's watching, which ends with `cancel` once the tab is
-/// watched anew.
-pub(in crate::repo) fn spawn_watcher(
-    tx: &JobSender,
-    ctx: &egui::Context,
-    cancel: crate::tasks::Cancellation,
-    failed: impl FnOnce(String) -> Msg + Send + 'static,
-    job: impl FnOnce() -> Msg + Send + 'static,
-) {
-    let priority = crate::tasks::Priority::Interactive;
-    spawn_with(tx, ctx, priority, None, cancel, failed, job);
-}
-
 /// Serializes a whole mutation operation across tabs of the same repository.
 pub(in crate::repo) fn spawn_mutation(
     tx: &JobSender,

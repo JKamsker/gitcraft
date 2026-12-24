@@ -31,7 +31,7 @@ fn two_hundred_rapid_refreshes_pile_up_neither_jobs_nor_processes() -> Result<()
             _ => tab.reload(&ctx),
         }
         tab.poll(&ctx);
-        most = most.max(tab.tx.answers.outstanding());
+        most = most.max(tab.tx.outstanding());
         // Whatever else this test process runs shares these: they are bounded for all of it.
         if let Some(now) = crate::processes::counts() {
             assert!(now.active <= crate::processes::MOST_ACTIVE, "{now:?}");
@@ -40,12 +40,12 @@ fn two_hundred_rapid_refreshes_pile_up_neither_jobs_nor_processes() -> Result<()
     let started: Vec<u64> = tabs.iter().map(|tab| tab.reads).collect();
     for tab in &mut tabs {
         let until = Instant::now() + Duration::from_secs(60);
-        while tab.loading || tab.reload_again || tab.tx.answers.outstanding() > 0 {
+        while tab.loading || tab.reload_again || tab.tx.outstanding() > 0 {
             if Instant::now() > until {
-                return Err(format!("{} jobs left", tab.tx.answers.outstanding()));
+                return Err(format!("{} jobs left", tab.tx.outstanding()));
             }
             tab.poll(&ctx);
-            most = most.max(tab.tx.answers.outstanding());
+            most = most.max(tab.tx.outstanding());
             std::thread::sleep(Duration::from_millis(2));
         }
         assert!(tab.load_error.is_none());

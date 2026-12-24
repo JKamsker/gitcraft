@@ -62,7 +62,7 @@ impl RepoTab {
 
         self.fence_dialog_answered(ctx);
         // Counted before they are taken: those given by now are all in the channel.
-        self.life.taken = self.tx.answers.given();
+        self.life.taken = self.tx.answered();
         while let Ok(msg) = self.rx.try_recv() {
             #[cfg(test)]
             let _stage = super::super::hang_diagnostics::message(&msg);

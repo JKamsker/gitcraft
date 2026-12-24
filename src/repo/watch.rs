@@ -8,7 +8,7 @@ use std::time::Duration;
 
 mod config;
 use super::RepoTab;
-use super::messages::{Msg, spawn_watcher};
+use super::messages::{Msg, spawn_or};
 use crate::tasks::Cancellation;
 
 /// The setups of a tab's watching: only the latest counts, and starting it cancels the one
@@ -54,7 +54,7 @@ impl RepoTab {
             return;
         }
         let failed = move |_| Msg::Watcher(watch, None);
-        spawn_watcher(&self.tx, ctx, cancel, failed, move || {
+        spawn_or(&self.tx.ending_with(cancel), ctx, failed, move || {
             Msg::Watcher(watch, start_watcher(&path, tx, events_ctx).map(Box::new))
         });
     }
@@ -102,7 +102,7 @@ pub(super) fn take_seen(root: &Path) -> Option<String> {
 
 /// A watcher of the worktree `path` (and of a linked worktree's git folders) that sends what
 /// each change calls for (see [`fs_change`]) to `tx`.
-pub(super) fn start_watcher(
+fn start_watcher(
     path: &Path,
     tx: Sender<FsChange>,
     ctx: egui::Context,
@@ -290,3 +290,7 @@ pub(super) fn fs_change(path: &Path, git_dirs: &[PathBuf]) -> Option<FsChange> {
         None => Some(FsChange::Files),
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests/watcher_setup_tests.rs"]
+mod setup_tests;

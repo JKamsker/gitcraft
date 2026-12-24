@@ -15,16 +15,8 @@ impl RepoTab {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-        let (sender, rx) = channel();
         let jobs = crate::tasks::Scope::default();
-        let tx = messages::JobSender {
-            sender,
-            forge_generation: None,
-            forge_operation: false,
-            cancel: jobs.0.clone(),
-            repo: messages::mutation_key(&path),
-            answers: Default::default(),
-        };
+        let (tx, rx) = messages::JobSender::channel(&path, &jobs);
         let branch_bands = branch_bands::Preferences::load(_ctx, &path);
         let worktree_cleanup = crate::repo::branch_cleanup::WorktreeCleanup::new(&path);
         Self {

@@ -173,7 +173,7 @@ mod worktree_tests;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 use crate::forge::{Forge, Hosting, PullRequest};

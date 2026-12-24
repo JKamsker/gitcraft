@@ -35,46 +35,24 @@ pub(super) struct JobSender {
     pub(super) forge_operation: bool,
     pub(super) cancel: crate::tasks::Cancellation,
     pub(super) repo: std::path::PathBuf,
-    pub(super) answers: Answers,
+    answers: Answers,
 }
 
-/// How many jobs were started on a tab's channel, and how many of them have answered: a tab
-/// is not suspended while one hasn't, as its answer would be lost with the channel, and with
-/// it the flag that waits for it (see `lifecycle`).
+/// How many jobs were started on a tab's channel, and how many of them have answered.
 #[derive(Clone, Default)]
-pub(super) struct Answers(std::sync::Arc<[std::sync::atomic::AtomicU64; 2]>);
+struct Answers(std::sync::Arc<[std::sync::atomic::AtomicU64; 2]>);
 
 impl Answers {
     /// A job started: it has answered once what this returns is dropped, which it does after
     /// sending its message (or, panicking, without one).
-    pub(super) fn awaited(&self) -> Awaited {
+    fn awaited(&self) -> Awaited {
         self.0[0].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Awaited(self.clone())
-    }
-
-    /// How many have answered. Read before the channel is emptied, those answers are in it.
-    pub(super) fn given(&self) -> u64 {
-        self.0[1].load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    /// How many are still on their way.
-    #[cfg(test)]
-    pub(super) fn outstanding(&self) -> u64 {
-        let given = self.given();
-        self.0[0]
-            .load(std::sync::atomic::Ordering::SeqCst)
-            .saturating_sub(given)
-    }
-
-    /// Whether the first `taken` answers are all there will be: no job has started that
-    /// isn't among them.
-    pub(super) fn are_all(&self, taken: u64) -> bool {
-        self.0[0].load(std::sync::atomic::Ordering::SeqCst) == taken
     }
 }
 
 /// A job that hasn't answered yet (see [`Answers::awaited`]).
-pub(super) struct Awaited(Answers);
+struct Awaited(Answers);
 
 impl Drop for Awaited {
     fn drop(&mut self) {
@@ -83,6 +61,53 @@ impl Drop for Awaited {
 }
 
 impl JobSender {
+    /// The channel of a tab of the repository `path`, for the lifetime `jobs`.
+    pub(super) fn channel(
+        path: &std::path::Path,
+        jobs: &crate::tasks::Scope,
+    ) -> (Self, std::sync::mpsc::Receiver<Msg>) {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let sender = Self {
+            sender,
+            forge_generation: None,
+            forge_operation: false,
+            cancel: jobs.0.clone(),
+            repo: mutation_key(path),
+            answers: Answers::default(),
+        };
+        (sender, receiver)
+    }
+
+    /// This sender for jobs that `cancel` ends too, before the tab does.
+    pub(super) fn ending_with(&self, cancel: crate::tasks::Cancellation) -> Self {
+        Self {
+            cancel,
+            ..self.clone()
+        }
+    }
+
+    /// How many of the jobs started have answered. Read before the channel is emptied, those
+    /// answers are in it.
+    pub(super) fn answered(&self) -> u64 {
+        self.answers.0[1].load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether the first `taken` answers are all there will be: no job has started that isn't
+    /// among them. A tab is not suspended before, as an answer on its way would be lost with
+    /// the channel, and with it the flag that waits for it (see `lifecycle`).
+    pub(super) fn all_answered(&self, taken: u64) -> bool {
+        self.answers.0[0].load(std::sync::atomic::Ordering::SeqCst) == taken
+    }
+
+    /// How many answers are still on their way.
+    #[cfg(test)]
+    pub(super) fn outstanding(&self) -> u64 {
+        let answered = self.answered();
+        self.answers.0[0]
+            .load(std::sync::atomic::Ordering::SeqCst)
+            .saturating_sub(answered)
+    }
+
     pub(super) fn send(&self, msg: Msg) -> Result<(), Box<std::sync::mpsc::SendError<Msg>>> {
         let msg = match self.forge_generation {
             Some(generation) => Msg::ForgeResult(generation, self.forge_operation, Box::new(msg)),
