@@ -13,15 +13,12 @@ impl crate::repo::insights::context::namespace_tests::Fixture for State {
         seed_slot(&mut self.read);
         seed_slot(&mut self.report);
         self.saving = true;
-        self.form = Some(Entry::default());
     }
     fn assert_retired(&self) {
         use crate::repo::insights::context::namespace_tests::assert_slot_retired;
         assert_slot_retired(&self.read);
         assert_slot_retired(&self.report);
         assert!(!self.saving);
-        // What is being written stays.
-        assert!(self.form.is_some());
     }
 }
 
@@ -45,6 +42,13 @@ fn settle(tab: &mut RepoTab, ctx: &egui::Context) -> Result<(), String> {
     }
 }
 
+fn form(tab: &mut RepoTab) -> Result<&mut Form, String> {
+    tab.insight_drafts
+        .patch
+        .as_mut()
+        .ok_or_else(|| "no form".to_owned())
+}
+
 fn entries(tab: &mut RepoTab) -> Result<Vec<Entry>, String> {
     let loaded = state(tab)?.read.ready().ok_or("not read")?;
     Ok(loaded.ledger.entries.clone())
@@ -63,12 +67,13 @@ fn a_commit_is_written_down_checked_edited_and_removed_only_when_confirmed() -> 
     settle(&mut tab, &ctx)?;
     // Opening the form writes nothing.
     assert!(entries(&mut tab)?.is_empty());
-    state(&mut tab)?.form.as_mut().ok_or("no form")?.test = "it_works".into();
+    assert!(!tab.patch_being_written());
+    form(&mut tab)?.entry.test = "it_works".into();
     tab.apply(act(Act::Save), &ctx);
     settle(&mut tab, &ctx)?;
     let saved = entries(&mut tab)?;
     assert_eq!((saved.len(), saved[0].commit.as_str()), (1, ours.as_str()));
-    assert!(saved[0].added > 0 && state(&mut tab)?.form.is_none());
+    assert!(saved[0].added > 0 && tab.insight_drafts.patch.is_none());
     let report = state(&mut tab)?.report.ready().ok_or("no report")?;
     assert!(matches!(
         report.upstream,
@@ -80,19 +85,19 @@ fn a_commit_is_written_down_checked_edited_and_removed_only_when_confirmed() -> 
     tab.apply(Action::Insights(InsightsAct::Close), &ctx);
     tab.apply(act(Act::Record(ours.clone(), "ours".into())), &ctx);
     settle(&mut tab, &ctx)?;
-    assert_eq!(state(&mut tab)?.form.as_ref(), Some(&saved[0]));
+    assert_eq!(form(&mut tab)?.entry, saved[0]);
     tab.apply(act(Act::Record(ours, "ours".into())), &ctx);
-    let form = state(&mut tab)?.form.as_mut().ok_or("no form")?;
-    assert_eq!((form.id, form.test.as_str()), (saved[0].id, "it_works"));
-    form.commit = "nowhere".into();
+    let written = form(&mut tab)?;
+    assert_eq!(written.entry, saved[0]);
+    written.entry.commit = "nowhere".into();
     settle(&mut tab, &ctx)?;
     tab.apply(act(Act::Save), &ctx);
     settle(&mut tab, &ctx)?;
     // Refused: what was written stays, and so does the ledger.
-    assert!(state(&mut tab)?.refused.is_some() && state(&mut tab)?.form.is_some());
+    assert!(state(&mut tab)?.refused.is_some() && tab.patch_being_written());
     assert_eq!(entries(&mut tab)?, saved);
-    tab.apply(Action::Insights(InsightsAct::Back), &ctx);
-    assert!(state(&mut tab)?.form.is_none());
+    tab.apply(act(Act::Cancel), &ctx);
+    assert!(state(&mut tab)?.refused.is_none() && tab.insight_drafts.patch.is_none());
 
     // Upstream gets it: it is flagged, and stays as it was written.
     repo.git(&["update-ref", "refs/remotes/upstream/main", "main"])?;
@@ -112,6 +117,81 @@ fn a_commit_is_written_down_checked_edited_and_removed_only_when_confirmed() -> 
     tab.apply(act(Act::Change(Change::Remove(saved[0].id))), &ctx);
     settle(&mut tab, &ctx)?;
     assert!(entries(&mut tab)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn what_is_written_and_not_saved_is_only_lost_when_cancelled() -> Result<(), String> {
+    let repo = Repo::new("ledger-tab-unsaved")?;
+    let one = repo.commit("one", &[("a.txt", Some("a\n"))])?;
+    let two = repo.commit("two", &[("a.txt", Some("b\n"))])?;
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut tab = RepoTab::new_deferred(repo.path().to_path_buf(), &ctx);
+    tab.apply(act(Act::Record(one.clone(), "one".into())), &ctx);
+    settle(&mut tab, &ctx)?;
+    form(&mut tab)?.entry.purpose = "why".into();
+    let written = form(&mut tab)?.clone();
+    // Not by Esc, another commit, reading again, or a page opened over it.
+    let ways = [
+        Action::Insights(InsightsAct::Back),
+        act(Act::Record(two.clone(), "two".into())),
+        Action::Insights(InsightsAct::Reload),
+        Action::Insights(InsightsAct::Close),
+        Action::Insights(InsightsAct::Open(Kind::PatchLedger)),
+    ];
+    for way in ways {
+        let refuses = matches!(
+            way,
+            Action::Insights(InsightsAct::Back | InsightsAct::PatchLedger(_))
+        );
+        tab.apply(way, &ctx);
+        if refuses {
+            let unsaved = Some(text("patch-ledger-unsaved"));
+            assert_eq!(state(&mut tab)?.refused.as_deref(), unsaved);
+        }
+        if tab.insights.is_some() {
+            settle(&mut tab, &ctx)?;
+        }
+        assert_eq!(*form(&mut tab)?, written);
+        assert_eq!(tab.unfinished_anywhere(), Some(text("repo-core-4242")));
+    }
+    // Saved while the page was closed, it isn't asked for again.
+    tab.apply(act(Act::Save), &ctx);
+    tab.apply(Action::Insights(InsightsAct::Close), &ctx);
+    let start = Instant::now();
+    while crate::insights::patch_ledger::load(repo.path())?
+        .ledger
+        .entries
+        .is_empty()
+    {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    tab.apply(Action::Insights(InsightsAct::Open(Kind::PatchLedger)), &ctx);
+    settle(&mut tab, &ctx)?;
+    assert!(tab.insight_drafts.patch.is_none());
+
+    // Changed elsewhere while its form was open: refused, and both are kept.
+    let id = entries(&mut tab)?[0].id;
+    tab.apply(act(Act::Edit(id)), &ctx);
+    form(&mut tab)?.entry.link = "mine".into();
+    let loaded = ledger::load(repo.path())?;
+    let was = loaded.ledger.entries[0].clone();
+    let entry = Entry {
+        test: "theirs".into(),
+        ..was.clone()
+    };
+    let theirs = ledger::change(repo.path(), &loaded, Change::Put { entry, was })?;
+    for _ in 0..2 {
+        tab.apply(act(Act::Save), &ctx);
+        settle(&mut tab, &ctx)?;
+        assert!(state(&mut tab)?.refused.is_some());
+        assert_eq!(form(&mut tab)?.entry.link, "mine");
+        tab.apply(Action::Insights(InsightsAct::Reload), &ctx);
+        settle(&mut tab, &ctx)?;
+    }
+    assert_eq!(entries(&mut tab)?, theirs.ledger.entries);
     Ok(())
 }
 

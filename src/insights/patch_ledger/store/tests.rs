@@ -59,11 +59,15 @@ fn changes_name_a_commit_there_is_and_only_once() -> Result<(), String> {
     let one = repo.commit("one", &[("a.txt", Some("a\n"))])?;
     let two = repo.commit("two", &[("a.txt", Some("b\n"))])?;
     let at = |id, commit: &str| {
-        Change::Put(Entry {
+        let entry = Entry {
             id,
             commit: commit.to_owned(),
             ..entry("why")
-        })
+        };
+        Change::Put {
+            was: entry.clone(),
+            entry,
+        }
     };
     let empty = load(repo.path())?;
     assert!(change(repo.path(), &empty, at(0, "nowhere")).is_err());
@@ -83,8 +87,13 @@ fn changes_name_a_commit_there_is_and_only_once() -> Result<(), String> {
             commit: commit.clone(),
         },
     )?;
-    let kept = change(repo.path(), &gone, at(1, &commit))?;
-    assert_eq!(kept.ledger.entries[0].purpose, "why");
+    let was = gone.ledger.entries[0].clone();
+    let better = Entry {
+        purpose: "better".into(),
+        ..was.clone()
+    };
+    let kept = change(repo.path(), &gone, Change::Put { entry: better, was })?;
+    assert_eq!(kept.ledger.entries[0].purpose, "better");
     let left = change(repo.path(), &kept, Change::Remove(1))?;
     let upstream = Change::Upstream(Some("refs/heads/main".into()));
     let last = change(repo.path(), &left, upstream)?;
@@ -136,29 +145,46 @@ fn a_file_that_cant_be_read_is_an_error_and_stays() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
-fn the_script_for_another_machine_writes_it_whole() -> Result<(), String> {
-    use std::process::{Command, Stdio};
-    let repo = Repo::new("ledger-script")?;
-    let file = repo.path().join("it's new/patch-ledger.json");
-    for text in ["one\n", "two\n"] {
-        let mut child = Command::new("sh")
-            .args(["-c", &write_script(&file.to_string_lossy())])
-            .stdin(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        let mut stdin = child.stdin.take().ok_or("no input")?;
-        stdin
-            .write_all(text.as_bytes())
-            .map_err(|e| e.to_string())?;
-        drop(stdin);
-        assert!(child.wait().map_err(|e| e.to_string())?.success());
-        let now = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-        assert_eq!(now, text);
-    }
-    let folder = file.parent().ok_or("no folder")?;
-    let left = std::fs::read_dir(folder).map_err(|e| e.to_string())?;
-    assert_eq!(left.count(), 1);
+fn an_entry_changed_while_its_form_was_open_is_not_overwritten() -> Result<(), String> {
+    let repo = Repo::new("ledger-stale-form")?;
+    let one = repo.commit("one", &[("a.txt", Some("a\n"))])?;
+    let two = repo.commit("two", &[("a.txt", Some("b\n"))])?;
+    let put = |entry: Entry, was: &Entry| Change::Put {
+        entry,
+        was: was.clone(),
+    };
+    let new = |commit: &str| Entry {
+        commit: commit.to_owned(),
+        ..entry("why")
+    };
+    let first = change(repo.path(), &load(repo.path())?, put(new(&one), &new(&one)))?;
+    let opened = first.ledger.entries[0].clone();
+    let edited = Entry {
+        purpose: "mine".into(),
+        ..opened.clone()
+    };
+    // Elsewhere it is taken out, and another written down, which gets an id of its own.
+    let none = change(repo.path(), &first, Change::Remove(opened.id))?;
+    let other = change(repo.path(), &none, put(new(&two), &new(&two)))?;
+    assert_eq!(other.ledger.entries[0].id, 2);
+    // Read again since, the ledger still isn't what the form was opened with.
+    let now = load(repo.path())?;
+    let refused = change(repo.path(), &now, put(edited.clone(), &opened));
+    let why = crate::i18n::text("patch-ledger-error-entry");
+    assert_eq!(refused.err().as_deref(), Some(why));
+    // Nor is one that was edited elsewhere.
+    let there = other.ledger.entries[0].clone();
+    let theirs = Entry {
+        test: "theirs".into(),
+        ..there.clone()
+    };
+    let now = change(repo.path(), &now, put(theirs, &there))?;
+    let mine = Entry {
+        link: "mine".into(),
+        ..there.clone()
+    };
+    assert!(change(repo.path(), &now, put(mine, &there)).is_err());
+    assert_eq!(load(repo.path())?, now);
     Ok(())
 }

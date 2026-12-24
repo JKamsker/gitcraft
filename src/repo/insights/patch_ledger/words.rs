@@ -20,6 +20,7 @@ pub(super) fn flag_word(flag: Flag) -> &'static str {
         Flag::PossiblyUpstreamed => "patch-ledger-flag-upstreamed",
         Flag::Conflicts => "patch-ledger-flag-conflicts",
         Flag::NotOnBranch => "patch-ledger-flag-missing",
+        Flag::PossiblyReverted => "patch-ledger-flag-reverted",
         Flag::StillOnBranch => "patch-ledger-flag-still",
     })
 }
@@ -54,6 +55,7 @@ pub(super) fn sign<'a>(sign: &'a Sign, upstream: &str) -> Said<'a> {
         Sign::NamesRequest(_) => "patch-ledger-sign-request",
         Sign::SameTitle(_) => "patch-ledger-sign-title",
         Sign::NothingLeft => "patch-ledger-sign-nothing",
+        Sign::TakenBack(_) => "patch-ledger-sign-back",
     };
     let commit = sign.commit();
     let hash = commit.map_or("", |c| short(&c.hash));

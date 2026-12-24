@@ -57,6 +57,11 @@ fn parse_log(out: &str) -> Vec<Logged> {
         .collect()
 }
 
+/// Whether a file has too many changed lines to be read for names.
+fn is_large(file: &Listed, limits: &Limits) -> bool {
+    file.lines.is_some_and(|n| n > limits.max_file_lines)
+}
+
 /// The hunks of each of `commits`, by hash, without the files with more changed lines than the
 /// limit.
 fn patches(
@@ -64,7 +69,7 @@ fn patches(
     commits: &[&Logged],
     limits: &Limits,
 ) -> Result<HashMap<String, Vec<Hunk>>, String> {
-    let large = |f: &&Listed| f.lines.is_some_and(|n| n > limits.max_file_lines);
+    let large = |f: &&Listed| is_large(f, limits);
     let mut found = HashMap::new();
     // Read by itself when a file is left out, which would be left out of the others too.
     let (whole, partly): (Vec<&Logged>, Vec<&Logged>) = commits
@@ -121,6 +126,8 @@ fn changes(repo: &Path, logged: &[&Logged], limits: &Limits) -> Result<Vec<Chang
         .map(|c| Change {
             commit: c.commit.clone(),
             names: symbols::read(&patches.remove(&c.commit.hash).unwrap_or_default()),
+            same_there: c.mark == '=',
+            large: c.files.iter().filter(|f| is_large(f, limits)).count(),
         })
         .collect())
 }
@@ -145,13 +152,12 @@ pub(super) fn commit(repo: &Path, hash: &str, limits: &Limits) -> Result<Change,
 
 /// The commits in between.
 pub(super) struct Between {
-    /// Those the target lacks, oldest first.
+    /// Oldest first, with those whose change the target has under another commit.
     pub changes: Vec<Change>,
-    pub already: usize,
     pub gaps: Vec<Gap>,
 }
 
-/// The commits before `picked` that `target` doesn't have, merges left out.
+/// The commits before `picked` that aren't in `target`, merges left out.
 pub(super) fn between(
     repo: &Path,
     picked: &str,
@@ -182,18 +188,9 @@ pub(super) fn between(
         gaps.push(Gap::Commits(fit));
         logged.truncate(fit);
     }
-    let missing: Vec<&Logged> = logged.iter().rev().filter(|c| c.mark != '=').collect();
-    let large = missing
-        .iter()
-        .flat_map(|c| &c.files)
-        .filter(|f| f.lines.is_some_and(|n| n > limits.max_file_lines))
-        .count();
-    if large > 0 {
-        gaps.push(Gap::LargeFiles(large));
-    }
+    let oldest_first: Vec<&Logged> = logged.iter().rev().collect();
     Ok(Between {
-        already: logged.len() - missing.len(),
-        changes: changes(repo, &missing, limits)?,
+        changes: changes(repo, &oldest_first, limits)?,
         gaps,
     })
 }

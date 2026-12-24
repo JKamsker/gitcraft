@@ -22,6 +22,10 @@ patch-ledger-summary = { $count ->
        *[other] { $count } Patches
     }: { $upstreamed } womöglich schon upstream, { $conflicting } mit Konflikten.
 patch-ledger-caveat = Das sind Befunde, keine Urteile: Ein Patch bleibt mit dem Status, den du ihm gegeben hast, im Verzeichnis, bis du ihn änderst.
+patch-ledger-gap-untried = { $count ->
+        [one] { $count } Patch mit Konflikten hat mehr als { $before } Patches des Verzeichnisses vor sich und wurde nicht nach ihnen probiert.
+       *[other] { $count } Patches mit Konflikten haben mehr als { $before } Patches des Verzeichnisses vor sich und wurden nicht nach ihnen probiert.
+    }
 patch-ledger-gap-unrecorded = Von { $count } Commits, die nicht im Verzeichnis stehen, sind nur die neuesten aufgeführt.
 
 patch-ledger-empty = Noch kein Patch festgehalten
@@ -34,6 +38,7 @@ patch-ledger-record = Aufnehmen…
 patch-ledger-edit = Bearbeiten
 patch-ledger-more = und { $count } weitere
 
+patch-ledger-unsaved = Speichere zuerst, was du gerade schreibst, oder brich es ab.
 patch-ledger-form-new = Patch aufnehmen
 patch-ledger-form-edit = Patch bearbeiten
 patch-ledger-purpose = Zweck
@@ -60,6 +65,7 @@ patch-ledger-status-retired = Aufgegeben
 patch-ledger-flag-upstreamed = womöglich schon upstream
 patch-ledger-flag-conflicts = Konflikte mit Upstream
 patch-ledger-flag-missing = nicht auf dem Branch
+patch-ledger-flag-reverted = womöglich zurückgenommen
 patch-ledger-flag-still = noch auf dem Branch
 patch-ledger-column-flags = Befunde
 patch-ledger-column-evidence = Belege
@@ -70,7 +76,8 @@ patch-ledger-unknown = nicht bekannt
 patch-ledger-guarded = Abgesichert durch { $test }
 patch-ledger-no-test = Kein Regressionstest festgehalten
 patch-ledger-gone = Seinen Commit gibt es in diesem Repository nicht mehr.
-patch-ledger-on = { $branch } hat ihn.
+patch-ledger-on = { $branch } hat seinen Commit.
+patch-ledger-reverted = Ein späterer Commit dort gibt an, ihn zurückzunehmen:
 patch-ledger-rewritten = { $branch } hat dieselbe Änderung als { $commit }.
 patch-ledger-follow = Dem umgeschriebenen Commit folgen
 patch-ledger-follow-tip = Hält statt des alten Commits den fest, den der Branch jetzt hat.
@@ -82,6 +89,7 @@ patch-ledger-sign-commit = Die Nachricht von { $commit } auf { $upstream } nennt
 patch-ledger-sign-request = { $commit } auf { $upstream } mergt den festgehaltenen Pull Request.
 patch-ledger-sign-title = { $commit } auf { $upstream } hat denselben Titel.
 patch-ledger-sign-nothing = Ein Cherry-pick auf { $upstream } ändert nichts.
+patch-ledger-sign-back = { $commit } auf { $upstream } gibt an, ihn wieder zurückzunehmen.
 patch-ledger-applies = Er lässt sich auf { $upstream } anwenden.
 patch-ledger-applies-after = Er lässt sich auf { $upstream } nur nach den Patches des Verzeichnisses anwenden, die vor ihm kommen.
 patch-ledger-conflicts = { $count ->
@@ -96,6 +104,8 @@ patch-ledger-error-unreadable = { $file } kann nicht gelesen werden und bleibt, 
 patch-ledger-error-large = sie ist zu groß
 patch-ledger-error-newer = ein neueres gitcraft hat sie geschrieben
 patch-ledger-error-changed = Das Verzeichnis wurde seit dem Lesen anderswo geändert. Nichts wurde gespeichert: Lies es neu ein und speichere dann.
+patch-ledger-error-entry = Dieser Patch wurde anderswo geändert oder entfernt, nachdem du ihn geöffnet hast. Nichts wurde gespeichert, und was du geschrieben hast, steht noch hier: Kopiere, was du brauchst, brich ab und bearbeite den Patch, wie er jetzt ist.
+patch-ledger-error-locked = Ein anderes gitcraft schreibt gerade das Verzeichnis, oder eines wurde dabei unterbrochen. Läuft keines, lösche { $file }.
 patch-ledger-error-twice = Dieser Commit steht schon im Verzeichnis.
 patch-ledger-error-commit = Der Commit konnte nicht gelesen werden.
 patch-ledger-error-check = Der Patch konnte nicht geprüft werden.

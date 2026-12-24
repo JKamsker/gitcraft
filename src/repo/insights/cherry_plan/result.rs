@@ -4,7 +4,7 @@
 use egui::{RichText, Ui};
 
 use super::view::commit_link;
-use super::{Act, State, act};
+use super::{Act, Choice, State, act};
 use crate::git::{Tested, Verdict};
 use crate::i18n::{message, text};
 use crate::insights::cherry_plan::rehearse::{Outcome, Rehearsal};
@@ -17,16 +17,15 @@ const SHOWN_FILES: usize = 200;
 const SHOWN_LINES: usize = 40;
 
 /// What is run on the result, and the button that plays it.
-pub(super) fn command(ui: &mut Ui, state: &mut State, acts: &mut Vec<Action>) {
-    let picks = state.picks().len();
-    if picks == 0 {
+pub(super) fn command(ui: &mut Ui, state: &State, choice: &mut Choice, acts: &mut Vec<Action>) {
+    let Some(picks) = state.plan.ready().map(|p| choice.picks(p).len()) else {
         return;
-    }
+    };
     common::heading(ui, text("cherry-plan-rehearse-heading"));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let label = ui.label(RichText::new(text("cherry-plan-command")).size(12.0));
-        let command = state.command.get_or_insert_default();
+        let command = choice.command.get_or_insert_default();
         ui.add_enabled(
             state.running.is_none(),
             egui::TextEdit::singleline(command)
@@ -57,7 +56,13 @@ pub(super) fn command(ui: &mut Ui, state: &mut State, acts: &mut Vec<Action>) {
 }
 
 /// How the last rehearsal went; `ready`: what it gave can be picked onto the branch checked out.
-pub(super) fn rehearsal(ui: &mut Ui, state: &State, ready: bool, acts: &mut Vec<Action>) {
+pub(super) fn rehearsal(
+    ui: &mut Ui,
+    state: &State,
+    choice: &Choice,
+    ready: bool,
+    acts: &mut Vec<Action>,
+) {
     let t = Tokens::get(ui.ctx());
     if let Some(error) = state.rehearsal.error() {
         ui.label(RichText::new(error).color(t.danger));
@@ -66,7 +71,7 @@ pub(super) fn rehearsal(ui: &mut Ui, state: &State, ready: bool, acts: &mut Vec<
     let Some(done) = state.rehearsal.ready() else {
         return;
     };
-    if state.current().is_none() {
+    if state.current(choice).is_none() {
         ui.label(RichText::new(text("cherry-plan-outdated")).color(t.warning));
     }
     match &done.outcome {

@@ -360,7 +360,7 @@ fn parse_blame(out: &str) -> Vec<BlameLine> {
             "author-mail" => c.email = value.trim_matches(['<', '>']).to_owned(),
             "author-time" => c.time = value.parse().unwrap_or(0),
             "summary" => c.summary = value.to_owned(),
-            "filename" => c.file = value.to_owned(),
+            "filename" => c.file = super::unquote_path(value),
             _ => {}
         }
     }

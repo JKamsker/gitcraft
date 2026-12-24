@@ -24,6 +24,7 @@ mod coupling;
 mod coverage;
 mod deploy;
 pub(in crate::repo) mod deploy_markers;
+pub(in crate::repo) mod drafts;
 mod evolution;
 mod impact;
 mod patch_ledger;

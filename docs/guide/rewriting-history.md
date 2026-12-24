@@ -41,8 +41,10 @@ Interactive rebase, splitting and moving commits, planning a cherry-pick, bisect
   palette) looks for the earlier commits a commit may need on another branch: those between the
   two that wrote the lines it changes (`git blame`), created or renamed a file it changes and
   the branch lacks, or introduced a name it uses that is nowhere on the branch; and what those
-  need in turn. Each is listed with that evidence, which opens as a diff. A commit that only
-  touched neighbouring lines is marked as such.
+  need in turn. Of a binary file or a submodule, it is the last commit that changed it. Each is
+  listed with that evidence, which opens as a diff. A commit that only touched neighbouring
+  lines is marked as such, and so is one whose change the branch got before under another commit
+  (it may have been reverted there).
 - They are suggestions, not proven dependencies, so none is ticked by itself. A name is matched
   by its spelling, and a need that shows in neither lines nor names (a changed signature, a
   setting, a behaviour) isn't found: the other commits in between are listed below, to tick as
@@ -52,7 +54,8 @@ Interactive rebase, splitting and moving commits, planning a cherry-pick, bisect
   (the repository's own to begin with) runs on the result. Hooks don't run, and your branches,
   index and files stay as they are. When it applies cleanly and the branch is checked out,
   _Cherry-pick these commits…_ does it for real after asking, undone with Ctrl+Z; otherwise the
-  command can be copied.
+  command can be copied. What you ticked is still there when you come back from looking at a
+  commit or a diff; a rehearsal stops when the page closes.
 
 ## Drag and drop
 

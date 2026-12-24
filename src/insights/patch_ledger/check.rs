@@ -6,11 +6,12 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::signs::{self, Sign};
+use super::standing::{Located, Standing, locate};
 use super::store::{Entry, Ledger, Status};
 use crate::git;
 use crate::git::simulate::{self, Features, Outcome};
+use crate::insights::Provenance;
 use crate::insights::cherry_plan::Brief;
-use crate::insights::{Provenance, same_patch};
 
 /// Patches checked at once.
 const WORKERS: usize = 4;
@@ -29,19 +30,6 @@ const GUESSES: [&str; 5] = [
     "refs/remotes/upstream/develop",
     "refs/remotes/upstream/dev",
 ];
-
-/// Whether the fork's branch has the patch.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Standing {
-    /// Its commit isn't in the repository (any more).
-    Missing,
-    /// The branch has the commit.
-    On,
-    /// The branch has the same change as this commit (it was rebased, amended in its message…).
-    Rewritten(Brief),
-    /// The branch has neither; `alike`: a commit of the fork's with the same title.
-    Off { alike: Option<Brief> },
-}
 
 /// A file a patch conflicts in, and the latest upstream commits that changed it since the patch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +58,8 @@ pub struct Checked {
     /// Its commit, when it is there.
     pub commit: Option<Brief>,
     pub standing: Standing,
+    /// The commit on the fork's branch whose message says that it reverts the patch.
+    pub reverted: Option<Brief>,
     /// Why upstream may have it, if anything says so.
     pub signs: Vec<Sign>,
     /// `None`: not compared (no upstream, no commit, or upstream has the commit).
@@ -87,6 +77,8 @@ pub enum Flag {
     Conflicts,
     /// The fork's branch doesn't have it, though the ledger says that it is carried.
     NotOnBranch,
+    /// The fork's branch has its commit, and one that reverts it.
+    PossiblyReverted,
     /// The fork's branch has it still, though the ledger says that it is done with.
     StillOnBranch,
 }
@@ -95,10 +87,11 @@ impl Checked {
     /// What stands out, given where the user says that the patch stands.
     pub fn flags(&self, status: Status) -> Vec<Flag> {
         let there = matches!(self.standing, Standing::On | Standing::Rewritten(_));
-        let upstreamed = self.signs.contains(&Sign::Contains);
+        let taken_back = self.signs.iter().any(|s| matches!(s, Sign::TakenBack(_)));
+        let upstreamed = self.signs.contains(&Sign::Contains) && !taken_back;
         let mut flags = Vec::new();
         if status.open() {
-            if !self.signs.is_empty() {
+            if !self.signs.is_empty() && !taken_back {
                 flags.push(Flag::PossiblyUpstreamed);
             }
             if matches!(self.applying, Some(Applying::Conflicts(_))) {
@@ -107,7 +100,10 @@ impl Checked {
             if !there {
                 flags.push(Flag::NotOnBranch);
             }
-        } else if there && !upstreamed {
+            if self.reverted.is_some() {
+                flags.push(Flag::PossiblyReverted);
+            }
+        } else if there && !upstreamed && self.reverted.is_none() {
             flags.push(Flag::StillOnBranch);
         }
         flags
@@ -148,8 +144,12 @@ pub fn short_ref(name: &str) -> &str {
 
 fn upstream(repo: &Path, ledger: &Ledger) -> Upstream {
     let at = |name: &str, guessed| {
-        git::resolve(repo, name).ok().map(|tip| Upstream::At {
-            name: name.to_owned(),
+        let tip = git::resolve(repo, name).ok()?;
+        // `upstream/HEAD` is said as the branch it stands for.
+        let branch = git::run(Some(repo), &["symbolic-ref", "-q", "--", name]);
+        let branch = branch.ok().map(|b| b.trim().to_owned());
+        Some(Upstream::At {
+            name: branch.unwrap_or_else(|| name.to_owned()),
             tip,
             guessed,
         })
@@ -166,13 +166,14 @@ fn upstream(repo: &Path, ledger: &Ledger) -> Upstream {
 /// What the patches are compared with.
 struct Against<'a> {
     repo: &'a Path,
-    branch: &'a str,
     upstream: Option<&'a str>,
     features: Result<Features, String>,
     /// The fork's own commits, by hash: how many come before each.
     own: HashMap<String, usize>,
     /// The ledger's commits on the fork's branch, in the branch's order.
     carried: Vec<(usize, String)>,
+    /// How many conflicting ones have too many patches before them to be tried after them.
+    untried: AtomicUsize,
 }
 
 /// Checks every patch of `ledger`.
@@ -202,22 +203,39 @@ pub fn check(repo: &Path, ledger: &Ledger) -> Result<Report, String> {
         .enumerate()
         .map(|(i, (_, c))| (c.hash.clone(), i))
         .collect();
-    let mut carried: Vec<(usize, String)> = ledger
-        .entries
-        .iter()
-        .filter_map(|e| Some((*own.get(&e.commit)?, e.commit.clone())))
+    let located = each(&ledger.entries, |entry| {
+        locate(repo, &entry.commit, &branch_tip, upstream_tip)
+    });
+    let located: Vec<Located> = located
+        .into_iter()
+        .map(|found| {
+            found.unwrap_or_else(|| Located {
+                error: Some(broken_off()),
+                ..Located::default()
+            })
+        })
+        .collect();
+    let on_branch = located.iter().filter_map(Located::on_branch);
+    let mut carried: Vec<(usize, String)> = on_branch
+        .filter_map(|hash| Some((*own.get(hash)?, hash.to_owned())))
         .collect();
     carried.sort();
     carried.dedup();
     let against = Against {
         repo,
-        branch: &branch_tip,
         upstream: upstream_tip,
         features: simulate::features(repo),
         own,
         carried,
+        untried: AtomicUsize::new(0),
     };
-    let entries = check_all(&ledger.entries, &against);
+    let entries = check_all(&ledger.entries, &located, &against);
+    let mut gaps = Vec::new();
+    let untried = against.untried.load(Ordering::Relaxed);
+    if untried > 0 {
+        let args = [("count", untried.into()), ("before", MAX_BEFORE.into())];
+        gaps.push(crate::i18n::message("patch-ledger-gap-untried", &args));
+    }
     let known: BTreeSet<&str> = ledger
         .entries
         .iter()
@@ -231,11 +249,14 @@ pub fn check(repo: &Path, ledger: &Ledger) -> Result<Report, String> {
     own_commits.retain(|(mark, c)| *mark != '=' && !known.contains(c.hash.as_str()));
     let mut unrecorded: Vec<Brief> = own_commits.into_iter().map(|(_, c)| c).collect();
     if unrecorded.len() > MAX_UNRECORDED {
-        provenance = provenance.partial(crate::i18n::message(
+        gaps.push(crate::i18n::message(
             "patch-ledger-gap-unrecorded",
             &[("count", unrecorded.len().into())],
         ));
         unrecorded.truncate(MAX_UNRECORDED);
+    }
+    if !gaps.is_empty() {
+        provenance = provenance.partial(gaps.join("\n"));
     }
     Ok(Report {
         entries,
@@ -282,71 +303,83 @@ fn own(repo: &Path, upstream: &str, branch: &str) -> Result<Vec<(char, Brief)>, 
         .collect())
 }
 
-/// Every entry checked, a few at a time, in the ledger's order.
-fn check_all(entries: &[Entry], against: &Against) -> Vec<Checked> {
+/// What `work` gives for each of `items`, a few at a time, in their order; `None` where it
+/// broke off.
+fn each<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     let next = AtomicUsize::new(0);
-    let work = || {
+    let run = || {
         // Said for each thread: nothing a partial clone lacks is fetched.
         git::offline(|| {
             let mut done = Vec::new();
-            while let Some(entry) = entries.get(next.fetch_add(1, Ordering::Relaxed)) {
-                done.push(check_one(entry, against));
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(item) = items.get(i) else {
+                    return done;
+                };
+                done.push((i, work(item)));
             }
-            done
         })
     };
-    let mut done: HashMap<u64, Checked> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..WORKERS.min(entries.len()))
-            .map(|_| scope.spawn(work))
+    let mut done: HashMap<usize, R> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..WORKERS.min(items.len()))
+            .map(|_| scope.spawn(run))
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|w| w.join().unwrap_or_default())
-            .map(|c| (c.id, c))
-            .collect()
+        let done = workers.into_iter().map(|w| w.join().unwrap_or_default());
+        done.flatten().collect()
     });
-    let missing = |entry: &Entry| Checked {
-        id: entry.id,
-        commit: None,
-        standing: Standing::Missing,
-        signs: Vec::new(),
-        applying: None,
-        error: Some(crate::i18n::text("patch-ledger-error-check").to_owned()),
-    };
-    entries
-        .iter()
-        .map(|e| done.remove(&e.id).unwrap_or_else(|| missing(e)))
+    (0..items.len()).map(|i| done.remove(&i)).collect()
+}
+
+fn broken_off() -> String {
+    crate::i18n::text("patch-ledger-error-check").to_owned()
+}
+
+fn check_all(entries: &[Entry], located: &[Located], against: &Against) -> Vec<Checked> {
+    let both: Vec<(&Entry, &Located)> = entries.iter().zip(located).collect();
+    let checked = each(&both, |(entry, located)| check_one(entry, located, against));
+    checked
+        .into_iter()
+        .zip(both)
+        .map(|(checked, (entry, located))| {
+            checked.unwrap_or_else(|| Checked {
+                error: Some(broken_off()),
+                ..unchecked(entry, located)
+            })
+        })
         .collect()
 }
 
-fn check_one(entry: &Entry, against: &Against) -> Checked {
-    let mut found = Checked {
+fn unchecked(entry: &Entry, located: &Located) -> Checked {
+    Checked {
         id: entry.id,
-        commit: None,
-        standing: Standing::Missing,
+        commit: located.patch.clone(),
+        standing: located.standing.clone(),
+        reverted: located.reverted.clone(),
         signs: Vec::new(),
         applying: None,
-        error: None,
-    };
-    let Ok(patch) = git::resolve(against.repo, &entry.commit)
-        .and_then(|hash| signs::brief(against.repo, &hash))
-    else {
-        return found;
-    };
-    if let Err(e) = examine(entry, &patch, against, &mut found) {
+        error: located.error.clone(),
+    }
+}
+
+fn check_one(entry: &Entry, located: &Located, against: &Against) -> Checked {
+    let mut found = unchecked(entry, located);
+    if let Some(patch) = &located.patch
+        && let Err(e) = examine(entry, patch, located, against, &mut found)
+    {
         found.error = Some(e);
     }
-    found.commit = Some(patch);
     found
 }
 
+/// Whether upstream has `patch`, and whether it applies there: as it is on the fork's branch
+/// now, if it is there.
 fn examine(
     entry: &Entry,
     patch: &Brief,
+    located: &Located,
     against: &Against,
     found: &mut Checked,
 ) -> Result<(), String> {
-    found.standing = standing(patch, against)?;
     let Some(upstream) = against.upstream else {
         return Ok(());
     };
@@ -361,7 +394,8 @@ fn examine(
             return Ok(());
         }
     };
-    let alone = simulate::cherry_pick(against.repo, features, upstream, &[&patch.hash]);
+    let hash = located.on_branch().unwrap_or(&patch.hash);
+    let alone = simulate::cherry_pick(against.repo, features, upstream, &[hash]);
     found.applying = match alone.map(|p| p.outcome) {
         Err(e) | Ok(Outcome::Unsure(e)) => Some(Applying::Unsure(e)),
         Ok(Outcome::Clean { changes: true }) => Some(Applying::Clean),
@@ -369,18 +403,18 @@ fn examine(
             found.signs.push(Sign::NothingLeft);
             None
         }
-        Ok(Outcome::Conflicts { .. }) if applies_after(patch, against, features, upstream) => {
+        Ok(Outcome::Conflicts { .. }) if applies_after(hash, against, features, upstream) => {
             Some(Applying::AfterEarlier)
         }
         Ok(Outcome::Conflicts { files, .. }) => {
-            let range = format!("{}..{upstream}", patch.hash);
+            let range = format!("{hash}..{upstream}");
             let files = files.into_iter().map(|file| {
                 let args = ["--no-merges", MAX_TOUCHING, &range, "--", &file.path];
                 let changed_by = signs::log(against.repo, &args)?;
                 Ok(Conflict {
                     path: file.path,
                     kinds: file.kinds,
-                    changed_by: changed_by.into_iter().map(|(c, _)| c).collect(),
+                    changed_by,
                 })
             });
             Some(Applying::Conflicts(files.collect::<Result<_, String>>()?))
@@ -389,10 +423,10 @@ fn examine(
     Ok(())
 }
 
-/// Whether `patch` applies on upstream once the ledger's patches before it on the fork's branch
+/// Whether the commit `hash` applies on upstream once the ledger's patches before it on the fork's branch
 /// are there.
-fn applies_after(patch: &Brief, against: &Against, features: Features, upstream: &str) -> bool {
-    let Some(at) = against.own.get(&patch.hash) else {
+fn applies_after(hash: &str, against: &Against, features: Features, upstream: &str) -> bool {
+    let Some(at) = against.own.get(hash) else {
         return false;
     };
     let mut picks: Vec<&str> = against
@@ -401,35 +435,14 @@ fn applies_after(patch: &Brief, against: &Against, features: Features, upstream:
         .take_while(|(i, _)| i < at)
         .map(|(_, hash)| hash.as_str())
         .collect();
-    if picks.is_empty() || picks.len() > MAX_BEFORE {
+    if picks.len() > MAX_BEFORE {
+        against.untried.fetch_add(1, Ordering::Relaxed);
         return false;
     }
-    picks.push(&patch.hash);
+    if picks.is_empty() {
+        return false;
+    }
+    picks.push(hash);
     simulate::cherry_pick(against.repo, features, upstream, &picks)
         .is_ok_and(|p| matches!(p.outcome, Outcome::Clean { .. }))
-}
-
-fn standing(patch: &Brief, against: &Against) -> Result<Standing, String> {
-    let (repo, branch) = (against.repo, against.branch);
-    if git::is_ancestor(repo, &patch.hash, branch) {
-        return Ok(Standing::On);
-    }
-    // One upstream made as well is upstream's, not the fork's rewritten.
-    let of_upstream = |hash: &str| {
-        against
-            .upstream
-            .is_some_and(|tip| git::is_ancestor(repo, hash, tip))
-    };
-    for same in same_patch::find(repo, &patch.hash, branch)? {
-        if !of_upstream(&same) {
-            return Ok(Standing::Rewritten(signs::brief(repo, &same)?));
-        }
-    }
-    let grep = format!("--grep={}", patch.summary);
-    let range = format!("{}..{branch}", patch.hash);
-    let alike = signs::log(repo, &["--fixed-strings", "-n50", &grep, &range, "--"])?
-        .into_iter()
-        .map(|(c, _)| c)
-        .find(|c| !c.summary.is_empty() && c.summary == patch.summary && !of_upstream(&c.hash));
-    Ok(Standing::Off { alike })
 }

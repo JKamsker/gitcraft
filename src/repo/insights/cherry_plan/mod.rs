@@ -21,39 +21,22 @@ use crate::insights::cherry_plan::{Limits, PICKED, Plan, plan};
 use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, Dialog, RepoTab, Undo, short};
 
-/// What the view keeps.
-#[derive(Default)]
-pub(crate) struct State {
+/// What was asked, kept by the tab while the page is closed.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Choice {
     /// The commit to pick, as typed or taken from the graph.
     commit: String,
     /// The branch to pick it onto, as a full ref or `HEAD`.
     target: String,
     /// The test command; none before the repository's own was read.
     command: Option<String>,
-    plan: Slot<Plan>,
     /// The earlier commits ticked.
     chosen: BTreeSet<String>,
-    rehearsal: Slot<Rehearsal>,
-    running: Option<Running>,
 }
 
-impl State {
-    /// What was asked stays; what was read or played of the repository doesn't.
-    pub(super) fn retire_repository(&mut self) {
-        *self = Self {
-            commit: std::mem::take(&mut self.commit),
-            target: std::mem::take(&mut self.target),
-            command: self.command.take(),
-            chosen: std::mem::take(&mut self.chosen),
-            ..Self::default()
-        };
-    }
-
+impl Choice {
     /// The commits to pick, in order: those ticked, then the one asked for.
-    fn picks(&self) -> Vec<String> {
-        let Some(plan) = self.plan.ready() else {
-            return Vec::new();
-        };
+    fn picks(&self, plan: &Plan) -> Vec<String> {
         plan.earlier
             .iter()
             .map(|e| &e.commit.hash)
@@ -62,13 +45,27 @@ impl State {
             .cloned()
             .collect()
     }
+}
+
+/// What the view keeps.
+#[derive(Default)]
+pub(crate) struct State {
+    plan: Slot<Plan>,
+    rehearsal: Slot<Rehearsal>,
+    running: Option<Running>,
+}
+
+impl State {
+    pub(super) fn retire_repository(&mut self) {
+        *self = Self::default();
+    }
 
     /// The rehearsal shown, when it is of what is ticked now.
-    fn current(&self) -> Option<&Rehearsal> {
+    fn current(&self, choice: &Choice) -> Option<&Rehearsal> {
         let plan = self.plan.ready()?;
         self.rehearsal
             .ready()
-            .filter(|r| r.played.target == plan.target_tip && r.played.picks == self.picks())
+            .filter(|r| r.played.target == plan.target_tip && r.played.picks == choice.picks(plan))
     }
 }
 
@@ -150,28 +147,27 @@ impl RepoTab {
             None => "HEAD".to_owned(),
         };
         let repo = self.path.clone();
+        let choice = &mut self.insight_drafts.plan;
+        if choice.commit.trim().is_empty() {
+            choice.commit = commit;
+        }
+        if choice.target.is_empty() {
+            choice.target = target;
+        }
+        if choice.commit.is_empty() {
+            return;
+        }
+        let (commit, target) = (choice.commit.trim().to_owned(), choice.target.clone());
+        let ask_command = choice.command.is_none();
         let Some(state) = self.cherry_plan_state() else {
             return;
         };
-        if state.commit.trim().is_empty() {
-            state.commit = commit;
-        }
-        if state.target.is_empty() {
-            state.target = target;
-        }
-        if state.commit.is_empty() {
-            return;
-        }
-        let same = state.plan.ready().is_some_and(|p| {
-            p.target == state.target && p.commit.hash.starts_with(state.commit.trim())
-        });
-        let request = if same {
+        let same = |p: &Plan| p.target == target && p.commit.hash.starts_with(&commit);
+        let request = if state.plan.ready().is_some_and(same) {
             state.plan.start()
         } else {
             state.plan.restart()
         };
-        let (commit, target) = (state.commit.trim().to_owned(), state.target.clone());
-        let ask_command = state.command.is_none();
         self.insight_then(
             ctx,
             move || {
@@ -181,14 +177,15 @@ impl RepoTab {
                 (plan(&repo, &commit, &target, &Limits::default()), command)
             },
             move |tab, (result, command), _| {
-                let Some(state) = tab.cherry_plan_state() else {
+                let Some(state) = tab.insights.as_mut().map(|v| &mut v.cherry_plan) else {
                     return;
                 };
                 if !state.plan.accept(request, result) {
                     return;
                 }
-                if state.command.is_none() {
-                    state.command = Some(command.unwrap_or_default());
+                let choice = &mut tab.insight_drafts.plan;
+                if choice.command.is_none() {
+                    choice.command = Some(command.unwrap_or_default());
                 }
                 if let Some(plan) = state.plan.ready() {
                     let there: BTreeSet<&str> = plan
@@ -196,66 +193,66 @@ impl RepoTab {
                         .iter()
                         .map(|e| e.commit.hash.as_str())
                         .collect();
-                    state.chosen.retain(|hash| there.contains(hash.as_str()));
+                    choice.chosen.retain(|hash| there.contains(hash.as_str()));
                 }
             },
         );
     }
 
     pub(super) fn cherry_plan_act(&mut self, act: Act, ctx: &egui::Context) {
-        if let Act::Open(commit) = act {
-            self.open_insights_at(Kind::CherryPlan, ctx, |view| {
-                view.cherry_plan.commit = commit
-            });
-            return;
-        }
-        let Some(state) = self.cherry_plan_state() else {
-            return;
-        };
+        let choice = &mut self.insight_drafts.plan;
         match act {
+            Act::Open(commit) => {
+                choice.commit = commit;
+                self.open_insights_at(Kind::CherryPlan, ctx, |_| {});
+            }
             Act::Commit(commit) => {
-                state.commit = commit;
+                choice.commit = commit;
                 self.cherry_plan_load(ctx);
             }
             Act::Target(target) => {
-                state.target = target;
+                choice.target = target;
                 self.cherry_plan_load(ctx);
             }
             Act::Toggle(hash) => {
-                if !state.chosen.remove(&hash) {
-                    state.chosen.insert(hash);
+                if !choice.chosen.remove(&hash) {
+                    choice.chosen.insert(hash);
                 }
             }
             Act::ChooseAll(all) => {
-                let suggested = state.plan.ready().filter(|_| all).into_iter();
-                state.chosen = suggested
-                    .flat_map(|p| p.earlier.iter().filter(|e| e.suggested()))
-                    .map(|e| e.commit.hash.clone())
-                    .collect();
+                choice.chosen.clear();
+                let plan = self.insights.as_ref().map(|v| &v.cherry_plan.plan);
+                let plan = plan.and_then(|p| p.ready()).filter(|_| all);
+                for earlier in plan.iter().flat_map(|p| &p.earlier) {
+                    if earlier.suggested() {
+                        choice.chosen.insert(earlier.commit.hash.clone());
+                    }
+                }
             }
             Act::Rehearse => self.cherry_plan_rehearse(ctx),
             Act::Stop => {
-                if let Some(running) = &state.running {
+                let state = self.cherry_plan_state();
+                if let Some(running) = state.and_then(|s| s.running.as_ref()) {
                     running.0.stop();
                 }
             }
             Act::Pick => self.cherry_plan_pick(ctx),
-            Act::Open(_) => {}
         }
     }
 
     fn cherry_plan_rehearse(&mut self, ctx: &egui::Context) {
         let repo = self.path.clone();
+        let choice = self.insight_drafts.plan.clone();
         let Some(state) = self.cherry_plan_state().filter(|s| s.running.is_none()) else {
             return;
         };
-        let Some(target) = state.plan.ready().map(|p| p.target_tip.clone()) else {
+        let Some(plan) = state.plan.ready() else {
             return;
         };
         let what = Rehearse {
-            target,
-            picks: state.picks(),
-            command: state
+            target: plan.target_tip.clone(),
+            picks: choice.picks(plan),
+            command: choice
                 .command
                 .clone()
                 .map(|c| c.trim().to_owned())
@@ -279,21 +276,24 @@ impl RepoTab {
     }
 
     /// What was rehearsed, as an operation on the branch checked out: none unless that branch is
-    /// still where it was rehearsed.
+    /// the one it was planned for, and still where it was rehearsed.
     fn cherry_plan_operation(&self) -> Option<(OperationPlan, Vec<String>)> {
         let state = &self.insights.as_ref()?.cherry_plan;
-        let rehearsal = state.current()?;
+        let rehearsal = state.current(&self.insight_drafts.plan)?;
         let Outcome::Clean { landed, .. } = &rehearsal.outcome else {
             return None;
         };
         let tip = &rehearsal.played.target;
-        if landed.is_empty() || self.refs.head != *tip {
-            return None;
-        }
         let branch = match &self.refs.current {
             Some(branch) => format!("refs/heads/{branch}"),
             None => String::new(),
         };
+        let planned = &state.plan.ready()?.target;
+        // Another branch may be at the same commit.
+        let here = planned == "HEAD" || *planned == branch;
+        if landed.is_empty() || !here || self.refs.head != *tip {
+            return None;
+        }
         let mut args = vec!["cherry-pick".to_owned()];
         args.extend(landed.iter().cloned());
         let plan = OperationPlan::default()
@@ -331,8 +331,7 @@ impl RepoTab {
 
     /// Esc: takes back what is ticked, if anything (`false` closes the page).
     pub(super) fn cherry_plan_back(&mut self) -> bool {
-        self.cherry_plan_state()
-            .is_some_and(|s| !std::mem::take(&mut s.chosen).is_empty())
+        !std::mem::take(&mut self.insight_drafts.plan.chosen).is_empty()
     }
 
     pub(super) fn cherry_plan_ui(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
@@ -345,7 +344,8 @@ impl RepoTab {
         };
         let table = view.table;
         let state = &mut view.cherry_plan;
-        view::controls(ui, state, &branches, selected.as_deref(), acts);
+        let choice = &mut self.insight_drafts.plan;
+        view::controls(ui, choice, &branches, selected.as_deref(), acts);
         match common::slot_state(ui, &state.plan, text("cherry-plan-what")) {
             SlotState::Retry => {
                 acts.push(Action::Insights(InsightsAct::Reload));
@@ -365,9 +365,9 @@ impl RepoTab {
             .id_salt("cherry-plan")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                view::plan(ui, state, table, acts);
-                result::command(ui, state, acts);
-                result::rehearsal(ui, state, ready, acts);
+                view::plan(ui, state, choice, table, acts);
+                result::command(ui, state, choice, acts);
+                result::rehearsal(ui, state, choice, ready, acts);
             });
     }
 }

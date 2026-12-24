@@ -193,7 +193,7 @@ fn patch(ui: &mut Ui, entry: &Entry, report: Option<&Report>, acts: &mut Vec<Act
 
 fn flag_color(flag: Flag, t: &Tokens) -> egui::Color32 {
     match flag {
-        Flag::Conflicts => t.danger,
+        Flag::Conflicts | Flag::PossiblyReverted => t.danger,
         _ => t.warning,
     }
 }
@@ -235,6 +235,10 @@ fn findings(
         words::standing(checked, &report.branch.0),
         acts,
     );
+    if let Some(revert) = &checked.reverted {
+        let said = text("patch-ledger-reverted").to_owned();
+        finding(ui, Evidence::Inferred, (said, Some(revert)), acts);
+    }
     if let Standing::Rewritten(now) = &checked.standing
         && ui
             .small_button(text("patch-ledger-follow"))
@@ -290,7 +294,10 @@ fn finding(ui: &mut Ui, evidence: Evidence, said: Said<'_>, acts: &mut Vec<Actio
         }));
         ui.label(RichText::new(said).size(12.0).color(t.text_dim));
         if let Some(commit) = commit {
-            commit_link(ui, &commit.hash, &commit.summary, acts);
+            let title = RichText::new(&commit.summary).size(12.0);
+            if ui.link(title).on_hover_text(short(&commit.hash)).clicked() {
+                acts.push(Action::SelectHash(commit.hash.clone()));
+            }
         }
     });
 }
@@ -363,6 +370,9 @@ fn as_table(ui: &mut Ui, entries: &[Entry], report: Option<&Report>, acts: &mut 
         {
             flags.extend(checked.flags(entry.status).into_iter().map(flag_word));
             evidence.push(words::standing(checked, &report.branch.0).0);
+            if checked.reverted.is_some() {
+                evidence.push(text("patch-ledger-reverted").to_owned());
+            }
             if let Upstream::At { name, .. } = &report.upstream {
                 evidence.extend(checked.signs.iter().map(|s| words::sign(s, name).0));
                 evidence.extend(checked.applying.iter().map(|a| words::applying(a, name)));

@@ -14,15 +14,17 @@ cherry-plan-target-tip = The branch to cherry-pick onto
 cherry-plan-find = Find prerequisites
 
 cherry-plan-landed = { $target } already has this commit.
-cherry-plan-landed-as = { $target } already has the same change, as { $commit }.
+cherry-plan-landed-as = { $target } got the same change before, as { $commit }. It may have been reverted there since.
 cherry-plan-summary = { $count ->
         [one] { $count } earlier commit isn’t on { $target }; { $suggested } may be needed.
        *[other] { $count } earlier commits aren’t on { $target }; { $suggested } may be needed.
     }
 cherry-plan-already = { $count ->
-        [one] { $count } more is there already, as another commit.
-       *[other] { $count } more are there already, as other commits.
+        [one] { $count } more whose change was made there by another commit
+       *[other] { $count } more whose changes were made there by other commits
     }
+cherry-plan-same = same change made there
+cherry-plan-same-tip = The branch’s history has a commit that makes the same change, leaving whitespace aside. It may have been reverted since.
 cherry-plan-caveat = These are suggestions, not proven dependencies: a commit may be listed without being needed, and a need that shows in neither lines nor names (a changed signature, a setting) isn’t found. Merges are left out.
 cherry-plan-legend-observed = read from Git
 cherry-plan-legend-inferred = inferred from a name’s spelling
@@ -40,8 +42,15 @@ cherry-plan-weak-tip = It changed lines right beside those needed: Git may see a
 cherry-plan-more = and { $count } more
 cherry-plan-clue-file = Created { $path }, which { $by } changes and { $target } doesn’t have
 cherry-plan-clue-symbol = Introduced { $name } ({ $defined }), which { $by } uses ({ $used }) and which is nowhere on { $target }
-cherry-plan-clue-lines = Wrote what { $by } changes in { $path } (lines { $lines })
-cherry-plan-clue-beside = Wrote lines right beside what { $by } changes in { $path } (lines { $lines })
+cherry-plan-clue-lines = Wrote what { $by } changes in { $path } ({ $count ->
+        [one] line
+       *[other] lines
+    } { $lines })
+cherry-plan-clue-whole = Was the last to change { $path }, a binary file or submodule that { $by } changes as a whole
+cherry-plan-clue-beside = Wrote lines right beside what { $by } changes in { $path } ({ $count ->
+        [one] line
+       *[other] lines
+    } { $lines })
 cherry-plan-column-picked = Picked
 cherry-plan-column-commit = Commit
 cherry-plan-column-summary = Summary
@@ -102,7 +111,7 @@ cherry-plan-pick = { $count ->
         [one] Cherry-pick this commit…
        *[other] Cherry-pick these { $count } commits…
     }
-cherry-plan-pick-elsewhere = Only onto the branch checked out, while it is where it was rehearsed. Check it out, or copy the command.
+cherry-plan-pick-elsewhere = Only onto the branch it was planned for, when that is checked out and still where it was rehearsed. Check it out, or copy the command.
 cherry-plan-copy = Copy command
 cherry-plan-pick-body = Picks { $commits } onto { $onto }, in this order, as rehearsed.
 cherry-plan-pick-button = Cherry-pick

@@ -69,7 +69,8 @@ fn a_helper_introduced_earlier_is_suggested_with_its_name() -> Result<(), String
     assert_eq!(plan.earlier[0].commit.hash, helper);
     assert_eq!(plan.earlier[0].clues[0].0, picked);
     assert_eq!(sides(&plan).1, ["unrelated"]);
-    assert_eq!((plan.landed, plan.already, plan.gaps), (None, 0, vec![]));
+    assert!(!plan.earlier.iter().any(|e| e.same_there));
+    assert_eq!((plan.landed, plan.gaps), (None, vec![]));
     let tips = vec![
         ("main".to_owned(), repo.rev("main")?),
         (PICKED.to_owned(), picked),
@@ -138,7 +139,7 @@ fn neighbouring_lines_alone_are_a_weak_sign() -> Result<(), String> {
 }
 
 #[test]
-fn what_the_target_has_already_is_left_out() -> Result<(), String> {
+fn what_the_target_has_already_is_not_suggested_unless_it_is_gone_again() -> Result<(), String> {
     let repo = repo("plan-already")?;
     let made = repo.commit("make", &[("new.txt", Some("n\n"))])?;
     let picked = repo.commit("change", &[("new.txt", Some("m\n"))])?;
@@ -146,7 +147,10 @@ fn what_the_target_has_already_is_left_out() -> Result<(), String> {
     repo.commit("on main", &[("b.txt", Some("other\n"))])?;
     repo.git(&["cherry-pick", &made])?;
     let plan = ask(&repo, &picked)?;
-    assert_eq!((plan.earlier.len(), plan.already), (0, 1));
+    let [there] = &plan.earlier[..] else {
+        return Err(format!("{plan:?}"));
+    };
+    assert!(there.same_there && !there.suggested());
     assert_eq!(plan.landed, None);
     // The commit itself, there under another hash, then in the target's own history.
     assert_eq!(
@@ -154,6 +158,11 @@ fn what_the_target_has_already_is_left_out() -> Result<(), String> {
         Some(Landed::As(repo.rev("main")?))
     );
     assert_eq!(ask(&repo, "main")?.landed, Some(Landed::Itself));
+    // Reverted there, the file it made is missing again.
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    let plan = ask(&repo, &picked)?;
+    assert!(plan.earlier[0].same_there && plan.earlier[0].suggested());
+    assert!(clues(&plan)[0].1.contains(&&file("new.txt")));
     Ok(())
 }
 
@@ -210,6 +219,56 @@ fn a_file_with_many_lines_changed_is_not_read_for_names() -> Result<(), String> 
         })
         .collect();
     assert_eq!(names, ["small_one"]);
+    // The one picked can have such a file too.
+    let lines = "fn it() { small_one(); }\n".repeat(20);
+    let picked = repo.commit("many", &[("many.rs", Some(&lines))])?;
+    let plan = super::plan(repo.path(), &picked, "main", &limits)?;
+    assert_eq!(plan.gaps, [Gap::LargeFiles(2)]);
+    Ok(())
+}
+
+#[test]
+fn files_without_lines_are_traced_as_a_whole() -> Result<(), String> {
+    let repo = repo("plan-whole")?;
+    // Whatever the user has `git log` do with a single file.
+    repo.git(&["config", "log.follow", "true"])?;
+    let submodule = |to: &str, message: &str| -> Result<String, String> {
+        let entry = format!("160000,{},sub", to.repeat(40));
+        repo.git(&["update-index", "--add", "--cacheinfo", &entry])?;
+        repo.git(&["commit", "-q", "-m", message])?;
+        repo.rev("HEAD")
+    };
+    repo.git(&["checkout", "-q", "main"])?;
+    // Its folder, or it would count as deleted.
+    std::fs::create_dir(repo.path().join("sub")).map_err(|e| e.to_string())?;
+    submodule("1", "add sub")?;
+    repo.commit("logo", &[("logo.png", Some("\0one"))])?;
+    repo.git(&["checkout", "-q", "-B", "feature"])?;
+    submodule("2", "bump")?;
+    repo.commit("logo 2", &[("logo.png", Some("\0two"))])?;
+    repo.commit("aside", &[("b.txt", Some("c\n"))])?;
+    let whole = |path: &str| Clue::Whole { path: path.into() };
+    let bump = submodule("3", "bump again")?;
+    let plan = ask(&repo, &bump)?;
+    assert_eq!(clues(&plan), [("bump", vec![&whole("sub")])]);
+    assert!(!plan.earlier[0].weak() && plan.gaps.is_empty());
+    let logo = repo.commit("logo 3", &[("logo.png", Some("\0three"))])?;
+    assert_eq!(
+        clues(&ask(&repo, &logo)?),
+        [("logo 2", vec![&whole("logo.png")])]
+    );
+    Ok(())
+}
+
+#[test]
+fn files_are_found_by_their_name_as_it_is() -> Result<(), String> {
+    let repo = repo("plan-names")?;
+    let odd = "ü \"x\" [a].txt";
+    repo.commit("make", &[(odd, Some("1\n2\n3\n"))])?;
+    let picked = repo.commit("change", &[(odd, Some("1\nX\n3\n"))])?;
+    let plan = ask(&repo, &picked)?;
+    let wrote = Clue::Lines(written(odd, 2));
+    assert_eq!(clues(&plan), [("make", vec![&file(odd), &wrote])]);
     Ok(())
 }
 
@@ -246,6 +305,11 @@ fn a_rehearsal_stops_without_the_prerequisite_and_passes_with_it() -> Result<(),
     // A hook of the repository would refuse every commit.
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\nexit 1\n").map_err(|e| e.to_string())?;
+    // So would one of its configuration, for a Git that knows those.
+    repo.git(&["config", "hook.no.event", "prepare-commit-msg"])?;
+    repo.git(&["config", "hook.no.command", "exit 1"])?;
+    let off = super::rehearse::configured_hooks_off(repo.path());
+    assert!(off.contains(&"hook.no.enabled=false".to_owned()));
     let (alone, tested) = play(&repo, &[&c], Some("true"))?;
     let stopped = Outcome::Stopped {
         step: 1,

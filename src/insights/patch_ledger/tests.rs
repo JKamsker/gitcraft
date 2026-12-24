@@ -113,6 +113,79 @@ fn a_patch_on_another_patch_applies_after_it() -> Result<(), String> {
 }
 
 #[test]
+fn stacked_patches_are_recognised_after_a_rebase() -> Result<(), String> {
+    let repo = fork("ledger-stack-rebased")?;
+    let one = repo.commit("one", &[("a.txt", Some("1\n2\nA\n4\n5\n"))])?;
+    let two = repo.commit("two", &[("a.txt", Some("1\n2\nB\n4\n5\n"))])?;
+    upstream(&repo, "aside", &[("b.txt", Some("c\n"))])?;
+    repo.git(&["rebase", "-q", "refs/remotes/upstream/main"])?;
+    let report = check(repo.path(), &ledger(&[&one, &two]))?;
+    let rewritten = |e: &Checked| matches!(e.standing, Standing::Rewritten(_));
+    assert!(report.entries.iter().all(rewritten));
+    let applying: Vec<_> = report.entries.iter().map(|e| e.applying.clone()).collect();
+    assert_eq!(
+        applying,
+        [Some(Applying::Clean), Some(Applying::AfterEarlier)]
+    );
+    assert_eq!(report.provenance.partial, None);
+    Ok(())
+}
+
+#[test]
+fn a_reverted_patch_is_not_simply_there() -> Result<(), String> {
+    let repo = fork("ledger-reverted")?;
+    let ours = repo.commit("Two", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    upstream(&repo, "Else", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    let revert = repo.rev("HEAD")?;
+    let ledger = ledger(&[&ours]);
+    let found = check(repo.path(), &ledger)?.entries.remove(0);
+    assert_eq!(found.standing, Standing::On);
+    assert_eq!(found.reverted.as_ref().map(|c| &c.hash), Some(&revert));
+    let flags = [Flag::PossiblyUpstreamed, Flag::PossiblyReverted];
+    assert_eq!(found.flags(Status::Carried), flags);
+    assert!(found.flags(Status::Retired).is_empty());
+    // The revert reverted, it is there again; upstream's taken back isn't there any more.
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    repo.git(&["checkout", "-q", "upstream"])?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    let back = repo.rev("HEAD")?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", &back])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let found = check(repo.path(), &ledger)?.entries.remove(0);
+    assert_eq!(found.reverted, None);
+    let [Sign::Same(_), Sign::TakenBack(by)] = &found.signs[..] else {
+        return Err(format!("{:?}", found.signs));
+    };
+    assert_eq!(by.hash, back);
+    assert_eq!(found.applying, Some(Applying::Clean));
+    assert!(found.flags(Status::Carried).is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_remotes_head_is_the_branch_it_stands_for() -> Result<(), String> {
+    let repo = fork("ledger-head")?;
+    let tip = repo.rev("HEAD")?;
+    let (head, main) = ("refs/remotes/upstream/HEAD", "refs/remotes/upstream/trunk");
+    repo.git(&["update-ref", main, &tip])?;
+    repo.git(&["symbolic-ref", head, main])?;
+    let mut ledger = ledger(&[]);
+    for guessed in [true, false] {
+        let report = check(repo.path(), &ledger)?;
+        let at = Upstream::At {
+            name: main.into(),
+            tip: tip.clone(),
+            guessed,
+        };
+        assert_eq!(report.upstream, at);
+        assert_eq!(report.provenance.tips[1].0, "upstream/trunk");
+        ledger.upstream = Some(head.into());
+    }
+    Ok(())
+}
+
+#[test]
 fn a_rebased_patch_is_found_again_and_a_dropped_one_is_said() -> Result<(), String> {
     let repo = fork("ledger-rebased")?;
     let kept = repo.commit("kept", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;

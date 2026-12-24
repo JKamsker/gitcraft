@@ -11,21 +11,27 @@ impl crate::repo::insights::context::namespace_tests::Fixture for State {
         use crate::repo::insights::context::namespace_tests::seed_slot;
         seed_slot(&mut self.plan);
         seed_slot(&mut self.rehearsal);
-        self.commit = "abc".into();
     }
     fn assert_retired(&self) {
         use crate::repo::insights::context::namespace_tests::assert_slot_retired;
         assert_slot_retired(&self.plan);
         assert_slot_retired(&self.rehearsal);
         assert!(self.running.is_none());
-        // What was asked for stays.
-        assert_eq!(self.commit, "abc");
     }
 }
 
 fn state(tab: &RepoTab) -> Result<&State, String> {
     let view = tab.insights.as_ref().ok_or("no page")?;
     Ok(&view.cherry_plan)
+}
+
+fn picks(tab: &RepoTab) -> Result<Vec<String>, String> {
+    let plan = state(tab)?.plan.ready().ok_or("no plan")?;
+    Ok(tab.insight_drafts.plan.picks(plan))
+}
+
+fn current(tab: &RepoTab) -> Result<Option<&Rehearsal>, String> {
+    Ok(state(tab)?.current(&tab.insight_drafts.plan))
 }
 
 /// Takes in background work until `done` holds, drawing the page each time.
@@ -70,23 +76,23 @@ fn a_choice_is_rehearsed_and_then_offered_for_the_branch_checked_out() -> Result
         ("refs/heads/main", 2)
     );
     // Nothing is ticked by itself, and nothing rehearsed is nothing to pick.
-    assert_eq!(state(&tab)?.picks(), std::slice::from_ref(&picked));
+    assert_eq!(picks(&tab)?, std::slice::from_ref(&picked));
     assert!(tab.cherry_plan_operation().is_none());
 
     tab.apply(act(Act::Rehearse), &ctx);
     assert!(tab.rehearsing_picks());
     wait(&mut tab, &ctx, |s| s.running.is_none());
-    let done = state(&tab)?.current().ok_or("no rehearsal")?;
+    let done = current(&tab)?.ok_or("no rehearsal")?;
     assert!(matches!(done.outcome, Outcome::Stopped { step: 1, .. }));
     assert!(tab.cherry_plan_operation().is_none());
 
     // Another choice: the rehearsal is no longer of it.
     tab.apply(act(Act::ChooseAll(true)), &ctx);
-    assert!(state(&tab)?.current().is_none());
-    assert_eq!(state(&tab)?.picks(), [needed.clone(), picked.clone()]);
+    assert!(current(&tab)?.is_none());
+    assert_eq!(picks(&tab)?, [needed.clone(), picked.clone()]);
     tab.apply(act(Act::Toggle(other.clone())), &ctx);
     assert_eq!(
-        state(&tab)?.picks(),
+        picks(&tab)?,
         [needed.clone(), other.clone(), picked.clone()]
     );
     tab.apply(act(Act::Toggle(other)), &ctx);
@@ -107,15 +113,25 @@ fn a_choice_is_rehearsed_and_then_offered_for_the_branch_checked_out() -> Result
     tab.busy_op = None;
     tab.loading = false;
     tab.apply(act(Act::Pick), &ctx);
-    assert!(tab.is_busy() || matches!(tab.dialog, Some(Dialog::Confirm { .. })));
+    assert!(!tab.is_busy() && matches!(tab.dialog, Some(Dialog::Confirm { .. })));
     assert_eq!(repo.rev("main")?, head);
 
-    // The branch moved since: it is no longer what was rehearsed.
-    tab.refs.head = picked;
+    // Another branch at the same commit isn't the one it was planned for.
+    tab.refs.current = Some("other".into());
     assert!(tab.cherry_plan_operation().is_none());
+    tab.refs.current = Some("main".into());
+    assert!(tab.cherry_plan_operation().is_some());
+    // The branch moved since: it is no longer what was rehearsed.
+    tab.refs.head = picked.clone();
+    assert!(tab.cherry_plan_operation().is_none());
+    // The page closes when a commit is looked at; opened again, the ticks are there.
+    tab.apply(Action::Insights(InsightsAct::Close), &ctx);
+    tab.apply(Action::Insights(InsightsAct::Open(Kind::CherryPlan)), &ctx);
+    wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
+    assert_eq!(picks(&tab)?, [needed, picked]);
     // Esc takes back the choice, then closes the page.
     tab.apply(Action::Insights(InsightsAct::Back), &ctx);
-    assert!(state(&tab)?.chosen.is_empty());
+    assert!(tab.insight_drafts.plan.chosen.is_empty());
     tab.apply(Action::Insights(InsightsAct::Back), &ctx);
     assert!(tab.insights.is_none());
     Ok(())
@@ -132,8 +148,7 @@ fn closing_the_page_stops_the_rehearsal() -> Result<(), String> {
     let mut tab = tab(&repo, &ctx)?;
     tab.apply(act(Act::Open(picked)), &ctx);
     wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
-    let view = tab.insights.as_mut().ok_or("no page")?;
-    view.cherry_plan.command = Some("sleep 600".into());
+    tab.insight_drafts.plan.command = Some("sleep 600".into());
     tab.apply(act(Act::Rehearse), &ctx);
     let stop = &state(&tab)?.running.as_ref().ok_or("not running")?.0;
     let stop = stop.clone();

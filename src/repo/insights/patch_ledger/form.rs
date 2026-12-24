@@ -3,7 +3,7 @@
 use egui::{RichText, Ui};
 
 use super::words::status_word;
-use super::{Act, State, act};
+use super::{Act, Form, State, act};
 use crate::i18n::text;
 use crate::insights::patch_ledger::Status;
 use crate::repo::Action;
@@ -11,13 +11,13 @@ use crate::repo::insights::common;
 use crate::theme::Tokens;
 
 /// The form, when an entry is being written; and why the last change wasn't saved.
-pub(super) fn show(ui: &mut Ui, state: &mut State, acts: &mut Vec<Action>) {
+pub(super) fn show(ui: &mut Ui, state: &State, form: &mut Option<Form>, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
     if let Some(why) = &state.refused {
         ui.label(RichText::new(why).color(t.danger));
     }
     let busy = state.saving || state.read.loading;
-    let Some(entry) = &mut state.form else {
+    let Some(Form { entry, .. }) = form else {
         return;
     };
     let heading = if entry.id == 0 {

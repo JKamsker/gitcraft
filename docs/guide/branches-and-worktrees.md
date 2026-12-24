@@ -131,11 +131,14 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   _possibly upstreamed_ when upstream has the commit, the same change under another commit
   (patch-id), a commit whose message names it, its pull request or its title, or when picking it
   there changes nothing; _conflicts with upstream_ with the files and the upstream commits that
-  changed them; _not on the branch_ when the fork lost it. One that was rebased is found again
+  changed them; _not on the branch_ when the fork lost it; _possibly reverted_ when a later
+  commit of the fork says that it reverts it. One that was rebased is found again
   by its change, and _Follow the rewritten commit_ writes down the new one.
 - These are findings, not verdicts. Nothing is dropped and no status is changed for you: a patch
   leaves the ledger only with _Remove from ledger…_, which asks first. The fork's commits that
-  aren't in it are listed below, each to record. Checking whether a patch applies needs git 2.40.
+  aren't in it are listed below, each to record. What you are writing stays with the tab until you save or
+  cancel it, and a patch changed elsewhere meanwhile (another window or machine) is never
+  overwritten. Checking whether a patch applies needs git 2.40.
 
 ## Submodules
 

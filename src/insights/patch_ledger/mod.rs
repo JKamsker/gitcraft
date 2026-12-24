@@ -8,12 +8,15 @@
 
 mod check;
 mod signs;
+mod standing;
 mod store;
 #[cfg(test)]
 mod tests;
+mod whole;
 
-pub use check::{Applying, Checked, Conflict, Flag, Report, Standing, Upstream, check};
+pub use check::{Applying, Checked, Conflict, Flag, Report, Upstream, check};
 pub use signs::Sign;
+pub use standing::Standing;
 #[cfg(test)]
 use store::Ledger;
 pub use store::{Change, Entry, Loaded, Status, change, load};

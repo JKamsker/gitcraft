@@ -88,7 +88,14 @@ pub fn rehearse(repo: &Path, what: &Rehearse, stop: &RunStop) -> Result<Rehearsa
         .remove_retrying(5, std::time::Duration::from_millis(200))
         .err();
     if stop.stopped() {
-        return Err(stopped());
+        return Err(match left {
+            Some(why) => {
+                let args = [("why", why.into())];
+                let left = crate::i18n::message("cherry-plan-left", &args);
+                format!("{} {left}", stopped())
+            }
+            None => stopped(),
+        });
     }
     Ok(Rehearsal {
         played: what.clone(),
@@ -102,8 +109,32 @@ fn stopped() -> String {
     crate::i18n::text("cherry-plan-error-stopped").to_owned()
 }
 
+/// Newer Gits run hooks named in the configuration too, wherever `core.hooksPath` points:
+/// what turns each of them off.
+pub(super) fn configured_hooks_off(repo: &Path) -> Vec<String> {
+    let ask = [
+        "config",
+        "--name-only",
+        "-z",
+        "--get-regexp",
+        r"^hook\..*\.command$",
+    ];
+    // None is an error to it.
+    let names = git::run(Some(repo), &ask).unwrap_or_default();
+    let names: std::collections::BTreeSet<&str> = names
+        .split('\0')
+        .filter_map(|key| key.strip_suffix(".command"))
+        .collect();
+    names
+        .iter()
+        .map(|hook| format!("{hook}.enabled=false"))
+        .collect()
+}
+
 fn play(repo: &Path, dir: &Path, what: &Rehearse, stop: &RunStop) -> Result<Outcome, String> {
     let mut config = SCRATCH_CONFIG.to_vec();
+    let hooks = configured_hooks_off(repo);
+    config.extend(hooks.iter().flat_map(|off| ["-c", off.as_str()]));
     if !git::has_committer(repo) {
         config.extend(FALLBACK_IDENTITY);
     }

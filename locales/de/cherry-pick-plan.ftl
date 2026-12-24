@@ -14,15 +14,17 @@ cherry-plan-target-tip = Der Branch, auf den der Cherry-pick soll
 cherry-plan-find = Voraussetzungen suchen
 
 cherry-plan-landed = { $target } hat diesen Commit bereits.
-cherry-plan-landed-as = { $target } hat dieselbe Änderung bereits, als { $commit }.
+cherry-plan-landed-as = { $target } hat dieselbe Änderung schon einmal bekommen, als { $commit }. Sie könnte dort seitdem zurückgenommen worden sein.
 cherry-plan-summary = { $count ->
         [one] { $count } früherer Commit fehlt auf { $target }; { $suggested } davon könnten nötig sein.
        *[other] { $count } frühere Commits fehlen auf { $target }; { $suggested } davon könnten nötig sein.
     }
 cherry-plan-already = { $count ->
-        [one] { $count } weiterer ist dort schon als anderer Commit enthalten.
-       *[other] { $count } weitere sind dort schon als andere Commits enthalten.
+        [one] { $count } weiterer, dessen Änderung dort schon ein anderer Commit gemacht hat
+       *[other] { $count } weitere, deren Änderungen dort schon andere Commits gemacht haben
     }
+cherry-plan-same = gleiche Änderung dort gemacht
+cherry-plan-same-tip = In der Geschichte des Branches macht ein Commit dieselbe Änderung, von Leerraum abgesehen. Sie könnte seitdem zurückgenommen worden sein.
 cherry-plan-caveat = Das sind Vorschläge, keine bewiesenen Abhängigkeiten: Ein Commit kann hier stehen, ohne nötig zu sein, und was sich weder an Zeilen noch an Namen zeigt (eine geänderte Signatur, eine Einstellung), wird nicht gefunden. Merges sind ausgelassen.
 cherry-plan-legend-observed = aus Git gelesen
 cherry-plan-legend-inferred = aus der Schreibweise eines Namens geschlossen
@@ -40,8 +42,15 @@ cherry-plan-weak-tip = Er hat Zeilen direkt neben den benötigten geändert: Git
 cherry-plan-more = und { $count } weitere
 cherry-plan-clue-file = Hat { $path } angelegt; { $by } ändert die Datei, und auf { $target } fehlt sie
 cherry-plan-clue-symbol = Hat { $name } eingeführt ({ $defined }); { $by } verwendet es ({ $used }), und auf { $target } kommt es nirgends vor
-cherry-plan-clue-lines = Hat geschrieben, was { $by } in { $path } ändert (Zeilen { $lines })
-cherry-plan-clue-beside = Hat Zeilen direkt neben dem geschrieben, was { $by } in { $path } ändert (Zeilen { $lines })
+cherry-plan-clue-lines = Hat geschrieben, was { $by } in { $path } ändert ({ $count ->
+        [one] Zeile
+       *[other] Zeilen
+    } { $lines })
+cherry-plan-clue-whole = Hat { $path } zuletzt geändert, eine Binärdatei oder ein Submodul, das { $by } als Ganzes ändert
+cherry-plan-clue-beside = Hat Zeilen direkt neben dem geschrieben, was { $by } in { $path } ändert ({ $count ->
+        [one] Zeile
+       *[other] Zeilen
+    } { $lines })
 cherry-plan-column-picked = Gewählt
 cherry-plan-column-commit = Commit
 cherry-plan-column-summary = Zusammenfassung
@@ -102,7 +111,7 @@ cherry-plan-pick = { $count ->
         [one] Diesen Commit cherry-picken…
        *[other] Diese { $count } Commits cherry-picken…
     }
-cherry-plan-pick-elsewhere = Nur auf den ausgecheckten Branch, solange er dort steht, wo geprobt wurde. Checke ihn aus oder kopiere den Befehl.
+cherry-plan-pick-elsewhere = Nur auf den Branch, für den geplant wurde, wenn er ausgecheckt ist und noch dort steht, wo geprobt wurde. Checke ihn aus oder kopiere den Befehl.
 cherry-plan-copy = Befehl kopieren
 cherry-plan-pick-body = Übernimmt { $commits } in dieser Reihenfolge auf { $onto }, wie geprobt.
 cherry-plan-pick-button = Cherry-pick

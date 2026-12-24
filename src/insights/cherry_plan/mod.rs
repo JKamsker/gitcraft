@@ -62,6 +62,9 @@ pub enum Clue {
     },
     /// It wrote lines that are changed.
     Lines(Written),
+    /// It was the last to change a file that is changed as a whole: a binary one, or the
+    /// commit of a submodule.
+    Whole { path: String },
     /// It wrote lines right beside those changed: Git may see a conflict there.
     Beside(Written),
 }
@@ -86,6 +89,11 @@ impl Clue {
         }
     }
 
+    /// Whether it says that something is missing on the target as it is now.
+    fn absent(&self) -> bool {
+        matches!(self, Clue::File { .. } | Clue::Symbol { .. })
+    }
+
     /// Whether what it speaks for is worth following: neighbouring lines alone aren't.
     fn strong(&self) -> bool {
         !matches!(self, Clue::Beside(_))
@@ -107,11 +115,17 @@ pub struct Brief {
 pub struct Earlier {
     pub commit: Brief,
     pub clues: Vec<(String, Clue)>,
+    /// The target's history has the same change (by its patch-id, which leaves whitespace out)
+    /// under another commit. It may have been reverted there since.
+    pub same_there: bool,
 }
 
 impl Earlier {
+    /// Whether anything says that it is needed: of one whose change the target got already, only
+    /// that what it brings isn't there now.
     pub fn suggested(&self) -> bool {
-        !self.clues.is_empty()
+        let mut clues = self.clues.iter();
+        clues.any(|(_, c)| !self.same_there || c.absent())
     }
 
     /// Whether only neighbouring lines speak for it.
@@ -125,7 +139,8 @@ impl Earlier {
 pub enum Landed {
     /// It is in the target's history.
     Itself,
-    /// The target has this commit, which makes the same change.
+    /// The target's history has this commit, which makes the same change; it may have been
+    /// reverted since.
     As(String),
 }
 
@@ -151,8 +166,6 @@ pub struct Plan {
     pub landed: Option<Landed>,
     /// The commits in between, oldest first: the order to pick them in.
     pub earlier: Vec<Earlier>,
-    /// Commits in between that the target has already under another hash.
-    pub already: usize,
     pub gaps: Vec<Gap>,
     pub provenance: Provenance,
 }
@@ -161,6 +174,9 @@ pub struct Plan {
 struct Change {
     commit: Brief,
     names: symbols::Names,
+    same_there: bool,
+    /// Files changed by too many lines to be read for names.
+    large: usize,
 }
 
 /// The name of the picked commit in the provenance: it is selected, not a ref.
@@ -184,7 +200,6 @@ pub fn plan(repo: &Path, commit: &str, target: &str, limits: &Limits) -> Result<
         target_tip: target_tip.clone(),
         landed: None,
         earlier: Vec::new(),
-        already: 0,
         gaps: Vec::new(),
         provenance,
     };
@@ -197,8 +212,11 @@ pub fn plan(repo: &Path, commit: &str, target: &str, limits: &Limits) -> Result<
         .next()
         .map(Landed::As);
     let between = read::between(repo, &picked, &target_tip, limits)?;
-    plan.already = between.already;
     plan.gaps = between.gaps;
+    let large = subject.large + between.changes.iter().map(|c| c.large).sum::<usize>();
+    if large > 0 {
+        plan.gaps.push(Gap::LargeFiles(large));
+    }
     let mut found = follow(
         repo,
         &subject,
@@ -213,6 +231,7 @@ pub fn plan(repo: &Path, commit: &str, target: &str, limits: &Limits) -> Result<
         .enumerate()
         .map(|(i, change)| Earlier {
             commit: change.commit,
+            same_there: change.same_there,
             clues: found.remove(&i).unwrap_or_default(),
         })
         .collect();
@@ -249,7 +268,8 @@ fn follow(
             entry.push((needing.commit.hash.clone(), clue));
         }
         let open = |(i, clues): &(&usize, &Vec<(String, Clue)>)| {
-            !asked[**i] && clues.iter().any(|(_, c)| c.strong())
+            let counts = |c: &Clue| c.strong() && (!changes[**i].same_there || c.absent());
+            !asked[**i] && clues.iter().any(|(_, c)| counts(c))
         };
         let left = found.iter().filter(open).count();
         next = found

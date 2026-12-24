@@ -3,7 +3,7 @@
 
 use egui::{RichText, Ui};
 
-use super::{Act, State, act};
+use super::{Act, Choice, State, act};
 use crate::git;
 use crate::i18n::{message, text};
 use crate::insights::Evidence;
@@ -18,7 +18,7 @@ const SHOWN_CLUES: usize = 12;
 
 pub(super) fn controls(
     ui: &mut Ui,
-    state: &mut State,
+    choice: &mut Choice,
     branches: &[String],
     selected: Option<&str>,
     acts: &mut Vec<Action>,
@@ -28,13 +28,13 @@ pub(super) fn controls(
         let label = ui.label(RichText::new(text("cherry-plan-commit")).size(12.0));
         let field = ui
             .add(
-                egui::TextEdit::singleline(&mut state.commit)
+                egui::TextEdit::singleline(&mut choice.commit)
                     .hint_text(text("cherry-plan-commit-hint"))
                     .desired_width(150.0),
             )
             .labelled_by(label.id);
         let entered = crate::a11y::singleline_enter(&field);
-        if let Some(hash) = selected.filter(|h| *h != state.commit.trim())
+        if let Some(hash) = selected.filter(|h| *h != choice.commit.trim())
             && ui
                 .button(message(
                     "cherry-plan-use-selected",
@@ -50,20 +50,26 @@ pub(super) fn controls(
             "cherry-plan-target",
             text("cherry-plan-target-tip"),
             branches,
-            Some(&state.target),
-            git::short_ref(&state.target),
+            Some(&choice.target),
+            git::short_ref(&choice.target),
         );
         if let Some(target) = target {
             acts.push(act(Act::Target(target)));
         }
         let find = ui.button(text("cherry-plan-find")).clicked();
-        if (find || entered) && !state.commit.trim().is_empty() {
-            acts.push(act(Act::Commit(state.commit.trim().to_owned())));
+        if (find || entered) && !choice.commit.trim().is_empty() {
+            acts.push(act(Act::Commit(choice.commit.trim().to_owned())));
         }
     });
 }
 
-pub(super) fn plan(ui: &mut Ui, state: &State, table: bool, acts: &mut Vec<Action>) {
+pub(super) fn plan(
+    ui: &mut Ui,
+    state: &State,
+    choice: &Choice,
+    table: bool,
+    acts: &mut Vec<Action>,
+) {
     let Some(plan) = state.plan.ready() else {
         return;
     };
@@ -95,6 +101,8 @@ pub(super) fn plan(ui: &mut Ui, state: &State, table: bool, acts: &mut Vec<Actio
     }
     let (suggested, others): (Vec<&Earlier>, Vec<&Earlier>) =
         plan.earlier.iter().partition(|e| e.suggested());
+    let (already, others): (Vec<&Earlier>, Vec<&Earlier>) =
+        others.into_iter().partition(|e| e.same_there);
     ui.label(RichText::new(summary(plan, suggested.len())).color(t.text_dim));
     ui.label(
         RichText::new(text("cherry-plan-caveat"))
@@ -108,7 +116,7 @@ pub(super) fn plan(ui: &mut Ui, state: &State, table: bool, acts: &mut Vec<Actio
                 ("cherry-plan-choose-all", true),
                 ("cherry-plan-choose-none", false),
             ] {
-                let usable = all || !state.chosen.is_empty();
+                let usable = all || !choice.chosen.is_empty();
                 if ui
                     .add_enabled(usable, egui::Button::new(text(label)))
                     .clicked()
@@ -118,44 +126,43 @@ pub(super) fn plan(ui: &mut Ui, state: &State, table: bool, acts: &mut Vec<Actio
             }
         });
         if table {
-            as_table(ui, state, plan, &suggested, acts);
+            as_table(ui, choice, plan, &suggested, acts);
         } else {
             for earlier in suggested {
-                row(ui, state, earlier, acts);
+                row(ui, choice, earlier, acts);
                 clues(ui, plan, earlier, &t, acts);
             }
         }
     }
-    if !others.is_empty() {
-        let title = message("cherry-plan-others", &[("count", others.len().into())]);
+    for (id, some) in [
+        ("cherry-plan-already", already),
+        ("cherry-plan-others", others),
+    ] {
+        if some.is_empty() {
+            continue;
+        }
+        let title = message(id, &[("count", some.len().into())]);
         egui::CollapsingHeader::new(title)
-            .id_salt("cherry-plan-others")
+            .id_salt(id)
             .show(ui, |ui| {
-                for earlier in others {
-                    row(ui, state, earlier, acts);
+                for earlier in some {
+                    row(ui, choice, earlier, acts);
+                    clues(ui, plan, earlier, &t, acts);
                 }
             });
     }
 }
 
 fn summary(plan: &Plan, suggested: usize) -> String {
-    let target = git::short_ref(&plan.target);
-    let mut said = message(
+    let missing = plan.earlier.iter().filter(|e| !e.same_there).count();
+    message(
         "cherry-plan-summary",
         &[
-            ("count", plan.earlier.len().into()),
-            ("target", target.into()),
+            ("count", missing.into()),
+            ("target", git::short_ref(&plan.target).into()),
             ("suggested", suggested.into()),
         ],
-    );
-    if plan.already > 0 {
-        said.push(' ');
-        said.push_str(&message(
-            "cherry-plan-already",
-            &[("count", plan.already.into())],
-        ));
-    }
-    said
+    )
 }
 
 fn gap(gap: &Gap) -> String {
@@ -196,11 +203,11 @@ pub(super) fn commit_link(ui: &mut Ui, hash: &str, acts: &mut Vec<Action>) {
 }
 
 /// A commit with its box.
-fn row(ui: &mut Ui, state: &State, earlier: &Earlier, acts: &mut Vec<Action>) {
+fn row(ui: &mut Ui, choice: &Choice, earlier: &Earlier, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
     let commit = &earlier.commit;
     ui.horizontal(|ui| {
-        let mut on = state.chosen.contains(&commit.hash);
+        let mut on = choice.chosen.contains(&commit.hash);
         let label = message(
             "cherry-plan-tick",
             &[
@@ -214,6 +221,10 @@ fn row(ui: &mut Ui, state: &State, earlier: &Earlier, acts: &mut Vec<Action>) {
             acts.push(act(Act::Toggle(commit.hash.clone())));
         }
         commit_link(ui, &commit.hash, acts);
+        if earlier.same_there {
+            crate::repo::widgets::chip(ui, text("cherry-plan-same"), t.text_dim)
+                .on_hover_text(text("cherry-plan-same-tip"));
+        }
         if earlier.suggested() && earlier.weak() {
             crate::repo::widgets::chip(ui, text("cherry-plan-weak"), t.text_dim)
                 .on_hover_text(text("cherry-plan-weak-tip"));
@@ -226,9 +237,12 @@ fn row(ui: &mut Ui, state: &State, earlier: &Earlier, acts: &mut Vec<Action>) {
 
 /// What speaks for a commit, a line each; a click opens what it changed there.
 fn clues(ui: &mut Ui, plan: &Plan, earlier: &Earlier, t: &Tokens, acts: &mut Vec<Action>) {
+    if earlier.clues.is_empty() {
+        return;
+    }
     ui.indent(("cherry-plan-clues", &earlier.commit.hash), |ui| {
         for (by, clue) in earlier.clues.iter().take(SHOWN_CLUES) {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let evidence = clue.evidence();
                 let color = match evidence {
                     Evidence::Observed => t.accent,
@@ -262,7 +276,7 @@ fn clues(ui: &mut Ui, plan: &Plan, earlier: &Earlier, t: &Tokens, acts: &mut Vec
 /// The file a clue is about, as the commit it speaks for names it.
 fn there(clue: &Clue) -> &str {
     match clue {
-        Clue::File { path } => path,
+        Clue::File { path } | Clue::Whole { path } => path,
         Clue::Symbol { defined, .. } => &defined.0,
         Clue::Lines(written) | Clue::Beside(written) => &written.then,
     }
@@ -275,6 +289,15 @@ fn sentence(plan: &Plan, by: &str, clue: &Clue) -> String {
         let args = [
             ("path", written.path.as_str().into()),
             ("lines", ranges(&written.lines).into()),
+            (
+                "count",
+                written
+                    .lines
+                    .iter()
+                    .map(|(a, b)| b - a + 1)
+                    .sum::<u32>()
+                    .into(),
+            ),
             ("by", by.into()),
         ];
         message(id, &args)
@@ -301,6 +324,10 @@ fn sentence(plan: &Plan, by: &str, clue: &Clue) -> String {
                 ("by", by.into()),
                 ("target", target.into()),
             ],
+        ),
+        Clue::Whole { path } => message(
+            "cherry-plan-clue-whole",
+            &[("path", path.as_str().into()), ("by", by.into())],
         ),
         Clue::Lines(written) => lines("cherry-plan-clue-lines", written),
         Clue::Beside(written) => lines("cherry-plan-clue-beside", written),
@@ -329,7 +356,7 @@ fn ranges(lines: &[(u32, u32)]) -> String {
 /// The suggested commits as a table; a click ticks one.
 fn as_table(
     ui: &mut Ui,
-    state: &State,
+    choice: &Choice,
     plan: &Plan,
     suggested: &[&Earlier],
     acts: &mut Vec<Action>,
@@ -343,7 +370,7 @@ fn as_table(
     ];
     common::table_row(ui, &widths, &header.map(str::to_owned), true, false);
     for earlier in suggested {
-        let on = state.chosen.contains(&earlier.commit.hash);
+        let on = choice.chosen.contains(&earlier.commit.hash);
         let picked = if on {
             "cherry-plan-yes"
         } else {

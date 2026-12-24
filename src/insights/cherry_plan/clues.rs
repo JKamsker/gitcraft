@@ -32,8 +32,16 @@ pub(super) fn of(
             .enumerate()
             .map(|(i, c)| (c.commit.hash.as_str(), i))
             .collect();
-        clues.extend(files(repo, hash, &parent, target, &index)?);
-        let (lines, untraced) = lines(repo, hash, &parent, target, &index, limits)?;
+        let span = Span {
+            repo,
+            hash,
+            parent: &parent,
+            target,
+            index,
+        };
+        let changed = changed(&span)?;
+        clues.extend(files(&span, &changed)?);
+        let (lines, untraced) = lines(&span, &changed, limits)?;
         clues.extend(lines);
         missed = untraced;
     }
@@ -41,59 +49,92 @@ pub(super) fn of(
     Ok((clues, missed))
 }
 
-/// Who created the files that `hash` changes, moves or deletes and that the target lacks.
-fn files(
-    repo: &Path,
-    hash: &str,
-    parent: &str,
-    target: &str,
-    index: &HashMap<&str, usize>,
-) -> Result<Vec<(usize, Clue)>, String> {
-    // Without renames, a moved file is one deleted: its old name is what must be there.
-    let changed = git::run(
-        Some(repo),
-        &[
-            "diff-tree",
-            "-r",
+/// A commit and what it is compared with: its parent, the target, and the earlier commits.
+struct Span<'a> {
+    repo: &'a Path,
+    hash: &'a str,
+    parent: &'a str,
+    target: &'a str,
+    index: HashMap<&'a str, usize>,
+}
+
+impl Span<'_> {
+    /// The latest of the earlier commits that changed `path`, in a way `filter` asks for.
+    fn latest(&self, path: &str, filter: &str) -> Result<Option<usize>, String> {
+        let range = format!("{}..{}", self.target, self.parent);
+        let args = [
+            "--literal-pathspecs",
+            "-c",
+            "log.follow=false",
+            "log",
+            "--no-show-signature",
+            "-1",
+            "--format=%H",
+            filter,
+            "--no-merges",
             "--no-renames",
-            "--diff-filter=a",
+            &range,
+            "--",
+            path,
+        ];
+        let hash = git::run(Some(self.repo), &args)?;
+        Ok(self.index.get(hash.trim()).copied())
+    }
+}
+
+/// A file that was there before the change, and whether it is a submodule.
+struct Before {
+    path: String,
+    submodule: bool,
+}
+
+/// The files that a commit changes, moves or deletes.
+fn changed(span: &Span) -> Result<Vec<Before>, String> {
+    // Without renames, a moved file is one deleted: its old name is what must be there.
+    let args = [
+        "diff-tree",
+        "-r",
+        "--raw",
+        "--no-renames",
+        "--diff-filter=a",
+        "-z",
+        span.parent,
+        span.hash,
+        "--",
+    ];
+    let out = git::run(Some(span.repo), &args)?;
+    let mut fields = out.split('\0');
+    let mut changed = Vec::new();
+    // `:<mode before> <mode after> <blob> <blob> <letter>`, then the name.
+    while let (Some(modes), Some(path)) = (fields.next(), fields.next()) {
+        changed.push(Before {
+            path: path.to_owned(),
+            submodule: modes.starts_with(":160000 "),
+        });
+    }
+    Ok(changed)
+}
+
+/// Who created the files `changed` that the target lacks.
+fn files(span: &Span, changed: &[Before]) -> Result<Vec<(usize, Clue)>, String> {
+    let mut clues = Vec::new();
+    for some in changed.chunks(NAMES_AT_ONCE) {
+        let mut args = vec![
+            "--literal-pathspecs",
+            "ls-tree",
+            "--full-tree",
             "--name-only",
             "-z",
-            parent,
-            hash,
+            span.target,
             "--",
-        ],
-    )?;
-    let mut clues = Vec::new();
-    let changed: Vec<&str> = changed.split('\0').filter(|p| !p.is_empty()).collect();
-    for some in changed.chunks(NAMES_AT_ONCE) {
-        let mut args = vec!["ls-tree", "--full-tree", "--name-only", "-z", target, "--"];
-        args.extend(some);
-        let there = git::run(Some(repo), &args)?;
+        ];
+        args.extend(some.iter().map(|f| f.path.as_str()));
+        let there = git::run(Some(span.repo), &args)?;
         let there: BTreeSet<&str> = there.split('\0').collect();
-        for path in some.iter().filter(|p| !there.contains(*p)) {
-            let created = git::run(
-                Some(repo),
-                &[
-                    "--literal-pathspecs",
-                    "log",
-                    "--no-show-signature",
-                    "-1",
-                    "--format=%H",
-                    "--diff-filter=A",
-                    "--no-renames",
-                    &format!("{target}..{parent}"),
-                    "--",
-                    path,
-                ],
-            )?;
-            if let Some(&i) = index.get(created.trim()) {
-                clues.push((
-                    i,
-                    Clue::File {
-                        path: (*path).to_owned(),
-                    },
-                ));
+        for file in some.iter().filter(|f| !there.contains(f.path.as_str())) {
+            if let Some(i) = span.latest(&file.path, "--diff-filter=A")? {
+                let path = file.path.clone();
+                clues.push((i, Clue::File { path }));
             }
         }
     }
@@ -123,6 +164,30 @@ impl Touched {
             _ => self.ranges.push((first, last)),
         }
     }
+
+    /// Which of the earlier commits in `index` wrote what, `blamed` being the lines read.
+    fn wrote(
+        &self,
+        blamed: &[git::BlameLine],
+        index: &HashMap<&str, usize>,
+    ) -> BTreeMap<usize, Wrote> {
+        // Lines come in order, and only the last range may end before it says (at the end of
+        // the file).
+        let numbers = self.ranges.iter().flat_map(|&(a, b)| a..=b);
+        let mut wrote: BTreeMap<usize, Wrote> = BTreeMap::new();
+        for (line, number) in blamed.iter().zip(numbers) {
+            if let Some(&i) = index.get(line.hash.as_str()) {
+                let wrote = wrote.entry(i).or_default();
+                wrote.then.clone_from(&line.file);
+                if self.changed.contains(&number) {
+                    wrote.changed.push(number);
+                } else {
+                    wrote.beside.push(number);
+                }
+            }
+        }
+        wrote
+    }
 }
 
 /// The lines of a file that one commit wrote, among those read.
@@ -148,50 +213,52 @@ impl Wrote {
     }
 }
 
-/// Who wrote the lines that `hash` changes, and those beside them.
+/// Who wrote the lines that a commit changes, and those beside them; of a file without lines (a
+/// binary one, a submodule), who changed it last. And how many files that wasn't told of.
 fn lines(
-    repo: &Path,
-    hash: &str,
-    parent: &str,
-    target: &str,
-    index: &HashMap<&str, usize>,
+    span: &Span,
+    changed: &[Before],
     limits: &Limits,
 ) -> Result<(Vec<(usize, Clue)>, usize), String> {
-    let read = diff::read(repo, parent, hash, &transform::Limits::default())?;
-    let mut touched: BTreeMap<String, Touched> = BTreeMap::new();
-    for hunk in read.hunks.into_iter().filter(|h| !h.old_path.is_empty()) {
-        let file = touched.entry(hunk.old_path).or_default();
-        file.add(hunk.old_start, hunk.old_len);
-    }
+    let all = transform::Limits::default();
+    let read = diff::read(span.repo, span.parent, span.hash, &all)?;
+    let submodules = changed.iter().filter(|f| f.submodule);
+    let whole: BTreeSet<&str> = submodules
+        .map(|f| f.path.as_str())
+        .chain(read.binaries.iter().map(String::as_str))
+        .collect();
     let mut untraced = read.too_large.len() + read.beyond + usize::from(read.hunks_cut);
-    let range = format!("{target}..{parent}");
+    untraced += whole.len().saturating_sub(limits.max_files);
     let mut clues = Vec::new();
+    for path in whole.iter().take(limits.max_files) {
+        if let Some(i) = span.latest(path, "--diff-filter=AMT")? {
+            let path = (*path).to_owned();
+            clues.push((i, Clue::Whole { path }));
+        }
+    }
+    let mut touched: BTreeMap<String, Touched> = BTreeMap::new();
+    for hunk in read.hunks {
+        if !hunk.old_path.is_empty() && !whole.contains(hunk.old_path.as_str()) {
+            let file = touched.entry(hunk.old_path).or_default();
+            file.add(hunk.old_start, hunk.old_len);
+        }
+    }
+    let range = format!("{}..{}", span.target, span.parent);
     for (n, (path, file)) in touched.into_iter().enumerate() {
         if n >= limits.max_files || file.ranges.len() > MAX_RANGES {
             untraced += 1;
             continue;
         }
-        let blamed = match git::blame_ranges(repo, &range, &path, &file.ranges) {
+        let blamed = match git::blame_ranges(span.repo, &range, &path, &file.ranges) {
             Ok(blamed) => blamed,
             // An empty file: there was no line to write.
             Err(e) if e.contains("has only 0 lines") => continue,
-            Err(e) => return Err(e),
-        };
-        // Lines come in order, and only the last range may end before it says (at the end of
-        // the file).
-        let numbers = file.ranges.iter().flat_map(|&(a, b)| a..=b);
-        let mut wrote: BTreeMap<usize, Wrote> = BTreeMap::new();
-        for (line, number) in blamed.iter().zip(numbers) {
-            if let Some(&i) = index.get(line.hash.as_str()) {
-                let wrote = wrote.entry(i).or_default();
-                wrote.then.clone_from(&line.file);
-                if file.changed.contains(&number) {
-                    wrote.changed.push(number);
-                } else {
-                    wrote.beside.push(number);
-                }
+            Err(_) => {
+                untraced += 1;
+                continue;
             }
-        }
+        };
+        let wrote = file.wrote(&blamed, &span.index);
         clues.extend(wrote.into_iter().map(|(i, wrote)| (i, wrote.clue(&path))));
     }
     Ok((clues, untraced))

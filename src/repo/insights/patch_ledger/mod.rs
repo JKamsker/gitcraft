@@ -21,28 +21,55 @@ use crate::repo::{Action, Dialog, RepoTab};
 pub(crate) struct State {
     read: Slot<Loaded>,
     report: Slot<Report>,
-    /// The entry being written.
-    form: Option<Entry>,
     saving: bool,
-    /// Why the last change wasn't saved.
+    /// Why the last change wasn't saved, or a form not opened.
     refused: Option<String>,
 }
 
 impl State {
-    /// The entry for the commit of `form`, a new one, when there is one already.
-    fn known(&self, form: &Entry) -> Option<Entry> {
-        let mut entries = self.read.ready()?.ledger.entries.iter();
-        entries
-            .find(|e| form.id == 0 && e.commit == form.commit)
-            .cloned()
+    pub(super) fn retire_repository(&mut self) {
+        *self = Self::default();
     }
 
-    /// What is being written stays; what was read of the repository doesn't.
-    pub(super) fn retire_repository(&mut self) {
-        *self = Self {
-            form: self.form.take(),
-            ..Self::default()
+    fn entry(&self, is: impl Fn(&Entry) -> bool) -> Option<Entry> {
+        let entries = &self.read.ready()?.ledger.entries;
+        entries.iter().find(|e| is(e)).cloned()
+    }
+}
+
+/// An entry being written, and as it was when its form was opened.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Form {
+    entry: Entry,
+    was: Entry,
+}
+
+impl Form {
+    fn of(entry: Entry) -> Self {
+        Self {
+            was: entry.clone(),
+            entry,
+        }
+    }
+
+    /// Whether something was written that isn't saved.
+    fn unsaved(&self) -> bool {
+        self.entry != self.was
+    }
+
+    /// Whether `saved` says what is written here.
+    fn is_saved_as(&self, saved: &Entry) -> bool {
+        let same = Entry {
+            id: saved.id,
+            added: saved.added,
+            commit: saved.commit.clone(),
+            ..self.entry.clone()
         };
+        let commit = self.entry.commit.trim();
+        (self.entry.id == 0 || self.entry.id == saved.id)
+            && !commit.is_empty()
+            && saved.commit.starts_with(commit)
+            && same == *saved
     }
 }
 
@@ -88,30 +115,54 @@ impl RepoTab {
         }
     }
 
+    /// Whether an entry of the ledger is being written and not saved: closing the tab loses it.
+    pub(in crate::repo) fn patch_being_written(&self) -> bool {
+        self.insight_drafts
+            .patch
+            .as_ref()
+            .is_some_and(Form::unsaved)
+    }
+
     pub(super) fn patch_ledger_load(&mut self, ctx: &egui::Context) {
         let repo = self.path.clone();
-        let Some(state) = self.patch_ledger_state() else {
+        // What a save gives is newer than what could be read meanwhile.
+        let Some(state) = self.patch_ledger_state().filter(|s| !s.saving) else {
             return;
         };
-        let first = state.read.value.is_none();
         let request = state.read.start();
         state.refused = None;
         self.insight_then(
             ctx,
             move || ledger::load(&repo),
             move |tab, loaded, ctx| {
-                let Some(state) = tab.patch_ledger_state() else {
-                    return;
-                };
-                if !state.read.accept(request, loaded) {
-                    return;
+                let state = tab.patch_ledger_state();
+                if state.is_some_and(|s| s.read.accept(request, loaded)) {
+                    tab.patch_ledger_match_form();
+                    tab.patch_ledger_check(ctx);
                 }
-                if first && let Some(known) = state.form.as_ref().and_then(|f| state.known(f)) {
-                    state.form = Some(known);
-                }
-                tab.patch_ledger_check(ctx);
             },
         );
+    }
+
+    /// Has the form follow the ledger just read: one nothing was written in shows its entry as
+    /// it is now, and one saved while the page was closed goes. What isn't saved stays.
+    fn patch_ledger_match_form(&mut self) {
+        let Some(state) = self.insights.as_ref().map(|v| &v.patch_ledger) else {
+            return;
+        };
+        let Some(form) = self.insight_drafts.patch.as_ref() else {
+            return;
+        };
+        let (id, commit) = (form.entry.id, &form.entry.commit);
+        if form.unsaved() {
+            if state.entry(|e| form.is_saved_as(e)).is_some() {
+                self.insight_drafts.patch = None;
+            }
+        } else if id != 0 {
+            self.insight_drafts.patch = state.entry(|e| e.id == id).map(Form::of);
+        } else if let Some(known) = state.entry(|e| e.commit == *commit) {
+            self.insight_drafts.patch = Some(Form::of(known));
+        }
     }
 
     /// Asks Git about the patches of the ledger read.
@@ -136,57 +187,59 @@ impl RepoTab {
     }
 
     pub(super) fn patch_ledger_act(&mut self, act: Act, ctx: &egui::Context) {
-        if let Act::Record(commit, summary) = act {
-            let form = Entry {
-                commit,
-                purpose: summary,
-                ..Entry::default()
-            };
-            self.patch_ledger_record(form, ctx);
-            return;
-        }
-        let Some(state) = self.patch_ledger_state() else {
-            return;
-        };
-        let entry = |state: &State, id: u64| {
-            let entries = &state.read.ready()?.ledger.entries;
-            entries.iter().find(|e| e.id == id).cloned()
-        };
         match act {
-            Act::Record(..) => {}
+            Act::Record(commit, summary) => {
+                self.open_insights_at(Kind::PatchLedger, ctx, |_| {});
+                let form = Entry {
+                    commit,
+                    purpose: summary,
+                    ..Entry::default()
+                };
+                self.patch_ledger_open_form(form);
+                self.patch_ledger_match_form();
+            }
             Act::Edit(id) => {
-                state.form = entry(state, id);
-                state.refused = None;
+                let state = self.patch_ledger_state();
+                if let Some(entry) = state.and_then(|s| s.entry(|e| e.id == id)) {
+                    self.patch_ledger_open_form(entry);
+                }
             }
             Act::Cancel => {
-                state.form = None;
-                state.refused = None;
+                self.insight_drafts.patch = None;
+                if let Some(state) = self.patch_ledger_state() {
+                    state.refused = None;
+                }
             }
             Act::Save => {
-                if let Some(mut entry) = state.form.clone() {
+                if let Some(Form { mut entry, was }) = self.insight_drafts.patch.clone() {
                     if entry.id == 0 {
                         entry.added = crate::git::now();
                     }
-                    self.patch_ledger_change(Change::Put(entry), ctx);
+                    self.patch_ledger_change(Change::Put { entry, was }, ctx);
                 }
             }
             Act::Change(change) => self.patch_ledger_change(change, ctx),
             Act::AskRemove(id) => {
-                if let Some(entry) = entry(state, id) {
+                let state = self.patch_ledger_state();
+                if let Some(entry) = state.and_then(|s| s.entry(|e| e.id == id)) {
                     self.open_dialog(remove_dialog(&entry), ctx);
                 }
             }
         }
     }
 
-    /// Shows the form for `form`, a new entry; for one written down already, its own.
-    fn patch_ledger_record(&mut self, form: Entry, ctx: &egui::Context) {
-        self.open_insights_at(Kind::PatchLedger, ctx, |view| {
-            let state = &mut view.patch_ledger;
-            let known = state.known(&form);
-            state.form = Some(known.unwrap_or(form));
+    /// Shows the form for `entry`, unless another is being written and not saved.
+    fn patch_ledger_open_form(&mut self, entry: Entry) {
+        let unsaved = self.patch_being_written();
+        let Some(state) = self.patch_ledger_state() else {
+            return;
+        };
+        if unsaved {
+            state.refused = Some(text("patch-ledger-unsaved").to_owned());
+        } else {
             state.refused = None;
-        });
+            self.insight_drafts.patch = Some(Form::of(entry));
+        }
     }
 
     /// Makes `change` to the ledger as it was read, then checks what it holds now.
@@ -200,40 +253,63 @@ impl RepoTab {
         };
         state.saving = true;
         state.refused = None;
-        let of_form = matches!(change, Change::Put(_));
         let request = state.read.start();
+        let made = change.clone();
         self.insight_then(
             ctx,
-            move || ledger::change(&repo, &loaded, change).map_err(|e| (e, loaded)),
-            move |tab, result, ctx| {
+            // Refused, the ledger is what it was.
+            move || match ledger::change(&repo, &loaded, change) {
+                Ok(changed) => (changed, None),
+                Err(why) => (loaded, Some(why)),
+            },
+            move |tab, (loaded, refused), ctx| {
                 let Some(state) = tab.patch_ledger_state() else {
                     return;
                 };
                 state.saving = false;
-                // Refused, the ledger is what it was, and the form still open.
-                let (loaded, refused) = match result {
-                    Ok(loaded) => (loaded, None),
-                    Err((why, loaded)) => (loaded, Some(why)),
-                };
                 if !state.read.accept(request, Ok(loaded)) {
                     return;
                 }
                 let saved = refused.is_none();
                 state.refused = refused;
+                // Not saved, the form stays as it is.
                 if saved {
-                    if of_form {
-                        state.form = None;
-                    }
+                    tab.patch_ledger_changed(&made);
                     tab.patch_ledger_check(ctx);
                 }
             },
         );
     }
 
-    /// Esc: closes the form, if it is open (`false` closes the page).
+    /// The form after `change` was saved.
+    fn patch_ledger_changed(&mut self, change: &Change) {
+        let form = &mut self.insight_drafts.patch;
+        match change {
+            Change::Put { .. } => *form = None,
+            Change::Remove(id) => {
+                form.take_if(|f| f.entry.id == *id);
+            }
+            Change::Follow { id, commit } => {
+                if let Some(form) = form.as_mut().filter(|f| f.entry.id == *id) {
+                    form.entry.commit.clone_from(commit);
+                    form.was.commit.clone_from(commit);
+                }
+            }
+            Change::Upstream(_) | Change::Branch(_) => {}
+        }
+        self.patch_ledger_match_form();
+    }
+
+    /// Esc: closes the form, if one is open that nothing was written in; one with something in
+    /// it stays (`false` closes the page).
     pub(super) fn patch_ledger_back(&mut self) -> bool {
-        self.patch_ledger_state()
-            .is_some_and(|s| s.form.take().is_some())
+        if self.patch_being_written() {
+            if let Some(state) = self.patch_ledger_state() {
+                state.refused = Some(text("patch-ledger-unsaved").to_owned());
+            }
+            return true;
+        }
+        self.insight_drafts.patch.take().is_some()
     }
 
     pub(super) fn patch_ledger_ui(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
@@ -260,7 +336,7 @@ impl RepoTab {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 view::head(ui, state, &branches, acts);
-                form::show(ui, state, acts);
+                form::show(ui, state, &mut self.insight_drafts.patch, acts);
                 view::entries(ui, state, table, acts);
             });
     }

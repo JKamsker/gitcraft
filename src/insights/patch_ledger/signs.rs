@@ -12,7 +12,7 @@ use crate::insights::{Evidence, same_patch};
 
 /// A shorter title ("Fix typo", "WIP") is one anybody may have used.
 const MIN_TITLE: usize = 15;
-/// So many commits are looked at that hold what is searched for somewhere.
+/// So many commits are looked at that hold a title or a number searched for somewhere.
 const MAX_NAMING: &str = "-n200";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub enum Sign {
     SameTitle(Brief),
     /// Picking it onto upstream changes nothing.
     NothingLeft,
+    /// This upstream commit says that it reverts the one upstream has it by.
+    TakenBack(Brief),
 }
 
 impl Sign {
@@ -42,9 +44,11 @@ impl Sign {
     /// The upstream commit it is about.
     pub fn commit(&self) -> Option<&Brief> {
         match self {
-            Sign::Same(c) | Sign::NamesCommit(c) | Sign::NamesRequest(c) | Sign::SameTitle(c) => {
-                Some(c)
-            }
+            Sign::Same(c)
+            | Sign::NamesCommit(c)
+            | Sign::NamesRequest(c)
+            | Sign::SameTitle(c)
+            | Sign::TakenBack(c) => Some(c),
             Sign::Contains | Sign::NothingLeft => None,
         }
     }
@@ -54,13 +58,14 @@ impl Sign {
 const RECORD: char = '\x1e';
 const FIELD: char = '\x1f';
 
-/// The commits `git log args` lists, each with its whole message.
-pub(super) fn log(repo: &Path, args: &[&str]) -> Result<Vec<(Brief, String)>, String> {
+/// The commits `git log args` lists.
+pub(super) fn log(repo: &Path, args: &[&str]) -> Result<Vec<Brief>, String> {
     let mut all = vec![
+        "--literal-pathspecs",
         "log",
         "--no-show-signature",
         "--encoding=UTF-8",
-        "--format=%x1e%H%x1f%an%x1f%ct%x1f%s%x1f%B",
+        "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
     ];
     all.extend(args);
     let out = git::run(Some(repo), &all)?;
@@ -68,14 +73,13 @@ pub(super) fn log(repo: &Path, args: &[&str]) -> Result<Vec<(Brief, String)>, St
         .split(RECORD)
         .skip(1)
         .filter_map(|record| {
-            let mut fields = record.splitn(5, FIELD);
-            let brief = Brief {
+            let mut fields = record.trim_end_matches('\n').splitn(4, FIELD);
+            Some(Brief {
                 hash: fields.next()?.to_owned(),
                 author: fields.next()?.to_owned(),
                 time: fields.next()?.parse().unwrap_or(0),
                 summary: fields.next()?.to_owned(),
-            };
-            Some((brief, fields.next()?.to_owned()))
+            })
         })
         .collect())
 }
@@ -84,8 +88,27 @@ pub(super) fn log(repo: &Path, args: &[&str]) -> Result<Vec<(Brief, String)>, St
 pub(super) fn brief(repo: &Path, rev: &str) -> Result<Brief, String> {
     log(repo, &["-1", rev, "--"])?
         .pop()
-        .map(|(brief, _)| brief)
         .ok_or_else(|| crate::i18n::text("patch-ledger-error-commit").to_owned())
+}
+
+/// The latest commit since `hash` on `tip` whose message says, as `git revert` writes it, that
+/// it reverts `hash`; none when that was reverted in turn.
+pub(super) fn reverted(repo: &Path, hash: &str, tip: &str) -> Result<Option<Brief>, String> {
+    let latest = |hash: &str| -> Result<Option<Brief>, String> {
+        let grep = format!("--grep=This reverts commit {hash}");
+        let range = format!("{hash}..{tip}");
+        let args = ["--fixed-strings", "-n1", &grep, &range, "--"];
+        Ok(log(repo, &args)?.pop())
+    };
+    let Some(revert) = latest(hash)? else {
+        return Ok(None);
+    };
+    // Taken back and forth: every other one leaves it there.
+    let (mut last, mut standing) = (revert.clone(), true);
+    while let Some(next) = latest(&last.hash)? {
+        (last, standing) = (next, !standing);
+    }
+    Ok(standing.then_some(revert))
 }
 
 /// The signs that `upstream` (a commit) has `patch`, the change of `entry`.
@@ -96,12 +119,14 @@ pub(super) fn of(
     upstream: &str,
 ) -> Result<Vec<Sign>, String> {
     if git::is_ancestor(repo, &patch.hash, upstream) {
-        return Ok(vec![Sign::Contains]);
+        let back = reverted(repo, &patch.hash, upstream)?.map(Sign::TakenBack);
+        return Ok([Sign::Contains].into_iter().chain(back).collect());
     }
     let mut signs = Vec::new();
-    // The oldest: later ones made it again (after a revert).
-    if let Some(same) = same_patch::find(repo, &patch.hash, upstream)?.last() {
+    // The latest: an earlier one was reverted, or there would be nothing to change again.
+    if let Some(same) = same_patch::find(repo, &patch.hash, upstream)?.first() {
         signs.push(Sign::Same(brief(repo, same)?));
+        signs.extend(reverted(repo, same, upstream)?.map(Sign::TakenBack));
     }
     for named in named(repo, entry, patch, upstream)? {
         // Each commit is said once.
@@ -121,44 +146,36 @@ fn named(
     patch: &Brief,
     upstream: &str,
 ) -> Result<impl Iterator<Item = Sign> + use<>, String> {
+    let range = format!("{}..{upstream}", patch.hash);
+    // Each searched for by itself: many commits with a common title don't hide the others.
+    let find = |what: &str, is: &dyn Fn(&str) -> bool| -> Result<Option<Brief>, String> {
+        let grep = format!("--grep={what}");
+        let found = log(repo, &["--fixed-strings", MAX_NAMING, &grep, &range, "--"])?;
+        Ok(found.into_iter().find(|c| is(&c.summary)))
+    };
     let title = patch.summary.trim();
-    let title = (title.chars().count() >= MIN_TITLE).then_some(title);
     let request = request_number(&entry.link).map(|n| format!("#{n}"));
-    let hash = &patch.hash;
-    let mut greps = vec![format!("--grep={hash}")];
-    greps.extend(title.map(|t| format!("--grep={t}")));
-    greps.extend(request.as_ref().map(|r| format!("--grep={r}")));
-    let range = format!("{hash}..{upstream}");
-    let mut args = vec!["--fixed-strings", MAX_NAMING];
-    args.extend(greps.iter().map(String::as_str));
-    args.extend([range.as_str(), "--"]);
-    let (mut by_hash, mut by_request, mut by_title) = (None, None, None);
-    for (commit, message) in log(repo, &args)? {
-        let of_request = request
-            .as_deref()
-            .is_some_and(|r| is_of_request(&commit.summary, r));
-        if message.contains(hash.as_str()) {
-            by_hash.get_or_insert(Sign::NamesCommit(commit));
-        } else if of_request {
-            by_request.get_or_insert(Sign::NamesRequest(commit));
-        } else if title.is_some_and(|t| same_title(&commit.summary, t)) {
-            by_title.get_or_insert(Sign::SameTitle(commit));
-        }
-    }
+    let by_hash = find(&patch.hash, &|_| true)?.map(Sign::NamesCommit);
+    let by_request = match &request {
+        Some(number) => find(number, &|s| is_of_request(s, number))?.map(Sign::NamesRequest),
+        None => None,
+    };
+    let by_title = if title.chars().count() >= MIN_TITLE {
+        find(bare(title), &|s| bare(s) == bare(title))?.map(Sign::SameTitle)
+    } else {
+        None
+    };
     Ok([by_hash, by_request, by_title].into_iter().flatten())
 }
 
-/// `title`, with the `(#12)` a squash merge adds or without.
-fn same_title(summary: &str, title: &str) -> bool {
-    let bare = |s: &str| -> String {
-        let s = s.trim();
-        s.strip_suffix(')')
-            .and_then(|s| s.rsplit_once(" (#"))
-            .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            .map_or(s, |(s, _)| s)
-            .to_owned()
-    };
-    bare(summary) == bare(title)
+/// A title without the `(#12)` that a squash merge adds.
+fn bare(title: &str) -> &str {
+    let title = title.trim();
+    title
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" (#"))
+        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(title, |(s, _)| s)
 }
 
 /// Whether a commit titled `summary` merges pull request `request` (`#12`), as forges title it.
@@ -189,9 +206,9 @@ mod tests {
 
     #[test]
     fn titles_and_requests_are_told_as_forges_write_them() {
-        assert!(same_title("Keep the lock (#12)", "Keep the lock"));
-        assert!(same_title("Keep the lock", "Keep the lock (#4)"));
-        assert!(!same_title("Keep the lock (again)", "Keep the lock"));
+        assert_eq!(bare("Keep the lock (#12)"), "Keep the lock");
+        assert_eq!(bare("Keep the lock "), "Keep the lock");
+        assert_eq!(bare("Keep the lock (again)"), "Keep the lock (again)");
         assert!(is_of_request("Keep the lock (#12)", "#12"));
         assert!(is_of_request("Merge pull request #12 from a/b", "#12"));
         assert!(!is_of_request("Merge pull request #123 from a/b", "#12"));

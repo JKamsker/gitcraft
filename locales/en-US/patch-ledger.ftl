@@ -22,6 +22,10 @@ patch-ledger-summary = { $count ->
        *[other] { $count } patches
     }: { $upstreamed } possibly upstreamed, { $conflicting } conflicting with upstream.
 patch-ledger-caveat = These are findings, not verdicts: a patch stays in the ledger, with the status you gave it, until you change it.
+patch-ledger-gap-untried = { $count ->
+        [one] { $count } conflicting patch has more than { $before } patches of the ledger before it, and wasn’t tried after them.
+       *[other] { $count } conflicting patches have more than { $before } patches of the ledger before them, and weren’t tried after them.
+    }
 patch-ledger-gap-unrecorded = Only the latest of { $count } commits that aren’t in the ledger are listed.
 
 patch-ledger-empty = No patch is written down yet
@@ -34,6 +38,7 @@ patch-ledger-record = Record…
 patch-ledger-edit = Edit
 patch-ledger-more = and { $count } more
 
+patch-ledger-unsaved = Save what you are writing first, or cancel it.
 patch-ledger-form-new = Record a patch
 patch-ledger-form-edit = Edit the patch
 patch-ledger-purpose = Purpose
@@ -60,6 +65,7 @@ patch-ledger-status-retired = Retired
 patch-ledger-flag-upstreamed = possibly upstreamed
 patch-ledger-flag-conflicts = conflicts with upstream
 patch-ledger-flag-missing = not on the branch
+patch-ledger-flag-reverted = possibly reverted
 patch-ledger-flag-still = still on the branch
 patch-ledger-column-flags = Findings
 patch-ledger-column-evidence = Evidence
@@ -70,7 +76,8 @@ patch-ledger-unknown = not known
 patch-ledger-guarded = Guarded by { $test }
 patch-ledger-no-test = No regression test written down
 patch-ledger-gone = Its commit isn’t in this repository any more.
-patch-ledger-on = { $branch } has it.
+patch-ledger-on = { $branch } has its commit.
+patch-ledger-reverted = A later commit there says that it reverts it:
 patch-ledger-rewritten = { $branch } has the same change as { $commit }.
 patch-ledger-follow = Follow the rewritten commit
 patch-ledger-follow-tip = Writes down the commit the branch has now in place of the old one.
@@ -82,6 +89,7 @@ patch-ledger-sign-commit = The message of { $commit } on { $upstream } names thi
 patch-ledger-sign-request = { $commit } on { $upstream } merges the pull request written down.
 patch-ledger-sign-title = { $commit } on { $upstream } has the same title.
 patch-ledger-sign-nothing = Picking it onto { $upstream } changes nothing.
+patch-ledger-sign-back = { $commit } on { $upstream } says that it reverts it again.
 patch-ledger-applies = It applies on { $upstream }.
 patch-ledger-applies-after = It applies on { $upstream } only after the ledger’s patches before it.
 patch-ledger-conflicts = { $count ->
@@ -96,6 +104,8 @@ patch-ledger-error-unreadable = { $file } can’t be read, and is left as it is:
 patch-ledger-error-large = it is too large
 patch-ledger-error-newer = a newer gitcraft wrote it
 patch-ledger-error-changed = The ledger was changed elsewhere since it was read. Nothing was saved: read it again, then save.
+patch-ledger-error-entry = This patch was changed or taken out elsewhere after you opened it. Nothing was saved, and what you wrote is still here: copy what you need, cancel, and edit the patch as it is now.
+patch-ledger-error-locked = Another gitcraft is writing the ledger, or one broke off while it did. If none is running, delete { $file }.
 patch-ledger-error-twice = That commit is in the ledger already.
 patch-ledger-error-commit = The commit couldn’t be read.
 patch-ledger-error-check = The patch couldn’t be checked.
