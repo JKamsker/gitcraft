@@ -39,6 +39,9 @@ impl CloneFreeReview {
             let remedy = match &self.files_error {
                 Some(error) => failed(ui, error, intent),
                 None if self.next.is_some() => return spinner(ui),
+                None if self.left_out() > 0 => {
+                    return note(ui, text("clone-free-file-left-out"));
+                }
                 None => return note(ui, text("clone-free-file-not-listed")),
             };
             match remedy {
@@ -150,7 +153,7 @@ impl CloneFreeReview {
                 file_text::show_text(
                     ui,
                     text_id(self.id, &file.path, side),
-                    shown,
+                    &shown.text,
                     &mut self.find,
                     source,
                     Err(text("clone-free-no-history")),
@@ -172,6 +175,15 @@ impl CloneFreeReview {
             .iter()
             .filter(|thread| thread.path == open)
             .collect();
+        if !self.talk || self.talk_error.is_some() {
+            let key = match self.talk_error {
+                Some(_) => "clone-free-threads-failed",
+                None => "clone-free-threads-loading",
+            };
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(12, 6))
+                .show(ui, |ui| ui.weak(text(key)));
+        }
         if threads.is_empty() {
             return;
         }
@@ -231,7 +243,12 @@ fn one_thread(
                 let label = message("clone-free-line", &[("line", line.line.into())]);
                 clicked = ui.link(label).clicked();
             } else {
-                ui.label(RichText::new(text("clone-free-outdated")).color(t.text_faint));
+                let key = if thread.outdated {
+                    "clone-free-outdated"
+                } else {
+                    "clone-free-whole-file"
+                };
+                ui.label(RichText::new(text(key)).color(t.text_faint));
             }
             if thread.resolved {
                 ui.label(RichText::new(text("clone-free-resolved")).color(t.success));
@@ -245,6 +262,10 @@ fn one_thread(
                         .color(t.text_faint)
                         .small(),
                 );
+                if comment.pending {
+                    let pending = text("repo-workflows-pr_review-comment-header-62a2fed3");
+                    ui.label(RichText::new(pending).color(t.warning).small());
+                }
             });
             if let Some(body) = bodies.get(&comment.id) {
                 let width = ui.available_width();
@@ -273,9 +294,8 @@ pub(super) fn row_of(data: &DiffData, line: &LineTarget) -> Option<usize> {
 
 /// Why the forge sent no patch of `file`.
 pub(super) fn why_no_patch(file: &ChangedFile) -> &'static str {
-    let unchanged = file.added == Some(0) && file.removed == Some(0);
     match file.status {
-        'R' | 'C' if unchanged => text("clone-free-only-renamed"),
+        'R' | 'C' => text("clone-free-renamed"),
         _ => text("clone-free-no-patch"),
     }
 }

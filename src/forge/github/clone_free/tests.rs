@@ -61,7 +61,8 @@ fn a_pull_request_is_read_without_a_clone() -> Done {
 #[test]
 fn the_conversation_brings_checks_reviews_and_threads() -> Done {
     let gh = FakeGh::with_pull_request()?;
-    let details = read(source()?.conversation(HEAD))?;
+    let (details, threads) = read(source()?.conversation(HEAD))?;
+    assert_eq!(threads, None);
     assert_eq!(details.checks.len(), 2);
     assert_eq!(details.commits.len(), 1);
     assert_eq!(details.extras.threads.len(), 1);
@@ -249,5 +250,69 @@ fn an_account_chosen_on_another_host_is_told_apart() -> Done {
         assert_eq!(source.conversation(HEAD).err(), Some(refused));
     });
     assert_eq!(gh.log(), "");
+    Ok(())
+}
+
+#[test]
+fn a_deleted_file_is_listed_at_another_commit() -> Done {
+    let gh = FakeGh::new()?;
+    gh.answers(FILES, &json!([fake::changed(HEAD), fake::deleted()]))?;
+    let page = read(source()?.files(HEAD, 1))?;
+    let [_, deleted] = page.files.as_slice() else {
+        return Err(format!("{:?}", page.files).into());
+    };
+    assert_eq!((deleted.file.status, deleted.file.removed), ('D', Some(1)));
+    assert!(deleted.patch.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_file_without_a_patch_has_no_counts() -> Done {
+    let gh = FakeGh::new()?;
+    // Text all the same: a large pull request has its later files listed like this.
+    let mut renamed = fake::changed(HEAD);
+    renamed["status"] = json!("renamed");
+    renamed["previous_filename"] = json!("src/old.rs");
+    renamed["additions"] = json!(0);
+    if let Some(entry) = renamed.as_object_mut() {
+        entry.remove("patch");
+    }
+    gh.answers(FILES, &json!([renamed]))?;
+    let page = read(source()?.files(HEAD, 1))?;
+    let file = &page.files.first().ok_or("no file")?.file;
+    assert_eq!((file.added, file.removed), (None, None));
+    Ok(())
+}
+
+#[test]
+fn what_is_no_file_is_not_shown_as_one() -> Done {
+    let gh = FakeGh::new()?;
+    let folder = format!("repos/o/r/contents/sub?ref={HEAD}");
+    let json = "Content-Type: application/json; charset=utf-8";
+    gh.replies(&folder, "200 OK", &[json], "[]")?;
+    assert_eq!(source()?.file(HEAD, "sub").err(), Some(ReadError::NotAFile));
+    // A file that has JSON in it is one.
+    let file = format!("repos/o/r/contents/a.json?ref={HEAD}");
+    let raw = "Content-Type: application/vnd.github.raw; charset=utf-8";
+    gh.replies(&file, "200 OK", &[raw], "[]")?;
+    assert_eq!(read(source()?.file(HEAD, "a.json"))?, b"[]");
+    Ok(())
+}
+
+#[test]
+fn a_limit_on_requests_close_together_does_not_last_the_hour() -> Done {
+    let gh = FakeGh::new()?;
+    let reply = |left: &str| {
+        let headers = [
+            &format!("X-RateLimit-Remaining: {left}"),
+            "X-RateLimit-Reset: 2000000000",
+        ];
+        gh.replies("repos/o/r/pulls/7", "429 Too Many Requests", &headers, "{}")
+            .map_err(|error| error.to_string())?;
+        source()?.overview().err().ok_or("read".to_owned())
+    };
+    assert_eq!(reply("4300")?, ReadError::RateLimited { retry_at: None });
+    let retry_at = Some(2_000_000_000);
+    assert_eq!(reply("0")?, ReadError::RateLimited { retry_at });
     Ok(())
 }

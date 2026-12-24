@@ -10,6 +10,7 @@ use super::*;
 use crate::forge::clone_free::fake::{self, BASE, FILES, FakeGh, HEAD, MERGE_BASE};
 use crate::keymap;
 
+mod reading;
 mod versions;
 
 type Done = Result<(), Box<dyn std::error::Error>>;
@@ -138,10 +139,14 @@ fn a_file_without_a_patch_says_so() -> Done {
     let mut page = read()?;
     click(&mut page, "logo.png, added");
     assert!(shows(&page, "GitHub sends no changes for this file"));
-    click(&mut page, "File before");
+    page.get_by_label("File before").click();
+    page.step();
+    settle(&mut page);
     assert!(shows(&page, "there is nothing before it"));
     // It isn't there: the fake has no such file.
-    click(&mut page, "File after");
+    page.get_by_label("File after").click();
+    page.step();
+    settle(&mut page);
     assert!(shows(&page, "GitHub has no such pull request or file"));
     Ok(())
 }

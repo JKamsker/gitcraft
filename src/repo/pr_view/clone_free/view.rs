@@ -3,7 +3,9 @@
 use egui::Ui;
 
 use super::{CloneFreeReview, Intent, say};
+use crate::a11y::Named;
 use crate::i18n::{message, text};
+use crate::keymap::{self, Command};
 use crate::pull_request as pr;
 use crate::repo::pr_view::only_web_links;
 use crate::repo::{Action, widgets};
@@ -51,8 +53,14 @@ impl CloneFreeReview {
             }
             if self.waits(|_| true) {
                 ui.add(spinner::Spinner::new());
-            } else if icons::small_button(ui, "refresh-cw", text("clone-free-reload")).clicked() {
-                self.reload(ui.ctx());
+            } else {
+                let tip = keymap::tip(ui.ctx(), text("clone-free-reload"), Command::Reload);
+                if icons::small_button(ui, "refresh-cw", &tip)
+                    .named(text("clone-free-reload"))
+                    .clicked()
+                {
+                    self.reload(ui.ctx());
+                }
             }
             if ui
                 .small_button(text("clone-free-check-out"))

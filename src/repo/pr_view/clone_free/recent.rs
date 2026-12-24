@@ -30,6 +30,10 @@ impl<K: PartialEq, V> Recent<K, V> {
         self.0.retain(|(k, _)| k != key);
     }
 
+    pub(super) fn retain(&mut self, keep: impl Fn(&V) -> bool) {
+        self.0.retain(|(_, value)| keep(value));
+    }
+
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }
@@ -48,6 +52,8 @@ mod tests {
         recent.put(5, 50);
         assert_eq!(recent.0.len(), KEPT);
         assert_eq!((recent.get(&2), recent.get(&5)), (None, Some(&50)));
+        recent.retain(|value| *value != 7);
+        assert_eq!((recent.get(&7), recent.get(&8)), (None, Some(&8)));
         recent.forget(&5);
         assert_eq!(recent.get(&5), None);
     }

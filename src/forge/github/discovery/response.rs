@@ -150,7 +150,10 @@ pub(in crate::forge::github) fn status(raw: &Response) -> Result<RateLimit, Disc
                 retry_at: rate
                     .retry_after
                     .map(|delay| now.saturating_add(delay))
-                    .or(rate.reset),
+                    // That is when the hourly limit ends, not one of requests too close together.
+                    .or(rate
+                        .reset
+                        .filter(|_| rate.remaining.is_none_or(|left| left == 0))),
             });
         }
         403 => return Err(DiscoveryError::Forbidden),

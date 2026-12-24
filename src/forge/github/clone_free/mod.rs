@@ -104,24 +104,33 @@ pub(in crate::forge) fn file(
         hosting.path,
         crate::pr_post::encode_path(path)
     );
-    Ok(get(hosting, &endpoint, RAW, FILE_LIMIT)?.body)
+    let response = get(hosting, &endpoint, RAW, FILE_LIMIT)?;
+    // What isn't a file is described in JSON instead, whatever was asked for.
+    match response.header("content-type") {
+        Some(kind) if !kind.starts_with(RAW) => Err(ReadError::NotAFile),
+        _ => Ok(response.body),
+    }
 }
 
 pub(in crate::forge) fn conversation(
     hosting: &Hosting,
     number: u64,
     head: &str,
-) -> Result<PrDetails, ReadError> {
+) -> Result<(PrDetails, Option<ReadError>), ReadError> {
     api::authorize(hosting)?;
     let pages = super::GitHub
         .pages()
         .ok_or_else(|| ReadError::Other("GitHub has no pull request page".into()))?;
     // Any folder does: the repository is named to `gh`, which isn't run in it.
-    let details = pages
+    let mut details = pages
         .details(&std::env::temp_dir(), hosting, number)
         .map_err(|error| dated(hosting, api::said(hosting, &error)))?;
+    let threads = details
+        .inline_error
+        .take()
+        .map(|error| dated(hosting, api::said(hosting, &error)));
     if details.head_oid == head {
-        Ok(details)
+        Ok((details, threads))
     } else {
         Err(ReadError::Moved)
     }

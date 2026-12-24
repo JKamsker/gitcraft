@@ -184,6 +184,15 @@ pub(crate) fn added(head: &str) -> Value {
     })
 }
 
+/// One the pull request deletes: GitHub lists it at the merge base, where it still is.
+pub(crate) fn deleted() -> Value {
+    json!({
+        "filename": "src/gone.rs", "status": "removed", "additions": 0, "deletions": 1,
+        "contents_url": listed("src%2Fgone.rs", MERGE_BASE),
+        "patch": "@@ -1 +0,0 @@\n-fn gone() {}",
+    })
+}
+
 pub(crate) fn view() -> Value {
     json!({
         "number": 7, "title": "Add two", "body": "It adds **two**.", "state": "OPEN",

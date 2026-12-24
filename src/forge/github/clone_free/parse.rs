@@ -92,7 +92,8 @@ pub(super) fn files(body: &[u8], head: &str) -> Result<Vec<ReviewFile>, ReadErro
         .ok_or_else(unexpected)?
         .iter()
         .map(|item| {
-            // Every file says at which commit it is listed.
+            // Every file says at which commit it is, and one the pull request deletes is at the
+            // merge base.
             let listed = url::Url::parse(at(item, "/contents_url"))
                 .ok()
                 .and_then(|url| {
@@ -100,7 +101,8 @@ pub(super) fn files(body: &[u8], head: &str) -> Result<Vec<ReviewFile>, ReadErro
                         .find(|(key, _)| key == "ref")
                         .map(|(_, value)| value.into_owned())
                 });
-            if listed.is_some_and(|listed| listed != head) {
+            let deleted = at(item, "/status") == "removed";
+            if !deleted && listed.is_some_and(|listed| listed != head) {
                 return Err(ReadError::Moved);
             }
             file(item).ok_or_else(unexpected)
@@ -124,15 +126,20 @@ fn file(v: &Value) -> Option<ReviewFile> {
             .and_then(|n| u32::try_from(n).ok())
     };
     let old = at(v, "/previous_filename");
+    let patch = v.get("patch").and_then(Value::as_str).map(str::to_owned);
+    let (added, removed) = (count("/additions"), count("/deletions"));
+    // It counts nothing in files it made no patch of: binary ones, and any at all once a pull
+    // request is large.
+    let counted = patch.is_some() || (added, removed) != (Some(0), Some(0));
     (!path.is_empty()).then(|| ReviewFile {
         file: ChangedFile {
             status,
             path: path.to_owned(),
             old_path: (!old.is_empty()).then(|| old.to_owned()),
-            added: count("/additions"),
-            removed: count("/deletions"),
+            added: added.filter(|_| counted),
+            removed: removed.filter(|_| counted),
         },
-        patch: v.get("patch").and_then(Value::as_str).map(str::to_owned),
+        patch,
     })
 }
 

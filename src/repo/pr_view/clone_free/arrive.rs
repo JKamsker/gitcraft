@@ -13,14 +13,20 @@ impl CloneFreeReview {
             retry_at: Some(retry_at),
         }) = &reply
         {
-            *self.limits.of(&ask) = Some((*retry_at).min(now() + LONGEST_LIMIT));
+            self.limited(&ask, *retry_at);
         }
         match reply {
             Ok(Answer::Overview(details, repository)) => {
                 self.overview_arrived(*details, repository, ctx);
             }
-            Ok(Answer::Conversation(details)) => {
-                self.conversation_arrived(*details);
+            Ok(Answer::Conversation(details, threads)) => {
+                if let Some(ReadError::RateLimited {
+                    retry_at: Some(retry_at),
+                }) = &threads
+                {
+                    self.limited(&Ask::Conversation, *retry_at);
+                }
+                self.conversation_arrived(*details, threads);
             }
             Ok(Answer::Files(page)) => self.files_arrived(page),
             Ok(Answer::Patch(data)) => {
@@ -32,7 +38,7 @@ impl CloneFreeReview {
                 if let Some(from) = from {
                     self.files.from = from;
                 }
-                if let Ask::Content(path, side) = ask {
+                if let Ask::Content(path, side) | Ask::Colours(path, side) = ask {
                     self.contents.put((path, side), Ok(text));
                 }
             }
@@ -41,9 +47,15 @@ impl CloneFreeReview {
                 Ask::Conversation => self.talk_error = Some(error),
                 Ask::Files(_) => self.files_error = Some(error),
                 Ask::Patch(path) => self.drawn.put(path, Err(error)),
-                Ask::Content(path, side) => self.contents.put((path, side), Err(error)),
+                Ask::Content(path, side) | Ask::Colours(path, side) => {
+                    self.contents.put((path, side), Err(error))
+                }
             },
         }
+    }
+
+    fn limited(&mut self, ask: &Ask, retry_at: u64) {
+        *self.limits.of(ask) = Some(retry_at.min(now() + LONGEST_LIMIT));
     }
 
     fn overview_arrived(&mut self, details: PrDetails, repository: String, ctx: &Context) {
@@ -58,6 +70,9 @@ impl CloneFreeReview {
         });
         if self.version == version {
             self.pending.retain(|p| p.ask != Ask::Conversation);
+            // What failed is asked for again too, once it is looked at.
+            self.drawn.retain(Result::is_ok);
+            self.contents.retain(Result::is_ok);
             // What was said on it stays until it was read again too.
             let shown = self.details.take().unwrap_or_default();
             self.show_details(PrDetails {
@@ -89,7 +104,8 @@ impl CloneFreeReview {
         self.ask(Ask::Conversation, ctx);
     }
 
-    fn conversation_arrived(&mut self, details: PrDetails) {
+    /// `threads`: why those on lines aren't in `details`.
+    fn conversation_arrived(&mut self, details: PrDetails, threads: Option<ReadError>) {
         let Some(version) = &self.version else {
             return;
         };
@@ -98,8 +114,13 @@ impl CloneFreeReview {
             self.talk_error = Some(ReadError::Moved);
             return;
         }
+        let known = self.talk;
         self.talk = true;
-        self.talk_error = None;
+        self.talk_error = threads;
+        if known && self.talk_error.is_some() {
+            // Those read before are worth more than the rest being newer.
+            return;
+        }
         self.show_details(details);
     }
 

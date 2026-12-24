@@ -138,6 +138,9 @@ impl App {
                 r.refresh_on_focus(ctx);
             }
         }
+        if refresh && let Some(Tab::Review(review)) = self.tabs.get_mut(self.active) {
+            review.load_again(ctx);
+        }
         focused
     }
 

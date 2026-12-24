@@ -2,6 +2,7 @@
 //! Each question has a channel and a cancellation of its own: dropping it withdraws the question, so
 //! an answer nobody waits for any more has nowhere to arrive.
 
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::Context;
@@ -25,15 +26,38 @@ pub(super) enum Ask {
     /// Not asked of the forge: the patch is here, and made ready to draw.
     Patch(String),
     Content(String, DiffSide),
+    /// Not asked of the forge either: the file is here, in the colours of another theme.
+    Colours(String, DiffSide),
+}
+
+impl Ask {
+    fn is_of_file(&self) -> bool {
+        matches!(self, Self::Patch(_) | Self::Content(..) | Self::Colours(..))
+    }
 }
 
 pub(super) enum Answer {
     Overview(Box<PrDetails>, String),
-    Conversation(Box<PrDetails>),
+    /// With why the threads on lines aren't in it, if so.
+    Conversation(Box<PrDetails>, Option<ReadError>),
     Files(FilesPage),
     Patch(Box<DiffData>),
     /// The file, and the merge base if it was needed.
-    Content(FileText, Option<String>),
+    Content(Whole, Option<String>),
+}
+
+/// A file as it was read, and as it is shown.
+pub(super) struct Whole {
+    pub(super) text: FileText,
+    bytes: Arc<[u8]>,
+    dark: bool,
+}
+
+impl Whole {
+    fn new(bytes: Arc<[u8]>, path: &str, dark: bool) -> Self {
+        let text = FileText::new(&bytes, path, dark);
+        Self { text, bytes, dark }
+    }
 }
 
 pub(super) type Reply = Result<Answer, ReadError>;
@@ -73,6 +97,13 @@ impl CloneFreeReview {
         self.ask(Ask::Overview, ctx);
     }
 
+    /// F5: as the button does, not while something is on its way already.
+    pub(crate) fn load_again(&mut self, ctx: &Context) {
+        if self.pending.is_empty() {
+            self.reload(ctx);
+        }
+    }
+
     pub(super) fn waits(&self, wanted: impl Fn(&Ask) -> bool) -> bool {
         self.pending.iter().any(|pending| wanted(&pending.ask))
     }
@@ -92,9 +123,8 @@ impl CloneFreeReview {
         if self.dark != dark {
             self.dark = dark;
             self.drawn.clear();
-            self.contents.clear();
-            self.pending
-                .retain(|p| !matches!(p.ask, Ask::Patch(_) | Ask::Content(..)));
+            // Whole files stay as they are until they are coloured anew.
+            self.pending.retain(|p| !p.ask.is_of_file());
         }
         if self.details.is_none() && self.error.is_none() && !self.waits(|a| *a == Ask::Overview) {
             self.ask(Ask::Overview, ctx);
@@ -131,17 +161,22 @@ impl CloneFreeReview {
         let ask = match self.pane {
             Pane::Changes => (self.patches.contains_key(&open) && self.drawn.get(&open).is_none())
                 .then_some(Ask::Patch(open)),
-            Pane::Whole(side) => path_on(file, side)
-                .map(|path| (path.to_owned(), side))
-                .filter(|key| self.contents.get(key).is_none())
-                .map(|(path, side)| Ask::Content(path, side)),
+            Pane::Whole(side) => path_on(file, side).and_then(|path| {
+                let key = (path.to_owned(), side);
+                match self.contents.get(&key) {
+                    None => Some(Ask::Content(key.0, side)),
+                    Some(Ok(whole)) if whole.dark != self.dark => Some(Ask::Colours(key.0, side)),
+                    Some(_) => None,
+                }
+            }),
         };
+        // Those of files passed over on the way here aren't needed any more, and would push out
+        // others that are.
+        self.pending
+            .retain(|p| !p.ask.is_of_file() || Some(&p.ask) == ask.as_ref());
         if let Some(ask) = ask
             && !self.waits(|pending| *pending == ask)
         {
-            // Those of files passed over on the way here aren't needed any more.
-            self.pending
-                .retain(|p| !matches!(p.ask, Ask::Patch(_) | Ask::Content(..)));
             self.ask(ask, ctx);
         }
     }
@@ -157,7 +192,7 @@ impl CloneFreeReview {
     }
 
     pub(super) fn ask(&mut self, ask: Ask, ctx: &Context) {
-        let remote = !matches!(ask, Ask::Patch(_));
+        let remote = !matches!(ask, Ask::Patch(_) | Ask::Colours(..));
         let limit = self.limits.of(&ask);
         if remote && let Some(retry_at) = limit.filter(|&at| at > now()) {
             let refused = Err(ReadError::RateLimited {
@@ -201,8 +236,8 @@ impl CloneFreeReview {
             Ask::Conversation => {
                 let (_, head) = commits?;
                 Box::new(move || {
-                    let details = source.conversation(&head)?;
-                    Ok(Answer::Conversation(Box::new(details)))
+                    let (details, threads) = source.conversation(&head)?;
+                    Ok(Answer::Conversation(Box::new(details), threads))
                 })
             }
             Ask::Files(page) => {
@@ -210,8 +245,13 @@ impl CloneFreeReview {
                 Box::new(move || {
                     // A list says nothing of the branch it is against, which may be another one
                     // since the pages before. That branch having moved on changes no file.
-                    if page > 1 && source.overview()?.0.base_branch != version.base_branch {
-                        return Err(ReadError::Moved);
+                    if page > 1 {
+                        let (now, _) = source.overview()?;
+                        if (now.base_branch, now.head_oid)
+                            != (version.base_branch, version.head.clone())
+                        {
+                            return Err(ReadError::Moved);
+                        }
                     }
                     source.files(&version.head, page).map(Answer::Files)
                 })
@@ -237,8 +277,14 @@ impl CloneFreeReview {
                         DiffSide::Right => &head,
                     };
                     let bytes = source.file(commit, &path)?;
-                    Ok(Answer::Content(FileText::new(&bytes, &path, dark), from))
+                    let whole = Whole::new(bytes.into(), &path, dark);
+                    Ok(Answer::Content(whole, from))
                 })
+            }
+            Ask::Colours(path, side) => {
+                let known = self.contents.get(&(path.clone(), side))?;
+                let (bytes, dark) = (known.as_ref().ok()?.bytes.clone(), self.dark);
+                Box::new(move || Ok(Answer::Content(Whole::new(bytes, &path, dark), None)))
             }
         })
     }

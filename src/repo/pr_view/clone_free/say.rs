@@ -25,7 +25,13 @@ pub(super) fn words(error: &ReadError) -> String {
     };
     match error {
         ReadError::SignIn { host } => {
-            message("clone-free-sign-in", &[("host", host.as_str().into())])
+            // A link can name any host, one made to look like GitHub included.
+            let key = if host == "github.com" {
+                "clone-free-sign-in"
+            } else {
+                "clone-free-sign-in-elsewhere"
+            };
+            message(key, &[("host", host.as_str().into())])
         }
         ReadError::OtherAccount { account, on, host } => message(
             "clone-free-other-account",
@@ -44,6 +50,7 @@ pub(super) fn words(error: &ReadError) -> String {
         },
         ReadError::Moved => text("clone-free-moved").to_owned(),
         ReadError::TooLarge => text("clone-free-too-large").to_owned(),
+        ReadError::NotAFile => text("clone-free-not-a-file").to_owned(),
         ReadError::Offline(pause) => pause.why().to_owned(),
         ReadError::Cancelled => text("clone-free-stopped").to_owned(),
         ReadError::Other(why) => because("clone-free-failed", why),
@@ -66,7 +73,11 @@ pub(super) fn show(ui: &mut Ui, error: &ReadError, intent: &mut Option<Intent>) 
     ui.horizontal_wrapped(|ui| {
         let login = matches!(
             error,
-            ReadError::SignIn { .. } | ReadError::OtherAccount { .. } | ReadError::Refused
+            ReadError::SignIn { .. }
+                | ReadError::OtherAccount { .. }
+                | ReadError::Refused
+                | ReadError::Forbidden(_)
+                | ReadError::NotFound
         );
         if login && ui.button(text("clone-free-settings")).clicked() {
             *intent = Some(Intent::Settings);
@@ -75,7 +86,10 @@ pub(super) fn show(ui: &mut Ui, error: &ReadError, intent: &mut Option<Intent>) 
             if ui.button(text("clone-free-reload")).clicked() {
                 remedy = Some(Remedy::Reload);
             }
-        } else if *error != ReadError::TooLarge && ui.button(text("clone-free-again")).clicked() {
+        } else if !matches!(error, ReadError::TooLarge | ReadError::NotAFile)
+            && ui.button(text("clone-free-again")).clicked()
+        {
+            error.retried();
             remedy = Some(Remedy::Again);
         }
     });

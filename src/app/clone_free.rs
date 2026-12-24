@@ -21,16 +21,19 @@ impl App {
     }
 
     /// Shows pull request `number` of `hosting` in a tab: the one it has, else a new one.
-    pub(super) fn open_review(&mut self, hosting: Hosting, number: u64) {
-        let there = self.tabs.iter().position(
-            |tab| matches!(tab, Tab::Review(r) if r.is_of(&hosting.host, &hosting.path, number)),
-        );
-        if let Some(i) = there {
+    pub(super) fn open_review(&mut self, hosting: Hosting, number: u64, ctx: &egui::Context) {
+        let is_it = |tab: &Tab| matches!(tab, Tab::Review(r) if r.is_of(&hosting.host, &hosting.path, number));
+        if let Some(i) = self.tabs.iter().position(is_it) {
             self.active = i;
             return;
         }
+        if self.focus_tab_elsewhere(is_it, ctx) {
+            return;
+        }
+        let host = hosting.host.clone();
         let Some(source) = Source::new(hosting, number) else {
-            self.report(crate::i18n::text("clone-free-github-only").to_owned());
+            let host = &[("host", host.into())];
+            self.report(crate::i18n::message("clone-free-github-only", host));
             return;
         };
         self.error = None;
@@ -45,7 +48,11 @@ impl App {
 
     pub(super) fn review_intent(&mut self, intent: Intent, ctx: &egui::Context) {
         match intent {
-            Intent::Settings => self.open_settings(),
+            // The accounts are part of the profile.
+            Intent::Settings => {
+                crate::settings::show_page(ctx, crate::settings::Page::Profile);
+                self.open_settings();
+            }
             Intent::CheckOut { urls, https, ssh } => {
                 let links: Result<Vec<_>, _> = urls.iter().map(|url| parse_web_url(url)).collect();
                 match links {

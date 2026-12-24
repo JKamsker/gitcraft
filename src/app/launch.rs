@@ -150,7 +150,7 @@ impl App {
             Ok(Resolved {
                 then: Then::Review { hosting, number },
                 ..
-            }) => self.open_review(hosting, number),
+            }) => self.open_review(hosting, number, ctx),
             Ok(Resolved {
                 then: Then::CloneToReview { https, ssh, number },
                 ..

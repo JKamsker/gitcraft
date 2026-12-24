@@ -7,6 +7,7 @@ use egui::{Sense, Ui, vec2};
 use super::load::highlight_sides;
 use super::paint::paint_line;
 use super::parse::{pair_lines, parse};
+use super::rows::{line_label, map_keyboard};
 use super::select::Side;
 use super::{DiffData, DiffLine, Kind, LINE_H, MARK_W, NUM_W};
 use crate::repo::highlight::{MAX_LINE_CHARS, Spans, cap_line};
@@ -127,19 +128,41 @@ fn rows(
     } else {
         NUM_W * 2.0 + MARK_W
     };
+    // One stop for the keyboard, whose arrows scroll the lines.
+    let body = ui.available_rect_before_wrap();
+    let keys = ui.interact(
+        body,
+        ui.id().with(("patch-lines", &id)),
+        Sense::focusable_noninteractive(),
+    );
+    crate::a11y::pane(&keys, || crate::i18n::text("clone-free-changes").to_owned());
     let mut scroll = egui::ScrollArea::both().id_salt(id).auto_shrink(false);
     if let Some(line) = line {
         scroll = scroll.vertical_scroll_offset(line.saturating_sub(3) as f32 * LINE_H);
     }
-    scroll.show_rows(ui, LINE_H, data.lines.len(), |ui, range| {
+    if keys.has_focus() {
+        let arrows = egui::EventFilter {
+            vertical_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(keys.id, arrows));
+        let at = ui.data(|d| d.get_temp::<f32>(keys.id)).unwrap_or(0.0);
+        let total = data.lines.len() as f32 * LINE_H;
+        if let Some(at) = map_keyboard(ui, at, body.height(), total) {
+            scroll = scroll.vertical_scroll_offset(at);
+        }
+    }
+    let shown = scroll.show_rows(ui, LINE_H, data.lines.len(), |ui, range| {
         let width = (gutter + data.longest as f32 * char_w + 24.0).max(ui.available_width());
         for i in range {
-            let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), Sense::hover());
+            let (rect, row) = ui.allocate_exact_size(vec2(width, LINE_H), Sense::hover());
+            crate::a11y::a11y(&row, egui::WidgetType::Label, || line_label(&data.lines[i]));
             paint_line(
                 ui, rect, data, i, side, 0.0, &font, &t, false, None, None, None,
             );
         }
     });
+    ui.data_mut(|d| d.insert_temp(keys.id, shown.state.offset.y));
 }
 
 #[cfg(test)]

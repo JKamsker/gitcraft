@@ -1,6 +1,22 @@
 //! CLI account trust, bounded credential probes, and output redaction.
 use super::*;
 
+type Known = std::sync::Mutex<HashMap<(Forge, String), (bool, Instant)>>;
+
+fn known() -> std::sync::MutexGuard<'static, HashMap<(Forge, String), (bool, Instant)>> {
+    static KNOWN: std::sync::OnceLock<Known> = std::sync::OnceLock::new();
+    KNOWN
+        .get_or_init(Known::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Asks the tool again whether it is signed in to `host`: the user may just have done that.
+pub(super) fn forget_not_signed_in(forge: Forge, host: &str) {
+    let key = (forge, host.to_lowercase());
+    known().retain(|at, (signed_in, _)| *signed_in || *at != key);
+}
+
 pub(super) fn trusted_host(forge: Forge, tool: &str, host: &str) -> Result<bool, String> {
     let context = crate::connections::current();
     let account = if tool == "gh" {
@@ -13,9 +29,6 @@ pub(super) fn trusted_host(forge: Forge, tool: &str, host: &str) -> Result<bool,
         return Ok(account.host.eq_ignore_ascii_case(host));
     }
 
-    use std::sync::{Mutex, OnceLock};
-    type Known = Mutex<HashMap<(Forge, String), (bool, Instant)>>;
-    static KNOWN: OnceLock<Known> = OnceLock::new();
     let plain = !host.is_empty()
         && host
             .chars()
@@ -31,20 +44,14 @@ pub(super) fn trusted_host(forge: Forge, tool: &str, host: &str) -> Result<bool,
     if host.eq_ignore_ascii_case(own) {
         return Ok(true);
     }
-    let known = KNOWN.get_or_init(Known::default);
-    let lock = || {
-        known
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    };
     let key = (forge, host.to_lowercase());
-    if let Some(&(signed_in, at)) = lock().get(&key)
+    if let Some(&(signed_in, at)) = known().get(&key)
         && (signed_in || at.elapsed() < NOT_SIGNED_IN_FOR)
     {
         return Ok(signed_in);
     }
     let signed_in = signed_in_to(tool, host)?;
-    lock().insert(key, (signed_in, Instant::now()));
+    known().insert(key, (signed_in, Instant::now()));
     Ok(signed_in)
 }
 

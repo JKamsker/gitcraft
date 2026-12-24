@@ -22,6 +22,11 @@ pub(in crate::forge) fn authorize(hosting: &Hosting) -> Result<(), ReadError> {
     }
 }
 
+/// The user may have signed in to `host` since `gh` was asked.
+pub(in crate::forge) fn ask_login_again(host: &str) {
+    forget_not_signed_in(Forge::GitHub, host);
+}
+
 /// The account chosen in the settings, if it is why `hosting` can't be asked.
 fn other_account(hosting: &Hosting) -> Option<ReadError> {
     let account = crate::connections::current().choices.github;

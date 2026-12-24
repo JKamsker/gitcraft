@@ -35,6 +35,8 @@ pub(crate) enum ReadError {
     /// The pull request changed since it was opened.
     Moved,
     TooLarge,
+    /// A folder, a submodule, or a link that leads nowhere.
+    NotAFile,
     /// Offline is switched on.
     Offline(crate::network::Pause),
     Cancelled,
@@ -57,6 +59,15 @@ pub(crate) struct FilesPage {
 }
 
 /// Where a pull request without a clone is read from, with the connection it was opened with.
+impl ReadError {
+    /// Before the same is asked again: what is known of the login that it was about is not.
+    pub(crate) fn retried(&self) {
+        if let Self::SignIn { host } = self {
+            super::cli::api::ask_login_again(host);
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Source {
     pub hosting: Hosting,
@@ -137,8 +148,11 @@ impl Source {
     }
 
     /// The pull request in full: also its checks, commits, comments, reviews and threads.
-    /// `head`: the commit the page shows.
-    pub(crate) fn conversation(&self, head: &str) -> Result<PrDetails, ReadError> {
+    /// `head`: the commit the page shows. With it, why the threads are missing, if they are.
+    pub(crate) fn conversation(
+        &self,
+        head: &str,
+    ) -> Result<(PrDetails, Option<ReadError>), ReadError> {
         self.ready()?;
         super::github::clone_free::conversation(&self.hosting, self.number, head)
     }

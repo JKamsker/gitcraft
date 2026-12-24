@@ -22,13 +22,12 @@ use crate::git::ChangedFile;
 use crate::keymap::Scope;
 use crate::pull_request::{Block, DiffSide, PrDetails, PrFiles};
 use crate::repo::diff::DiffData;
-use crate::repo::file_text::FileText;
 use crate::repo::find::Find;
 use crate::repo::pr_review::{LineTarget, PrDraft};
 use recent::Recent;
 #[cfg(all(test, unix))]
 use work::run_held;
-use work::{Limits, Pending};
+use work::{Limits, Pending, Whole};
 
 /// What the tab asks of the window.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,7 +90,10 @@ pub(crate) struct CloneFreeReview {
     /// The line to scroll to once the file is there.
     goto: Option<LineTarget>,
     drawn: Recent<String, Result<DiffData, ReadError>>,
-    contents: Recent<(String, DiffSide), Result<FileText, ReadError>>,
+    contents: Recent<(String, DiffSide), Result<Whole, ReadError>>,
+    /// The row of the list the keyboard goes to next, and how far it is scrolled.
+    list_keys: Option<usize>,
+    list_scroll: f32,
     /// The colours `drawn` and `contents` were made for.
     dark: bool,
     find: Find,
@@ -126,6 +128,8 @@ impl CloneFreeReview {
             goto: None,
             drawn: Recent::default(),
             contents: Recent::default(),
+            list_keys: None,
+            list_scroll: 0.0,
             dark: false,
             find: Find::default(),
             markdown: CommonMarkCache::default(),

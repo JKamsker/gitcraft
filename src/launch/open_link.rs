@@ -37,9 +37,12 @@ pub(crate) fn resolve_link(link: &ForgeLink, clones: &[Known]) -> Result<Resolve
 
 /// The pull request `link` names, to review without a clone, whatever clones are here.
 pub(crate) fn review(link: &ForgeLink) -> Result<Resolved, String> {
-    without_clone(link)
-        .map(elsewhere)
-        .ok_or_else(|| crate::i18n::text("clone-free-github-only").to_owned())
+    without_clone(link).map(elsewhere).ok_or_else(|| {
+        crate::i18n::message(
+            "clone-free-github-only",
+            &[("host", link.host.as_str().into())],
+        )
+    })
 }
 
 /// The pull request `links` name, each by another name of its repository, to work on here: in
