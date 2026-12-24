@@ -262,7 +262,7 @@ These were found while writing this page. They are not fixed here.
    `RepoTab::rebase_commits_request` and the reply carries it; `open_rebase` drops a reply for an
    earlier request, whether it would have opened the editor or set `status` (an empty list
    or an `Err`). Running the rebase is still guarded on its own: `run_rebase` and
-   `rebase_ready` check the editor id, `same_branch` and `HEAD`
+   `rebase_ready` check the editor id, `checked_out_ref` and `HEAD`
    (`direct_tests/rebase_read_tests.rs`). The read sets no busy flag, so a suspend, which
    loses the reply with the old channel, has nothing to release.
 10. **Fixed: the identity had no witness.** Both `Msg::Identity` and `take_loaded` overwrote

@@ -1,6 +1,7 @@
 //! Resolve push source trees without contacting or changing a remote. Unknown plans require
 //! an explicit advisory override; they never acquire an automatic "checked" result.
 use crate::git;
+use crate::repo::operations::{OperationPlan, is_reviewed_push, unbound_review};
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 struct Reads<'a> {
     repo: &'a Path,
@@ -83,10 +84,10 @@ fn evidence_steps(
     mut approved: impl FnMut(&str) -> Result<Vec<String>, String>,
 ) -> Result<Vec<Vec<String>>, String> {
     steps.iter().map(|step| {
-        if step.first().is_some_and(|s| s == crate::push_preflight::APPROVED) {
-            match step.as_slice() {
-                [_, id] => approved(id),
-                _ => Err("Reviewed push already has execution evidence; resume its retained operation".into()),
+        if is_reviewed_push(step) {
+            match unbound_review(step) {
+                Some(id) => approved(id),
+                None => Err("Reviewed push already has execution evidence; resume its retained operation".into()),
             }
         } else {
             Ok(step.clone())
@@ -94,13 +95,13 @@ fn evidence_steps(
     }).collect()
 }
 fn bind_step(step: &[String], marker: Vec<String>) -> Vec<String> {
-    if step
-        .first()
-        .is_some_and(|s| s == crate::push_preflight::APPROVED)
-    {
-        [step.to_vec(), marker].concat()
-    } else {
-        [marker, step.to_vec()].concat()
+    match unbound_review(step) {
+        // One step in, one step out.
+        Some(id) => OperationPlan::default()
+            .reviewed_push(id, Some(&marker))
+            .encode()
+            .concat(),
+        None => [marker, step.to_vec()].concat(),
     }
 }
 
@@ -117,11 +118,9 @@ fn push_at(step: &[String]) -> Option<usize> {
     None
 }
 pub(super) fn contains_push(steps: &[Vec<String>]) -> bool {
-    steps.iter().any(|s| {
-        push_at(s).is_some()
-            || s.first()
-                .is_some_and(|s| s == crate::push_preflight::APPROVED)
-    })
+    steps
+        .iter()
+        .any(|s| push_at(s).is_some() || is_reviewed_push(s))
 }
 pub(super) fn stamp(repo: &Path) -> Result<String, String> {
     let refs = git::run(

@@ -25,20 +25,22 @@ pub(in crate::repo) fn collect_command_envelopes(
     saved_redo: bool,
     commands: &mut Vec<String>,
 ) -> Result<(), String> {
-    for op in ops {
-        if let [mark, _, args @ ..] = op.as_slice()
-            && mark == TRY
-        {
-            if command_envelope(args)
-                .is_ok_and(|(_, command)| matches!(command, "pull" | "submodule" | "stash"))
-            {
-                return Err("Pull, stash and submodule operations require checked dispatch; run the operation again explicitly.".into());
+    for step in model::Plan::decode(ops).steps() {
+        let op = step.argv;
+        match step.kind {
+            model::Step::Try { args, .. } => {
+                if command_envelope(args)
+                    .is_ok_and(|(_, command)| matches!(command, "pull" | "submodule" | "stash"))
+                {
+                    return Err("Pull, stash and submodule operations require checked dispatch; run the operation again explicitly.".into());
+                }
+                collect_command_envelopes(&[args.to_vec()], saved_redo, commands)?;
+                continue;
             }
-            collect_command_envelopes(&[args.to_vec()], saved_redo, commands)?;
-            continue;
-        }
-        if is_expectation(op) || op.first().is_some_and(|word| word.starts_with('\0')) {
-            continue; // Application-owned expectations and try-step envelopes.
+            model::Step::Git => {}
+            ref kind if model::is_bare_route_proof(kind) => {}
+            // Application-owned expectations and envelopes.
+            _ => continue,
         }
         let envelope = command_envelope(op);
         let (at, command) = match envelope {

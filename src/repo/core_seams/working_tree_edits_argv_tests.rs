@@ -1,6 +1,7 @@
 //! The exact argv untracking a newly ignored path saves (#193). The expectations were taken
 //! from the producer before it built typed steps, so building it typed changes no byte of a plan.
 use super::*;
+use crate::repo::ops;
 
 #[test]
 fn untracking_an_ignored_path_saves_the_same_argv() {

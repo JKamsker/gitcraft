@@ -52,7 +52,7 @@ pub(super) fn review(
         .find(|(name, _)| name == target)
         .map(|(_, sha)| sha.as_str())
         .unwrap_or_default();
-    let mut plan = crate::gerrit::review_ops(remote, target, topic, head, base);
+    let mut plan = crate::repo::gerrit::review_ops(remote, target, topic, head, base);
     ui.add_space(6.0);
     if targets.is_empty() {
         ui.label(egui::RichText::new(crate::i18n::text("repo-core-1333")).color(t.warning));
@@ -106,7 +106,7 @@ mod warning_presentation_tests {
         let targets = vec![("main".to_owned(), hash.clone())];
         let mut target = "main".to_owned();
         let mut topic = "opaque,submit%ready=yes".to_owned();
-        let plan = crate::gerrit::review_ops(&server.remote, &target, &topic, &hash, &hash)?;
+        let plan = crate::repo::gerrit::review_ops(&server.remote, &target, &topic, &hash, &hash)?;
         let ctx = egui::Context::default();
         for locale in ["en-US", "de", "en-US"] {
             crate::i18n::set_language(locale);
@@ -136,7 +136,7 @@ mod warning_presentation_tests {
             }
             assert_eq!(server, original);
             assert_eq!(
-                crate::gerrit::review_ops(&server.remote, &target, &topic, &hash, &hash)?,
+                crate::repo::gerrit::review_ops(&server.remote, &target, &topic, &hash, &hash)?,
                 plan
             );
         }

@@ -18,7 +18,6 @@ use super::patchset::{self, FilePatch};
 use super::split::Preview;
 use crate::git::{self, StackCommit};
 use crate::repo::diff::Kind;
-use crate::repo::operations::expect_ref_at;
 use crate::repo::{RepoTab, Undo, short};
 
 /// How a run of staged changes matches the branch's commits.

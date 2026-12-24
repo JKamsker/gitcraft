@@ -11,6 +11,8 @@ pub(super) mod palette;
 mod retention;
 
 pub(super) mod observe;
+#[cfg(test)]
+mod plan_replay_tests;
 mod plans;
 pub(super) mod receipt;
 #[cfg(test)]

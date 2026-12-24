@@ -4,10 +4,16 @@ use std::time::Instant;
 
 use super::actions::BranchRef;
 use super::messages::spawn_or;
-use super::operations::{expect_ref, expect_ref_at};
-use super::{Action, Msg, OpKind, Refresh, RepoTab, Undo, ops, sidebar};
+use super::{Action, Msg, OpKind, Refresh, RepoTab, Undo, sidebar};
 use crate::forge::{self, NewPullRequest};
 use crate::git::{self, Branch, InProgress};
+
+mod plans;
+use plans::{
+    CommitBox, checkout_fast_forward_steps, checkout_remote_steps, checkout_steps, checkout_undo,
+    continue_steps, track_steps,
+};
+pub(in crate::repo) use plans::{checkout_pull_steps, checkout_pull_undo, checkout_remote_undo};
 
 impl RepoTab {
     /// The checked-out branch, or HEAD's commit when detached (empty without commits).
@@ -22,22 +28,11 @@ impl RepoTab {
         if refuse_option_like(target, &mut self.status) {
             return;
         }
-        let previous = self.checked_out();
-        let undo = if previous.is_empty() {
-            Undo::None
-        } else {
-            Undo::Custom {
-                undo: ops(&[&["checkout", "--no-overwrite-ignore", &previous, "--"]]),
-                redo: ops(&[&["checkout", "--no-overwrite-ignore", target, "--"]]),
-            }
-        };
-        // `--`: a name that is no branch (any more) must not be taken for a file to discard
-        // the changes of.
         self.run_undoable(
             &format!("Checkout {target}"),
-            ops(&[&["checkout", "--no-overwrite-ignore", target, "--"]]),
+            checkout_steps(target),
             Refresh::All,
-            undo,
+            checkout_undo(&self.checked_out(), target),
             ctx,
         );
     }
@@ -101,18 +96,9 @@ impl RepoTab {
             return;
         }
         let undo = checkout_remote_undo(&self.checked_out(), &local, remote_branch);
-        // Named here, so that it is the branch undo deletes, whatever git would make of it.
         self.run_undoable(
             &format!("Checkout {local}"),
-            ops(&[&[
-                "checkout",
-                "--no-overwrite-ignore",
-                "-b",
-                &local,
-                "--track",
-                &remote_start(remote_branch),
-                "--",
-            ]]),
+            checkout_remote_steps(&local, remote_branch),
             Refresh::All,
             undo,
             ctx,
@@ -163,18 +149,7 @@ impl RepoTab {
         let Some((remote, name)) = self.split_upstream(upstream) else {
             return Vec::new();
         };
-        vec![
-            vec![
-                "config".to_owned(),
-                format!("branch.{branch}.remote"),
-                remote,
-            ],
-            vec![
-                "config".to_owned(),
-                format!("branch.{branch}.merge"),
-                format!("refs/heads/{name}"),
-            ],
-        ]
+        track_steps(branch, &remote, name)
     }
 
     /// The web page of the repository: the one of the remote the checked-out branch tracks
@@ -210,15 +185,12 @@ impl RepoTab {
         // A rebase or patch stopped on conflicts finishes with `--continue`, not a new commit.
         if let Some(state) = self.work.in_progress.filter(|s| s.continues()) {
             let label = format!("Continue {}", state.label().to_lowercase());
-            let mut steps = ops(&[&[state.command(), "--continue"]]);
             // Stopped at a commit to edit, with the changes not staged: they go into it, as a
             // commit stages everything when nothing is (git would refuse, talking of conflicts).
-            if state == InProgress::Rebase
+            let stage_all = state == InProgress::Rebase
                 && self.work.staged.is_empty()
-                && !self.work.unstaged.is_empty()
-            {
-                steps.insert(0, vec!["add".to_owned(), "-A".to_owned()]);
-            }
+                && !self.work.unstaged.is_empty();
+            let steps = continue_steps(state.command(), stage_all);
             // A fold stopped on a conflict is undone as the whole fold.
             if let Some((label, kind)) = self.fold_continue(state) {
                 self.run_ops(&label, steps, Refresh::All, kind, ctx);
@@ -235,30 +207,18 @@ impl RepoTab {
             )));
             return;
         }
-        let mut commit = vec!["commit".to_owned()];
-        if self.amend {
-            commit.push("--amend".to_owned());
+        let checked_out = self.checked_out_ref();
+        let steps = CommitBox {
+            summary,
+            body: self.commit_body.trim(),
+            amend: self.amend,
+            sign_off: self.signs_off(),
+            // Nothing staged: commit everything, like "Stage all and commit" (an amend with
+            // nothing staged only rewrites the message).
+            stage_all: self.work.staged.is_empty() && !self.amend,
+            gerrit: (self.gerrit.is_some()).then_some((&checked_out, &self.refs.head)),
         }
-        if self.signs_off() {
-            commit.push("--signoff".to_owned());
-        }
-        commit.extend(["-m".to_owned(), summary.to_owned()]);
-        let body = self.commit_body.trim();
-        if !body.is_empty() {
-            commit.extend(["-m".to_owned(), body.to_owned()]);
-        }
-        let mut steps = Vec::new();
-        if self.amend && self.gerrit.is_some() {
-            commit.insert(0, crate::gerrit::AMEND.to_owned());
-            steps.push(self.same_branch());
-            steps.push(super::operations::expect_ref_at("HEAD", &self.refs.head));
-        }
-        // Nothing staged: commit everything, like "Stage all and commit" (an amend with
-        // nothing staged only rewrites the message).
-        if self.work.staged.is_empty() && !self.amend {
-            steps.push(vec!["add".to_owned(), "-A".to_owned()]);
-        }
-        steps.push(commit);
+        .steps();
         // Ticked to skip its hooks: this commit only.
         let steps = self.skip_hooks.commit_steps(steps);
         let label = if self.amend { "Amend" } else { "Commit" };
@@ -356,30 +316,6 @@ pub(super) fn local_name_of(name: &str, remotes: &[&str]) -> String {
         .to_owned()
 }
 
-/// How checking out `remote_branch` as the new branch `local` from `previous` is undone: back to
-/// `previous`, and the branch deleted. With `-d`, which keeps it if commits were made on it since
-/// (elsewhere: undoing a commit made here comes first), as they are on no other branch.
-pub(super) fn checkout_remote_undo(previous: &str, local: &str, remote_branch: &str) -> Undo {
-    if previous.is_empty() {
-        return Undo::None;
-    }
-    Undo::Custom {
-        undo: ops(&[
-            &["checkout", "--no-overwrite-ignore", previous, "--"],
-            &["branch", "-d", local],
-        ]),
-        redo: ops(&[&[
-            "checkout",
-            "--no-overwrite-ignore",
-            "-b",
-            local,
-            "--track",
-            &remote_start(remote_branch),
-            "--",
-        ]]),
-    }
-}
-
 /// The full ref of the remote-tracking branch `name` (`origin/x`) to start a branch from: a
 /// tag named `origin/x` would be what the short name means to git (or make it ambiguous).
 pub(super) fn remote_start(name: &str) -> String {
@@ -392,49 +328,6 @@ pub(super) fn remote_start(name: &str) -> String {
     }
 }
 
-/// How checking out and pulling `branch` (which was at `was`) from `previous` is undone: back to
-/// `previous`, and the branch put back, but not over commits made on it since the pull.
-pub(super) fn checkout_pull_undo(
-    previous: &str,
-    branch: &str,
-    was: &str,
-    run: &[Vec<String>],
-) -> Undo {
-    if previous.is_empty() {
-        return Undo::None;
-    }
-    // Git doesn't force-update the branch that is checked out, which `branch` is again when it
-    // was before; `--keep` puts it back without losing uncommitted changes.
-    let put_back: &[&str] = if previous == branch {
-        &["reset", "--keep", was]
-    } else {
-        &["branch", "-f", branch, was]
-    };
-    Undo::Custom {
-        undo: [expect_ref(&format!("refs/heads/{branch}"))]
-            .into_iter()
-            .chain(ops(&[
-                &["checkout", "--no-overwrite-ignore", previous, "--"],
-                put_back,
-            ]))
-            .collect(),
-        redo: run.to_vec(),
-    }
-}
-
-/// Bind the cached before-tip used by undo before checking out or pulling. Redo keeps
-/// this same guard, so an external advance cannot become an undoable old snapshot.
-pub(super) fn checkout_pull_steps(branch: &str, was: &str) -> Vec<Vec<String>> {
-    [
-        vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
-        ops(&[
-            &["checkout", "--no-overwrite-ignore", branch, "--"],
-            &["pull", "--ff-only"],
-        ]),
-    ]
-    .concat()
-}
-
 /// Whether the local branch `b` tracks the remote-tracking branch `remote` (a full ref) and is
 /// behind it with no commits of its own, so that it can be fast-forwarded to it.
 fn trails_remote(b: &Branch, remote: &str) -> bool {
@@ -442,26 +335,6 @@ fn trails_remote(b: &Branch, remote: &str) -> bool {
     let upstream = b.upstream.strip_prefix("remotes/").unwrap_or(&b.upstream);
     remote.strip_prefix("refs/remotes/") == Some(upstream)
         && matches!(b.ahead_behind(), (0, behind) if behind > 0)
-}
-
-/// Checks out `branch` (still at `was`) and fast-forwards it to `remote` (a full ref) as fetched,
-/// the state its pill showed. A `--squash` in the branch's `mergeOptions` would leave it where it
-/// was, and a merge overwrites ignored files unless told not to.
-fn checkout_fast_forward_steps(branch: &str, was: &str, remote: &str) -> Vec<Vec<String>> {
-    [
-        vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
-        ops(&[
-            &["checkout", "--no-overwrite-ignore", branch, "--"],
-            &[
-                "merge",
-                "--ff-only",
-                "--no-squash",
-                "--no-overwrite-ignore",
-                remote,
-            ],
-        ]),
-    ]
-    .concat()
 }
 
 /// Refuses (saying so in `status`) a branch or commit name git would read as an option: one

@@ -149,44 +149,38 @@ pub(crate) fn checkout(
         }
     };
     let tracking = format!("refs/remotes/{remote}/{}", info.branch);
-    let fetch = strings(&[
-        "fetch",
-        "--",
-        &remote,
-        &format!("+refs/heads/{}:{tracking}", info.branch),
-    ]);
-    let mut steps = Vec::new();
-    let mut undo = Vec::new();
+    let mut steps = OperationPlan::default();
+    let mut undo = OperationPlan::default();
     if let Some(hosting) = hosting {
         let fork = Hosting {
             path: info.repo_path.clone(),
             ..hosting.clone()
         };
         let guard = CheckoutDestination::new(&remote, &url, new_remote, &fork).step();
-        steps.push(guard.clone());
-        undo.push(guard);
+        steps = steps.expect_fork_guard(guard.clone());
+        undo = undo.expect_fork_guard(guard);
     }
     if new_remote {
-        steps.push(strings(&["remote", "add", "--", &remote, &url]));
-        steps.push(strings(&[
+        steps = steps.git(&["remote", "add", "--", &remote, &url]).git(&[
             "config",
             &format!("remote.{remote}.{MARK}"),
             "true",
-        ]));
+        ]);
     }
-    steps.push(fetch);
+    let fetched = format!("+refs/heads/{}:{tracking}", info.branch);
+    steps = steps.git(&["fetch", "--", &remote, &fetched]);
     // Already set up for it: just check it out.
     if let Some(b) = setup.pushing_to(&remote, &info.branch) {
         let local = b.name.clone();
-        steps.push(strings(&["checkout", &local, "--"]));
-        undo.push(strings(&["checkout", previous, "--"]));
+        steps = steps.git(&["checkout", &local, "--"]);
+        undo = undo.git(&["checkout", previous, "--"]);
         return Ok(Checkout {
             remote,
             new_remote,
             url,
             local,
-            steps,
-            undo,
+            steps: steps.encode(),
+            undo: undo.encode(),
         });
     }
     // Free, and no branch is a folder of it nor it a folder of one (`fix` and `fix/a`).
@@ -213,26 +207,24 @@ pub(crate) fn checkout(
             ],
         )
     })?;
-    steps.push(strings(&["checkout", "-b", &local, "--track", &tracking]));
-    steps.push(strings(&[
-        "config",
-        &format!("branch.{local}.pushRemote"),
-        &remote,
-    ]));
+    steps = steps
+        .git(&["checkout", "-b", &local, "--track", &tracking])
+        .git(&["config", &format!("branch.{local}.pushRemote"), &remote]);
     // Back to what was checked out, the branch deleted only while it has nothing new.
-    undo.push(strings(&["checkout", previous, "--"]));
-    undo.push(expect_ref(&format!("refs/heads/{local}")));
-    undo.push(strings(&["branch", "-D", "--", &local]));
+    undo = undo
+        .git(&["checkout", previous, "--"])
+        .expect_ref(&format!("refs/heads/{local}"))
+        .git(&["branch", "-D", "--", &local]);
     if new_remote {
-        undo.push(strings(&["remote", "remove", "--", &remote]));
+        undo = undo.git(&["remote", "remove", "--", &remote]);
     }
     Ok(Checkout {
         remote,
         new_remote,
         url,
         local,
-        steps,
-        undo,
+        steps: steps.encode(),
+        undo: undo.encode(),
     })
 }
 

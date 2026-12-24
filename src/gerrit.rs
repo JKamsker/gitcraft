@@ -265,13 +265,15 @@ pub(crate) fn amend_args(repo: &Path, args: &[String]) -> Result<Vec<String>, St
     Ok(prepared)
 }
 
-pub(crate) fn review_ops(
+/// The push that sends `head` for review as a change on `target`. `base`, which the stack's check
+/// starts after, is judged with it; the plan is `repo::gerrit::review_ops`.
+pub(crate) fn review_push(
     remote: &str,
     target: &str,
     topic: &str,
     head: &str,
     base: &str,
-) -> Result<Vec<Vec<String>>, String> {
+) -> Result<Vec<String>, String> {
     if remote.is_empty()
         || remote.starts_with('-')
         || !valid_branch(target)
@@ -291,10 +293,7 @@ pub(crate) fn review_ops(
         remote.to_owned(),
         format!("{head}:refs/for/{target}"),
     ]);
-    Ok(vec![
-        vec![CHECK.to_owned(), base.to_owned(), head.to_owned()],
-        push,
-    ])
+    Ok(push)
 }
 
 /// Validate every commit being submitted, including ancestors outside the visible graph.

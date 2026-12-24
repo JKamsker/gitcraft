@@ -20,14 +20,12 @@ expectations = (owner / "expectations.rs").read_text()
 dispatch = (owner / "dispatch.rs").read_text()
 plan = (owner / "model.rs").read_text()
 plan = plan[:plan.index("#[cfg(test)]")].replace("use super::*;", "", 1).replace("//!", "//")
-decoder = '#[path = "model_decode.rs"]'
-assert decoder in plan, "model.rs no longer loads model_decode.rs"
-plan = plan.replace(decoder, f"#[path = {json.dumps(str(owner / 'model_decode.rs'))}]", 1)
-encoder = '#[path = "model_encode.rs"]'
-assert encoder in plan, "model.rs no longer loads model_encode.rs"
-plan = plan.replace(encoder, f"#[path = {json.dumps(str(owner / 'model_encode.rs'))}]", 1)
+for part in ["model_decode.rs", "model_encode.rs", "model_saved.rs"]:
+    loads = f'#[path = "{part}"]'
+    assert loads in plan, f"model.rs no longer loads {part}"
+    plan = plan.replace(loads, f"#[path = {json.dumps(str(owner / part))}]", 1)
 helpers = "\n".join(function(expectations, name) for name in
-    ["expected_ref", "expected_symref", "expected_tree", "is_fork_guard", "is_expectation",
+    ["expected_ref", "expected_symref", "expected_tree",
      "expect_ref", "expect_ref_at", "expect_symref", "expect_symref_in", "expect_tree",
      "try_step"])
 helpers += "\n" + "\n".join(function(dispatch, name) for name in

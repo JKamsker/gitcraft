@@ -89,7 +89,8 @@ impl FileMetaForm {
         let plan = match self.edit {
             Edit::Executable => patch
                 .unwrap_or_else(|| Err(String::new()))
-                .and_then(|file| meta::executable_plan(&snapshot, &file)),
+                .and_then(|file| meta::executable_plan(&snapshot, &file))
+                .map(plain),
             Edit::LetterCase => meta::case_rename_plan(&snapshot, &self.name).map(rolled_back),
         };
         match plan {
@@ -114,6 +115,16 @@ fn read(repo: &Path, path: &str, edit: Edit, confirming: Option<&str>) -> Reread
     let patch = (edit == Edit::Executable && confirming.is_some())
         .then(|| meta::save_executable_patch(repo, &snapshot));
     Ok((snapshot, patch))
+}
+
+/// The git layer's plain commands as the operation's steps.
+fn plain(plan: Plan) -> Plan {
+    let git = |steps| OperationPlan::default().git_all(steps).encode();
+    Plan {
+        ops: git(plan.ops),
+        undo: git(plan.undo),
+        ..plan
+    }
 }
 
 /// A two-step rename as the operation runs it. Should the second move fail (something took

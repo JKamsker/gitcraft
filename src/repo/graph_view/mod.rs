@@ -39,7 +39,7 @@ use egui::{Align2, FontId, Response, Sense, Ui, vec2};
 use super::actions::{BranchRef, compare_branches_action};
 use super::columns::{Cols, MIN_COL_W, MIN_GRAPH_W, MIN_REFS_W};
 use super::ghost::{Kind, Shift};
-use super::{Action, Dialog, Refresh, RepoTab, WIP_HASH, ops};
+use super::{Action, Dialog, Refresh, RepoTab, WIP_HASH};
 use crate::git;
 use crate::keymap::Command;
 use crate::menu_item::MenuItem;
