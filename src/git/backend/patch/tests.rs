@@ -123,6 +123,22 @@ fn patches_made_in_process_are_those_git_prints() -> Result<(), String> {
     Ok(())
 }
 
+/// Git cuts a hunk's function line at 80 bytes, and what it prints of a character cut there
+/// depends on its version: it is asked. One cut between two characters is made here.
+#[test]
+fn a_function_line_cut_inside_a_character_is_left_to_git() -> Result<(), String> {
+    let repo = Repo::new("native-function-line")?;
+    for (cut_inside, before) in [(true, 79), (false, 78)] {
+        let name = format!("f{}üüü\n", "x".repeat(before - 1));
+        let text = |last: &str| format!("{name}{}{last}\n", " a\n".repeat(9));
+        repo.commit("before", &[("code.rs", Some(&text(" old")))])?;
+        let hash = repo.commit("after", &[("code.rs", Some(&text(" new")))])?;
+        let made = same_as_git(repo.path(), &[hash], &[DiffOptions::default()])?;
+        assert_eq!(made, usize::from(!cut_inside), "{before} bytes before");
+    }
+    Ok(())
+}
+
 /// This repository's own recent history (or `GITCRAFT_PARITY_REPO`'s): the files of its last
 /// commits, at most `GITCRAFT_PARITY_FILES` (100) of them.
 #[test]
