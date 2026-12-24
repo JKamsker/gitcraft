@@ -143,7 +143,7 @@ impl RepoTab {
                 self.run_prepared(
                     "Mark resolved",
                     &crate::i18n::message("repo-core-0180", &[("file", file.to_string().into())]),
-                    ops(&[&["--literal-pathspecs", "add", "--", &file]]),
+                    crate::repo::operations::git_op(&["--literal-pathspecs", "add", "--", &file]),
                     Refresh::Status,
                     OpKind::plain(),
                     ctx,

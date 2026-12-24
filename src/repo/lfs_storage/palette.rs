@@ -2,7 +2,7 @@
 //! position shown) and `RepoTab::additional_palette_items`.
 use crate::repo::actions::PaletteContribution;
 use crate::repo::lfs_storage::StorageAct;
-use crate::repo::{Action, Refresh, ops};
+use crate::repo::{Action, Refresh};
 
 /// Downloading LFS files, in a repository that uses LFS; the locks' entry follows.
 pub(in crate::repo) fn transfers(lfs: bool) -> Vec<PaletteContribution> {
@@ -20,7 +20,7 @@ pub(in crate::repo) fn transfers(lfs: bool) -> Vec<PaletteContribution> {
             "remote".into(),
             Action::Ops {
                 label: label.into(),
-                ops: ops(&[&args]),
+                ops: crate::repo::operations::git_op(&args),
                 refresh: Refresh::All,
             },
         )

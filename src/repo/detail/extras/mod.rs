@@ -448,7 +448,7 @@ impl RepoTab {
                     if fetch { "Fetch" } else { "Push" },
                     if fetch { "from" } else { "to" },
                 ),
-                ops: vec![args],
+                ops: crate::repo::operations::git_op(&args),
                 refresh: Refresh::All,
             }),
             Err(e) => self.extras.notes.error = Some(e),

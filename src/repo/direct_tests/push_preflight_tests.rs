@@ -311,7 +311,7 @@ fn existing_delete_restore_tag_and_push_dispatch_matrix() -> Result<(), String> 
                     "next",
                     "Next\n\nChange-Id: I0123456789abcdef0123456789abcdef01234567",
                 )?;
-                crate::gerrit::review_ops("origin", "main", "", &head, &base)?
+                crate::repo::gerrit::review_ops("origin", "main", "", &head, &base)?
             }
             "create_then_push_tag" => ops(&[
                 &["tag", "-a", "-m", "Release", "release"],

@@ -21,8 +21,8 @@ fn recording_interactive_approval_rejects_same_head_branch_and_todo_changes() ->
         merge: false,
     };
     let mut editor = rebase::RebaseEditor::new("b".repeat(40), "base".into(), vec![commit]);
-    editor.branch_guard = Some(tab.same_branch());
-    editor.approve(&tab.same_branch())?;
+    editor.branch_guard = Some(tab.checked_out_ref());
+    editor.approve(&tab.checked_out_ref())?;
     let id = editor.id;
     let approved = editor.clone();
     tab.rebase = Some(editor);
@@ -53,7 +53,7 @@ fn recording_interactive_approval_rejects_same_head_branch_and_todo_changes() ->
         !tab.rebase
             .as_ref()
             .ok_or("missing rebase editor")?
-            .approved(&tab.same_branch(), &tab.refs.head)
+            .approved(&tab.checked_out_ref(), &tab.refs.head)
     );
     Ok(())
 }

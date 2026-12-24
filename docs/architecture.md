@@ -292,7 +292,7 @@ and visibility after successful paste. `apply` directly writes selection, while
 suspension. Tests also inject/clear PTYs. These collaborators must use the owner's
 methods; its fields must remain private so future code cannot repeat that sequence.
 
-## Typed boundaries still to migrate
+## Typed boundaries
 
 `root_action_variants` in the JSON lists all root actions. `apply` routes these
 to feature handlers plus orchestration (popout interception, operation queueing
@@ -301,18 +301,19 @@ other features should follow only with a coherent owner and explicit effects.
 
 Operation producers include `actions`, dialogs, `commit_actions`, `rewrite`,
 `surgery`, `stack`, `release`, `hotfix`, `partial_stash`, `gerrit`, `forks`,
-`agent` and error fixes. The root `ops` helper constructs CLI argument lists.
+`agent` and error fixes. They build `operations::OperationPlan`s.
 `state::{Undo,PendingOp,UndoEntry}` and `Action::{Ops,UndoableOps}` carry them.
 `operations::{run_ops_ex,run_steps_guarded}` execute, retry and record them;
 `running`, `offline`, hooks, activity and fork guards also inspect them.
 
-The legacy protocol includes `operations::{EXPECT,EXPECT_SYMREF,EXPECT_TREE,TRY}`,
-`gerrit::{CHECK,AMEND}` and fork guard markers. Expectations run before mutation;
-best-effort steps and credential retry indices have different semantics. A typed
-plan migration must inventory these consumers together. Timeline records serialize
+Saved and queued steps are argv lists with internal markers:
+`operations::{EXPECT,EXPECT_SYMREF,EXPECT_TREE,TRY}`, `gerrit::{CHECK,AMEND}`, the
+fork guards and the others in the table below. Expectations run before mutation;
+best-effort steps and credential retry indices have different semantics. Only the
+typed model reads and writes the markers (#193). Timeline records serialize
 `UndoEntry` with `undo`/`redo: Vec<Vec<String>>`, optional guarded HEAD pair,
-defaulted id and agent. Do not change this disk format until old fixtures decode
-and round-trip with tested compatibility. This slice leaves it intact.
+defaulted id and agent. This disk format stays as it is: see "The saved format
+stays version 1" below.
 
 ### Operation sentinel inventory
 
@@ -370,70 +371,63 @@ to five operands, and every fixture step, against the earlier decode: each
 must still take the same executor branch.
 
 Producers build plans with `OperationPlan` (`model_encode.rs`, re-exported from
-`repo::operations`). They add typed steps (`expect_ref_at`, `expect_ref`, `git`)
-and `encode` them to the same `Vec<Vec<String>>` argv they wrote by hand, so
-saved plans and their format do not change. `encoded` keeps steps of producers
-not converted yet exactly as those encoded them. `model_encode_tests.rs` checks
-that `Plan::decode` reads every built step back as itself, at its own index and
-with the argv `encode` wrote, in any sequence, and that `encode` writes what the
-hand-written helpers write. `check_plan.py` runs these tests with bare `rustc`.
-The builder has a method for every step kind `Plan::decode` reads, so converting
-a producer never changes it: `expect_symref`, `expect_symref_in`, `expect_tree`,
-`expect_https_route`, `expect_fold_safe`, `expect_fold_ignored`,
-`expect_gerrit_stack`, `expect_fork_guard`, `try_git`, `reviewed_push`,
-`preflight_fix`, `gerrit_amend` and `tracking_apply`. The fork markers stay
-private to `forks::guard`, so `expect_fork_guard` takes the step
+`repo::operations`). They add typed steps (`expect_ref_at`, `expect_checkout`,
+`git`, `try_git`, ...) and `encode` them to the `Vec<Vec<String>>` argv that is
+run and saved. `git_op` and `git_ops` do both for plans of Git commands alone.
+There is a method for every step kind `Plan::decode` reads. The fork markers
+stay private to `forks::guard`, so `expect_fork_guard` takes the step that
 `Destination::step` or `CheckoutDestination::step` built and checks it with
-`guard_of`. `model_encode_kinds_tests.rs` builds each kind with empty,
-marker-looking and non-ASCII operands, and checks that each writes what its
-helper (`expect_symref`, `try_step`, ...) or its producer's hand-built argv
-writes. `model_encode_coverage_tests.rs` fails when a kind in the sentinel
-inventory has no builder method, and `forks/guard_plan_tests.rs` checks that
-every fork guard step is one the builder accepts. The methods no producer
-calls yet carry a `dead_code` allowance until their domains convert. Producers
-convert domain by domain. Branch deletion is the first domain
-(`src/repo/sidebar/branch_delete/plans.rs`): one branch, one with its remote
-branch, many from cleanup, and their undo and redo. The branch and tag dialogs
-are the second (`src/repo/dialogs/branch/plans.rs`): creating a branch (and
-switching to it), creating a tag (annotated or not, pushed or not), renaming a
-branch with the stacks based on it, and their undo and redo. The stack's config
-steps (`git::stack::reparent_ops`) pass through `encoded`. Commits and history
-are the third: cherry-pick, revert and every reset mode (`commit_actions.rs`),
-the empty first commit (`guide/empty_commit.rs`), and a quick edit's guarded
-rebase (`quick_edit.rs`; the branch guard `rewrite`'s `same_branch` encodes
-passes through `encoded`). The working-tree edits beside them convert with
-them: undoing a reverted piece (`revert_piece.rs`), applying a patch file
-(`patches.rs`), untracking an ignored path (`core_seams/working_tree_edits.rs`),
-staging, unstaging and discarding from the changes list
-(`detail/changes/actions.rs`) and the diff header (`diff::whole_file_steps`),
-and the two-step rename with its tried move (`detail/file_metadata/flow.rs`).
-In each domain, tests next to the producers (`plans_argv_tests.rs`,
-`argv_tests.rs`) pin the argv they saved before they were converted, and check
-that every saved step reads back as the step it was built as.
-Branch, ref and worktree actions are the fourth: merging, fast-forwarding,
-cherry-picking and aborting (`src/repo/core_seams/branch_actions.rs`), the
-branch that keeps a detached HEAD's commits (`src/repo/detached`), the sidebar's
-tag, worktree and remote menus (`src/repo/sidebar/menu_plans.rs`), the reflog
-view's cherry-pick and stash apply, the tour's fixes (`src/repo/tour/plans.rs`),
-and the retries of a checkout blocked by files in the way. A retry builds its
-new steps typed and keeps the saved plan's other steps through `encoded`. In
-each domain, an argv test file (`plans_argv_tests.rs`, `argv_tests.rs`, ...)
-pins the argv its producers saved before they were converted. It also checks
-with `operations::read_back`, a test-only view of `Plan::decode`, that every
-saved step reads back as the step it was built as.
-Push, pull, tracking, issue start and the timeline are the fifth: the pushes and
-pulls of Push, Sync and the push banner (`src/repo/push/commands.rs`,
-`PullMode::steps`), starting work on an issue with its fetch as a `try_git` step
-(`src/repo/issue_work/link.rs`), a tracking change
-(`src/repo/tracking/plans.rs`), and the timeline's branch steps and jumps
-(`src/repo/timeline/plans.rs`, `snapshot::restore_steps`, with their checks as
-`expect_symref` and `expect_ref_at`). The git layer cannot see `OperationPlan`,
-so `git::repository_tools::tracking` hands back only the JSON requests
-(`View::requests`), and the repo side wraps each in a `tracking_apply` step. In
-each domain, an argv test file (`plans_argv_tests.rs`, `commands_argv_tests.rs`,
-...) pins the argv its producers saved before they were converted. It also
-checks with `operations::read_back`, a test-only view of `Plan::decode`, that
-every saved step reads back as the step it was built as.
+`guard_of`. The git layer mostly hands back plain data, which the repo side makes
+steps of: Git commands (`git::stack`, `file_metadata::executable_plan`,
+`dvc::pull_steps`) go in with `git_all`, and the JSON requests of
+`repository_tools::tracking` with `tracking_apply`. Only
+`repository_tools::routes` builds its guarded push itself. Gerrit's push is
+the same: `gerrit::review_push` builds it and `repo::gerrit::review_ops` puts
+its check before it. `encoded` is only for steps that were saved before and are
+repeated, wrapped or undone, such as the retry of a checkout that files were in
+the way of.
+
+Every plan the executor runs is built that way. Code that asks what a saved step is
+uses `Plan::decode`, or one of the questions in `model_saved.rs`
+(`is_expectation`, `is_internal`, `is_reviewed_push`, ...). That covers dispatch,
+sign-in retries, hooks, dialog previews, push preflight and echoes, the agent's
+approvals and the envelope check. `sentinel_use_tests.rs` fails when production
+code outside the model names a step marker constant of another file, spells a step
+marker out, or asks with `starts_with` whether a word starts with NUL.
+
+Tests next to the producers (`plans_argv_tests.rs`, `argv_tests.rs`, ...) pin
+the exact argv of the converted plans with undo and redo steps, taken before they
+were converted. Plain commands built inside a dialog or a menu, such as adding a
+remote, and the ref checks before an approved push have no pin of their own.
+`model_encode_tests.rs` checks that `Plan::decode` reads every built step back as
+itself, at its own index, in any sequence.
+`model_encode_kinds_tests.rs` builds each kind with empty, marker-looking and
+non-ASCII operands, and `model_encode_coverage_tests.rs` fails when a kind in
+the inventory has no builder method. `check_plan.py` runs the tests of the model
+alone with bare `rustc`.
+
+#### The saved format stays version 1
+
+The typed model is a view of the saved argv, not a second format. Timeline files
+keep `UndoEntry.undo` and `redo` as argv with `store::VERSION = 1`:
+
+- What a typed step encodes to is byte for byte what was saved before, so files
+  written by older builds and by this one are the same format, and either build
+  reads the other's. A migration would have nothing to convert, and could lose
+  entries.
+- Reading an old entry needs no dual path: `Plan::decode` reads each step when it
+  runs. A marker it does not know, or one with the wrong operands, is `Malformed`,
+  which Git refuses: never a step that is skipped.
+- `store::load` refuses a file with a higher version, and the tab then works
+  from memory and never writes over it. A later format change has to raise
+  `VERSION`, read version 1, and add its fixtures beside the version-1 ones.
+
+`timeline/plan_replay_tests.rs` checks this on real repositories: an entry
+without the later fields is undone and redone, and a newer file stays as it is.
+It also checks what a plan that stopped partway leaves to undo and redo.
+`operation_plan/real_git_tests.rs` runs plans that are canceled between or
+during steps, meet a ref that moved, need a sign-in at a step in the middle, or
+mix optional and required steps.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their
@@ -451,7 +445,7 @@ current producer persists a `TRY`, because issue start runs it unrecorded. It ke
 the mixed optional/required redo that the pre-#200 model test decoded, along with
 its sign-in retry semantics. Each fixture step is checked
 against its expected `Plan::decode` classification. Where a producer is reachable
-from a test (`undo_entry`, `expect_*`, `try_step`, `gerrit::review_ops`), the
+from a test (`undo_entry`, `expect_*`, `try_step`, `repo::gerrit::review_ops`), the
 fixture steps are compared with its output. The fixtures are pinned to
 `store::VERSION = 1`, so a format bump has to add v2 fixtures beside them.
 

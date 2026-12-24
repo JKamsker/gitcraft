@@ -142,7 +142,7 @@ fn marker_steps_write_the_argv_their_producers_build() {
                 vec![EXPECT_FOLD_IGNORED.into(), json.clone()],
             ],
         );
-        // `gerrit::review_ops`.
+        // `repo::gerrit::review_ops`.
         assert_writes(
             plan().expect_gerrit_stack(operand, "head"),
             vec![vec![CHECK.to_owned(), json.clone(), "head".to_owned()]],

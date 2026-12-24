@@ -162,15 +162,15 @@ pub(super) fn reset_index(here: &Here, paths: &[String]) -> Vec<String> {
 
 /// Puts `paths` in the index back as they were: HEAD's, with the `staged` entries on top.
 pub(super) fn restore_index(here: &Here, paths: &[String], staged: &[String]) -> Vec<Vec<String>> {
-    let mut steps = vec![reset_index(here, paths)];
+    let mut steps = OperationPlan::default().git(&reset_index(here, paths));
     if !staged.is_empty() {
         let mut put = vec!["update-index".to_owned(), "--add".to_owned()];
         for entry in staged {
             put.extend(["--cacheinfo".to_owned(), entry.clone()]);
         }
-        steps.push(put);
+        steps = steps.git(&put);
     }
-    steps
+    steps.encode()
 }
 
 pub(super) fn stage(repo: &Path, here: &Here, paths: &[String]) -> Result<Plan, String> {
@@ -185,7 +185,7 @@ pub(super) fn stage(repo: &Path, here: &Here, paths: &[String]) -> Result<Plan, 
         // Staging marks them resolved, and the conflict can't be brought back after.
         return Ok(Plan {
             label,
-            ops: vec![add],
+            ops: git_op(&add),
             refresh: Refresh::All,
             undo: Undo::None,
             ask: Some(Ask::from_presentation(AskPresentation::Stage {
@@ -196,11 +196,11 @@ pub(super) fn stage(repo: &Path, here: &Here, paths: &[String]) -> Result<Plan, 
     let staged = staged_entries(repo, &paths)?;
     Ok(Plan {
         label,
-        ops: vec![add.clone()],
+        ops: git_op(&add),
         refresh: Refresh::Status,
         undo: Undo::Custom {
             undo: restore_index(here, &paths, &staged),
-            redo: vec![add],
+            redo: git_op(&add),
         },
         ask: None,
     })
@@ -222,14 +222,14 @@ pub(super) fn unstage(repo: &Path, here: &Here, paths: &[String]) -> Result<Plan
             &[("paths-join-1", (paths.join(", ")).clone().into())],
         ));
     }
-    let step = reset_index(here, &paths);
+    let steps = git_op(&reset_index(here, &paths));
     Ok(Plan {
         label: format!("Unstage {}", paths_label(&paths)),
-        ops: vec![step.clone()],
+        ops: steps.clone(),
         refresh: Refresh::Status,
         undo: Undo::Custom {
             undo: restore_index(here, &paths, &staged),
-            redo: vec![step],
+            redo: steps,
         },
         ask: None,
     })

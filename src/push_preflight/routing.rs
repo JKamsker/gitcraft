@@ -235,7 +235,7 @@ pub(super) fn resolve(
     if destination.starts_with("refs/for/")
         && let Some(check) = original
             .iter()
-            .find(|o| o.first().is_some_and(|x| x == crate::gerrit::CHECK))
+            .find(|step| crate::repo::operations::is_gerrit_check(step))
     {
         base = check.get(1).cloned();
     }
