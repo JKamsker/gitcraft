@@ -107,6 +107,91 @@ fn changes_made_elsewhere_show_up_named_from_the_reflog() {
     );
 }
 
+/// A tab on `dir` whose timeline ends with the entry `label`, not saved yet.
+fn tab_with_entry(dir: &Path, label: &str) -> RepoTab {
+    let mut tab = RepoTab::new_deferred(dir.to_owned(), &egui::Context::default());
+    tab.timeline.loaded = true;
+    tab.timeline.push(super::Entry {
+        id: 0,
+        parent: None,
+        time: 0,
+        label: label.to_owned(),
+        origin: Origin::Gitcraft,
+        before: super::RefState::default(),
+        after: super::RefState::default(),
+        files: Vec::new(),
+        files_total: 0,
+        undo: None,
+        redo_child: None,
+        receipt: None,
+    });
+    tab
+}
+
+fn last_label(saved: Result<store::Saved, String>) -> Option<String> {
+    saved.ok()?.entries.last().map(|e| e.label.clone())
+}
+
+/// Closing a tab right after an operation loses nothing: a tab opened on the folder before the
+/// write is done reads what the closed one asked for, not the older file, which would make the
+/// operation look like a change made elsewhere.
+#[test]
+fn a_tab_opened_before_the_last_write_is_done_reads_what_it_writes() {
+    let dir = std::env::temp_dir().join(format!("gitcraft tl ü asked-{}", std::process::id()));
+    let file = store::file(&dir).unwrap_or_default();
+    let ctx = egui::Context::default();
+    let mut tab = tab_with_entry(&dir, "Commit");
+    // The write is captured here, as if no worker had come to it when the tab closed.
+    let ((), jobs) = crate::repo::messages::record_jobs(|| tab.save_timeline(&ctx));
+    drop(tab);
+    let before_file = file.exists();
+    let reopened = last_label(store::load(&dir));
+    assert_eq!(jobs.len(), 1);
+    for job in jobs {
+        let _ = job();
+    }
+    let written = last_label(store::load_from(&file));
+
+    // Quitting instead: what no worker wrote is written then.
+    let mut tab = tab_with_entry(&dir, "Rebase");
+    let ((), jobs) = crate::repo::messages::record_jobs(|| tab.save_timeline(&ctx));
+    drop((tab, jobs));
+    store::write_all_asked();
+    let quit = last_label(store::load_from(&file));
+    let _ = std::fs::remove_file(&file);
+
+    assert!(!before_file, "the write was not captured");
+    assert_eq!(reopened.as_deref(), Some("Commit"));
+    assert_eq!(written.as_deref(), Some("Commit"));
+    assert_eq!(quit.as_deref(), Some("Rebase"));
+}
+
+/// The write itself outlives the tab: more tabs than there are workers save and close at once,
+/// so some writes are still queued when their tab's other work is cancelled.
+#[test]
+fn closing_a_tab_does_not_drop_its_queued_write() {
+    let ctx = egui::Context::default();
+    let files: Vec<PathBuf> = (0..crate::tasks::WORKERS * 4)
+        .map(|n| {
+            let dir = std::env::temp_dir()
+                .join(format!("gitcraft tl ü closing-{n}-{}", std::process::id()));
+            let mut tab = tab_with_entry(&dir, "Commit");
+            tab.save_timeline(&ctx);
+            store::file(&dir).unwrap_or_default()
+        })
+        .collect();
+    let start = Instant::now();
+    let missing = || files.iter().filter(|f| !f.exists()).count();
+    while missing() > 0 && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let left = missing();
+    for file in &files {
+        let _ = std::fs::remove_file(file);
+    }
+    assert_eq!(left, 0, "writes dropped with their tab");
+}
+
 /// Yesterday's rebase, in a gitcraft opened today: its old tip is still there after the
 /// reflogs expired and gc ran, and comes back as a branch, or puts the branch back.
 #[test]

@@ -2,7 +2,7 @@
 //! nothing to commit by mistake, and the same for a repository elsewhere, in WSL or over SSH).
 //! One JSON file per folder, written whole to a file beside it and moved over it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -71,6 +71,9 @@ pub(crate) fn load(folder: &Path) -> Result<Saved, String> {
     let Some(path) = file(folder) else {
         return Ok(Saved::default());
     };
+    if let Some((_, saved)) = asked().get(&path) {
+        return Ok(saved.clone());
+    }
     load_from(&path)
 }
 
@@ -111,20 +114,53 @@ pub(crate) fn load_from(path: &Path) -> Result<Saved, String> {
 static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The number of a write asked for now.
-pub(crate) fn next_generation() -> u64 {
+pub(super) fn next_generation() -> u64 {
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
 /// The newest write done of each file: an older one that runs late is skipped.
 static WRITTEN: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
 
-/// Writes `saved` for `folder`, unless a write numbered after `generation` already went
-/// out. Meant for a background thread.
-pub(crate) fn save(folder: &Path, saved: &Saved, generation: u64) -> Result<(), String> {
-    let Some(path) = file(folder) else {
+/// The newest timeline asked to be written for each file, until it is on disk. A tab closing
+/// leaves its last write behind: one opened on the folder before that is done reads it here,
+/// or it would take what the closed one did for changes made elsewhere.
+static ASKED: Mutex<BTreeMap<PathBuf, (u64, Saved)>> = Mutex::new(BTreeMap::new());
+
+fn asked() -> std::sync::MutexGuard<'static, BTreeMap<PathBuf, (u64, Saved)>> {
+    ASKED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Asks for `saved` to be written for `folder`: the file [`write_asked`] writes.
+pub(super) fn ask(folder: &Path, saved: Saved) -> Option<PathBuf> {
+    let path = file(folder)?;
+    asked().insert(path.clone(), (next_generation(), saved));
+    Some(path)
+}
+
+/// Writes what was last asked for `path`, unless it is written already. Meant for a
+/// background thread.
+pub(super) fn write_asked(path: &Path) -> Result<(), String> {
+    let Some((generation, saved)) = asked().get(path).cloned() else {
         return Ok(());
     };
-    save_to(&path, saved, generation)
+    let written = save_to(path, &saved, generation);
+    let mut asked = asked();
+    if asked
+        .get(path)
+        .is_some_and(|(newest, _)| *newest == generation)
+    {
+        asked.remove(path);
+    }
+    written
+}
+
+/// Writes everything asked for and not written: gitcraft is quitting, and its workers are gone.
+pub(super) fn write_all_asked() {
+    let paths: Vec<PathBuf> = asked().keys().cloned().collect();
+    for path in paths {
+        // No window is left to say it in.
+        let _ = write_asked(&path);
+    }
 }
 
 pub(crate) fn save_to(path: &Path, saved: &Saved, generation: u64) -> Result<(), String> {

@@ -8,18 +8,30 @@ impl RepoTab {
         if !self.timeline.loaded || self.timeline.read_only {
             return;
         }
-        let saved = Saved::of(&self.timeline, &self.path);
-        let generation = store::next_generation();
-        let folder = self.path.clone();
-        self.then(
+        let Some(file) = store::ask(&self.path, Saved::of(&self.timeline, &self.path)) else {
+            return;
+        };
+        // Not in the tab's scope: closing or suspending the tab right after an operation would
+        // drop a write still queued, and the operation's undo with it.
+        let mut tx = self.tx.clone();
+        tx.cancel = crate::tasks::Cancellation::default();
+        self.then_or_on(
+            Some(tx),
             ctx,
-            move || store::save(&folder, &saved, generation),
+            false,
+            Err,
+            move || store::write_asked(&file),
             |tab, result, _| {
                 if let Err(e) = result {
                     tab.timeline_error = Some(e);
                 }
             },
         );
+    }
+
+    /// Writes the timelines still asked for when gitcraft quits, once its workers have ended.
+    pub(crate) fn finish_timelines() {
+        store::write_all_asked();
     }
 
     /// Lets go, in the background, of the commits of the entries forgotten.
