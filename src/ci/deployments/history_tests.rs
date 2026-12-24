@@ -74,7 +74,7 @@ fn only_a_deployment_with_a_success_among_its_statuses_succeeded() {
         "when it succeeded, not when it was replaced"
     );
     assert_eq!(replaced.run, Some(777));
-    assert!(found.partial.is_none());
+    assert!(found.partial.is_empty());
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn reading_is_bounded_and_says_when_it_was_cut() {
         .iter()
         .filter(|d| d.environment == "env-0");
     assert_eq!(first.count(), MAX_EARLIER, "the first environments in full");
-    assert!(found.partial.is_some_and(|why| why.contains("20")));
+    assert!(matches!(found.partial.as_slice(), [why] if why.contains("20")));
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn a_failed_read_keeps_what_was_found_and_asks_no_more() {
         },
     );
     assert_eq!((asked, ids(&found)), (2, vec![4]));
-    assert!(found.partial.is_some_and(|why| why.contains("HTTP 403")));
+    assert!(matches!(found.partial.as_slice(), [why] if why.contains("HTTP 403")));
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn gitlab_already_told_which_succeeded() {
         Err("nothing is asked".to_owned())
     });
     assert_eq!(ids(&found), [3]);
-    assert!(found.partial.is_none());
+    assert!(found.partial.is_empty());
 }
 
 /// Else a failed read of one environment would take the others' history (and rollbacks) away.
@@ -162,7 +162,7 @@ fn a_failed_read_keeps_what_is_known_of_the_other_environments() {
         Err("HTTP 502".to_owned())
     });
     assert_eq!((asked, ids(&found)), (1, vec![6]));
-    assert!(found.partial.is_some_and(|why| why.contains("HTTP 502")));
+    assert!(matches!(found.partial.as_slice(), [why] if why.contains("HTTP 502")));
 }
 
 /// A matrix of jobs records the same commit once each: the different one before it still shows.
@@ -184,21 +184,37 @@ fn a_commit_deployed_several_times_in_a_row_is_listed_and_asked_about_once() {
             Ok(REPLACED.to_owned())
         });
         assert_eq!((ids(&found), asked), (vec![19, 1], reads));
-        assert!(found.partial.is_none());
+        assert!(found.partial.is_empty());
     }
 }
 
 #[test]
-fn failures_that_may_hide_an_earlier_success_are_told() {
-    let list = (1..=9).rev().map(|id| deployment(id, "production", None));
+fn failures_that_may_hide_an_earlier_success_are_told_for_each_environment() {
+    let names = ["production", "staging"];
+    let list = (1..=16)
+        .rev()
+        .map(|id| deployment(id, names[id as usize % 2], None));
     let github = project(Forge::GitHub);
-    let found = collect(&github, &recorded(list.collect()), &[9], &[], |_| {
+    let found = collect(&github, &recorded(list.collect()), &[16, 15], &[], |_| {
         Ok(r#"[{"state":"failure"}]"#.to_owned())
     });
     assert!(found.deployments.is_empty());
-    assert!(
-        found
-            .partial
-            .is_some_and(|why| why.contains("to production"))
-    );
+    let [production, staging] = found.partial.as_slice() else {
+        unreachable!("one reason each: {:?}", found.partial);
+    };
+    assert!(production.contains("to production"), "{production}");
+    assert!(staging.contains("to staging"), "{staging}");
+}
+
+#[test]
+fn deployments_of_only_the_current_commit_leave_nothing_earlier() {
+    let list = (1..=3).rev().map(|id| Deployment {
+        sha: "bbb".to_owned(),
+        ..deployment(id, "production", Some(DeployState::Success))
+    });
+    let gitlab = project(Forge::GitLab);
+    let found = collect(&gitlab, &recorded(list.collect()), &[3], &[], |_| {
+        Err("nothing is asked".to_owned())
+    });
+    assert_eq!(found, Earlier::default());
 }

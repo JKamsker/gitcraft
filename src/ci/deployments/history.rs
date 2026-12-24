@@ -23,7 +23,7 @@ pub struct Earlier {
     /// ones of that environment are left out.
     pub deployments: Vec<Deployment>,
     /// Why some are missing, when they are.
-    pub partial: Option<String>,
+    pub partial: Vec<String>,
 }
 
 /// The successful deployments before each of `current` (ids in `recorded`, the ones that
@@ -54,8 +54,8 @@ fn collect(
         known,
         api,
         reads: 0,
-        failed: false,
-        partial: None,
+        stopped: false,
+        partial: Vec::new(),
     };
     let mut deployments = Vec::new();
     for id in current {
@@ -76,9 +76,10 @@ struct Reader<'a, F> {
     known: &'a [Deployment],
     api: F,
     reads: usize,
-    /// A read failed: most likely the next one would too (rate limit, network).
-    failed: bool,
-    partial: Option<String>,
+    /// Nothing more is asked: the limit is reached, or a read failed and most likely the next
+    /// one would too (rate limit, network).
+    stopped: bool,
+    partial: Vec<String>,
 }
 
 impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
@@ -98,12 +99,10 @@ impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
             }
             if looked_at == MAX_EARLIER {
                 if found.is_empty() {
-                    self.partial.get_or_insert_with(|| {
-                        format!(
-                            "only {MAX_EARLIER} deployments to {environment} before its \
+                    self.partial.push(format!(
+                        "only {MAX_EARLIER} deployments to {environment} before its \
                              current one were looked at"
-                        )
-                    });
+                    ));
                 }
                 break;
             }
@@ -127,11 +126,12 @@ impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
         if let Some(known) = self.known.iter().find(|k| k.id == d.id) {
             return Some(Some(known.clone()));
         }
-        if self.failed {
+        if self.stopped {
             return None;
         }
         if self.reads == MAX_STATUS_READS {
-            self.partial = Some(format!(
+            self.stopped = true;
+            self.partial.push(format!(
                 "the statuses of only {MAX_STATUS_READS} earlier deployments were read"
             ));
             return None;
@@ -144,8 +144,9 @@ impl<F: FnMut(&str) -> Result<String, String>> Reader<'_, F> {
         match statuses.and_then(|text| succeeded(d, &text)) {
             Ok(success) => Some(success),
             Err(e) => {
-                self.failed = true;
-                self.partial = Some(format!("earlier deployments weren't all read: {e}"));
+                self.stopped = true;
+                let why = format!("earlier deployments weren't all read: {e}");
+                self.partial.push(why);
                 None
             }
         }
