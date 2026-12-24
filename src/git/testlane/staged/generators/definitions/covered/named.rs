@@ -74,10 +74,13 @@ pub(super) struct Named {
     lost: bool,
 }
 
+/// No longer path is looked for: a snapshot takes none of over 240 characters. It bounds what a
+/// command made of many short folders takes to read.
+const MAX_PATH: usize = 720;
 /// Stands for a variable's value in a word.
 const UNKNOWN: char = '\0';
 
-pub(super) fn is_runner(name: &str) -> bool {
+fn is_runner(name: &str) -> bool {
     let name = name.strip_suffix(".exe").unwrap_or(name);
     RUNNERS.contains(&name) || name.starts_with("python")
 }
@@ -107,7 +110,8 @@ pub(super) struct Words {
 
 impl Words {
     fn insert(&mut self, word: String) {
-        self.ends.extend(below(&word).map(str::to_owned));
+        let ends = below(&word).filter(|end| end.len() <= MAX_PATH);
+        self.ends.extend(ends.map(str::to_owned));
         self.whole.insert(word);
     }
 
@@ -181,6 +185,8 @@ impl Named {
             before = c;
         }
         self.word(&word, next);
+        // What it names then can't be told for certain.
+        self.root |= self.lost;
     }
 
     /// Takes in one word: what the one after it is.
@@ -200,25 +206,31 @@ impl Named {
             self.path(&value.replace('.', "/"), false);
             return is;
         }
+        // The tool itself, not a file of the repository: `go`, but not `./run` or `node start`.
+        if is == Next::Command && is_runner(word) {
+            return Next::Run;
+        }
         let run = matches!(is, Next::Command | Next::Run);
         let path = self.path(word, run);
         if is == Next::Folder {
             let unknown = path.is_empty() || word.contains("..") || word.contains(UNKNOWN);
             self.lost |= unknown || word.starts_with('/');
             self.at = match self.at.take() {
-                Some(at) if !self.lost => Some(format!("{at}/{path}")),
+                Some(at) if !self.lost && at.len() + path.len() < MAX_PATH => {
+                    Some(format!("{at}/{path}"))
+                }
                 _ => Some(path).filter(|path| !path.is_empty()),
             };
             return Next::Argument;
         }
         let wildcard = path.is_empty() && word.contains(['*', '?', '[']);
-        if wildcard || (is == Next::Run && matches!(word, "." | "./" | ".\\" | ".." | "../")) {
+        if wildcard || (is == Next::Run && path.is_empty() && word.starts_with('.')) {
             if run {
                 if let Some(at) = &self.at {
                     self.folders.insert(at.clone());
                 }
             }
-            self.root |= self.lost || self.at.is_none() || word.starts_with("..");
+            self.root |= self.at.is_none() || word.starts_with("..");
         }
         let name = path.rsplit('/').next().unwrap_or_default();
         let name = if word == "." { "." } else { name };
@@ -253,16 +265,16 @@ impl Named {
         if folder.is_empty() {
             return path;
         }
-        let mut all = vec![folder.clone()];
         // As a folder it could be anywhere, so only where the command is by then.
-        all.extend(self.at.iter().map(|at| format!("{at}/{folder}")));
+        let below = self.at.as_ref().map(|at| format!("{at}/{folder}"));
+        let below = below.filter(|path| path.len() <= MAX_PATH);
         if run {
-            for folder in &all {
-                self.folders.insert(folder.clone());
-            }
+            self.folders.insert(folder.clone());
+            self.folders.whole.extend(below.clone());
             if known == parts.len() {
                 self.run.insert(path.clone());
-                if !is_runner(&path) {
+                // The `run` of `go run` is hardly a script: one of that name is only listed.
+                if !is_runner(word) {
                     // `python -m tools.gen`
                     self.stems.insert(path.replace('.', "/"));
                     self.stems.insert(path.clone());
@@ -270,10 +282,9 @@ impl Named {
                 self.folders.insert(path.replace('.', "/"));
             }
         }
-        for folder in all {
-            self.words.insert(folder);
-        }
-        if after > 0 && known == 1 {
+        self.words.insert(folder.clone());
+        self.words.whole.extend(below);
+        if (after > 0 || self.lost) && known == 1 && !is_runner(word) {
             self.words.anywhere.insert(folder.clone());
             if run {
                 self.folders.anywhere.insert(folder);

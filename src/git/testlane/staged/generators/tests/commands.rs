@@ -2,15 +2,17 @@
 
 use super::*;
 
-const FILES: [&str; 15] = [
+const FILES: [&str; 17] = [
     "api.yaml",
     "cmd/gen/main.go",
     "cmd/gen/names.tmpl",
     "cmd/gen/schema.json",
+    "cmd/app/app.go",
     "codegen/__main__.py",
     "out/api.ts",
     "out/gen/main.go",
     "out/run.sh",
+    "start.js",
     "tools/api.yaml",
     "tools/build",
     "tools/gen.go",
@@ -58,6 +60,11 @@ fn what_a_command_runs_is_covered_however_it_is_named() -> Result<(), String> {
         ),
         ("go run ./cmd/gen", &folder),
         ("cd cmd/gen && go run .", &folder),
+        ("node ./start", &["start.js"]),
+        (
+            "cd web && npm ci && cd .. && go run ./app",
+            &["cmd/app/app.go"],
+        ),
         // `gen` could be a script's name too.
         (
             "cd cmd && go run ./gen/",
@@ -115,6 +122,7 @@ fn folders_a_command_names_are_told_too() -> Result<(), String> {
         (r#"for f in tools/*.sh; do sh "$f"; done"#, &["tools/"]),
         ("cat tools/$NAME.sh", &["tools/"]),
         ("cd codegen && npm run it", &["codegen/"]),
+        ("node start", &["start.js"]),
         ("python3 .", &["./"]),
         ("go run ./", &["./"]),
         ("go run *.go", &["./"]),
@@ -128,6 +136,7 @@ fn folders_a_command_names_are_told_too() -> Result<(), String> {
         ("cd web && npm ci && cd - && go run .", &["./"]),
         ("pushd web && npm ci && popd && go run .", &["./"]),
         ("cd web && go run ..", &["./"]),
+        ("cd web/api && go run ../..", &["./"]),
         (
             "cd web && x --plugin ../gen",
             &["cmd/gen/", "out/gen/", "tools/gen.go", "tools/gen.sh"],
@@ -146,6 +155,20 @@ fn folders_a_command_names_are_told_too() -> Result<(), String> {
             "{command}"
         );
     }
+    Ok(())
+}
+
+/// Definitions are read before anyone allowed them, so none may take long or much memory.
+#[test]
+fn commands_made_to_be_slow_to_read_are_read_at_once() -> Result<(), String> {
+    let repo = Repo::new("gen-hostile")?;
+    stage(&repo, &FILES.map(|path| (path, "1")))?;
+    let changes: String = (0..5000).map(|n| format!("cd d{n};")).collect();
+    let started = std::time::Instant::now();
+    for command in ["a/".repeat(30_000), changes, "a/b/c ".repeat(10_000)] {
+        named(&repo, &command)?;
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
     Ok(())
 }
 

@@ -5,7 +5,7 @@
 mod named;
 
 use super::{Generator, Index, invalid, within};
-use named::{Named, is_runner};
+use named::Named;
 use std::collections::BTreeSet;
 
 /// Extensions of files taken for data when a command names them without running them.
@@ -49,7 +49,7 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
             || (program && (named.runs_in(&folded) || (called && !written(path))))
         {
             covered.files.insert(path.clone());
-        } else if called || (program && !is_runner(stem) && named.words.folder(stem)) {
+        } else if called || (program && named.words.folder(stem)) {
             covered.open.insert(path.clone());
         }
     }
