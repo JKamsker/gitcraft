@@ -73,6 +73,15 @@ fn a_put_aside_survives_the_loss_of_every_loose_object() -> Result<(), String> {
     assert_eq!(list(repo.path())?, vec![parked.clone()]);
     bring_back(repo.path(), &parked)?;
     assert_eq!(state(&repo)?, before);
+    // Each side of the conflicts, the base's too, resolved ones included, and Git's own merge.
+    for which in ["-u", "--resolve-undo"] {
+        let listed = repo.git(&["ls-files", which])?;
+        assert!(listed.lines().count() >= 3, "{which}: {listed}");
+        for id in listed.lines().filter_map(|l| l.split(' ').nth(1)) {
+            repo.git(&["cat-file", "blob", id])?;
+        }
+    }
+    repo.git(&["cat-file", "blob", "AUTO_MERGE:a.txt"])?;
     let branch = drop_to_branch(repo.path(), &parked)?;
     let kept = repo.git(&["show", &format!("{branch}:b.txt")])?;
     assert_eq!(kept, "b by hand\n");
@@ -91,14 +100,14 @@ fn everything_packed_already_needs_no_other_pack() -> Result<(), String> {
     Ok(())
 }
 
-/// The commit, a folder or a file's object, emptied (as ext4 leaves a file never flushed) or
-/// gone: nothing is written, the archive is named, and it goes on once the object is back.
+/// The commit, one brought in, a folder or a file's object, emptied (as ext4 leaves a file
+/// never flushed) or gone: nothing is written, the archive is named, and it goes on once the object is back.
 #[test]
 fn a_damaged_snapshot_is_refused_before_any_write() -> Result<(), String> {
     let (repo, parked, before) = unpacked("park-pins-damaged", "k3")?;
     let dir = folder(repo.path(), &parked.id)?;
     let cleared = state(&repo)?;
-    for rev in ["", "^{tree}", ":a.txt", ":notes.txt"] {
+    for rev in ["", "^2", "^{tree}", ":a.txt", ":notes.txt"] {
         let object = loose(&repo, &format!("{}{rev}", parked.snapshot))?;
         let bytes = std::fs::read(&object).map_err(|e| e.to_string())?;
         for gone in [false, true] {
@@ -129,6 +138,21 @@ fn a_damaged_snapshot_is_refused_before_any_write() -> Result<(), String> {
     }
     bring_back(repo.path(), &parked)?;
     assert_eq!(state(&repo)?, before);
+    Ok(())
+}
+
+/// Git's garbage collection doesn't know the kept index, so it may remove a conflict's base
+/// that is in no commit, and the tree of its own merge: the rest is brought back all the same.
+#[test]
+fn a_version_only_the_index_names_is_no_reason_to_refuse() -> Result<(), String> {
+    let (repo, parked, before) = unpacked("park-pins-base", "k8")?;
+    let kept = folder(repo.path(), &parked.id)?.join("AUTO_MERGE");
+    let tree = std::fs::read_to_string(&kept).map_err(|e| e.to_string())?;
+    let base = format!("{}~2:a.txt", parked.snapshot);
+    remove_all(vec![loose(&repo, tree.trim())?, loose(&repo, &base)?])?;
+    bring_back(repo.path(), &parked)?;
+    assert_eq!(state(&repo)?, before);
+    drop_to_branch(repo.path(), &parked)?;
     Ok(())
 }
 
@@ -201,7 +225,8 @@ pub(super) fn age(file: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// A repository whose refs are in a reftable has no file for a ref.
+/// A repository whose refs are in a reftable has no file for a ref. The tables flushed are the
+/// common ones, in a linked worktree too, whose own hold only its `HEAD` and the like.
 #[test]
 fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {
     let repo = mid_merge("park-pins-reftable")?;
@@ -214,14 +239,29 @@ fn refs_in_a_reftable_are_pinned_too() -> Result<(), String> {
         eprintln!("this git can't migrate to a reftable: not checked");
         return Ok(());
     }
-    assert!(repo.git(&["merge", "-q", "side"]).is_err());
-    write(repo.path(), "b.txt", "b by hand\n")?;
-    repo.git(&["add", "b.txt"])?;
-    write(repo.path(), "notes.txt", "notes, changed meanwhile\n")?;
-    let parked = park(repo.path(), "k6", &["a.txt".to_owned()])?;
-    assert_eq!(repo.rev(&parked.ref_name())?, parked.snapshot);
-    bring_back(repo.path(), &parked)?;
-    assert_eq!(state(&repo)?, before);
-    drop_to_branch(repo.path(), &parked)?;
+    let linked = repo.path().join(".git/linked");
+    let at = linked.to_str().ok_or("not Unicode")?;
+    repo.git(&["worktree", "add", "-q", "-b", "linked", at, "main"])?;
+    let common = repo.path().join(".git/reftable");
+    for (path, id) in [(repo.path(), "k6"), (&linked, "k9")] {
+        let git = |args: &[&str]| crate::git::run(Some(path), args);
+        assert!(git(&["merge", "-q", "side"]).is_err());
+        write(path, "b.txt", "b by hand\n")?;
+        git(&["add", "b.txt"])?;
+        write(path, "notes.txt", "notes, changed meanwhile\n")?;
+        let tables = pins::tables(path)?.ok_or("no tables")?;
+        assert!(tables.join("tables.list").is_file());
+        assert_eq!(
+            tables.canonicalize().map_err(|e| e.to_string())?,
+            common.canonicalize().map_err(|e| e.to_string())?
+        );
+        let parked = park(path, id, &["a.txt".to_owned()])?;
+        assert_eq!(repo.rev(&parked.ref_name())?, parked.snapshot);
+        bring_back(path, &parked)?;
+        if path == repo.path() {
+            assert_eq!(state(&repo)?, before);
+        }
+        drop_to_branch(path, &parked)?;
+    }
     Ok(())
 }

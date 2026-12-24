@@ -27,7 +27,7 @@ slice.
 | `sync_tree(dir)` | `journal.rs` | Flushes every regular file under `dir` unless `durability::proven` shows it is already flushed and unchanged. Then `sync_dir` on every directory, children before parents. Errors on a non-regular entry. |
 | `durability::copy` | `durability.rs` | `fs::copy` to a new owned output, `sync_all` (on Windows through a writable handle, after clearing and then restoring the output's READONLY bit), then `remember`: a content, identity and mtime stamp written with `atomic_write` under `durable-v1/`, plus `sync_ancestors`. |
 | `publication::publish` | `publication.rs` | Makes a fresh `.gitcraft-restore-<n>/` directory next to the live file, copies the bytes there with `durability::copy`, then `sync_dir(staging)` and `sync_dir(parent)`. Re-checks the target, renames the copy over it, then `sync_dir(parent)`, `sync_dir(staging)`, `remove_dir(staging)`, `sync_dir(parent)`. |
-| `pins::pin(ref, snapshot)` | `pins.rs` | Makes a snapshot and its ref durable; see [Git durability](#git-durability). `git rev-list --objects --no-walk` of the snapshot and its parents, piped to `git pack-objects --incremental --non-empty objects/pack/pack` (Git flushes the pack and its index), then `sync_dir` on `objects/pack`, `objects` and the Git directory: boundary `snapshot-packed`. Then `git update-ref` (create only) and `pins::flush(ref)`: boundary `snapshot-pinned`. Both Git commands run with `-c core.fsync=committed,reference -c core.fsyncMethod=fsync`. |
+| `pins::pin(ref, snapshot)` | `pins.rs` | Makes a snapshot and its ref durable; see [Git durability](#git-durability). `git rev-list --objects --no-walk` of the snapshot, its parents and what else the kept index and `AUTO_MERGE` name, piped to `git pack-objects --incremental --non-empty objects/pack/pack` (Git flushes the pack and its index), then `sync_dir` on `objects/pack`, `objects` and the Git directory: boundary `snapshot-packed`. Then `git update-ref` (create only) and `pins::flush(ref)`: boundary `snapshot-pinned`. Both Git commands run with `-c core.fsync=committed,reference -c core.fsyncMethod=fsync`. |
 | `pins::flush(name)` | `pins.rs` | `sync_file` on the file Git keeps a ref or `config` in, then `sync_dir` on its folder and each one above up to the Git directory. With a reftable, `sync_dir(reftable/)` instead: Git flushed the tables itself (`core.fsync=reference`). |
 | `pins::unpin(ref)` | `pins.rs` | `git update-ref -d` with the same settings, then `flush`. |
 
@@ -301,12 +301,20 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   object. Git looks an object up in packs first, so a torn loose copy beside it does no harm.
   `--incremental` leaves out what is in a pack already: a second pin writes nothing.
 - **What is covered.** The snapshot commit, its parents (the commit checked out, the one
-  brought in, what was staged), and all folders and files of each. **Not** the history before
-  them, and not the user's own branches: those are as durable as the user's Git makes them.
+  brought in, what was staged), and all folders and files of each. Also what only the kept
+  index and `AUTO_MERGE` name: each version of a conflicted file, a base Git made up from
+  several included, and the tree of Git's own merge. **Not** the history before the commits,
+  and not the user's own branches: those are as durable as the user's Git makes them.
+- **What the ref does not keep.** Garbage collection doesn't know the kept index. A made-up
+  base or Git's own merge, which are in no commit, can be removed once they are old enough
+  (two weeks by default) **[observed: Git 2.56.1]**. Bring back then still restores the
+  files, index and merge state byte-exact; only showing that base again fails. So `pins::check`
+  does not refuse for these. This was so before G7's fix too.
 - **The user's settings.** `-c` replaces the user's own `core.fsync` and `core.fsyncMethod`
   for these commands only, so `core.fsync=none` or `writeout-only` does not weaken them.
 - **Restart.** `bring_back` (before the `Restoring` receipt) and `drop_to_branch` (before the
-  `Dropping` receipt) call `pins::check`: every commit and folder of the snapshot is read,
+  `Dropping` receipt) call `pins::check`: every commit and folder of the snapshot and its
+  parents is read,
   and each file's object must be there with a readable header (`cat-file --batch-check`; an
   object left empty or zeroed has none). If anything is lost they refuse, write nothing, and
   name the archive, whose `raw/`, `index` and state files need no Git object. Damage inside a
@@ -329,7 +337,8 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   `checkout` or `read-tree` (R3, R4) and R7. The archive has the bytes.
 
 **[code; `checks/pins.rs` (order, refusals, real kill), `tests/snapshot_pins.rs` (real Git: every loose
-object removed, objects emptied or removed, refs emptied or removed, reftable)]**
+object removed, objects emptied or removed, refs emptied or removed, reftable, also from a
+linked worktree)]**
 
 ## Platform assumptions
 
@@ -452,7 +461,8 @@ and merge state are flushed one by one, since a cut that loses the user's own un
 nothing about parking. For every cut:
 
 - either nothing is listed and the worktree, index and merge state are byte-exact, or the one
-  archive is listed with all of them byte-exact, and its snapshot is whole;
+  archive is listed with all of them byte-exact, and its snapshot, each version of the
+  conflicted files and Git's own merge are whole;
 - Bring back restores them byte-exact, or refuses and keeps the archive;
 - Drop to branch then works, with every file's bytes on a branch that has its description.
 

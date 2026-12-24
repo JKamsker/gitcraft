@@ -42,11 +42,11 @@ fn objects_then_ref_are_durable_before_the_step_that_needs_them() {
     );
 }
 
-/// The commit, or a file's object: bring back and drop write nothing at all and name the
-/// archive, which stays listed; given back, both go through.
+/// The commit, one of its parents or a file's object: bring back and drop write nothing at all
+/// and name the archive, which stays listed; given back, both go through.
 #[test]
 fn a_lost_snapshot_is_refused_before_any_write_and_the_archive_named() {
-    for lost in ["snapshot", "blob"] {
+    for lost in ["snapshot", "theirs", "blob"] {
         let (f, parked) = fixture("restore");
         let p = parked.unwrap();
         let dir = folder(&f.0, &p.id).unwrap();
@@ -80,6 +80,7 @@ fn an_archive_whose_snapshot_is_lost_after_a_kill_stays_listed() {
     for (action, at, lost) in [
         ("restore", "phase:Restored", "blob"),
         ("restore", "archive-moved", "snapshot"),
+        ("restore", "archive-moved", "head"),
         ("drop", "archive-moved", "blob"),
     ] {
         let (stop, _) = boundary(&first(action, at));

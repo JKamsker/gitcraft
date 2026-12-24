@@ -200,6 +200,24 @@ fn whole(expected: &Expected, dir: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
+/// Each version of the conflicted files the index kept in `dir` names, and Git's own merge.
+fn versions(repo: &Path, dir: &Path) -> Result<(), String> {
+    let index = dir.join("index");
+    let index = index.to_str().ok_or("not Unicode")?;
+    let listed = crate::git::run_with_index(repo, index, &["ls-files", "-u"])?;
+    let ids: Vec<_> = listed.lines().filter_map(|l| l.split(' ').nth(1)).collect();
+    assert!(ids.len() >= 3, "{listed}");
+    for id in ids {
+        run(repo, &["cat-file", "blob", id])?;
+    }
+    let tree = std::fs::read_to_string(dir.join("AUTO_MERGE")).map_err(|e| e.to_string())?;
+    run(
+        repo,
+        &["cat-file", "blob", &format!("{}:a.txt", tree.trim())],
+    )
+    .map(|_| ())
+}
+
 /// The power is back on. `GITCRAFT_POWER_CUT` names the action's JSON here.
 #[test]
 #[ignore = "needs a disk image of its own: run ci/power_cut.py"]
@@ -240,6 +258,7 @@ fn restart() -> Result<(), String> {
     assert!(expected.parked.as_ref().is_none_or(|p| *p == parked));
     whole(&expected, Some(&discovery::locate(repo, &parked.id)?))?;
     pins::intact(repo, &parked.snapshot)?;
+    versions(repo, &discovery::locate(repo, &parked.id)?)?;
     let outcome = match bring_back(repo, &parked) {
         Ok(()) => {
             whole(&expected, None)?;

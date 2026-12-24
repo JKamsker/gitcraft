@@ -6,8 +6,8 @@
 Makes a virtual disk of its own for each (diskpart), points the temp folder at it and runs the
 recovery harness's `volume` test there: a merge is put aside and brought back whole, or refused
 with nothing changed. Where it goes through, the real kill/restart tests run there too. A
-filesystem this Windows can't format is reported, not failed. The disk is detached and its
-file removed at the end.
+Windows that can't format ReFS is reported; anything else that keeps a filesystem from being
+checked fails. The disk is detached and its file removed at the end.
 """
 
 import os
@@ -25,7 +25,7 @@ KILL = "resolver::park::recording_kill::a_real_kill_at_each_key_boundary_restart
 
 
 def script(disk, *lines):
-    """A diskpart script that only ever selects the virtual disk `disk`."""
+    """A diskpart script that starts by selecting the virtual disk `disk`."""
     return "\n".join([f'select vdisk file="{disk}"', *lines, ""])
 
 
@@ -63,10 +63,12 @@ def check(filesystem, folder):
     if code:
         return False, f"no virtual disk: {output}"
     try:
-        code, output = diskpart(script(disk, "attach vdisk", "create partition primary",
-                                       f"format fs={filesystem} quick", f"assign letter={letter}"))
+        code, output = diskpart(script(disk, "attach vdisk", "create partition primary", f"assign letter={letter}"))
         if code:
-            return True, f"not checked, this Windows can't format it: {output.strip().splitlines()[-1]}"
+            return False, f"no volume: {output}"
+        code, output = diskpart(script(disk, f"select volume {letter}", f"format fs={filesystem} quick"))
+        if code:
+            return filesystem == "refs", f"not formatted, so not checked: {output.strip().splitlines()[-1]}"
         temp = f"{letter}:\\"
         passed, output = harness(VOLUME, temp, "--ignored")
         if not passed:

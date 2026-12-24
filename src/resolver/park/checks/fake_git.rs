@@ -85,13 +85,20 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
     let gd = repo.join(".git");
     let value = match flushed(args) {
         ["rev-parse", "--git-path", name] => gd.join(name).display().to_string(),
-        ["rev-list", "--objects", "--no-walk", .., snapshot] => {
-            // The snapshot itself, or its parents (`snapshot^@`) named after it.
-            let commit = snapshot.trim_end_matches("^@");
-            if lost(repo, commit) {
-                return Err(format!("fatal: bad object {commit}"));
+        ["rev-parse", "--git-common-dir"] => ".git".into(),
+        ["rev-parse", "snapshot^@"] => {
+            if lost(repo, "snapshot") {
+                return Err("fatal: bad revision".into());
             }
-            format!("{commit}\ntree \nblob file\n")
+            "head\ntheirs\n".into()
+        }
+        // Like Git: a commit that is gone is left out, saying nothing.
+        ["rev-list", "--objects", "--no-walk", _, roots @ ..] => {
+            assert_eq!(roots[..3], ["snapshot", "head", "theirs"]);
+            assert!(matches!(roots[3..], [] | ["base"]));
+            let there = roots.iter().filter(|r| !lost(repo, r));
+            let commits: String = there.map(|r| format!("{r}\n")).collect();
+            format!("{commits}tree \nblob file\n")
         }
         ["rev-parse", "--absolute-git-dir"] => gd.display().to_string(),
         ["rev-parse", "--show-toplevel"] => repo.display().to_string(),
@@ -109,6 +116,7 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
         ["symbolic-ref", "-q", "--short", "HEAD"] => "main".into(),
         ["name-rev", ..] => "topic".into(),
         ["config", "--bool", ..] => "false".into(),
+        ["config", "--get-regexp", _] => return Err("absent".into()),
         ["config", "--get", key] => {
             let key = format!("config:{key}");
             return with_refs(repo, |r| r.get(&key).cloned().ok_or("absent".into()));
@@ -171,7 +179,10 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
 }
 pub fn run_with_index(repo: &Path, index: &str, args: &[&str]) -> Result<String, String> {
     match args {
-        ["ls-files", "-u", "-z"] | ["add", ..] => Ok(String::new()),
+        ["ls-files", "-u", "-z"] | ["ls-files", "--resolve-undo"] | ["add", ..] => {
+            Ok(String::new())
+        }
+        ["ls-files", "-u"] => Ok("100644 base 1\tfile\n".into()),
         ["write-tree"] => {
             let _ = (repo, index);
             Ok("tree".into())
@@ -185,8 +196,12 @@ pub fn run_call(repo: Option<&Path>, args: &[&str], call: Call) -> Result<Vec<u8
     match flushed(args) {
         ["update-index", ..] => {}
         ["pack-objects", ..] => {
-            assert_eq!(input, "snapshot\ntree \nblob file\n");
-            if lost(repo.unwrap(), "blob") {
+            let repo = repo.unwrap();
+            let needed = ["snapshot", "head", "theirs", "base", "tree ", "blob file"];
+            let there = needed.iter().filter(|o| !lost(repo, o));
+            let there: String = there.map(|o| format!("{o}\n")).collect();
+            assert_eq!(input, there);
+            if lost(repo, "blob") {
                 return Err("fatal: loose object blob is corrupt".into());
             }
         }

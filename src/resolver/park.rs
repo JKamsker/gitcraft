@@ -425,7 +425,7 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
     if exists {
         pins::flush(repo, &reference)?;
     } else {
-        pins::pin(repo, &reference, &parked.snapshot)?;
+        pins::pin(repo, &reference, &parked.snapshot, &dir)?;
     }
     journal::retire(repo, &parked.id)?;
     Ok(name)

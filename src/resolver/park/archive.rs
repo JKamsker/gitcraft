@@ -66,8 +66,6 @@ pub(super) fn keep(
         state_files: Vec::new(),
         at: crate::git::now(),
     };
-    // Its commit is durable, with all it needs, before the worktree is cleared (gap G7).
-    pins::pin(repo, &parked.ref_name(), &parked.snapshot)?;
     // The changed files as they are on disk: a filter (line endings, LFS, one cleaning
     // notebooks) going through git both ways may not give them back byte for byte.
     for path in raw_paths(repo, &parked, files)? {
@@ -93,6 +91,8 @@ pub(super) fn keep(
             parked.state_files.push(name.to_owned());
         }
     }
+    // Its commit is durable, with all it needs, before the worktree is cleared (gap G7).
+    pins::pin(repo, &parked.ref_name(), &parked.snapshot, dir)?;
     let text = serde_json::to_string_pretty(&parked).map_err(|e| e.to_string())?;
     // Published whole or not at all (temp file, flush, rename, folder flush): a torn
     // manifest would make the archive unreadable for every listing.

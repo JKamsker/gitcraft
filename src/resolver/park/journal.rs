@@ -106,7 +106,7 @@ pub(super) fn retire(repo: &Path, id: &str) -> Result<(), String> {
             }
         }
         Ok(_) => return Err(format!("Recovery ref collision: {recovery_ref}")),
-        Err(_) => super::pins::pin(repo, &recovery_ref, &parked.snapshot)?,
+        Err(_) => super::pins::pin(repo, &recovery_ref, &parked.snapshot, &authoritative)?,
     }
     if authoritative == source {
         retire_paths(&source, &destination)?;
@@ -175,13 +175,14 @@ pub(super) fn retire_paths(source: &Path, destination: &Path) -> Result<(), Stri
 /// [`retire`] for a listing: an archive whose snapshot Git lost can't be pinned, so it stays
 /// where it is, still listed. It must not hide the repository's other archives.
 fn retire_listed(repo: &Path, parked: &Parked) -> Result<(), String> {
-    match retire(repo, &parked.id) {
-        Err(e) if super::pins::intact(repo, &parked.snapshot).is_err() => {
-            super::effects::note(&format!("Snapshot of {} lost: {e}", parked.id));
-            Ok(())
-        }
-        retired => retired,
+    let Err(e) = retire(repo, &parked.id) else {
+        return Ok(());
+    };
+    if super::pins::intact(repo, &parked.snapshot).is_ok() {
+        return Err(e);
     }
+    super::effects::note(&format!("Snapshot of {} lost: {e}", parked.id));
+    Ok(())
 }
 
 /// Reconcile moved archives too; never infer live restoration from a receipt alone.
@@ -192,7 +193,7 @@ pub(super) fn recover_locked(repo: &Path, parked: &Parked) -> Result<bool, Strin
         retire_listed(repo, parked)?;
         return Ok(true); // Retained archives remain discoverable and actionable.
     }
-    super::pins::repin(repo, parked);
+    super::pins::repin(repo, parked, &dir);
     match latest(&dir)? {
         Some(Phase::Restored | Phase::Cleanup) => {
             let gd = git_dir(repo)?;
