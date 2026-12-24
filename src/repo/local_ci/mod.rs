@@ -3,6 +3,7 @@
 mod actions;
 mod context;
 mod model;
+pub(super) mod palette;
 mod run;
 #[cfg(test)]
 mod tests;

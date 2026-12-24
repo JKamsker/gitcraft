@@ -3516,7 +3516,7 @@
     },
     "bisect": {
       "domains": 10,
-      "exported": 62
+      "exported": 63
     },
     "changes": {
       "domains": 14,
@@ -3572,7 +3572,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 642,
+      "symbols": 645,
       "exported": 181
     },
     "review": {
@@ -3598,11 +3598,11 @@
     },
     "sync": {
       "domains": 13,
-      "exported": 52
+      "exported": 53
     },
     "terminal": {
       "domains": 9,
-      "exported": 37
+      "exported": 38
     },
     "tooling": {
       "domains": 0,

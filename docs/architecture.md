@@ -566,8 +566,12 @@ task context, conflict decisions, terminals, offline mode). `RepoTab::additional
 order. The coordinator's own commands (behaviour runs and linked copies; staging,
 committing and search; reload and cleanup; the folder; the forge page; new branch and tag)
 are private functions beside it. There is no registry; the order is the order of those
-lines. `palette/mod.rs` puts the selection's entries, the fixed commands, the branch verbs
+lines. `palette/mod.rs` puts the selection's entries, the everyday commands, the branch verbs
 and the keyboard commands before these, and drops a later entry whose label repeats an earlier one.
+Its everyday commands (`command_items`) are composed from contributors in the same way, some of
+them shared with `additional_palette_items` (reflog, submodules, LFS transfers, CI, the forge
+page); only the coordinator's own verbs, such as staging, committing, undo and stashing, are
+written there.
 
 To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
 feature's module, if it has none) and add one line where it belongs in

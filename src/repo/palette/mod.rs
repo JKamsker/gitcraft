@@ -10,10 +10,9 @@ mod tests;
 
 use std::path::PathBuf;
 
-use super::pull::PullMode;
+use super::actions::PaletteContribution;
 use super::toolbar::reveal_label;
-use super::{Action, Dialog, DiffKey, Refresh, RepoTab, ops};
-use crate::repo::rewrite::RewriteAct;
+use super::{Action, Dialog, DiffKey, RepoTab};
 
 /// One palette entry.
 pub(crate) struct PaletteItem {
@@ -101,6 +100,15 @@ impl PaletteItem {
         Self::new(label, hint, PaletteRun::Action(action))
     }
 
+    /// A feature's contribution; a hint that names keys is its shortcut.
+    fn contributed((label, hint, action): PaletteContribution) -> Self {
+        if crate::keymap::is_keys(&hint) {
+            Self::action(label, "command", action).shortcut(&hint)
+        } else {
+            Self::action(label, &hint, action)
+        }
+    }
+
     /// A data label and an already-rendered hint, rather than an operation template.
     fn named_action(label: &str, hint: &str, action: Action) -> Self {
         Self {
@@ -127,6 +135,10 @@ impl PaletteItem {
         self.selection = true;
         self
     }
+}
+
+fn contributed(items: impl IntoIterator<Item = PaletteContribution>) -> Vec<PaletteItem> {
+    items.into_iter().map(PaletteItem::contributed).collect()
 }
 
 /// What the palette's entries for a repository were made from: when it changes, they are
@@ -184,14 +196,9 @@ impl RepoTab {
             .iter()
             .map(|i| i.label.trim_end_matches('…').to_owned())
             .collect();
-        for (label, hint, action) in self.additional_palette_items(ctx) {
-            if labels.insert(label.trim_end_matches('…').to_owned()) {
-                let item = if crate::keymap::is_keys(&hint) {
-                    PaletteItem::action(label, "command", action).shortcut(&hint)
-                } else {
-                    PaletteItem::action(label, &hint, action)
-                };
-                items.push(item);
+        for contribution in self.additional_palette_items(ctx) {
+            if labels.insert(contribution.0.trim_end_matches('…').to_owned()) {
+                items.push(PaletteItem::contributed(contribution));
             }
         }
         let mut commands = std::collections::HashSet::new();
@@ -213,36 +220,12 @@ impl RepoTab {
         items
     }
 
-    /// The repository's commands, whatever is selected.
+    /// The repository's commands, whatever is selected: the everyday ones first. A feature's
+    /// own entries come from its `palette` contributor, as in [`Self::additional_palette_items`].
     fn command_items(&self, ctx: &egui::Context) -> Vec<PaletteItem> {
-        let mut items = vec![
-            PaletteItem::action("Fetch", "remote", Action::Fetch),
-            PaletteItem::action("Pull", "remote", Action::Pull),
-            PaletteItem::action(
-                if self.gerrit.is_some() {
-                    "Push for review"
-                } else {
-                    "Push"
-                },
-                "remote",
-                Action::Push,
-            ),
-        ];
-        items.extend(
-            PullMode::ALL.map(|m| PaletteItem::action(m.label(), "remote", Action::PullWith(m))),
-        );
+        let mut items = contributed(super::push::palette::commands(self.gerrit.is_some()));
+        items.extend(contributed(super::reflog::palette::items()));
         items.extend([
-            PaletteItem::action("Sync (pull, then push)", "remote", Action::Sync),
-            PaletteItem::action(
-                "Reflog",
-                "recovery",
-                Action::Reflog(super::reflog::ReflogAct::Show(super::reflog::Source::head())),
-            ),
-            PaletteItem::action(
-                "Find lost commits",
-                "recovery",
-                Action::Reflog(super::reflog::ReflogAct::FindLost),
-            ),
             PaletteItem::action(
                 "Stage all changes",
                 "changes",
@@ -253,11 +236,9 @@ impl RepoTab {
                 "changes",
                 Action::Key(crate::keymap::Command::Commit),
             ),
-            PaletteItem::action(
-                "Apply patch…",
-                "patch",
-                Action::Rewrite(RewriteAct::ApplyPatch),
-            ),
+        ]);
+        items.extend(contributed(super::rewrite::palette::items()));
+        items.extend([
             PaletteItem::action("Undo", "history", Action::Undo),
             PaletteItem::action("Redo", "history", Action::Redo),
             PaletteItem::action("Stash changes", "stash", Action::Dialog(Dialog::stash())),
@@ -273,64 +254,17 @@ impl RepoTab {
                 Action::OpenInEditor(PathBuf::new()),
             ),
         ]);
-        if self.gerrit.is_some() {
-            items.retain(|item| !matches!(item.run, PaletteRun::Action(Action::Sync)));
-        }
-        if let Some(url) = self.web_page() {
-            items.push(PaletteItem::action(
-                "Open in browser",
-                "remote",
-                Action::OpenUrl(url),
-            ));
-        }
-        if !self.submodules.is_empty() {
-            items.push(PaletteItem::action(
-                "Update submodules",
-                "submodule",
-                super::keep_submodules::update_all(),
-            ));
-        }
-        if self.lfs {
-            for (label, args) in [
-                ("LFS: Fetch", ["lfs", "fetch"]),
-                ("LFS: Pull", ["lfs", "pull"]),
-            ] {
-                items.push(PaletteItem::action(
-                    label,
-                    "remote",
-                    Action::Ops {
-                        label: label.into(),
-                        ops: ops(&[&args]),
-                        refresh: Refresh::All,
-                    },
-                ));
-            }
-        }
-        items.push(PaletteItem::action(
-            "Run Actions locally…",
-            "act",
-            Action::LocalCi(super::local_ci::Act::Open),
-        ));
-        items.push(PaletteItem::action(
-            "Email patches…",
-            "b4",
-            Action::Email(super::email::Act::Open),
-        ));
-        items.push(PaletteItem::action(
-            "Worktree dev container…",
-            "environment",
-            Action::Devcontainer(super::devcontainer::Act::Open),
-        ));
-        if !self.refs.head.is_empty() && self.ci_project().is_some() {
-            items.push(PaletteItem::action(
-                "Show CI for HEAD",
-                "builds",
-                Action::OpenCi {
-                    sha: self.refs.head.clone(),
-                    run: None,
-                },
-            ));
-        }
+        items.extend(contributed(self.browser_palette_item()));
+        items.extend(contributed(super::keep_submodules::palette::items(
+            &self.submodules,
+        )));
+        items.extend(contributed(super::lfs_storage::palette::transfers(
+            self.lfs,
+        )));
+        items.extend(contributed(super::local_ci::palette::items()));
+        items.extend(contributed(super::email::palette::items()));
+        items.extend(contributed(super::devcontainer::palette::items()));
+        items.extend(contributed(self.ci_palette_item()));
         if !self.refs.head.is_empty() {
             items.push(PaletteItem::action(
                 "Create branch…",

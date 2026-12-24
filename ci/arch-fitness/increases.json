@@ -554,5 +554,16 @@
     "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
+  },
+  "178-palette-command-contributors": {
+    "changes": [
+      "budget/bisect/exported=63",
+      "budget/repo-core/symbols=645",
+      "budget/sync/exported=53",
+      "budget/terminal/exported=38"
+    ],
+    "reason": "Issue #178 §4: the palette's fixed command list (RepoTab::command_items) composes feature contributors too. Local CI (bisect), dev containers (terminal) and fetch/pull/push (sync) each expose one palette function for the entries the core built inline; the core names those and the ones for patches and email. The reflog, submodule, LFS and CI entries reuse contributors that already existed. The composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "As in 178-palette-contributors: merge contributors that can share a palette position, or narrow the composition once the palette no longer needs a fixed cross-feature order."
   }
 }
