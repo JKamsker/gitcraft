@@ -18,6 +18,7 @@ any action by name.
 | [Diffs](guide/diffs.md) | side by side, pictures, notebooks, LFS, Unity, binary files, prose / JSON / CSV / lockfile views |
 | [Merge conflicts](guide/conflicts.md) | the conflict editor, Mergiraf, warnings before you merge, external tools, rerere |
 | [Undo and recovery](guide/undo-and-recovery.md) | undo / redo, the reflog, lost commits, the timeline and undo tree |
+| [Reviewing without a clone](guide/clone-free-review.md) | Read a GitHub pull request before, or without, cloning its repository |
 | [Pull requests, issues and forges](guide/pull-requests.md) | GitHub, GitLab, Forgejo and Gitea setup; reviews, forks, stacked pull requests, CODEOWNERS |
 | [Releases and packages](guide/releases.md) | cutting a release from Conventional Commits, hotfixes, what a package will publish |
 | [Coding agents](guide/coding-agents.md) | agent tasks in worktrees, per-turn checkpoints, bake-offs, the MCP server |

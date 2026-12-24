@@ -17,7 +17,15 @@ pub(super) fn repo(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::create_dir_all(&dir);
     for args in [
-        &["init", "-q", "-b", "main"][..],
+        // The files backend, whose lock files some tests hold.
+        &[
+            "-c",
+            "init.defaultRefFormat=files",
+            "init",
+            "-q",
+            "-b",
+            "main",
+        ][..],
         &["config", "user.name", "Tëst Üser"],
         &["config", "user.email", "t@t"],
         &["commit", "-q", "--allow-empty", "-m", "base"],

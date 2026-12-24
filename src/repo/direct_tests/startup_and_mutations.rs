@@ -18,7 +18,7 @@ fn quick_drop_refuses_a_different_branch_at_the_same_commit() -> Result<(), Stri
     let captured = Action::Rewrite(RewriteAct::QuickEdit {
         edit: Edit::Drop,
         hash: tip.clone(),
-        branch_guard: tab.same_branch(),
+        branch_guard: tab.checked_out_ref(),
     });
     git::run(Some(&dir), &["checkout", "-q", "other"])?;
     tab.refs.current = Some("other".into());
@@ -52,7 +52,7 @@ fn quick_drop_refuses_a_different_branch_at_the_same_commit() -> Result<(), Stri
     let fresh = Action::Rewrite(RewriteAct::QuickEdit {
         edit: Edit::Drop,
         hash: tip.clone(),
-        branch_guard: tab.same_branch(),
+        branch_guard: tab.checked_out_ref(),
     });
     assert!(execute(&mut tab, fresh)?);
     assert_eq!(git::head(&dir), base);

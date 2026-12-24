@@ -118,23 +118,12 @@ impl RepoTab {
             checked.fixups.len(),
             if checked.fixups.len() == 1 { "" } else { "s" }
         );
-        let steps = vec![
-            self.same_branch(),
-            expect_ref_at("HEAD", &editor.head),
-            ["diff", "--cached", "--quiet", &checked.staged, "--"]
-                .map(str::to_owned)
-                .to_vec(),
-            [
-                "update-ref",
-                "-m",
-                "gitcraft: distribute staged fixes",
-                "HEAD",
-                &checked.new_head,
-                &editor.head,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        ];
+        let steps = crate::repo::surgery::plans::distribute_steps(
+            &self.checked_out_ref(),
+            &editor.head,
+            &checked.staged,
+            &checked.new_head,
+        );
         self.absorb = None;
         self.run_undoable(
             &label,
@@ -150,15 +139,8 @@ impl RepoTab {
         let Some(editor) = self.absorb.as_ref().filter(|e| !e.busy) else {
             return;
         };
-        let steps = [
-            self.same_branch(),
-            expect_ref_at("HEAD", &editor.head),
-            // Its rebase takes the todo list as it is, whatever editor the user's config sets.
-            ["-c", "sequence.editor=true", "absorb", "--and-rebase"]
-                .map(str::to_owned)
-                .to_vec(),
-        ]
-        .to_vec();
+        let steps =
+            crate::repo::surgery::plans::git_absorb_steps(&self.checked_out_ref(), &editor.head);
         self.absorb = None;
         self.run_undoable(
             "git absorb",

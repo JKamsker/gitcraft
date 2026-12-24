@@ -210,8 +210,8 @@ mod tests {
         .ok_or("server")?;
         let original = server.clone();
         let hash = "a".repeat(40);
-        let ops =
-            super::super::review_ops("origin", "main", "topic,submit%ready=yes", &hash, &hash)?;
+        let push =
+            super::super::review_push("origin", "main", "topic,submit%ready=yes", &hash, &hash)?;
         crate::i18n::set_language("de");
         assert!(
             server
@@ -220,10 +220,10 @@ mod tests {
         );
         assert_eq!(server, original);
         assert_eq!(
-            super::super::review_ops("origin", "main", "topic,submit%ready=yes", &hash, &hash)?,
-            ops
+            super::super::review_push("origin", "main", "topic,submit%ready=yes", &hash, &hash)?,
+            push
         );
-        assert_eq!(ops[1][1], "--push-option=topic=topic,submit%ready=yes");
+        assert_eq!(push[1], "--push-option=topic=topic,submit%ready=yes");
         assert_eq!(change_id(&format!("Subject\n\nChange-Id: {ID}")), Ok(ID));
         Ok(())
     }

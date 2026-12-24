@@ -10,7 +10,8 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Action, Refresh, RepoTab, ops};
+use super::operations::OperationPlan;
+use super::{Action, Refresh, RepoTab};
 use crate::git::{self, FetchFilters, LfsFile, LfsUsage, PrunePlan};
 
 /// What the tab knows of the LFS storage.
@@ -133,47 +134,41 @@ pub(in crate::repo) fn download_action(paths: &[String]) -> Result<Action, Strin
             &[("bad", (bad).clone().into())],
         ));
     }
-    let mut steps = Vec::new();
+    let mut steps = OperationPlan::default();
     if paths.is_empty() {
-        steps.push(vec!["lfs".to_owned(), "pull".to_owned()]);
+        steps = steps.git(&["lfs", "pull"]);
     }
     let mut batch: Vec<String> = Vec::new();
     let mut used = 0;
     for p in paths {
         let pattern = format!("/{}", git::escape_glob(p));
         if used + pattern.len() > ARGS_BUDGET && !batch.is_empty() {
-            steps.push(pull_step(&batch));
+            steps = steps.git(&pull_step(&batch));
             (batch, used) = (Vec::new(), 0);
         }
         used += pattern.len() + 1;
         batch.push(pattern);
     }
     if !batch.is_empty() {
-        steps.push(pull_step(&batch));
+        steps = steps.git(&pull_step(&batch));
     }
     Ok(Action::Ops {
         label,
-        ops: steps,
+        ops: steps.encode(),
         refresh: Refresh::All,
     })
 }
 
-fn pull_step(patterns: &[String]) -> Vec<String> {
-    vec![
-        "lfs".to_owned(),
-        "pull".to_owned(),
-        "--include".to_owned(),
-        patterns.join(","),
-        "--exclude".to_owned(),
-        String::new(),
-    ]
+fn pull_step(patterns: &[String]) -> [String; 6] {
+    let patterns = patterns.join(",");
+    ["lfs", "pull", "--include", &patterns, "--exclude", ""].map(str::to_owned)
 }
 
 /// Keeps files like `path` in LFS from now on (`git lfs track`, writing `.gitattributes`).
 pub(in crate::repo) fn track_action(pattern: &str) -> Action {
     Action::Ops {
         label: format!("Track {pattern} in LFS"),
-        ops: ops(&[&["lfs", "track", "--", pattern]]),
+        ops: crate::repo::operations::git_op(&["lfs", "track", "--", pattern]),
         refresh: Refresh::All,
     }
 }
@@ -182,7 +177,7 @@ pub(in crate::repo) fn track_action(pattern: &str) -> Action {
 pub(in crate::repo) fn prune_action() -> Action {
     Action::Ops {
         label: "LFS: Prune old objects".to_owned(),
-        ops: ops(&[&["lfs", "prune"]]),
+        ops: crate::repo::operations::git_op(&["lfs", "prune"]),
         refresh: Refresh::All,
     }
 }

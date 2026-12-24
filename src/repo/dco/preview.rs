@@ -28,7 +28,7 @@ pub(super) fn fix_dialog(plan: &Plan, who: &str, email: &str) -> Dialog {
 }
 
 /// What [`fix_dialog`] says it will do.
-pub(crate) fn fix_preview(plan: &Plan, who: &str, email: &str) -> String {
+pub(super) fn fix_preview(plan: &Plan, who: &str, email: &str) -> String {
     let unsigned = plan.unsigned();
     let commits = unsigned
         .iter()
@@ -82,7 +82,7 @@ pub(crate) fn fix_preview(plan: &Plan, who: &str, email: &str) -> String {
 
 /// The action that asks to sign off the checked-out branch's commits since `base`, while it is
 /// at `head`.
-pub(crate) fn plan_fix(base: &str, head: &str) -> Action {
+pub(super) fn plan_fix(base: &str, head: &str) -> Action {
     Action::Dco(DcoAct::PlanFix {
         base: base.to_owned(),
         head: head.to_owned(),

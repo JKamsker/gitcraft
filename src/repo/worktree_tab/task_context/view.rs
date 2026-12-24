@@ -1,6 +1,6 @@
 //! The task context's window: how the saved context stands (branch moved or gone, unreadable),
 //! the issue link, the next step, the commands, the pinned paths (see `pins`), and _Save_ /
-//! _Remove_ / _Check again_.
+//! _Remove_ / _Check again_; the contexts whose branch is gone come last (see `leftovers`).
 
 use egui::{RichText, Ui};
 
@@ -173,7 +173,8 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
             });
         }
         Some(read) => {
-            for (text, tone) in status(read, super::now()) {
+            let notes = super::leftovers::notes(window);
+            for (text, tone) in status(read, super::now()).into_iter().chain(notes) {
                 say(ui, &text, tone);
             }
         }
@@ -189,14 +190,24 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     ui.add_space(10.0);
     buttons(ui, window, acts);
     if let Some((text, failed)) = &window.said {
-        say(ui, text, if *failed { Tone::Danger } else { Tone::Plain });
+        // It may quote a whole context.
+        egui::ScrollArea::vertical()
+            .id_salt("task-context-said")
+            .max_height(120.0)
+            .show(ui, |ui| {
+                say(ui, text, if *failed { Tone::Danger } else { Tone::Plain });
+            });
     }
+    super::leftovers::show(ui, window, acts);
 }
 
+/// The text fields have names of their own: the lines above come and go, and the field typed in
+/// is to keep the keyboard.
 fn fields(ui: &mut Ui, draft: &mut Draft) {
     ui.label(crate::i18n::text("task-context-next-step"));
     ui.add(
         egui::TextEdit::multiline(&mut draft.next_step)
+            .id_salt("task-context-next-step")
             .hint_text(crate::i18n::text("task-context-next-step-hint"))
             .desired_rows(2)
             .desired_width(f32::INFINITY),
@@ -217,6 +228,7 @@ fn fields(ui: &mut Ui, draft: &mut Draft) {
     });
     ui.add(
         egui::TextEdit::multiline(&mut draft.commands)
+            .id_salt("task-context-commands")
             .hint_text(crate::i18n::text("task-context-commands-hint"))
             .code_editor()
             .desired_rows(2)
@@ -226,6 +238,7 @@ fn fields(ui: &mut Ui, draft: &mut Draft) {
     ui.label(crate::i18n::text("task-context-issue"));
     ui.add(
         egui::TextEdit::singleline(&mut draft.issue)
+            .id_salt("task-context-issue")
             .hint_text(crate::i18n::text("task-context-issue-hint"))
             .desired_width(f32::INFINITY),
     );

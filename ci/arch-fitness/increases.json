@@ -555,6 +555,19 @@
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
   },
+  "173-6-clone-free-review": {
+    "changes": [
+      "budget/app/domains=18",
+      "budget/app/exported=91",
+      "budget/diff/exported=153",
+      "budget/forge/exported=259",
+      "budget/review/exported=118",
+      "cycles/edges/[\"app\",\"review\"]"
+    ],
+    "reason": "Issue #173 item 6 reviews a GitHub pull request in a tab of the window without any repository, so no RepoTab can host it. app -> review (policy: layered, allowed downwards): Tab::Review holds review's CloneFreeReview and carries out its Intent; the edge joins the existing cycle only because review already used app at adoption. app (+2): launch::open_link::review and check_out, which the window calls to resolve a link; launch and app share only the crate root. review (+2): CloneFreeReview and Intent. forge (+5): clone_free's Source, ReadError, FilesPage and ReviewFile, and hosting_without_clone, which finds a link's forge with no clone to ask. diff (+3): forge_patch and forge_patch_rows draw a patch given as text with its line numbers, sharing the drawing of interdiff_rows; file_text::show_text shows a file already read, for a caller whose failures are typed. No new forbidden edge, re-export or RepoTab mutation.",
+    "owner": "@JKamsker",
+    "remediation": "Remove review's legacy use of app, which takes app -> review out of the cycle, or let tabs without a repository implement a shell-owned trait so app names no feature type; then ratchet the budgets."
+  },
   "173-coverage-ci-import": {
     "changes": [
       "budget/insights/exported=344",
@@ -566,8 +579,8 @@
   },
   "173-analyzer-protocol": {
     "changes": [
-      "budget/diff/exported=160",
-      "budget/forge/exported=273",
+      "budget/diff/exported=163",
+      "budget/forge/exported=278",
       "budget/git/exported=1011"
     ],
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+2, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct and DiffView holds diff::annotations::Overlay. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",

@@ -11,6 +11,7 @@ pub use lifecycle::*;
 mod agent_card;
 mod askpass_dialog;
 mod clone;
+mod clone_free;
 mod diagnostics;
 mod draft_saving;
 mod dropped;
@@ -118,6 +119,8 @@ enum Tab {
     Home,
     Repo(Box<RepoTab>),
     Settings,
+    /// A pull request reviewed without a clone of its repository.
+    Review(Box<crate::repo::pr_view::clone_free::CloneFreeReview>),
 }
 
 pub struct App {

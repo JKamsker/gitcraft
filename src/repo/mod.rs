@@ -118,7 +118,7 @@ pub(crate) mod popout;
 mod postcards;
 mod pr_merge;
 mod pr_review;
-mod pr_view;
+pub(crate) mod pr_view;
 mod practice;
 #[cfg(test)]
 mod process_benchmarks;
@@ -218,6 +218,7 @@ pub(crate) fn short(hash: &str) -> &str {
 }
 
 /// `&[&["checkout", "main"]]` → owned argument lists.
+#[cfg(test)]
 pub(crate) fn ops(list: &[&[&str]]) -> Vec<Vec<String>> {
     list.iter()
         .map(|args| args.iter().map(|a| (*a).to_owned()).collect())

@@ -154,3 +154,14 @@ closing the handle; `Cargo.toml` requires it. The probe also showed that a
 removal under a tab dropped without draining failed with os error 32 in 273 of
 1,440 tries (its `git -C` still running). See `docs/ci.md` (Windows hang
 diagnostics) for the test changes.
+
+## Isolation removed (#211, unit 211-2)
+
+With the ACL helper gone from production (#266) and the watcher deadlock fixed
+(#296), `ci/test-shards.py` no longer runs any of these tests in a process of
+its own: the reflog, stack, rehearsal, CLI blame, drag-and-drop squash and
+staging-lens tests, the `standalone::` group, and the palette and parallel
+bisect tests. The rehearsal and CLI blame tests now also drain their tabs
+before removing the repository. Only the tests that start the test-only
+PowerShell reference reader stay serial. See `docs/ci.md` (Isolated and serial
+Windows tests) for each test's cause and fix.

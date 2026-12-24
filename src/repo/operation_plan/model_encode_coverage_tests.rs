@@ -63,7 +63,7 @@ fn every_documented_step_kind_has_a_builder_method() {
 
 #[test]
 fn a_gerrit_stack_check_writes_what_review_ops_writes() -> Result<(), String> {
-    let by_hand = crate::gerrit::review_ops("origin", "main", "", HEAD, SHA)?;
+    let by_hand = crate::repo::gerrit::review_ops("origin", "main", "", HEAD, SHA)?;
     let built = OperationPlan::default()
         .expect_gerrit_stack(SHA, HEAD)
         .git(&by_hand[1]);

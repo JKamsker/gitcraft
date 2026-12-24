@@ -17,8 +17,10 @@ use crate::settings::Settings;
 
 mod bring_back;
 mod diagnostics;
+mod gate;
 mod stand_in;
 use bring_back::apply_retained_run;
+use gate::Gate;
 pub(super) use stand_in::command_for;
 use stand_in::register;
 
@@ -27,18 +29,15 @@ const RESOLVED: &str = "a both";
 
 /// A stand-in agent: writes `a.txt` without its conflict, says it is done as Claude Code does.
 fn stand_in() -> CommandLine {
-    slow_stand_in(0)
+    after("", "")
 }
 
-/// [`stand_in`], taking `secs` seconds first.
-fn slow_stand_in(secs: u32) -> CommandLine {
+/// [`stand_in`], after what its shell is told to do first.
+fn after(first_sh: &str, first_cmd: &str) -> CommandLine {
     let end = r#"{"type":"result","subtype":"success","is_error":false,"result":"kept both"}"#;
     CommandLine::Script {
-        sh: format!("sleep {secs}; printf '%s\\n' '{RESOLVED}' > a.txt; printf '%s\\n' '{end}'"),
-        cmd: format!(
-            "ping -n {} 127.0.0.1 >NUL & (echo {RESOLVED})> a.txt & echo {end}",
-            secs + 1
-        ),
+        sh: format!("{first_sh}printf '%s\\n' '{RESOLVED}' > a.txt; printf '%s\\n' '{end}'"),
+        cmd: format!("{first_cmd}(echo {RESOLVED})> a.txt & echo {end}"),
     }
 }
 
@@ -236,7 +235,8 @@ fn a_merge_put_aside_is_resolved_brought_back_and_applied() -> Result<(), String
 #[test]
 fn a_merge_brought_back_while_its_agent_works_gets_its_work_after() -> Result<(), String> {
     let repo = conflicted("resolver flow early")?;
-    let _stand_in = register(repo.path(), slow_stand_in(8));
+    let gate = Gate::beside(&repo);
+    let _stand_in = register(repo.path(), gate.stand_in());
     let dir = repo.path().to_path_buf();
     let mut h = harness(dir.clone());
     assert!(wait(&mut h, |t| !t.opening() && t.work.conflicted.len() == 1));
@@ -300,7 +300,13 @@ fn a_merge_brought_back_while_its_agent_works_gets_its_work_after() -> Result<()
         repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim(),
         "main"
     );
+    assert_eq!(
+        h.state().as_ref().and_then(phase),
+        Some(Phase::Working),
+        "still at work"
+    );
 
+    gate.open()?;
     assert!(
         wait(&mut h, |t| phase(t) == Some(Phase::Ready)),
         "the agent ends"
