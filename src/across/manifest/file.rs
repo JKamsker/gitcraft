@@ -11,7 +11,7 @@ use crate::i18n::{message, text};
 const MAX_BYTES: u64 = 1 << 20;
 
 /// The most remotes of one repository taken from a file.
-const MAX_REMOTES: usize = 20;
+const MAX_REMOTES: usize = 200;
 
 /// What is read first: a later version may not have the rest as it is known here.
 #[derive(serde::Deserialize)]

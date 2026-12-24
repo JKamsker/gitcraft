@@ -137,6 +137,14 @@ fn a_commit_that_is_not_there_is_never_replaced_by_a_branch() -> Result<(), Stri
     let plain = here.0.join("plain");
     std::fs::create_dir(&plain).map_err(text)?;
     assert!(matches!(check(&plain, wanted), Found::Failed { .. }));
+    let far = PathBuf::from("ssh://nowhere.invalid/backend");
+    let why = crate::i18n::text("workspace-manifest-remote").to_owned();
+    let refused = Found::Failed {
+        repo: far.clone(),
+        why,
+    };
+    assert_eq!(check(&far, wanted), refused);
+    assert!(create(&far, wanted, &folder).is_err());
     Ok(())
 }
 

@@ -81,6 +81,10 @@ enum Lacks {
 }
 
 fn look(repo: &Path, wanted: &Repository) -> Result<Option<Lacks>, String> {
+    // A worktree is made where its repository is, and the folder for it is on this computer.
+    if crate::remote::is_remote(repo) {
+        return Err(crate::i18n::text("workspace-manifest-remote").into());
+    }
     let named = format!("{}^{{commit}}", wanted.commit);
     let args = [
         "--no-replace-objects",

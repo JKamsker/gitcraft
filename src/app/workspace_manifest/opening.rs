@@ -129,12 +129,6 @@ impl Opening {
             .and_then(|m| m.repositories.get(index))
             .cloned();
         if let (Some(wanted), Some(row), None) = (wanted, self.rows.get_mut(index), &self.job) {
-            // A worktree is made where its repository is, and the folder is on this computer.
-            if crate::remote::is_remote(&repo) {
-                let why = crate::i18n::text("workspace-manifest-remote").to_owned();
-                row.found = Some(Found::Failed { repo, why });
-                return;
-            }
             row.found = None;
             self.run(Kind::Looking, ctx, move |tell| {
                 tell(News::Found(index, manifest::check(&repo, &wanted)));
