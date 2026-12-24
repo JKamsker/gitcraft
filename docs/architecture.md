@@ -94,8 +94,9 @@ earlier file lacks have a `null` delta.
 
 The full [baseline](architecture-baseline.json) binds the source and Git history
 to a commit and tree. Running at that revision reproduces the JSON, with no
-timestamps or machine paths, except that the current script (schema 2) adds the
-`central_declarations`, `change_amplification` and `fitness` sections to it. It includes all tracked Rust under `src/` and
+timestamps or machine paths, except that the current script (schema 3) adds the
+`central_declarations`, `change_amplification` and `fitness` sections to it, and
+`feature_isolation` and `function_trend` when `--policy` is passed. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -123,7 +124,8 @@ calendar range, can include older commits, and does not follow renames. A large
 move inflates churn. Frequency and churn indicate investigation targets; they do
 not establish bugs, ownership or feature boundaries. Median text files changed
 per commit includes integrations/docs/refactors; it is **not** the median for
-isolated feature changes. Compare equal windows when tracking trends.
+isolated feature changes, which [`feature_isolation`](#isolated-feature-changes)
+measures. Compare equal windows when tracking trends.
 
 At `760c79bb`: 948 Rust files, 308,298 physical lines, 188 `RepoTab` fields,
 208 constructor lines, 422 dispatcher lines and 165 root action variants.
@@ -172,15 +174,80 @@ the same revision; another revision is refused) it adds the measured pairs, thei
 mutation sites, the number of mutating domains and the gate's `RepoTab` field
 count. These are resolved by the gate's parser, not by this lexical survey.
 
-The [results](architecture-results.json) at `c4e010ac`, over 207 commits back to
-`d433890f`: 248 `RepoTab` fields, 270 constructor lines, 341 dispatcher lines and
-171 root action variants. 89 commits (43%) touched a central declaration: fields
-71, constructor 71, `Action` 64, dispatcher 70. By window, oldest first, the
-share touching any of them was 49%, 59% and 20%; the newest window starts at the
-PR #200 merge. The gate measures 251 cross-feature mutation pairs (its baseline
-allows 251) at 775 sites from 16 domains. The same survey at `760c79bb` finds
-fields touched in 82 and the constructor in 63 of its 207 commits, close to the
-issue's separate Oct 27–Nov 8 analysis (81 and 62).
+The [results](architecture-results.json) at `2990cf6b`, over 207 commits back to
+`74027116`: 253 `RepoTab` fields, 275 constructor lines, 328 dispatcher lines and
+172 root action variants. 91 commits (44%) touched a central declaration: fields
+73, constructor 73, `Action` 64, dispatcher 70. By window, oldest first, the
+share touching any of them was 81%, 36% and 14%. The gate measures 208
+cross-feature mutation pairs (its baseline allows 208) at 708 sites from 16
+domains. The same survey at `760c79bb` finds fields touched in 82 and the
+constructor in 63 of its 207 commits, close to the issue's separate Oct 27–Nov 8
+analysis (81 and 62).
+
+### Isolated feature changes
+
+`feature_isolation` answers #178's question directly: how many files does a change
+to one feature touch? It uses the fitness gate's
+[domain policy](../ci/arch-fitness/policy.json) as committed at the revision. For a
+revision older than the policy, pass one with `--policy FILE`; without either, the
+section is absent. `ci/rust_modules.py` gives each Rust file its domain by following
+`mod` declarations from the policy's crate roots, `#[path]` and `include!` included,
+and marks files reached only through `#[cfg(test)]` as tests. A path that exists only
+in an older commit gets the module its name implies.
+
+A surveyed commit is a **feature change** when it changes production Rust of at least
+one domain in the policy's `features` layer, and an **isolated** one when it changes
+exactly one. For the isolated ones the section reports the medians of:
+
+- `files`: every changed path, with tests, locales and docs. Renames are not
+  detected, so a move counts as two;
+- `production_files`: changed Rust files that are not tests;
+- `outside_files`: the production files outside the feature's own domain, in the
+  coordinator, services or shell. This is the amplification.
+
+A **confined** change has no outside file. `overall` and `windows` use the same
+windows as above; `changes` in the full report lists every feature change for audit.
+Only a commit's shape is seen: a refactor confined to one feature counts, and a
+feature delivered with a second feature's change does not. Before Nov 8 the first-parent
+history holds direct commits and feature integrations, later mostly pull requests, so
+compare windows with that in mind. Small windows hold few isolated changes (19, 10 and
+22 below).
+
+At `2990cf6b`, by window, oldest first:
+
+| | Nov 7 | Nov 7–15 | Nov 15–Dec 24 |
+| --- | ---: | ---: | ---: |
+| Feature changes | 68 | 36 | 41 |
+| Isolated | 22 (32%) | 10 (28%) | 19 (46%) |
+| Median files | 19.5 | 12.5 | 11 |
+| Median production Rust files | 17 | 9 | 4 |
+| Median files outside the feature | 12.5 | 3.5 | 2 |
+| Confined to the feature | 0 | 2 (20%) | 9 (47%) |
+
+At `760c79bb` (with the same policy) the 207-commit medians were 8 files, 7
+production files and 3.5 outside, with 12 of 66 isolated changes (18%) confined.
+That window includes the project's first weeks of small direct commits, so it is not
+a like-for-like "before".
+
+### Function length
+
+`function_trend` summarises function lengths at the newest commit of each window and
+at the oldest surveyed commit, newest first, with production and test code apart (test
+files, and inline `#[cfg(test)] mod` blocks). It counts functions over 100, 200 and 300
+lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
+
+| Production functions | `74027116` | `f06f784d` | `4189435a` | `2990cf6b` |
+| --- | ---: | ---: | ---: | ---: |
+| Count | 1,781 | 6,282 | 12,591 | 13,419 |
+| Median / p95 lines | 12 / 67 | 12 / 59 | 13 / 80 | 13 / 79 |
+| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 392 (3.1%) | 395 (2.9%) |
+| Over 200 lines | 4 | 6 | 65 | 64 |
+| Largest | 476 | 544 | 461 | 461 |
+
+The largest function shrank (863 lines just before PR #200, 462 after it), but long
+functions became more common between Nov 8 and Nov 10, before that PR: 94 functions
+over 100 lines at `760c79bb` and 383 at `c6d5a2bb`, the last commit before it. Their
+number has been flat since. The file-size cap does not prevent them. `largest_functions` in the full report ranks them.
 
 ## Owners and lifetimes
 

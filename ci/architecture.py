@@ -9,17 +9,21 @@ full-tree physical line gate is ci/rust_file_size.py (issue #198).
 import argparse
 import codecs
 import collections
+import functools
 import json
 import re
 import statistics
 import subprocess
 from pathlib import Path
 
+import rust_modules
+
 
 def git(*args, input=None):
     return subprocess.check_output(["git", *args], input=input)
 
 
+@functools.lru_cache(maxsize=None)  # the endpoint and most trend blobs are read more than once
 def mask(source):
     """Blank comments and literals, preserving offsets/newlines (including raw strings)."""
     pattern = re.compile(
@@ -202,19 +206,25 @@ def read_blobs(oids):
     return blobs
 
 
-def sources_at(revision):
-    # Read raw blobs, not an archive: export-ignore/export-subst must not change
-    # the source being measured. Object IDs also handle paths with spaces/newlines.
-    entries = []
+def rust_blobs(revision):
+    """{path: object ID} of the surveyed Rust files at `revision`."""
+    entries = {}
     for entry in git("ls-tree", "-rz", "--full-tree", revision, "--", "src", "crates").split(b"\0"):
         if not entry:
             continue
         metadata, path = entry.split(b"\t", 1)
         mode, kind, oid = metadata.split()
         if mode in (b"100644", b"100755") and kind == b"blob" and path.endswith(b".rs"):
-            entries.append((oid.decode(), path.decode("utf-8")))
-    blobs = read_blobs(oid for oid, _ in entries)
-    return {path: blobs[oid].decode("utf-8") for oid, path in entries}
+            entries[path.decode("utf-8")] = oid.decode()
+    return entries
+
+
+def sources_at(revision):
+    # Read raw blobs, not an archive: export-ignore/export-subst must not change
+    # the source being measured. Object IDs also handle paths with spaces/newlines.
+    entries = rust_blobs(revision)
+    blobs = read_blobs(entries.values())
+    return {path: blobs[oid].decode("utf-8") for path, oid in entries.items()}
 
 
 # Pinned so local diff configuration cannot change history results.
@@ -404,6 +414,138 @@ def amplification(revision, count, endpoint, windows):
     }
 
 
+def changed_paths(pairs):
+    """Every path (any file type) each commit changed against its first parent; a move is two paths."""
+    if not pairs:
+        return {}
+    stdin = "".join(f"{commit} {parent}\n" if parent else f"{commit}\n" for commit, parent in pairs)
+    text = git("-c", "core.quotePath=true", "diff-tree", "--stdin", "--root", "-r", "--name-only",
+               *DIFF_OPTIONS, "--format=COMMIT %H", input=stdin.encode()).decode("utf-8")
+    out = {}
+    paths = None
+    for line in text.splitlines():
+        if line.startswith("COMMIT "):
+            paths = out.setdefault(line.split()[1], [])
+        elif line:
+            paths.append(diff_path(line, ""))
+    return out
+
+
+def is_rust_source(path):
+    return path.endswith(".rs") and path.startswith(("src/", "crates/"))
+
+
+def feature_change(paths, domains):
+    """What a commit's production Rust says about its scope, or None when it changes no feature."""
+    production = [p for p in paths if is_rust_source(p) and not domains.place(p).test]
+    owners = {p: domains.of(p) for p in production}
+    features = sorted({owner for owner in owners.values() if owner in domains.features})
+    if not features:
+        return None
+    change = {"features": features, "files": len(paths), "production_files": len(production)}
+    if len(features) == 1:
+        change["outside_files"] = sum(owner != features[0] for owner in owners.values())
+    return change
+
+
+def share(part, whole):
+    return round(part / whole, 4) if whole else None
+
+
+def isolation_tally(commits, changes):
+    found = [changes[commit] for commit in commits if commit in changes]
+    isolated = [change for change in found if len(change["features"]) == 1]
+
+    def median(key):
+        return statistics.median(change[key] for change in isolated) if isolated else None
+
+    return {
+        "newest": commits[0],
+        "oldest": commits[-1],
+        "commits": len(commits),
+        "feature_changes": len(found),
+        "isolated": len(isolated),
+        "isolated_share": share(len(isolated), len(found)),
+        "median_files": median("files"),
+        "median_production_files": median("production_files"),
+        "median_outside_files": median("outside_files"),
+        "confined": sum(change["outside_files"] == 0 for change in isolated),
+        "confined_share": share(sum(change["outside_files"] == 0 for change in isolated), len(isolated)),
+    }
+
+
+def feature_isolation(pairs, domains, windows):
+    """Files touched per isolated feature change: a commit changing production Rust of one feature.
+
+    `outside_files` are its production Rust files in other domains (the coordinator, services,
+    ...), and a confined change has none. Commits changing several features are counted, not
+    measured: integrations and sweeps are not isolated changes.
+    """
+    paths = changed_paths(pairs)
+    commits = [commit for commit, _ in pairs]
+    changes = {commit: change for commit in commits
+               if (change := feature_change(paths.get(commit, []), domains))}
+    size = len(commits) // windows
+    return {
+        "overall": isolation_tally(commits, changes) if commits else None,
+        "window_commits": size,
+        "windows": [isolation_tally(commits[i * size:(i + 1) * size], changes)
+                    for i in range(windows)] if size else [],
+        "changes": changes,
+    }
+
+
+LONG_FUNCTIONS = (100, 200, 300)
+
+
+def length_summary(lengths):
+    lengths = sorted(lengths)
+    return {
+        "functions": len(lengths),
+        "median": statistics.median(lengths) if lengths else 0,
+        "p95": lengths[(len(lengths) - 1) * 95 // 100] if lengths else 0,
+        "largest": max(lengths, default=0),
+        **{f"over_{limit}": sum(n > limit for n in lengths) for limit in LONG_FUNCTIONS},
+    }
+
+
+def function_trend(revisions, crates):
+    """Function lengths at each revision, production apart from test code."""
+    surveyed = {}
+    trend = []
+    for revision in revisions:
+        entries = rust_blobs(revision)
+        for oid, data in read_blobs(o for o in entries.values() if o not in surveyed).items():
+            source = data.decode("utf-8")
+            code = mask(source)
+            spans = rust_modules.test_spans(code, block_end)
+            surveyed[oid] = source, code, [
+                (decl["lines"], any(start <= decl["start"] < end for start, end in spans))
+                for decl in declarations(code, "fn")]
+        places = rust_modules.module_tree({p: surveyed[o][0] for p, o in entries.items()},
+                                          {p: surveyed[o][1] for p, o in entries.items()}, crates)
+        lengths = {False: [], True: []}
+        for path, oid in entries.items():
+            test_file = (places.get(path) or rust_modules.implied_place(path)).test
+            for lines, in_test_module in surveyed[oid][2]:
+                lengths[test_file or in_test_module].append(lines)
+        trend.append({"revision": revision, "production": length_summary(lengths[False]),
+                      "test": length_summary(lengths[True])})
+    return trend
+
+
+FITNESS_POLICY = "ci/arch-fitness/policy.json"
+
+
+def fitness_policy(revision, path=None):
+    """The gate's domain policy: `path`, else the one committed at `revision`, else None."""
+    if path:
+        return json.loads(Path(path).read_text())
+    if not git("ls-tree", "--full-tree", revision, "--", FITNESS_POLICY).strip():
+        return None
+    return json.loads(git("cat-file", "blob", f"{revision}:{FITNESS_POLICY}"))
+
+
 FITNESS_BASELINE = "ci/arch-fitness/baseline.json"
 
 
@@ -431,7 +573,20 @@ def fitness(revision, report_path=None):
     return result
 
 
-def report(revision, count, windows=3, fitness_report=None):
+def policy_trends(revision, count, windows, policy, sources, codes):
+    """The sections that need the gate's policy: isolated feature changes and function lengths."""
+    pairs = first_parent_commits(revision, count)
+    places = rust_modules.module_tree(sources, codes, policy["crates"])
+    size = len(pairs) // windows
+    # The end of each window, newest first, then the start of the oldest one.
+    points = [pairs[i * size][0] for i in range(windows)] + [pairs[windows * size - 1][0]] if size else [revision]
+    return {
+        "feature_isolation": feature_isolation(pairs, rust_modules.Domains(policy, places), windows),
+        "function_trend": function_trend(list(dict.fromkeys(points)), policy["crates"]),
+    }
+
+
+def report(revision, count, windows=3, fitness_report=None, policy_path=None):
     revision = git("rev-parse", "--verify", revision + "^{commit}").decode().strip()
     sources = sources_at(revision)
     codes = {}
@@ -454,8 +609,9 @@ def report(revision, count, windows=3, fitness_report=None):
             if counts[field]:
                 references[field][path] = counts[field]
     lengths = sorted(f["lines"] for f in functions)
+    policy = fitness_policy(revision, policy_path)
     return {
-        "schema": 2,
+        "schema": 3,
         "revision": revision,
         "tree": git("rev-parse", revision + "^{tree}").decode().strip(),
         "method": "Lexical, all tracked Rust in src/ and crates/, including tests and cfg branches; see docs/architecture.md",
@@ -479,6 +635,7 @@ def report(revision, count, windows=3, fitness_report=None):
         "history": history(revision, count),
         "change_amplification": amplification(revision, count, central, windows),
         "fitness": fitness(revision, fitness_report),
+        **(policy_trends(revision, count, windows, policy, sources, codes) if policy else {}),
     }
 
 
@@ -493,6 +650,15 @@ def scalars(doc):
         for kind, n in overall["touches"].items():
             values[f"commits_touching_{kind}"] = n
             values[f"share_touching_{kind}"] = overall["shares"][kind]
+    isolated = (doc.get("feature_isolation") or {}).get("overall")
+    if isolated:
+        for key in ("isolated", "isolated_share", "median_files", "median_production_files",
+                    "median_outside_files", "confined_share"):
+            values[f"isolation_{key}"] = isolated[key]
+    if trend := doc.get("function_trend"):
+        for scope in ("production", "test"):
+            for key, value in trend[0][scope].items():
+                values[f"{scope}_function_{key}"] = value
     for key, value in (doc.get("fitness") or {}).items():
         values[f"fitness_{key}"] = value
     return values
@@ -515,7 +681,7 @@ def results(result, compare=None):
     files = {diff_path(path, ""): churn for path, churn in result["history"]["files"].items()}
     held = sorted({path for paths in amp["locations"].values() for path in paths})
     doc = {
-        "schema": 2,
+        "schema": 3,
         "source_revision": result["revision"],
         "source_tree": result["tree"],
         "method": result["method"],
@@ -530,6 +696,10 @@ def results(result, compare=None):
                                  ("locations", "overall", "window_commits", "windows")},
         "fitness": result["fitness"],
     }
+    if "feature_isolation" in result:
+        doc["feature_isolation"] = {key: value for key, value in result["feature_isolation"].items()
+                                    if key != "changes"}
+        doc["function_trend"] = result["function_trend"]
     if compare:
         doc["compare"] = compare
     return doc
@@ -543,6 +713,8 @@ def main():
                         help="equal consecutive trend windows within the surveyed commits")
     parser.add_argument("--fitness-report", type=Path,
                         help="`gitcraft-arch-fitness report --revision REV --json FILE` output for REV")
+    parser.add_argument("--policy", type=Path,
+                        help=f"domain policy to use instead of REV's {FITNESS_POLICY}, for revisions before it")
     parser.add_argument("--output", type=Path, help="write full JSON (otherwise stdout, unless --results)")
     parser.add_argument("--results", type=Path, help="write the compact results summary")
     parser.add_argument("--compare", type=Path,
@@ -554,7 +726,7 @@ def main():
         parser.error("--windows must be positive")
     # Read first: --compare and --results may name the same file.
     before = json.loads(args.compare.read_text()) if args.compare else None
-    result = report(args.revision, args.commits, args.windows, args.fitness_report)
+    result = report(args.revision, args.commits, args.windows, args.fitness_report, args.policy)
     encoded = json.dumps(result, indent=2) + "\n"
     if args.output:
         args.output.write_text(encoded)

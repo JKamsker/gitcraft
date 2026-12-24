@@ -11,6 +11,7 @@ import json
 
 from architecture import (deltas, history, locate, mask, named_fields, report, results, source_metrics,
                           sources_at)
+from rust_modules import implied_place, module_tree
 
 TAB = "pub struct RepoTab {\n    path: String,\n}\n"
 TAB_IMPL = ("impl RepoTab {\n    pub fn new_deferred() -> Self {\n        Self { path: String::new() }\n"
@@ -349,11 +350,128 @@ enum Later {
                               "--compare", str(saved)], cwd=self.root, check=True,
                              capture_output=True, text=True).stdout
         written = json.loads(saved.read_text())
-        self.assertEqual(written["schema"], 2)
+        self.assertEqual(written["schema"], 3)
         self.assertEqual(written["compare"], json.loads(out))
         self.assertEqual(written["compare"]["metrics"]["repo_tab_fields"],
                          {"before": 3, "after": 1, "delta": -2})
         self.assertEqual(written["change_amplification"]["overall"]["touches"]["any"], 1)
+
+    def test_isolated_feature_changes_and_function_trend(self):
+        policy = {
+            "crates": [{"name": "gitcraft", "root": "src/lib.rs"},
+                       {"name": "gitcraft_os", "root": "crates/os/src/lib.rs", "domain": "os"}],
+            "domains": {
+                "repo-core": {"layer": "coordinator", "modules": ["=gitcraft::repo", "gitcraft::repo::apply",
+                                                                  "gitcraft::repo::model"]},
+                "diff": {"layer": "features", "modules": ["gitcraft::repo::diff"]},
+                "sync": {"layer": "features", "modules": ["gitcraft::repo::push"]},
+                "git": {"layer": "services", "modules": ["gitcraft::git"]},
+            },
+        }
+        long_test = "#[cfg(test)]\nmod tests {\n    fn slow() {\n" + "        step();\n" * 210 + "    }\n}\n"
+        self.write({
+            "ci/arch-fitness/policy.json": json.dumps(policy),
+            "src/lib.rs": "mod repo;\nmod git;\n",
+            "src/git.rs": "fn git() {}\n",
+            "crates/os/src/lib.rs": "fn os() {}\n",
+            "src/repo/mod.rs": "mod apply;\nmod diff;\nmod push;\n#[path = \"owner/model.rs\"]\nmod model;\n" + ACTION,
+            "src/repo/owner/model.rs": TAB,
+            "src/repo/apply.rs": TAB_IMPL,
+            "src/repo/diff.rs": "fn show() {}\n" + long_test,
+            "src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() {}\n",
+            "src/repo/push/checks.rs": "fn helper() {}\n",
+        })
+        confined = self.write({"src/repo/diff.rs": "fn show() {\n" + "    row();\n" * 120 + "}\n" + long_test,
+                               "src/repo/push/checks.rs": "fn helper() { let _ = 1; }\n",  # a test file
+                               "locales/en.ftl": "row = Row\n"})
+        spread = self.write({"src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() { apply(); }\n",
+                             "src/repo/owner/model.rs": TAB + "fn after() {}\n",
+                             "crates/os/src/lib.rs": "fn os() { let _ = 1; }\n"})
+        self.write({"src/git.rs": "fn git() { let _ = 1; }\n"})  # no feature
+        sweep = self.write({"src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() {}\n",
+                            "src/repo/diff.rs": "fn show() {}\n" + long_test})
+        with patch("architecture.git", side_effect=self.git):
+            result = report("HEAD", 4, 2)
+        isolation = result["feature_isolation"]
+        self.assertEqual(isolation["changes"], {
+            confined: {"features": ["diff"], "files": 3, "production_files": 1, "outside_files": 0},
+            spread: {"features": ["sync"], "files": 3, "production_files": 3, "outside_files": 2},
+            sweep: {"features": ["diff", "sync"], "files": 2, "production_files": 2},
+        })
+        overall = {key: value for key, value in isolation["overall"].items() if key not in ("newest", "oldest")}
+        self.assertEqual(overall, {
+            "commits": 4, "feature_changes": 3, "isolated": 2, "isolated_share": 0.6667, "median_files": 3.0,
+            "median_production_files": 2.0, "median_outside_files": 1.0, "confined": 1, "confined_share": 0.5,
+        })
+        self.assertEqual([w["isolated"] for w in isolation["windows"]], [0, 2])
+        self.assertIsNone(isolation["windows"][0]["median_files"])
+
+        trend = result["function_trend"]
+        self.assertEqual([point["revision"] for point in trend],
+                         [sweep, spread, confined])
+        # show() was 122 lines after the confined change; the long test never counts as production.
+        self.assertEqual([point["production"]["over_100"] for point in trend], [0, 1, 1])
+        self.assertEqual([point["production"]["largest"] for point in trend], [3, 122, 122])
+        self.assertEqual([point["test"]["over_200"] for point in trend], [1, 1, 1])
+
+        summary = results(result)
+        self.assertNotIn("changes", summary["feature_isolation"])
+        compared = deltas({"source_revision": "old", "summary": {}}, summary)["metrics"]
+        self.assertEqual(compared["isolation_median_outside_files"], {"before": None, "after": 1.0, "delta": None})
+        self.assertEqual(compared["production_function_over_100"]["after"], 0)
+
+        # A revision without the policy has no such sections unless one is passed.
+        self.write({"ci/arch-fitness/policy.json": None})
+        saved = self.root / "policy.json"
+        saved.write_text(json.dumps(policy))
+        with patch("architecture.git", side_effect=self.git):
+            self.assertNotIn("feature_isolation", report("HEAD", 4, 2))
+            self.assertEqual(report("HEAD", 4, 2, policy_path=saved)["feature_isolation"]["overall"]["isolated"], 1)
+
+
+class ModuleTests(unittest.TestCase):
+    def test_tree_follows_paths_includes_and_test_modules(self):
+        sources = {
+            "src/lib.rs": "// mod ghost;\nmod a;\n#[cfg(any(test, unix))]\nmod either;\n"
+                          "#[cfg(not(test))]\npub(crate) mod live;\n",
+            "src/a/mod.rs": '#[cfg(test)]\n#[path = "../shared/checks.rs"]\nmod checks;\n'
+                            '#[path = "seams/b.rs"]\npub mod b;\n#[cfg(all(test, unix))]\nmod unix;\n',
+            "src/a/seams/b.rs": "mod c;\n",
+            "src/a/seams/b/c.rs": "",
+            "src/a/unix.rs": "",
+            "src/shared/checks.rs": 'include!("cases.rs");\nmod deep;\n',
+            "src/shared/cases.rs": "",
+            "src/shared/checks/deep.rs": "",
+            "src/either.rs": "",
+            "src/live.rs": "",
+            "src/ghost.rs": "",
+        }
+        codes = {path: mask(source) for path, source in sources.items()}
+        places = module_tree(sources, codes, [{"name": "gitcraft", "root": "src/lib.rs"},
+                                              {"name": "absent", "root": "tests/*.rs", "test": True}])
+        self.assertEqual({path: tuple(place) for path, place in places.items()}, {
+            "src/lib.rs": ("gitcraft", False),
+            "src/a/mod.rs": ("gitcraft::a", False),
+            "src/a/seams/b.rs": ("gitcraft::a::b", False),
+            "src/a/seams/b/c.rs": ("gitcraft::a::b::c", False),
+            "src/a/unix.rs": ("gitcraft::a::unix", True),
+            "src/shared/checks.rs": ("gitcraft::a::checks", True),
+            "src/shared/cases.rs": ("gitcraft::a::checks", True),
+            "src/shared/checks/deep.rs": ("gitcraft::a::checks::deep", True),
+            "src/either.rs": ("gitcraft::either", False),
+            "src/live.rs": ("gitcraft::live", False),
+        })
+
+    def test_vanished_files_get_the_module_their_name_implies(self):
+        for path, place in {
+            "src/repo/stash.rs": ("gitcraft::repo::stash", False),
+            "src/repo/mod.rs": ("gitcraft::repo", False),
+            "src/repo/stash_tests.rs": ("gitcraft::repo::stash_tests", True),
+            "src/repo/tests/undo.rs": ("gitcraft::repo::tests::undo", True),
+            "src/repo/test_lane/dot.rs": ("gitcraft::repo::test_lane::dot", False),
+            "crates/gone/src/lib.rs": (None, False),
+        }.items():
+            self.assertEqual(tuple(implied_place(path)), place)
 
 
 if __name__ == "__main__":
