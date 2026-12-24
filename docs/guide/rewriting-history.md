@@ -1,6 +1,6 @@
 # Rewriting history
 
-Interactive rebase, splitting and moving commits, bisecting, drag and drop, and previews that show what an operation will do before it runs. Everything here is undoable with Ctrl+Z.
+Interactive rebase, splitting and moving commits, planning a cherry-pick, bisecting, drag and drop, and previews that show what an operation will do before it runs. Everything here is undoable with Ctrl+Z.
 
 ## Patches
 
@@ -34,6 +34,25 @@ Interactive rebase, splitting and moving commits, bisecting, drag and drop, and 
 - Quick edits from a commit's menu, for commits of the checked-out branch: _Edit commit
   message_, _Drop commit_ (which asks first), _Move commit up_ / _down_, each a rebase without
   the editor and undone with Ctrl+Z. What can't be done (a merge, merges after the commit) is greyed out with why.
+
+## Cherry-pick planner
+
+- _Plan cherry-pick…_ (a commit's menu → _Rewrite_, or _Insights: Cherry-pick planner_ in the
+  palette) looks for the earlier commits a commit may need on another branch: those between the
+  two that wrote the lines it changes (`git blame`), created or renamed a file it changes and
+  the branch lacks, or introduced a name it uses that is nowhere on the branch; and what those
+  need in turn. Each is listed with that evidence, which opens as a diff. A commit that only
+  touched neighbouring lines is marked as such.
+- They are suggestions, not proven dependencies, so none is ticked by itself. A name is matched
+  by its spelling, and a need that shows in neither lines nor names (a changed signature, a
+  setting, a behaviour) isn't found: the other commits in between are listed below, to tick as
+  well. Merges are left out, and what a limit left unread is said (_partial_).
+- _Rehearse_ picks the ticked commits and then the commit itself in a scratch worktree, oldest
+  first, and says where they conflict or shows the combined patch file by file. A test command
+  (the repository's own to begin with) runs on the result. Hooks don't run, and your branches,
+  index and files stay as they are. When it applies cleanly and the branch is checked out,
+  _Cherry-pick these commits…_ does it for real after asking, undone with Ctrl+Z; otherwise the
+  command can be copied.
 
 ## Drag and drop
 

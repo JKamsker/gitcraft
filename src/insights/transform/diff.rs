@@ -54,6 +54,8 @@ pub fn parse_numstat(out: &str) -> Vec<Listed> {
 pub struct Hunk {
     /// The file it is in (its new name; its old one when it was deleted).
     pub path: String,
+    /// Its name before the change (another one when it was renamed); empty when it was added.
+    pub old_path: String,
     pub old_start: u32,
     pub old_len: u32,
     pub new_start: u32,
@@ -117,6 +119,7 @@ pub fn parse_patch(text: &str, max: usize) -> (Vec<Hunk>, bool) {
             };
             current = Some(Hunk {
                 path: path.clone(),
+                old_path: old_path.clone(),
                 old_start,
                 old_len,
                 new_start,
@@ -174,10 +177,11 @@ pub struct Read {
 }
 
 /// What makes git print a plain patch whatever its configuration says.
-const PLAIN: [&str; 6] = [
+pub(in crate::insights) const PLAIN: [&str; 7] = [
     "--no-color",
     "--no-ext-diff",
     "--no-relative",
+    "--inter-hunk-context=0",
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "-M",

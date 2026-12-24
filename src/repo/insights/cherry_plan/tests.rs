@@ -1,0 +1,166 @@
+//! The planner in a tab: a real repository's plan, ticked, rehearsed and picked.
+
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::git::fixture::Repo;
+use crate::repo::insights::tests::draw;
+
+impl crate::repo::insights::context::namespace_tests::Fixture for State {
+    fn seed(&mut self) {
+        use crate::repo::insights::context::namespace_tests::seed_slot;
+        seed_slot(&mut self.plan);
+        seed_slot(&mut self.rehearsal);
+        self.commit = "abc".into();
+    }
+    fn assert_retired(&self) {
+        use crate::repo::insights::context::namespace_tests::assert_slot_retired;
+        assert_slot_retired(&self.plan);
+        assert_slot_retired(&self.rehearsal);
+        assert!(self.running.is_none());
+        // What was asked for stays.
+        assert_eq!(self.commit, "abc");
+    }
+}
+
+fn state(tab: &RepoTab) -> Result<&State, String> {
+    let view = tab.insights.as_ref().ok_or("no page")?;
+    Ok(&view.cherry_plan)
+}
+
+/// Takes in background work until `done` holds, drawing the page each time.
+fn wait(tab: &mut RepoTab, ctx: &egui::Context, done: impl Fn(&State) -> bool) {
+    let start = Instant::now();
+    while !state(tab).is_ok_and(&done) {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(10));
+        tab.poll(ctx);
+        draw(tab, ctx, 1200.0);
+    }
+}
+
+fn tab(repo: &Repo, ctx: &egui::Context) -> Result<RepoTab, String> {
+    crate::theme::install_fonts(ctx);
+    let mut tab = RepoTab::new_deferred(repo.path().to_path_buf(), ctx);
+    tab.refs.head = repo.rev("HEAD")?;
+    tab.refs.current = Some("main".into());
+    Ok(tab)
+}
+
+#[test]
+fn a_choice_is_rehearsed_and_then_offered_for_the_branch_checked_out() -> Result<(), String> {
+    let repo = Repo::new("plan-tab")?;
+    repo.commit("base", &[("b.txt", Some("b\n"))])?;
+    repo.git(&["checkout", "-q", "-b", "feature"])?;
+    let needed = repo.commit("needed", &[("b.txt", Some("b2\n"))])?;
+    let other = repo.commit("other", &[("o.txt", Some("o\n"))])?;
+    let picked = repo.commit("picked", &[("b.txt", Some("b3\n"))])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let ctx = egui::Context::default();
+    let mut tab = tab(&repo, &ctx)?;
+    tab.apply(act(Act::Open(picked.clone())), &ctx);
+    assert_eq!(
+        tab.insights.as_ref().map(|v| v.kind),
+        Some(Kind::CherryPlan)
+    );
+    wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
+    let plan = state(&tab)?.plan.ready().ok_or("no plan")?;
+    assert_eq!(
+        (plan.target.as_str(), plan.earlier.len()),
+        ("refs/heads/main", 2)
+    );
+    // Nothing is ticked by itself, and nothing rehearsed is nothing to pick.
+    assert_eq!(state(&tab)?.picks(), std::slice::from_ref(&picked));
+    assert!(tab.cherry_plan_operation().is_none());
+
+    tab.apply(act(Act::Rehearse), &ctx);
+    assert!(tab.rehearsing_picks());
+    wait(&mut tab, &ctx, |s| s.running.is_none());
+    let done = state(&tab)?.current().ok_or("no rehearsal")?;
+    assert!(matches!(done.outcome, Outcome::Stopped { step: 1, .. }));
+    assert!(tab.cherry_plan_operation().is_none());
+
+    // Another choice: the rehearsal is no longer of it.
+    tab.apply(act(Act::ChooseAll(true)), &ctx);
+    assert!(state(&tab)?.current().is_none());
+    assert_eq!(state(&tab)?.picks(), [needed.clone(), picked.clone()]);
+    tab.apply(act(Act::Toggle(other.clone())), &ctx);
+    assert_eq!(
+        state(&tab)?.picks(),
+        [needed.clone(), other.clone(), picked.clone()]
+    );
+    tab.apply(act(Act::Toggle(other)), &ctx);
+    tab.apply(act(Act::Rehearse), &ctx);
+    wait(&mut tab, &ctx, |s| s.running.is_none());
+    draw(&mut tab, &ctx, 600.0);
+    tab.apply(Action::Insights(InsightsAct::ToggleTable), &ctx);
+    draw(&mut tab, &ctx, 1200.0);
+    let (operation, landed) = tab.cherry_plan_operation().ok_or("nothing to pick")?;
+    assert_eq!(landed, [needed.clone(), picked.clone()]);
+    let head = repo.rev("main")?;
+    let expected = OperationPlan::default()
+        .expect_symref("HEAD", "refs/heads/main")
+        .expect_ref_at("HEAD", &head)
+        .git(&["cherry-pick", &needed, &picked]);
+    assert_eq!(operation.encode(), expected.encode());
+    // Asked, not done.
+    tab.busy_op = None;
+    tab.loading = false;
+    tab.apply(act(Act::Pick), &ctx);
+    assert!(tab.is_busy() || matches!(tab.dialog, Some(Dialog::Confirm { .. })));
+    assert_eq!(repo.rev("main")?, head);
+
+    // The branch moved since: it is no longer what was rehearsed.
+    tab.refs.head = picked;
+    assert!(tab.cherry_plan_operation().is_none());
+    // Esc takes back the choice, then closes the page.
+    tab.apply(Action::Insights(InsightsAct::Back), &ctx);
+    assert!(state(&tab)?.chosen.is_empty());
+    tab.apply(Action::Insights(InsightsAct::Back), &ctx);
+    assert!(tab.insights.is_none());
+    Ok(())
+}
+
+#[test]
+fn closing_the_page_stops_the_rehearsal() -> Result<(), String> {
+    let repo = Repo::new("plan-tab-stop")?;
+    repo.commit("base", &[("b.txt", Some("b\n"))])?;
+    repo.git(&["checkout", "-q", "-b", "feature"])?;
+    let picked = repo.commit("picked", &[("n.txt", Some("n\n"))])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let ctx = egui::Context::default();
+    let mut tab = tab(&repo, &ctx)?;
+    tab.apply(act(Act::Open(picked)), &ctx);
+    wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
+    let view = tab.insights.as_mut().ok_or("no page")?;
+    view.cherry_plan.command = Some("sleep 600".into());
+    tab.apply(act(Act::Rehearse), &ctx);
+    let stop = &state(&tab)?.running.as_ref().ok_or("not running")?.0;
+    let stop = stop.clone();
+    // Out of sight for long, the tab stays awake for it.
+    tab.life
+        .shown(Instant::now() - crate::repo::lifecycle::IDLE_AFTER);
+    tab.background_tick();
+    assert!(!tab.sleeping() && !stop.stopped());
+    tab.apply(Action::Insights(InsightsAct::Close), &ctx);
+    assert!(stop.stopped() && !tab.rehearsing_picks());
+    // Its worktree goes with it.
+    let start = Instant::now();
+    while repo.worktree_count()? > 1 || repo.scratch_left() > 0 {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_commit_that_isnt_there_fails_with_its_reason() -> Result<(), String> {
+    let repo = Repo::new("plan-tab-none")?;
+    repo.commit("base", &[("b.txt", Some("b\n"))])?;
+    let ctx = egui::Context::default();
+    let mut tab = tab(&repo, &ctx)?;
+    tab.apply(act(Act::Open("nowhere".into())), &ctx);
+    wait(&mut tab, &ctx, |s| s.plan.error().is_some());
+    draw(&mut tab, &ctx, 1200.0);
+    Ok(())
+}

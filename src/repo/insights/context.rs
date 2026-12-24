@@ -88,6 +88,8 @@ impl RepoTab {
             view.coupling.retire_repository();
             view.coverage.retire_repository();
             view.ribbons.retire_repository();
+            view.cherry_plan.retire_repository();
+            view.patch_ledger.retire_repository();
         }
     }
 

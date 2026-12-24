@@ -4,6 +4,7 @@
 //!
 //! Every analysis here is read-only: none changes the repository, the forge or the CI.
 
+pub mod cherry_plan;
 pub mod churn;
 pub mod ci_path;
 pub mod conflict_radar;
@@ -14,8 +15,10 @@ pub mod deploy;
 pub mod evolution;
 pub mod history;
 pub mod impact;
+pub mod patch_ledger;
 pub mod review_heat;
 pub mod ribbons;
+mod same_patch;
 pub mod transform;
 
 /// Where what a view shows came from, and how far it can be trusted: shown above every view.

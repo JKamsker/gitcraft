@@ -281,6 +281,21 @@ pub fn blame_plain(
     blame_with(repo, rev, path, &["--no-textconv", "-L", &range])
 }
 
+/// [`blame_plain`] of several ranges of lines (first and last, in order, none overlapping), as of
+/// `rev`, or of the range of commits `a..b` (older lines are said to be `a`'s side's). Commits the
+/// repository asks blame to ignore count: their change is one to build on too.
+pub fn blame_ranges(
+    repo: &Path,
+    rev: &str,
+    path: &str,
+    ranges: &[(u32, u32)],
+) -> Result<Vec<BlameLine>, String> {
+    let ranges: Vec<String> = ranges.iter().map(|(a, b)| format!("-L{a},{b}")).collect();
+    let mut extra = vec!["--no-textconv", "--no-ignore-revs-file"];
+    extra.extend(ranges.iter().map(String::as_str));
+    blame_with(repo, Some(rev), path, &extra)
+}
+
 fn blame_with<'a>(
     repo: &Path,
     rev: Option<&'a str>,

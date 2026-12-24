@@ -3544,7 +3544,7 @@
     },
     "git": {
       "domains": 12,
-      "exported": 1010
+      "exported": 1011
     },
     "graph": {
       "domains": 18,
@@ -3556,7 +3556,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 341
+      "exported": 370
     },
     "os": {
       "domains": 4,

@@ -1,0 +1,215 @@
+//! A fork's `main` and its `refs/remotes/upstream/main`, in a real repository.
+
+use super::*;
+use crate::git::fixture::Repo;
+use crate::insights::Evidence;
+
+/// A repository whose upstream is where `main` is now.
+fn fork(name: &str) -> Result<Repo, String> {
+    let repo = Repo::new(name)?;
+    let files = [("a.txt", Some("1\n2\n3\n4\n5\n")), ("b.txt", Some("b\n"))];
+    repo.commit("base", &files)?;
+    repo.git(&["branch", "upstream"])?;
+    Ok(repo)
+}
+
+/// Commits on upstream, with `main` checked out again after.
+fn upstream(repo: &Repo, message: &str, files: &[(&str, Option<&str>)]) -> Result<String, String> {
+    repo.git(&["checkout", "-q", "upstream"])?;
+    let made = repo.commit(message, files)?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", &made])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    Ok(made)
+}
+
+fn ledger(commits: &[&str]) -> Ledger {
+    let mut ledger = Ledger::default();
+    for commit in commits {
+        ledger.put(Entry {
+            commit: (*commit).to_owned(),
+            ..Entry::default()
+        });
+    }
+    ledger
+}
+
+fn hashes(briefs: &[crate::insights::cherry_plan::Brief]) -> Vec<&str> {
+    briefs.iter().map(|b| b.hash.as_str()).collect()
+}
+
+#[test]
+fn a_patch_upstream_made_too_is_possibly_upstreamed_and_stays() -> Result<(), String> {
+    let repo = fork("ledger-same")?;
+    let ours = repo.commit("Two", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    let theirs = upstream(&repo, "Else", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    let ledger = ledger(&[&ours]);
+    let before = ledger.clone();
+    let report = check(repo.path(), &ledger)?;
+    assert_eq!(ledger, before);
+    let found = &report.entries[0];
+    assert_eq!((&found.standing, &found.error), (&Standing::On, &None));
+    let [Sign::Same(same), Sign::NothingLeft] = &found.signs[..] else {
+        return Err(format!("{:?}", found.signs));
+    };
+    assert_eq!(same.hash, theirs);
+    assert_eq!(found.applying, None);
+    assert_eq!(found.flags(Status::Carried), [Flag::PossiblyUpstreamed]);
+    assert_eq!(found.flags(Status::Upstreamed), [Flag::StillOnBranch]);
+    assert!(report.unrecorded.is_empty());
+    let at = Upstream::At {
+        name: "refs/remotes/upstream/main".into(),
+        tip: theirs.clone(),
+        guessed: true,
+    };
+    assert_eq!(report.upstream, at);
+    let tips = [
+        ("HEAD".to_owned(), ours),
+        ("upstream/main".to_owned(), theirs),
+    ];
+    assert_eq!(report.provenance.tips, tips);
+    Ok(())
+}
+
+#[test]
+fn conflicts_name_the_files_and_the_upstream_commits_behind_them() -> Result<(), String> {
+    let repo = fork("ledger-conflict")?;
+    let ours = repo.commit("ours", &[("a.txt", Some("1\n2\nOURS\n4\n5\n"))])?;
+    let clean = repo.commit("clean", &[("b.txt", Some("c\n"))])?;
+    let theirs = upstream(&repo, "theirs", &[("a.txt", Some("1\n2\nTHEIRS\n4\n5\n"))])?;
+    let report = check(repo.path(), &ledger(&[&ours, &clean]))?;
+    let Some(Applying::Conflicts(files)) = &report.entries[0].applying else {
+        return Err(format!("{:?}", report.entries[0]));
+    };
+    assert_eq!((files.len(), files[0].path.as_str()), (1, "a.txt"));
+    assert_eq!(hashes(&files[0].changed_by), [&theirs]);
+    assert_eq!(report.entries[0].flags(Status::Proposed), [Flag::Conflicts]);
+    assert_eq!(report.entries[1].applying, Some(Applying::Clean));
+    assert!(report.entries[1].flags(Status::Carried).is_empty());
+    assert!(report.entries.iter().all(|e| e.signs.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn a_patch_on_another_patch_applies_after_it() -> Result<(), String> {
+    let repo = fork("ledger-stacked")?;
+    let one = repo.commit("one", &[("a.txt", Some("1\n2\nA\n4\n5\n"))])?;
+    let two = repo.commit("two", &[("a.txt", Some("1\n2\nB\n4\n5\n"))])?;
+    upstream(&repo, "aside", &[("b.txt", Some("c\n"))])?;
+    // The ledger's order isn't the branch's.
+    let report = check(repo.path(), &ledger(&[&two, &one]))?;
+    let applying: Vec<_> = report.entries.iter().map(|e| e.applying.clone()).collect();
+    assert_eq!(
+        applying,
+        [Some(Applying::AfterEarlier), Some(Applying::Clean)]
+    );
+    // Without the first written down, nothing says that it would be there.
+    let alone = check(repo.path(), &ledger(&[&two]))?;
+    assert!(matches!(
+        alone.entries[0].applying,
+        Some(Applying::Conflicts(_))
+    ));
+    assert_eq!(hashes(&alone.unrecorded), [&one]);
+    Ok(())
+}
+
+#[test]
+fn a_rebased_patch_is_found_again_and_a_dropped_one_is_said() -> Result<(), String> {
+    let repo = fork("ledger-rebased")?;
+    let kept = repo.commit("kept", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    let edited = repo.commit("edited", &[("b.txt", Some("c\n"))])?;
+    let dropped = repo.commit("dropped", &[("d.txt", Some("d\n"))])?;
+    upstream(&repo, "aside", &[("o.txt", Some("o\n"))])?;
+    repo.git(&["reset", "-q", "--hard", "refs/remotes/upstream/main"])?;
+    repo.git(&["cherry-pick", &kept])?;
+    let again = repo.rev("HEAD")?;
+    let other = repo.commit("edited", &[("b.txt", Some("d\n"))])?;
+    let gone = "1".repeat(40);
+    let report = check(repo.path(), &ledger(&[&kept, &edited, &dropped, &gone]))?;
+    let standing: Vec<&Standing> = report.entries.iter().map(|e| &e.standing).collect();
+    let [
+        Standing::Rewritten(now),
+        Standing::Off { alike: Some(alike) },
+        off,
+        missing,
+    ] = &standing[..]
+    else {
+        return Err(format!("{standing:?}"));
+    };
+    assert_eq!((&now.hash, &alike.hash), (&again, &other));
+    assert_eq!(**off, Standing::Off { alike: None });
+    assert_eq!(**missing, Standing::Missing);
+    assert_eq!(report.entries[3].commit, None);
+    assert_eq!(
+        report.entries[3].flags(Status::Carried),
+        [Flag::NotOnBranch]
+    );
+    assert!(report.entries[3].flags(Status::Retired).is_empty());
+    // The rewritten one is the ledger's; the edited one isn't, as it may be another change.
+    assert_eq!(hashes(&report.unrecorded), [&other]);
+    Ok(())
+}
+
+#[test]
+fn upstream_commits_that_speak_of_a_patch_are_a_hint() -> Result<(), String> {
+    let repo = fork("ledger-named")?;
+    let title = "Keep the lock while writing";
+    let ours = repo.commit(title, &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    let by_title = upstream(&repo, title, &[("a.txt", Some("1\nY\n3\n4\n5\n"))])?;
+    let by_request = upstream(&repo, "Lock it (#12)", &[("c.txt", Some("c\n"))])?;
+    let message = format!("Pick\n\n(cherry picked from commit {ours})");
+    let by_hash = upstream(&repo, &message, &[("d.txt", Some("d\n"))])?;
+    let mut ledger = ledger(&[&ours]);
+    ledger.entries[0].link = "https://forge.example/a/b/pull/12".into();
+    let report = check(repo.path(), &ledger)?;
+    let signs = &report.entries[0].signs;
+    let [
+        Sign::NamesCommit(a),
+        Sign::NamesRequest(b),
+        Sign::SameTitle(c),
+    ] = &signs[..]
+    else {
+        return Err(format!("{signs:?}"));
+    };
+    assert_eq!(
+        [&a.hash, &b.hash, &c.hash],
+        [&by_hash, &by_request, &by_title]
+    );
+    assert!(signs.iter().all(|s| s.evidence() == Evidence::Inferred));
+    assert!(matches!(
+        report.entries[0].applying,
+        Some(Applying::Conflicts(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_merged_patch_is_in_upstream_itself() -> Result<(), String> {
+    let repo = fork("ledger-merged")?;
+    let ours = repo.commit("ours", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", &ours])?;
+    let report = check(repo.path(), &ledger(&[&ours]))?;
+    assert_eq!(report.entries[0].signs, [Sign::Contains]);
+    assert!(report.entries[0].flags(Status::Upstreamed).is_empty());
+    assert_eq!(report.entries[0].applying, None);
+    Ok(())
+}
+
+#[test]
+fn without_an_upstream_nothing_is_compared() -> Result<(), String> {
+    let repo = fork("ledger-unset")?;
+    let ours = repo.commit("ours", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    let mut ledger = ledger(&[&ours]);
+    let report = check(repo.path(), &ledger)?;
+    assert_eq!(report.upstream, Upstream::Unset);
+    let found = &report.entries[0];
+    assert_eq!((&found.standing, &found.applying), (&Standing::On, &None));
+    ledger.upstream = Some("refs/remotes/gone/main".into());
+    let gone = Upstream::Gone("refs/remotes/gone/main".into());
+    assert_eq!(check(repo.path(), &ledger)?.upstream, gone);
+    ledger.upstream = Some("refs/heads/upstream".into());
+    ledger.branch = Some("refs/heads/upstream".into());
+    let report = check(repo.path(), &ledger)?;
+    assert_eq!(report.entries[0].standing, Standing::Off { alike: None });
+    assert_eq!(report.entries[0].applying, Some(Applying::Clean));
+    Ok(())
+}
