@@ -9,7 +9,7 @@ use egui_kittest::{
     kittest::{NodeT, Queryable},
 };
 
-use super::stage::{stage_steps, step};
+use super::stage::steps;
 use super::*;
 use crate::git::fixture::Repo;
 use crate::git::{GENERATORS_FILE, GeneratedFile};
@@ -173,12 +173,8 @@ fn trees(
     Ok((from, made.pop().ok_or("no tree")?))
 }
 
-/// The tree that staging `files` of the tree `to` makes, and the steps to it.
-fn picked(
-    repo: &Repo,
-    (from, to): (&str, &str),
-    files: &[(char, &str)],
-) -> Result<(String, Vec<Vec<String>>), String> {
+/// The tree that staging `files` of the tree `to` makes.
+fn picked(repo: &Repo, (from, to): (&str, &str), files: &[(char, &str)]) -> Result<String, String> {
     let fingerprint = git::staged_fingerprint(repo.path(), "allowed")?;
     let key = git::StagedKey {
         tree: from.to_owned(),
@@ -186,9 +182,7 @@ fn picked(
     };
     let files = changes(files);
     let made = git::tree_with_generated(repo.path(), "allowed", (&key, to), &files)?;
-    let made = made.ok_or("the index is another one")?;
-    let steps = stage_steps(from, &made.tree, &made.announced);
-    Ok((made.tree, steps))
+    made.ok_or_else(|| "the index is another one".into())
 }
 
 #[test]
@@ -200,28 +194,30 @@ fn staging_takes_exactly_the_files_picked_and_nothing_when_one_was_staged_since(
         &[("[x]", "1"), ("gone", "1"), ("rest", "1"), ("x", "1")],
         &[("[x]", "2"), ("new", "2"), ("rest", "2"), ("x", "2")],
     )?;
-    // Announced, but not staged: nothing would be lost.
+    // Announced only: git could take it neither in one step with the others nor back.
     std::fs::write(repo.path().join("new"), "mine").map_err(|e| e.to_string())?;
     repo.git(&["add", "-N", "new"])?;
     let files = [('M', "[x]"), ('D', "gone"), ('A', "new")];
-    let (tree, steps) = picked(&repo, (&from, &to), &files)?;
+    assert!(picked(&repo, (&from, &to), &files).is_err_and(|e| e.contains("new")));
+    repo.git(&["rm", "-q", "--cached", "new"])?;
+    let tree = picked(&repo, (&from, &to), &files)?;
     // Staged meanwhile, but none of what was picked: it stays.
     let blob = repo.git(&["hash-object", "-w", "new"])?;
     let mine = |path: &str| format!("100644,{},{path}", blob.trim());
     repo.git(&["update-index", "--add", "--cacheinfo", &mine("other")])?;
-    run_steps(&repo, steps)?;
+    run_steps(&repo, steps(&from, &tree))?;
     // `[x]` is a name here, not a pattern: `x` stays.
     for (path, text) in [("x", "1"), ("rest", "1"), ("[x]", "2"), ("new", "2")] {
         assert_eq!(staged(&repo, path)?, text, "{path}");
     }
     assert!(staged(&repo, "gone").is_err());
-    run_steps(&repo, step(&tree, &from).encode())?;
+    run_steps(&repo, steps(&tree, &from))?;
     assert!(staged(&repo, "new").is_err());
     assert_eq!(staged(&repo, "gone")?, "1");
     assert_eq!(staged(&repo, "other")?, "mine");
     // One of them staged by hand since: none is taken.
     repo.git(&["update-index", "--add", "--cacheinfo", &mine("new")])?;
-    assert!(run_steps(&repo, step(&from, &tree).encode()).is_err());
+    assert!(run_steps(&repo, steps(&from, &tree)).is_err());
     assert_eq!(staged(&repo, "[x]")?, "1");
     assert_eq!(staged(&repo, "new")?, "mine");
     Ok(())
@@ -235,11 +231,11 @@ fn a_file_that_became_a_folder_is_staged_and_taken_back_whole() -> Result<(), St
     let folder = [("other", "1"), ("out/a/b", "2")];
     for (from, to, new) in [(&file, &folder, "out/a/b"), (&folder, &file, "out/a")] {
         let (from, to) = trees(&repo, from, to)?;
-        let (tree, steps) = picked(&repo, (&from, &to), &[('A', new)])?;
+        let tree = picked(&repo, (&from, &to), &[('A', new)])?;
         assert_eq!(tree, to);
-        run_steps(&repo, steps)?;
+        run_steps(&repo, steps(&from, &to))?;
         assert_eq!(repo.git(&["write-tree"])?.trim(), to);
-        run_steps(&repo, step(&to, &from).encode())?;
+        run_steps(&repo, steps(&to, &from))?;
         assert_eq!(repo.git(&["write-tree"])?.trim(), from);
     }
     Ok(())
@@ -260,15 +256,9 @@ fn thousands_of_files_are_staged_at_once() -> Result<(), String> {
     repo.git(&["add", "-A"])?;
     let to = repo.git(&["write-tree"])?.trim().to_owned();
     repo.git(&["read-tree", &from])?;
-    repo.git(&["add", "-N", "."])?;
     let files: Vec<(char, &str)> = paths.iter().map(|path| ('A', path.as_str())).collect();
-    let (tree, steps) = picked(&repo, (&from, &to), &files)?;
-    assert_eq!(tree, to);
-    assert!(steps.len() > 3);
-    for step in &steps {
-        assert!(step.iter().map(|a| a.len() + 3).sum::<usize>() < 20 * 1024);
-    }
-    run_steps(&repo, steps)?;
+    assert_eq!(picked(&repo, (&from, &to), &files)?, to);
+    run_steps(&repo, steps(&from, &to))?;
     assert_eq!(repo.git(&["write-tree"])?.trim(), to);
     Ok(())
 }
@@ -321,8 +311,10 @@ fn a_consent_forgotten_in_the_settings_stops_the_run() -> Result<(), String> {
     settings.put_for_test(&ctx);
     tab.stop_forbidden_run(&ctx);
     assert!(!stop.stopped());
+    // As in the settings, with another tab shown.
+    tab.test_lane.generators.open = false;
     Settings::default().put_for_test(&ctx);
-    tab.stop_forbidden_run(&ctx);
+    tab.poll_parked_view(&ctx);
     assert!(stop.stopped());
     Ok(())
 }

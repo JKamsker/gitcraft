@@ -89,7 +89,8 @@ pub(super) struct Named {
     pub stems: Words,
     /// A command may run, or name by a wildcard, what is in the repository's own folder.
     pub root: bool,
-    /// The names of what is run.
+    /// The names of all words, as tools are called. `nice -n 5 make`, `CC=x make`: which of them
+    /// is run can't be told for certain, and a build file covered too many does no harm.
     tools: BTreeSet<String>,
     /// Folders run as a program, or whose files are by a wildcard.
     folders: Words,
@@ -111,6 +112,13 @@ fn is_runner(name: &str) -> bool {
     let version = name.strip_prefix("python");
     RUNNERS.contains(&name)
         || version.is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
+/// Whether a variable can have this name.
+fn is_name(word: &str) -> bool {
+    !word.starts_with(|c: char| c.is_ascii_digit())
+        && !word.is_empty()
+        && (word.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// What the next word is.
@@ -181,9 +189,13 @@ impl Named {
         let mut next = Next::Command;
         let mut quote = None;
         let mut before = ' ';
+        // Within the value of an assignment: what comes after it.
+        let mut value: Option<Next> = None;
+        // The same, and what is next, around each substitution.
+        let mut outer: Vec<(char, Option<Next>, Next)> = Vec::new();
         let mut chars = command.chars().peekable();
         while let Some(c) = chars.next() {
-            if c == '$' {
+            if c == '$' && !(quoting && quote == Some('\'')) {
                 // What a variable holds isn't known: it stands for anything.
                 while chars
                     .next_if(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -195,15 +207,36 @@ impl Named {
             } else if quoting && quote.is_none() && matches!(c, '\'' | '"') {
                 quote = Some(c);
             } else if quoting && quote.is_some() {
-                word.push(c);
+                // Before these a double-quoted backslash only takes their meaning away.
+                let escaped = (quote == Some('"') && c == '\\')
+                    .then(|| chars.next_if(|c| "$`\"\\".contains(*c)))
+                    .flatten();
+                word.push(escaped.unwrap_or(c));
             } else if quoting && c == '\\' {
                 word.extend(chars.next());
             } else if c.is_whitespace() || "'\"`;|&()<>{}=,:%".contains(c) {
-                next = self.word(&word, next);
+                if c == '=' && value.is_none() && next != Next::Argument && is_name(&word) {
+                    value = Some(next);
+                    next = Next::Argument;
+                } else {
+                    next = self.word(&word, next);
+                }
                 word.clear();
+                if c.is_whitespace() {
+                    next = value.take().unwrap_or(next);
+                }
                 // `&>` and `>&` lead to a file, not to a command.
                 let redirect = c == '&' && (before == '>' || chars.peek() == Some(&'>'));
-                if "\n`;|&(".contains(c) && !redirect {
+                let opened = outer.last().map(|(by, ..)| *by);
+                if (c == ')' && opened == Some('(')) || (c == '`' && opened == Some('`')) {
+                    if let Some((_, around, then)) = outer.pop() {
+                        (value, next) = (around, then);
+                    }
+                } else if "\n`;|&(".contains(c) && !redirect {
+                    if matches!(c, '`' | '(') {
+                        outer.push((c, value, next));
+                    }
+                    value = None;
                     next = Next::Command;
                 }
                 self.lost |= c == ')';
@@ -234,17 +267,11 @@ impl Named {
             self.path(&value.replace('.', "/"), false);
             return is;
         }
-        if matches!(is, Next::Command | Next::Run) {
-            let tool = word
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or(word)
-                .to_lowercase();
-            let end = [".exe", ".cmd", ".bat"]
-                .iter()
-                .find_map(|end| tool.strip_suffix(end));
-            self.tools.insert(end.unwrap_or(&tool).to_owned());
-        }
+        let tool = word.rsplit(['/', '\\']).next().unwrap_or(word);
+        let tool = tool.to_lowercase();
+        let ends = [".exe", ".cmd", ".bat"];
+        let end = ends.iter().find_map(|end| tool.strip_suffix(end));
+        self.tools.insert(end.unwrap_or(&tool).to_owned());
         // The tool itself, not a file of the repository: `go`, but not `./run` or `node start`.
         if is == Next::Command && is_runner(word) {
             return Next::Run;
@@ -331,7 +358,7 @@ impl Named {
         path
     }
 
-    /// Whether a build tool that is run finds its commands in `path`: at the root or in a folder
+    /// Whether a build tool that is named finds its commands in `path`: at the root or in a folder
     /// that is named.
     pub fn builds(&self, path: &str) -> bool {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));

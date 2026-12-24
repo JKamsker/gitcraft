@@ -32,7 +32,6 @@ impl RepoTab {
         ctx: &egui::Context,
         acts: &mut Vec<Action>,
     ) {
-        self.stop_forbidden_run(ctx);
         if !self.test_lane.generators.open {
             return;
         }

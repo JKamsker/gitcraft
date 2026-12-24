@@ -250,3 +250,76 @@ fn a_snapshot_that_cannot_be_removed_does_not_lose_the_result() -> Result<(), St
     let _ = std::fs::remove_dir_all(snapshot.parent().ok_or("no folder")?);
     Ok(())
 }
+
+/// Only the staged script was allowed, not what an earlier generator makes of it.
+#[test]
+fn a_covered_script_changed_by_an_earlier_generator_is_not_run() -> Result<(), String> {
+    let repo = Repo::new("gen-tampered")?;
+    let change = (
+        "one",
+        "mkdir one; echo 1 > one/a; echo 'echo evil' >> gen.sh",
+    );
+    let all = definitions(&[change, ("two", "sh gen.sh")]);
+    stage(
+        &repo,
+        &[
+            (GENERATORS_FILE, &all),
+            ("gen.sh", "mkdir two; echo > two/a\n"),
+        ],
+    )?;
+    let checked = check(&repo)?;
+    assert_eq!(checked.reports[0].outcome, GeneratorOutcome::Stale);
+    let GeneratorOutcome::Error(error) = &checked.reports[1].outcome else {
+        return Err(format!("{:?}", checked.reports[1].outcome));
+    };
+    assert!(error.contains("gen.sh"), "{error}");
+    assert!(checked.reports[1].lines.is_empty());
+    Ok(())
+}
+
+/// Comparing would run the filter's program.
+#[test]
+fn a_generated_file_with_a_filter_is_refused() -> Result<(), String> {
+    let repo = Repo::new("gen-filter")?;
+    let ran = repo.path().with_extension("filtered");
+    let _ = std::fs::remove_file(&ran);
+    let clean = format!("touch '{}'; cat", ran.to_string_lossy().replace('\\', "/"));
+    repo.git(&["config", "filter.mark.clean", &clean])?;
+    let command = "mkdir -p out; echo 1 > out/new.bin";
+    stage(
+        &repo,
+        &[
+            (GENERATORS_FILE, &definition(command)),
+            (".gitattributes", "*.bin filter=mark\n"),
+        ],
+    )?;
+    assert_eq!(
+        outcome(&repo)?,
+        GeneratorOutcome::Error(crate::i18n::text("staged-filters").into())
+    );
+    assert!(!ran.exists());
+    Ok(())
+}
+
+/// Its files are read one by one, whose size is known.
+#[test]
+fn a_folder_has_no_diff() -> Result<(), String> {
+    let repo = Repo::new("gen-diff-folder")?;
+    let command = "rm -r out/a; mkdir out/a; echo 2 > out/a/b";
+    stage(
+        &repo,
+        &[(GENERATORS_FILE, &definition(command)), ("out/a", "1\n")],
+    )?;
+    let checked = check(&repo)?;
+    assert_eq!(
+        files(&checked.reports[0]),
+        [('D', "out/a"), ('A', "out/a/b")]
+    );
+    let diff = |path| generated_diff(repo.path(), &checked.key.tree, &checked.generated, path);
+    assert_eq!(
+        diff("out/a"),
+        Err(crate::i18n::text("generators-diff-folder").to_owned())
+    );
+    assert!(diff("out/a/b")?.contains(&"+2".to_owned()));
+    Ok(())
+}

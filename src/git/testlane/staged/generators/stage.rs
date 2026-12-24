@@ -9,14 +9,6 @@ use std::path::Path;
 /// The most bytes of paths one command is given (Windows takes 32 KiB in all).
 const PATHS_PER_COMMAND: usize = 16 * 1024;
 
-/// What the index is to become.
-pub(crate) struct GeneratedTree {
-    pub tree: String,
-    /// The files put in it that the index only announces so far (`git add -N`), in parts that
-    /// each fit a command.
-    pub announced: Vec<Vec<String>>,
-}
-
 /// The staged tree with `files` as `generated` has them; none when what is staged is no longer
 /// what `key` was taken of.
 pub(crate) fn tree_with_generated(
@@ -24,9 +16,20 @@ pub(crate) fn tree_with_generated(
     allowed: &str,
     (key, generated): (&StagedKey, &str),
     files: &[GeneratedFile],
-) -> Result<Option<GeneratedTree>, String> {
+) -> Result<Option<String>, String> {
     if !generators_current(repo, allowed, key) {
         return Ok(None);
+    }
+    // The staged tree has none of the added ones, so the index has them without their contents
+    // (`git add -N`). Git can't take them in one step with the others, nor back.
+    let added = files.iter().filter(|file| file.change == 'A');
+    let added: BTreeSet<&str> = added.map(|file| file.path.as_str()).collect();
+    if !added.is_empty() {
+        let listed = git::run(Some(repo), &["ls-files", "-z"])?;
+        if let Some(path) = listed.split('\0').find(|path| added.contains(path)) {
+            let path = [("path", path.to_owned().into())];
+            return Err(crate::i18n::message("generators-announced", &path));
+        }
     }
     let folder = tempfile::tempdir().map_err(|e| e.to_string())?;
     let index = git::bundle_git_path(&folder.path().join("index"))?;
@@ -42,19 +45,7 @@ pub(crate) fn tree_with_generated(
         let restore = [LITERAL_PATHS, "restore", "--staged", &source, "--"];
         run(&[&restore, &paths[..]].concat())?;
     }
-    let tree = run(&["write-tree"])?.trim().to_owned();
-    // The staged tree has none of the added ones, so the index has them without their contents.
-    let added = put.iter().filter(|file| file.change == 'A');
-    let added: BTreeSet<&str> = added.map(|file| file.path.as_str()).collect();
-    let mut announced = Vec::new();
-    if !added.is_empty() {
-        let listed = git::run(Some(repo), &["ls-files", "-z"])?;
-        let listed = listed.split('\0').filter(|path| added.contains(path));
-        for paths in chunks(listed) {
-            announced.push(paths.into_iter().map(str::to_owned).collect());
-        }
-    }
-    Ok(Some(GeneratedTree { tree, announced }))
+    Ok(Some(run(&["write-tree"])?.trim().to_owned()))
 }
 
 fn paths<'a>(files: &'a [&GeneratedFile]) -> impl Iterator<Item = &'a str> {

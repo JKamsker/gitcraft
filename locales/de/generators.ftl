@@ -40,10 +40,12 @@ generators-missing-tool = Das Werkzeug fehlt, daher wurde nichts verglichen. Ins
 generators-wrong-version = Benötigt Version { $expected }, gefunden wurde „{ $found }“. Es wurde nichts verglichen.
 generators-failed = Fehlgeschlagen (Exit { $code }), daher wurde nichts verglichen.
 generators-left-behind = Nicht ausgeführt: Was „{ $name }“ hinterlassen hat, konnte nicht aufgeräumt werden ({ $error })
+generators-tampered = Nicht ausgeführt: Ein früherer Befehl hat { $path } geändert. Deine Zustimmung gilt für diese Datei nur, wie sie vorgemerkt ist. Merke die Änderung vor, wenn sie stimmt, und führe die Generatoren erneut aus.
 generators-no-output = Unter { $paths } wurde nichts oder nur Ignoriertes geschrieben, und dort ist nichts vorgemerkt. Prüfe die angegebenen Ausgaben.
 generators-output = Ausgabe (letzte 200 Zeilen)
 generators-diff = Diff, vorgemerkt → generiert
 generators-diff-large = Die Datei ist zu groß, um ihren Diff anzuzeigen.
+generators-diff-folder = Auf einer der beiden Seiten ist das ein Ordner, daher gibt es keinen Diff.
 generators-files = { $count ->
         [one] { $count } Datei
        *[other] { $count } Dateien
@@ -53,6 +55,7 @@ generators-stage = { $count ->
        *[other] { $count } ausgewählte Dateien vormerken
     }
 generators-stage-tip = Übernimmt die generierten Inhalte in den Index. Die Dateien in deinem Arbeitsverzeichnis bleiben unverändert.
+generators-announced = { $path } steht ohne Inhalt im Index (git add -N). Merke die Datei vor oder nimm sie aus dem Index und führe die Generatoren erneut aus.
 generators-pick-all = Alle auswählen
 generators-pick-none = Keine auswählen
 generators-operation-stage = { $count ->

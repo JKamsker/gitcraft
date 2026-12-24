@@ -7,21 +7,10 @@ use crate::repo::{Action, Notice, Refresh, RepoTab, Undo};
 /// Takes the index from the tree `from` to the tree `to`, all of it or nothing: git refuses when
 /// a file that differs between them was staged since, so neither this nor taking it back loses
 /// one. What else was staged stays, and no file is touched.
-pub(super) fn step(from: &str, to: &str) -> OperationPlan {
-    OperationPlan::default().git(&["read-tree", "-i", "-m", from, to])
-}
-
-/// Stages the tree `to`. The files that are only announced so far are none to git's check.
-pub(super) fn stage_steps(from: &str, to: &str, announced: &[Vec<String>]) -> Vec<Vec<String>> {
-    let mut plan = OperationPlan::default();
-    for paths in announced {
-        let mut forget = vec!["update-index", "--force-remove", "--"];
-        forget.extend(paths.iter().map(String::as_str));
-        plan = plan.git(&forget);
-    }
-    let mut steps = plan.encode();
-    steps.extend(step(from, to).encode());
-    steps
+pub(super) fn steps(from: &str, to: &str) -> Vec<Vec<String>> {
+    OperationPlan::default()
+        .git(&["read-tree", "-i", "-m", from, to])
+        .encode()
 }
 
 impl RepoTab {
@@ -49,19 +38,15 @@ impl RepoTab {
             Err,
             move || {
                 let made = git::tree_with_generated(&path, &allowed, (&key, &generated), &files)?;
-                Ok(made.map(|made| {
-                    (
-                        stage_steps(&key.tree, &made.tree, &made.announced),
-                        step(&made.tree, &key.tree).encode(),
-                        step(&key.tree, &made.tree).encode(),
-                        files.len(),
-                    )
+                Ok(made.map(|tree| {
+                    let undo = steps(&tree, &key.tree);
+                    (steps(&key.tree, &tree), undo, files.len())
                 }))
             },
-            |tab, steps, ctx| {
+            |tab, staged, ctx| {
                 tab.test_lane.generators.staging = false;
-                let (ops, undo, redo, count) = match steps {
-                    Ok(Some(steps)) => steps,
+                let (ops, undo, count) = match staged {
+                    Ok(Some(staged)) => staged,
                     Ok(None) => {
                         tab.test_lane.generators.stale = true;
                         return;
@@ -77,9 +62,9 @@ impl RepoTab {
                 );
                 let action = Action::UndoableOps {
                     label,
-                    ops,
+                    ops: ops.clone(),
                     refresh: Refresh::Status,
-                    undo: Undo::Custom { undo, redo },
+                    undo: Undo::Custom { undo, redo: ops },
                 };
                 tab.apply(action, ctx);
             },

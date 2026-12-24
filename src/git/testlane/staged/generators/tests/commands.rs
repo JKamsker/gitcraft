@@ -209,10 +209,32 @@ fn the_build_files_of_the_tools_run_are_covered() -> Result<(), String> {
             &["package.json", "sub/package.json"],
         ),
         ("NPM.cmd run gen", &["package.json"]),
+        ("CC=x make gen", &["GNUmakefile", "rules.mk"]),
+        ("X=$(date) nice -n 5 make gen", &["GNUmakefile", "rules.mk"]),
         ("protoc api.proto", &[]),
     ] {
         let (covered, _) = named(&repo, command)?;
         assert_eq!(covered, builds, "{command}");
     }
+    Ok(())
+}
+
+/// Data files, which are covered only when they are run.
+#[test]
+fn what_runs_after_assignments_and_with_literal_names_is_covered() -> Result<(), String> {
+    let repo = Repo::new("gen-shell")?;
+    stage(&repo, &[("gen.txt", "x"), ("$gen.txt", "x")])?;
+    for (command, runs) in [
+        ("MODE=dev sh gen.txt", "gen.txt"),
+        ("A= B='x y' C=d:e,f sh gen.txt", "gen.txt"),
+        ("env A=1 sh gen.txt", "gen.txt"),
+        ("X=$(date +%s) sh gen.txt", "gen.txt"),
+        ("X=`date` sh gen.txt", "gen.txt"),
+        ("sh '$gen.txt'", "$gen.txt"),
+        (r#"sh "\$gen.txt""#, "$gen.txt"),
+    ] {
+        assert_eq!(named(&repo, command)?.0, [runs], "{command}");
+    }
+    assert!(named(&repo, "X=gen.txt make")?.0.is_empty());
     Ok(())
 }

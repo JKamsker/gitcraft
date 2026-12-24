@@ -23,6 +23,13 @@ pub(crate) fn generated_diff(
         Some(repo),
         &[LITERAL_PATHS, "ls-tree", "-l", "-z", staged, "--", path],
     )?;
+    // Its files are listed, and shown, on their own.
+    if [&sizes, &before]
+        .iter()
+        .any(|row| row.starts_with("040000"))
+    {
+        return Err(crate::i18n::text("generators-diff-folder").into());
+    }
     let large = [&sizes, &before].into_iter().any(|row| {
         row.split_once('\t')
             .and_then(|(entry, _)| entry.split_whitespace().last())

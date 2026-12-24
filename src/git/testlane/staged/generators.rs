@@ -14,6 +14,7 @@ mod tests;
 use super::{RunStop, StagedKey, command_end, scrub};
 use crate::git::KEPT_LINES;
 use compare::Outputs;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -110,6 +111,7 @@ fn in_snapshot(
         .filter(|d| d.digest == allowed)
         .ok_or_else(|| crate::i18n::text("generators-not-allowed").to_owned())?;
     let mut outputs = Outputs::new(root, &key.tree)?;
+    let covered = definitions.covered.iter().cloned().collect();
     let mut reports = Vec::new();
     let mut left: Option<String> = None;
     let mut generators = definitions.generators.iter().peekable();
@@ -118,8 +120,8 @@ fn in_snapshot(
             reports.push(not_run(g, problem));
             continue;
         }
-        let report = report(root, g, &mut outputs, stop);
-        outputs.relink();
+        let report = report(root, g, &covered, &mut outputs, stop);
+        let linked = outputs.relink();
         // What was not run says nothing, so a stopped check has no reports at all.
         if stop.stopped() {
             return Err(cancelled());
@@ -130,7 +132,9 @@ fn in_snapshot(
             } else {
                 outputs.restore(&g.outputs)
             };
-            let ready = restored.and_then(|()| outputs.renew(&g.outputs));
+            let ready = linked
+                .and(restored)
+                .and_then(|()| outputs.renew(&g.outputs));
             left = ready.err().map(|error| {
                 let of = [
                     ("name", g.name.clone().into()),
@@ -159,11 +163,17 @@ fn not_run(g: &Generator, problem: &str) -> GeneratorReport {
     }
 }
 
-fn report(root: &Path, g: &Generator, outputs: &mut Outputs, stop: &RunStop) -> GeneratorReport {
+fn report(
+    root: &Path,
+    g: &Generator,
+    covered: &BTreeSet<String>,
+    outputs: &mut Outputs,
+    stop: &RunStop,
+) -> GeneratorReport {
     let started = Instant::now();
     let mut lines = Vec::new();
     let mut files = Vec::new();
-    let outcome = match generate(root, g, outputs, &mut lines, stop) {
+    let outcome = match generate(root, g, (covered, outputs), &mut lines, stop) {
         Err(outcome) => outcome,
         Ok(()) => match outputs.take(&g.outputs) {
             Err(error) => GeneratorOutcome::Error(scrub(&error)),
@@ -195,14 +205,25 @@ fn report(root: &Path, g: &Generator, outputs: &mut Outputs, stop: &RunStop) -> 
 fn generate(
     root: &Path,
     g: &Generator,
-    outputs: &Outputs,
+    (covered, outputs): (&BTreeSet<String>, &Outputs),
     lines: &mut Vec<String>,
     stop: &RunStop,
 ) -> Result<(), GeneratorOutcome> {
+    let failed = |error: String| GeneratorOutcome::Error(scrub(&error));
+    let as_allowed = || match outputs.tampered(covered) {
+        Ok(None) => Ok(()),
+        Ok(Some(path)) => Err(GeneratorOutcome::Error(crate::i18n::message(
+            "generators-tampered",
+            &[("path", path.into())],
+        ))),
+        Err(error) => Err(failed(error)),
+    };
+    as_allowed()?;
     if let Some(tool) = &g.tool {
         let printed = run(root, &tool.check, lines, stop)?;
         // Without it the command would run in whatever repository is around the snapshot.
-        outputs.relink();
+        outputs.relink().map_err(failed)?;
+        as_allowed()?;
         if !printed
             .iter()
             .any(|line| names_version(line, &tool.version))
@@ -216,8 +237,7 @@ fn generate(
             });
         }
     }
-    let aged = outputs.age(&g.outputs);
-    aged.map_err(|error| GeneratorOutcome::Error(scrub(&error)))?;
+    outputs.age(&g.outputs).map_err(failed)?;
     run(root, &g.command, lines, stop).map(|_| ())
 }
 

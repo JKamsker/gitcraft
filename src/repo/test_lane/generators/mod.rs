@@ -128,7 +128,7 @@ impl RepoTab {
     }
 
     /// Stops a run whose consent was taken back meanwhile, here or in the settings.
-    fn stop_forbidden_run(&self, ctx: &egui::Context) {
+    pub(in crate::repo) fn stop_forbidden_run(&self, ctx: &egui::Context) {
         let state = &self.test_lane.generators;
         if state.stop.is_none() {
             return;

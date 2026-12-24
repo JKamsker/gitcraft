@@ -40,10 +40,12 @@ generators-missing-tool = Tool missing, so nothing was compared. Install it, the
 generators-wrong-version = Needs version { $expected }, but found “{ $found }”. Nothing was compared.
 generators-failed = Failed (exit { $code }), so nothing was compared.
 generators-left-behind = Not run: what “{ $name }” left behind could not be cleaned up ({ $error })
+generators-tampered = Not run: an earlier command changed { $path }, which your consent covers only as it is staged. Stage the change if it is right, then run again.
 generators-no-output = It wrote nothing at { $paths }, or only ignored files, and nothing is staged there. Check its outputs.
 generators-output = Output (last 200 lines)
 generators-diff = Diff, staged → generated
 generators-diff-large = The file is too large to show its diff.
+generators-diff-folder = This is a folder on one side, so there is no diff to show.
 generators-files = { $count ->
         [one] { $count } file
        *[other] { $count } files
@@ -53,6 +55,7 @@ generators-stage = { $count ->
        *[other] Stage { $count } selected files
     }
 generators-stage-tip = Puts the generated contents in the index. Files in your working folder stay as they are.
+generators-announced = { $path } is in the index without its contents (git add -N). Stage it or take it out of the index, then run the generators again.
 generators-pick-all = Pick all
 generators-pick-none = Pick none
 generators-operation-stage = Take { $count ->

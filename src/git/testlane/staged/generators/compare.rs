@@ -60,21 +60,47 @@ impl Outputs {
 
     /// Puts the snapshot's `.git` file back if a generator removed or replaced it: without it
     /// Git refuses to remove the snapshot.
-    pub fn relink(&self) {
+    pub fn relink(&self) -> Result<(), String> {
         let file = self.root.join(".git");
-        let Ok(meta) = std::fs::symlink_metadata(&file) else {
-            let _ = std::fs::write(&file, &self.link);
-            return;
+        let put_back = || {
+            if let Ok(meta) = std::fs::symlink_metadata(&file) {
+                if meta.is_dir() {
+                    std::fs::remove_dir_all(&file)?;
+                } else if meta.is_file() && std::fs::read(&file)? == self.link {
+                    return Ok(());
+                } else {
+                    std::fs::remove_file(&file)?;
+                }
+            }
+            std::fs::write(&file, &self.link)
         };
-        if meta.is_file() && std::fs::read(&file).is_ok_and(|now| now == self.link) {
-            return;
+        put_back().map_err(|e: std::io::Error| format!(".git: {e}"))
+    }
+
+    /// The first of `covered` that is no longer as it is staged. A generator may change what a
+    /// later one runs, but only the staged files were allowed.
+    pub fn tampered(&self, covered: &BTreeSet<String>) -> Result<Option<String>, String> {
+        let covered = self
+            .files
+            .iter()
+            .filter(|file| covered.contains(&file.path));
+        let covered: Vec<&Staged> = covered.collect();
+        if covered.is_empty() {
+            return Ok(None);
         }
-        let _ = if meta.is_dir() {
-            std::fs::remove_dir_all(&file)
-        } else {
-            std::fs::remove_file(&file)
-        };
-        let _ = std::fs::write(&file, &self.link);
+        Ok(self.rewritten(&covered)?.into_iter().next())
+    }
+
+    /// Refuses `paths` that have a filter, as the snapshot does with the staged files: taking
+    /// one in would run its program.
+    fn unfiltered(&self, paths: &str) -> Result<(), String> {
+        let attributes = ["check-attr", "-z", "--stdin", "filter"];
+        let found = self.git_input(&attributes, Some(paths.as_bytes()))?;
+        let values = found.split('\0').skip(2).step_by(3);
+        if values.into_iter().any(|value| value != "unspecified") {
+            return Err(crate::i18n::text("staged-filters").into());
+        }
+        Ok(())
     }
 
     fn git(&self, args: &[&str]) -> Result<String, String> {
@@ -279,6 +305,7 @@ impl Outputs {
         changed.extend(new);
         // By name, not with `git add`: that refuses a staged file in an ignored folder.
         let paths: String = changed.iter().map(|path| format!("{path}\0")).collect();
+        self.unfiltered(&paths)?;
         self.git_input(
             &[
                 "update-index",
