@@ -245,6 +245,11 @@ typed model reads and writes the markers (#193). Timeline records serialize
 defaulted id and agent. This disk format stays as it is: see "The saved format
 stays version 1" below.
 
+Push preflight acts on a push written as `push`, with `-c` settings before it at
+most. No producer writes one any other way, but an edited timeline can: inside a
+best-effort step, or behind other global options.
+`collect_command_envelopes` refuses such a plan before its first step runs.
+
 ### Operation sentinel inventory
 
 Internal steps are marked by sentinel strings, NUL-prefixed so no Git argument

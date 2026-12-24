@@ -64,6 +64,9 @@ pub(crate) use preconditions::*;
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;
 #[cfg(test)]
+#[path = "operation_plan/push_dispatch_tests.rs"]
+mod push_dispatch_tests;
+#[cfg(test)]
 #[path = "operation_plan/real_git_tests.rs"]
 mod real_git_tests;
 #[cfg(test)]
