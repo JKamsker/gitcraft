@@ -70,7 +70,7 @@ fn seed(tab: &mut RepoTab, ctx: &egui::Context) {
     let key = tab.deploy_markers_key(ctx);
     tab.deploy_markers = State {
         markers: vec![
-            marker("production", 1, now - 3600, true, false),
+            history::rolled_back_from(marker("production", 1, now - 3600, true, false), &hash(0)),
             marker("staging", 2, now - 30 * DAY, true, false),
             marker("qa", 3, now - 3600, false, false),
             marker("pr-7-preview", 1, now - 3600, true, true),
@@ -93,7 +93,7 @@ fn frame(
     seed(tab, ctx);
     let mut acts = Vec::new();
     let input = egui::RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 260.0))),
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0))),
         events,
         time: Some(time),
         ..Default::default()
@@ -199,7 +199,43 @@ fn the_tooltip_tells_source_age_digest_and_that_only_deployment_records_count() 
             has("a green build or a release tag is not a deployment"),
             "{all:?}"
         );
+        let earlier = format!("{} from main", crate::repo::short(&hash(0)));
+        assert!(has("Rollback: ") && has(&earlier), "{all:?}");
     })
+}
+
+#[test]
+fn the_pills_menu_offers_the_earlier_deployments() {
+    pinned(|| {
+        let (ctx, mut tab) = fixture(true);
+        frame(&ctx, &mut tab, vec![], 0.0);
+        let shapes = frame(&ctx, &mut tab, vec![], 0.1);
+        let pos = painted(&shapes, "production")
+            .map(|t| t.visual_bounding_rect().center())
+            .unwrap_or_default();
+        let press = |pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &mut tab, vec![Event::PointerMoved(pos)], 0.2);
+        frame(&ctx, &mut tab, vec![press(true)], 0.3);
+        frame(&ctx, &mut tab, vec![press(false)], 0.4);
+        frame(&ctx, &mut tab, vec![], 0.5);
+        let shapes = frame(&ctx, &mut tab, vec![], 0.6);
+        assert!(painted(&shapes, "Earlier deployments").is_some());
+    })
+}
+
+#[test]
+fn a_rollback_is_read_out_with_its_pill() {
+    let now = crate::git::now();
+    let plain = marker("production", 1, now - 60, true, false);
+    let rolled_back = history::rolled_back_from(plain.clone(), &hash(0));
+    let says = |m: &Marker| super::pills::spoken("production", &[m], false, now);
+    assert!(!says(&plain).contains("Rollback"), "{}", says(&plain));
+    assert!(says(&rolled_back).contains("; Rollback: "));
 }
 
 #[test]

@@ -324,7 +324,8 @@ fn merging_and_rebasing_onto_a_branch_ignores_a_tag_of_the_same_name() -> Result
     let message = run(&["log", "-1", "--format=%s"]);
     assert!(run(&["reset", "-q", "--hard", "HEAD~1"]).is_ok());
     let ctx = egui::Context::default();
-    let mut tab = super::RepoTab::new(dir.clone(), &ctx);
+    // Dropped, it is closed and its jobs drained before the repository is removed.
+    let mut tab = super::hang_diagnostics::live_tab(super::RepoTab::new(dir.clone(), &ctx));
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !tab.settled() || tab.history_gen == 0 {
         tab.poll(&ctx);
@@ -356,7 +357,7 @@ fn merging_and_rebasing_onto_a_branch_ignores_a_tag_of_the_same_name() -> Result
     let rebased = tab.status.as_deref().cloned().ok_or("no rebase result")?;
     let rebased_onto = rev("HEAD~1");
     drop(tab);
-    let _ = std::fs::remove_dir_all(&dir);
+    super::hang_diagnostics::remove_fixture(&dir);
     assert!(ff.is_ok(), "{ff:?}");
     assert_eq!(ff_head, branch_tip);
     assert!(back.is_ok());
@@ -434,6 +435,13 @@ mod startup_and_mutations;
 /// of the repository reads it, then shows the file's blame scrolled to and marking line 2.
 #[test]
 fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
+    crate::repo::hang_diagnostics::bounded(
+        "the_command_line_opens_a_file_s_blame_at_a_line",
+        blame_from_the_command_line,
+    )
+}
+
+fn blame_from_the_command_line() -> Result<(), String> {
     use std::time::{Duration, Instant};
     let dir = repo("launch blame ü");
     std::fs::create_dir_all(dir.join("sub dir")).map_err(|e| e.to_string())?;
@@ -447,7 +455,11 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
         };
         let resolved = crate::launch::resolve::resolve(&cmd, &dir.join("sub dir"))?;
         let ctx = egui::Context::default();
-        let mut tab = crate::repo::RepoTab::new(resolved.root.clone(), &ctx);
+        // Closed and drained when the closure returns, before the repository is removed.
+        let mut tab = crate::repo::hang_diagnostics::live_tab(crate::repo::RepoTab::new(
+            resolved.root.clone(),
+            &ctx,
+        ));
         let wait = |tab: &mut crate::repo::RepoTab,
                     done: &dyn Fn(&crate::repo::RepoTab) -> bool| {
             let until = Instant::now() + Duration::from_secs(20);
@@ -476,7 +488,7 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
             view.goto_line.get(),
         ))
     })();
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::repo::hang_diagnostics::remove_fixture(&dir);
     let (blamed, path, marked, goto) = result?;
     assert!(blamed);
     assert_eq!(path, "sub dir/a b.txt");

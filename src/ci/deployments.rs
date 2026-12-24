@@ -10,12 +10,14 @@ use super::{Project, github, time};
 use crate::forge::{self, Forge};
 use crate::pull_request::{at, items};
 
+pub mod history;
+
 /// So many of the latest deployments are read.
 pub const MAX_DEPLOYMENTS: usize = 50;
 /// So many deployments' statuses are read (GitHub asks for each one's apart).
 const MAX_STATUS_READS: usize = 30;
 /// So many deployments of an environment are looked through for its latest successful one.
-pub const MAX_PER_ENVIRONMENT: usize = 5;
+const MAX_PER_ENVIRONMENT: usize = 5;
 
 /// Where a deployment stands, by its latest status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,7 +70,7 @@ fn github_state(state: &str) -> DeployState {
 }
 
 /// A GitLab deployment's `status`.
-pub fn gitlab_state(status: &str) -> DeployState {
+fn gitlab_state(status: &str) -> DeployState {
     match status {
         "success" => DeployState::Success,
         "running" => DeployState::InProgress,
@@ -177,7 +179,7 @@ fn web(project: &Project) -> String {
 
 /// GitHub: the environments, the latest deployments, and the statuses of each environment's
 /// latest deployments back to its latest success. `api` answers `gh api <rest>`.
-pub(crate) fn read_github(
+fn read_github(
     project: &Project,
     mut api: impl FnMut(&str) -> Result<String, String>,
 ) -> Result<Deployments, String> {
@@ -282,6 +284,12 @@ fn apply_github_status(deployment: &mut Deployment, text: &str) -> Result<(), St
         deployment.state = Some(DeployState::NoStatus);
         return Ok(());
     };
+    take_status(deployment, status);
+    Ok(())
+}
+
+/// Takes what one of a deployment's statuses says of it.
+fn take_status(deployment: &mut Deployment, status: &Value) {
     deployment.state = Some(github_state(at(status, "/state")));
     deployment.reported =
         time(at(status, "/updated_at")).or_else(|| time(at(status, "/created_at")));
@@ -293,7 +301,6 @@ fn apply_github_status(deployment: &mut Deployment, text: &str) -> Result<(), St
         deployment.run = github::run_of_url(log);
     }
     deployment.environment_url = at(status, "/environment_url").to_owned();
-    Ok(())
 }
 
 fn parse_github_environments(text: &str, project: &Project) -> Result<Vec<Environment>, String> {
@@ -317,7 +324,7 @@ fn parse_github_environments(text: &str, project: &Project) -> Result<Vec<Enviro
 
 /// GitLab: the environments and the latest deployments, each with its status. `api` answers
 /// `glab api projects/<project>/<rest>`.
-pub(crate) fn read_gitlab(
+fn read_gitlab(
     project: &Project,
     mut api: impl FnMut(&str) -> Result<String, String>,
 ) -> Result<Deployments, String> {

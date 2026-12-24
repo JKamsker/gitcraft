@@ -13,6 +13,7 @@ impl Fixture {
         std::fs::write(path.join("ignored"), b"\xffignored").unwrap();
         std::fs::write(path.join(".git/index"), b"DIRC-original").unwrap();
         std::fs::write(path.join(".git/MERGE_HEAD"), b"theirs\r\n").unwrap();
+        std::fs::write(path.join(".git/HEAD"), b"ref: refs/heads/main\n").unwrap();
         crate::git::reset_refs(&path);
         trace(None);
         Self(path)

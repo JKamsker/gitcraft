@@ -118,7 +118,7 @@ pub(crate) mod popout;
 mod postcards;
 mod pr_merge;
 mod pr_review;
-mod pr_view;
+pub(crate) mod pr_view;
 mod practice;
 #[cfg(test)]
 mod process_benchmarks;

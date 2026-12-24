@@ -1,7 +1,7 @@
 //! What a deployment pill says on hover, and what "Has … reached …?" answers.
 
 use super::model::{Marker, Standing};
-use super::{Answer, State};
+use super::{Answer, State, history};
 use crate::ci::deployments::DeployState;
 use crate::forge::Forge;
 use crate::i18n::{message, text};
@@ -52,11 +52,19 @@ pub(super) fn footer() -> [String; 2] {
     ]
 }
 
-/// A pill's tooltip for one marker, line by line: its heading, times, commit, digests, source
-/// and read. [`footer`] follows.
-pub(super) fn details(m: &Marker, standing: Standing, state: &State, now: i64) -> Vec<String> {
+/// A pill's tooltip for one marker, line by line: its heading, whether it was a rollback,
+/// times, commit, digests, earlier deployments (with `history`), source and read. [`footer`]
+/// follows.
+pub(super) fn details(
+    m: &Marker,
+    standing: Standing,
+    state: &State,
+    history: bool,
+    now: i64,
+) -> Vec<String> {
     let d = &m.deployment;
     let mut lines = vec![heading(m, standing)];
+    lines.extend(history::rollback_line(m));
     lines.push(match d.created {
         Some(at) => message("graph-deployments-deployed", &[("age", ago(at, now))]),
         None => text("graph-deployments-deployed-unknown").to_owned(),
@@ -91,6 +99,9 @@ pub(super) fn details(m: &Marker, standing: Standing, state: &State, now: i64) -
             ],
         ));
     }
+    if history {
+        lines.extend(history::lines(m, now));
+    }
     lines.push(
         text(match state.forge {
             Some(Forge::GitLab) => "graph-deployments-source-gitlab",
@@ -119,10 +130,12 @@ fn read_lines(m: &Marker, state: &State, now: i64) -> Vec<String> {
     } else if state.read_stale(now) {
         lines.push(text("graph-deployments-read-old").to_owned());
     }
-    if !state.partial.is_empty() {
+    let history = m.history.as_ref().and_then(|h| h.why.as_ref());
+    let partial: Vec<&str> = state.partial.iter().chain(history).map(|s| &**s).collect();
+    if !partial.is_empty() {
         lines.push(message(
             "graph-deployments-partial",
-            &[("why", state.partial.join("; ").into())],
+            &[("why", partial.join("; ").into())],
         ));
     }
     if m.present == Some(false) {

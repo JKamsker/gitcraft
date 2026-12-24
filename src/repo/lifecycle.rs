@@ -186,6 +186,7 @@ impl super::RepoTab {
             && !self.rehearsing.going()
             && !self.interactions.going()
             && !self.external_tool_open()
+            && !self.task_context.busy()
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees

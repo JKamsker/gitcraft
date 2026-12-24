@@ -15,6 +15,7 @@ mod detail;
 mod graph;
 mod panel;
 mod parking;
+mod reveal;
 mod review;
 mod review_view;
 
@@ -127,19 +128,9 @@ pub(crate) struct ResolverState {
     /// The incomplete put-aside reservations last reported (see `parking/incomplete.rs`).
     incomplete_reported: Vec<String>,
     /// The row to select and scroll to once the graph has it: the merge just put aside, or
-    /// the changes of the one just brought back. Given up on after [`REVEAL_WITHIN`].
-    reveal: Option<(Reveal, Instant)>,
+    /// the changes of the one just brought back.
+    reveal: Option<reveal::Reveal>,
 }
-
-/// A row the tab is to show once the graph has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Reveal {
-    Parked(String),
-    Changes,
-}
-
-/// How long a row to reveal is waited for (a reload that never shows it).
-const REVEAL_WITHIN: Duration = Duration::from_secs(10);
 
 impl ResolverState {
     /// Whether a run is under way or waits for the user: another can't start.
@@ -319,7 +310,7 @@ impl RepoTab {
                 ),
                 false,
             )));
-            self.resolver.reveal = Some((Reveal::Parked(parked.id.clone()), Instant::now()));
+            self.resolver.reveal = Some(reveal::Reveal::parked(&parked.id));
             self.reload(ctx);
         } else if let Some(why) = not_parked {
             self.status = Some(crate::repo::notice::Notice::plain((

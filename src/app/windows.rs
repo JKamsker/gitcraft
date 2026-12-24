@@ -140,6 +140,15 @@ impl Window {
     }
 }
 
+/// What a window showing `tab` is called.
+fn tab_title(tab: &Tab) -> Option<String> {
+    match tab {
+        Tab::Repo(r) => Some(r.path.display().to_string()),
+        Tab::Review(r) => Some(r.name()),
+        _ => None,
+    }
+}
+
 fn repo_path(tab: &Tab) -> Option<PathBuf> {
     match tab {
         Tab::Repo(r) => Some(r.path.clone()),

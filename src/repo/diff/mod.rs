@@ -64,7 +64,9 @@ pub(super) use algorithm::algorithm_for;
 pub use context::Unfold;
 pub use images::ImagePair;
 use images::{is_image, load_images};
-pub(in crate::repo) use interdiff::{interdiff_data, interdiff_rows};
+pub(in crate::repo) use interdiff::{
+    forge_patch, forge_patch_rows, interdiff_data, interdiff_rows,
+};
 pub use lfs::LfsPair;
 use lfs::lfs_pair;
 pub use lines::{old_name, picked_in_file, picked_lines};

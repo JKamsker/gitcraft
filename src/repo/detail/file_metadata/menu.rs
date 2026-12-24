@@ -9,8 +9,8 @@ use crate::repo::{Action, Dialog, RepoTab};
 
 impl RepoTab {
     /// The executable bit (a staged file) and a case-only rename (any tracked file) in the
-    /// menu of the working-tree file `file`.
-    pub(in crate::repo::detail) fn file_metadata_menu_items(
+    /// menu of the working-tree file `file`: its row's, and its diff header's.
+    pub(in crate::repo) fn file_metadata_menu_items(
         &self,
         ui: &mut Ui,
         file: &StatusFile,
