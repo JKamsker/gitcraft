@@ -9,6 +9,8 @@ mod cleanup;
 pub(crate) use cleanup::*;
 mod execution;
 pub(crate) use execution::*;
+mod plans;
+use plans::*;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -16,9 +18,9 @@ use std::path::Path;
 use super::diff::literal_path;
 use super::messages::spawn_mutation;
 use super::operations::{
-    expect_ref, expect_tree, is_expectation, run_steps_counted, stash_push_args,
+    OperationPlan, git_op, is_expectation, run_steps_counted, stash_push_args,
 };
-use super::{Msg, OpKind, Refresh, RepoTab, Undo, ops};
+use super::{Msg, OpKind, Refresh, RepoTab, Undo};
 use crate::git::{self, WorkStatus};
 
 /// What gets stashed.

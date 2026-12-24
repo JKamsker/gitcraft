@@ -195,8 +195,7 @@ pub(crate) fn validate_operations(original: &[Vec<String>]) -> Result<(), String
                 }
                 prefix = rest;
             }
-        } else if !op.first().is_some_and(|v| v.starts_with('\0')) && companion_branch(op).is_none()
-        {
+        } else if !crate::repo::operations::is_internal(op) && companion_branch(op).is_none() {
             return Err(
                 "Complete this local operation first, then preview its push separately.".into(),
             );

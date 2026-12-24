@@ -1,7 +1,7 @@
 //! What a repository tab's keys (Fetch, Pull, Push, Stash, New branch, Terminal, Stage all,
 //! Commit; see [`crate::keymap`]) do, and why they do nothing when they can't be used now.
 
-use super::{Action, Dialog, Refresh, RepoTab, WIP_HASH, ops};
+use super::{Action, Dialog, Refresh, RepoTab, WIP_HASH};
 use crate::keymap::Command;
 use crate::repo::diff::DiffAct;
 use crate::repo::terminals::TerminalAct;
@@ -104,7 +104,7 @@ impl RepoTab {
             }
             Command::StageAll => Action::Ops {
                 label: "Stage all".into(),
-                ops: ops(&[&["add", "-A"]]),
+                ops: super::operations::git_op(&["add", "-A"]),
                 refresh: Refresh::Status,
             },
             Command::Commit => return self.commit_key().map(Some),

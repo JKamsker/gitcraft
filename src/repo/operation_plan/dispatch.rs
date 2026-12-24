@@ -78,10 +78,7 @@ pub(in crate::repo) fn reviewed_operands(
 /// Retrieve the immutable exact argv behind APPROVED; the private marker is
 /// still interpreted only here, with its original strict operands.
 pub(in crate::repo) fn reviewed_push_args(op: &[String]) -> Result<Option<Vec<String>>, String> {
-    if op
-        .first()
-        .is_none_or(|mark| mark != crate::push_preflight::APPROVED)
-    {
+    if !is_reviewed_push(op) {
         return Ok(None);
     }
     let (id, _) = reviewed_operands(op)?;
@@ -94,7 +91,7 @@ pub(in crate::repo) fn retain_unfinished(ops: &mut Vec<Vec<String>>, stopped: us
     let mut i = 0;
     ops.retain(|step| {
         i += 1;
-        i > stopped || is_expectation(step) || step.first().is_some_and(|m| m == EXPECT_HTTPS_ROUTE)
+        i > stopped || is_expectation(step)
     });
 }
 
@@ -246,10 +243,7 @@ pub(in crate::repo) fn offline_refusal(ops: &[Vec<String>]) -> Option<String> {
 /// transfers. Not `remote add` / `rename` / `set-url` / `remove`, which only write the config,
 /// nor `submodule update`, which reaches one only when a commit is missing (and then says so).
 pub(crate) fn reaches_a_remote(op: &[String]) -> bool {
-    if op
-        .first()
-        .is_some_and(|s| s == crate::push_preflight::APPROVED)
-    {
+    if is_reviewed_push(op) {
         return true;
     }
     // Shared syntax does not choose network policy. A value such as

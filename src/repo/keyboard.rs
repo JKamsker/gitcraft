@@ -6,7 +6,7 @@ mod keyboard_commands;
 
 use std::path::PathBuf;
 
-use super::{Action, Dialog, DiffKey, Refresh, RepoTab, branch_tree, diff, ops};
+use super::{Action, Dialog, DiffKey, Refresh, RepoTab, branch_tree, diff};
 use crate::git::Area;
 use crate::keymap::{self, Command, Scope};
 use crate::settings::Settings;
@@ -335,11 +335,19 @@ impl RepoTab {
                     let (label, steps) = match file.area {
                         Area::Staged => (
                             crate::i18n::text("repo-core-0844"),
-                            vec![diff::unstage_args(&self.refs.head, &file.path)],
+                            super::operations::git_op(&diff::unstage_args(
+                                &self.refs.head,
+                                &file.path,
+                            )),
                         ),
                         Area::Unstaged | Area::Untracked => (
                             crate::i18n::text("repo-core-0836"),
-                            ops(&[&["--literal-pathspecs", "add", "--", &file.path]]),
+                            super::operations::git_op(&[
+                                "--literal-pathspecs",
+                                "add",
+                                "--",
+                                &file.path,
+                            ]),
                         ),
                         Area::Conflicted => return,
                     };

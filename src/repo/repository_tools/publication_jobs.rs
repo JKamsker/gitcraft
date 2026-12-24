@@ -74,7 +74,7 @@ impl RepoTab {
             return;
         };
         let ticket = state.request(scope, owner::Update::Published);
-        let control = self.follow_op(&crate::repo::ops(&[&["push"]]), false, ctx);
+        let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
         self.begin_op_anew("Publish group");
         self.timeline_op_started(false, crate::repo::Refresh::All);
         let repo = self.path.clone();

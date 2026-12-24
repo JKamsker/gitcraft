@@ -13,7 +13,7 @@ impl RepoTab {
         if !list.is_empty() {
             self.run_ops(
                 "Use the profile's author",
-                ops(&list),
+                crate::repo::operations::git_ops(&list),
                 Refresh::All,
                 OpKind::plain(),
                 ctx,
@@ -64,7 +64,7 @@ impl RepoTab {
         self.last_fetch = Instant::now();
         self.run_ops(
             "Fetch",
-            ops(&[&["fetch", "--all", "--prune"]]),
+            crate::repo::operations::git_op(&["fetch", "--all", "--prune"]),
             Refresh::All,
             OpKind::plain(),
             ctx,

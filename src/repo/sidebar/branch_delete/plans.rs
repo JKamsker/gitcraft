@@ -37,7 +37,7 @@ pub(super) fn delete_here(b: &Branch) -> Deletion {
         plain: guarded(b, delete("-d")).encode(),
         forced: guarded(b, delete("-D")).encode(),
         undo: restore(b).encode(),
-        redo: redo(&b.name, delete("-D")).encode(),
+        redo: redo_delete(&b.name),
     }
 }
 
@@ -70,9 +70,10 @@ fn redo(branch: &str, steps: OperationPlan) -> OperationPlan {
         .then(steps)
 }
 
-/// [`redo`] for `steps` encoded by a producer that builds no typed steps yet.
-pub(in crate::repo) fn redo_delete(branch: &str, steps: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    redo(branch, OperationPlan::default().encoded(steps)).encode()
+/// [`redo`] of deleting `branch` here alone.
+pub(in crate::repo) fn redo_delete(branch: &str) -> Vec<Vec<String>> {
+    let delete = OperationPlan::default().git(&["branch", "-D", "--", branch]);
+    redo(branch, delete).encode()
 }
 
 /// How deleting a branch here and on `remote` is undone: `refspec` (`<commit>:refs/heads/x`)
@@ -89,7 +90,7 @@ fn delete_both_undo(
     OperationPlan::default()
         .git(&["push", remote, refspec])
         .then(restore)
-        .encoded(track)
+        .git_all(track)
 }
 
 /// Deleting the branch `branch` (with `flag`, `-d` or `-D`) and `name` on `remote`, which was at
@@ -173,7 +174,7 @@ pub(in crate::repo) fn delete_many(
     for c in chosen {
         undo = undo.git(&["branch", "--", &c.name, &c.target]);
     }
-    let undo = undo.encoded(chosen.iter().flat_map(|c| c.track.iter().cloned()));
+    let undo = undo.git_all(chosen.iter().flat_map(|c| c.track.iter().cloned()));
     // Redone only while every branch is where undoing put it back (see `redo`).
     let mut redo = OperationPlan::default();
     for c in chosen {

@@ -14,6 +14,7 @@ mod move_tests;
 mod moving;
 pub(super) mod palette;
 mod patchset;
+mod plans;
 mod replay;
 mod split;
 #[cfg(test)]
@@ -24,7 +25,6 @@ pub(crate) use split::SplitEditor;
 
 use egui::Ui;
 
-use super::operations::expect_ref_at;
 use super::quick_edit::{self, Edit};
 use super::rebase::{Entry, RebaseEditor, Step};
 use super::{Action, Refresh, RepoTab, Undo};
@@ -172,13 +172,8 @@ impl RepoTab {
                 }
                 Ok((command, head)) => {
                     let (before, after) = around;
-                    let steps = [
-                        vec![tab.same_branch(), expect_ref_at("HEAD", &head)],
-                        before,
-                        vec![command],
-                        after,
-                    ]
-                    .concat();
+                    let steps =
+                        plans::around(&tab.checked_out_ref(), &head, before, command, after);
                     if started(tab, Ok(())) {
                         tab.run_undoable(&label, steps, Refresh::All, undo, ctx);
                     }

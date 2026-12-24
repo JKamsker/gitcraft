@@ -10,7 +10,7 @@ use super::{StackAct, dependents, to_restack};
 use crate::git::stack::restack::{self, Moved, Outcome, Place, Preview};
 use crate::git::stack::{BASE_KEY, Layer, config_key, local_ref, set_op};
 use crate::repo::messages::{Msg, spawn_or};
-use crate::repo::operations::{expect_ref_at, expect_symref, expect_symref_in};
+use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, OpKind, Refresh, RepoTab, UndoEntry, short, widgets};
 use crate::theme::{self, Tokens};
 
@@ -399,23 +399,18 @@ fn failed_msg(label: String, e: String) -> Msg {
 /// a ref alone.
 pub(crate) fn undo_steps(moved: &[Moved]) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
     let way = |back: bool| {
-        let mut steps = Vec::new();
+        let mut steps = OperationPlan::default();
         for m in moved {
             let (from, _) = ends(m, back);
-            steps.push(expect_ref_at(&local_ref(&m.branch), from));
-            match &m.place {
-                Place::Here => steps.push(expect_symref("HEAD", &local_ref(&m.branch))),
+            let branch = local_ref(&m.branch);
+            steps = steps.expect_ref_at(&branch, from);
+            steps = match &m.place {
+                Place::Here => steps.expect_symref("HEAD", &branch),
                 // Still that branch's worktree: another branch checked out there since would
                 // be the one reset.
-                Place::Worktree(path) => {
-                    steps.push(expect_symref_in(
-                        &there(path),
-                        "HEAD",
-                        &local_ref(&m.branch),
-                    ));
-                }
-                Place::Nowhere => {}
-            }
+                Place::Worktree(path) => steps.expect_symref_in(&there(path), "HEAD", &branch),
+                Place::Nowhere => steps,
+            };
         }
         // The resets first, which refuse over changes they would lose: refused, nothing has
         // moved yet. A branch not checked out goes last (`branch -f`, which refuses one
@@ -428,19 +423,19 @@ pub(crate) fn undo_steps(moved: &[Moved]) -> (Vec<Vec<String>>, Vec<Vec<String>>
         });
         for m in order {
             let (from, to) = ends(m, back);
-            steps.push(move_step(m, from, to));
+            steps = steps.git(&move_step(m, from, to));
             let key = config_key(&m.branch, BASE_KEY);
             let base = if back {
                 m.base_before.as_deref()
             } else {
                 Some(m.base_after.as_str())
             };
-            match base.filter(|b| !b.is_empty()) {
-                Some(base) => steps.push(set_op(&key, base)),
-                None => steps.extend(crate::git::stack::unset_ops(&key)),
-            }
+            steps = match base.filter(|b| !b.is_empty()) {
+                Some(base) => steps.git(&set_op(&key, base)),
+                None => steps.git_all(crate::git::stack::unset_ops(&key)),
+            };
         }
-        steps
+        steps.encode()
     };
     (way(true), way(false))
 }

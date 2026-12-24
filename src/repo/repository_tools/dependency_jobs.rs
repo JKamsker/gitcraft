@@ -27,7 +27,7 @@ impl RepoTab {
         } else {
             "Check submodule publication dependencies"
         };
-        let control = self.follow_op(&crate::repo::ops(&[&["push"]]), false, ctx);
+        let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
         self.begin_op_anew(label);
         self.timeline_op_started(false, crate::repo::Refresh::All);
         let repo = self.path.clone();

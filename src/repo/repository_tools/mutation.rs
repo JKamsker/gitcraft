@@ -25,7 +25,7 @@ impl RepoTab {
             Some(Dialog::RepositoryTools(state)) => state.teardown(),
             _ => lifecycle::Teardown::new(None),
         };
-        let ops = crate::repo::ops(&[&[if network { "push" } else { "refs" }]]);
+        let ops = crate::repo::operations::git_op(&[if network { "push" } else { "refs" }]);
         let control = self.follow_op(&ops, false, ctx);
         self.begin_op_anew(label);
         self.timeline_op_started(false, crate::repo::Refresh::All);

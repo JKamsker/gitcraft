@@ -6,7 +6,7 @@ use crate::git::repository_tools::tracking::APPLY;
 use crate::push_preflight::{APPROVED, FIX};
 
 /// One step a producer builds: a kind for every step `Plan::decode` reads, in the same
-/// order as `Step` and `Precondition`, and the steps of producers not converted yet.
+/// order as `Step` and `Precondition`, and steps saved before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum OperationStep {
     /// `[EXPECT, name, tip]`: an empty `tip` is learned when the operation it undoes runs.
@@ -45,7 +45,7 @@ pub(super) enum OperationStep {
     TrackingApply(String),
     /// A Git command: its argv, which starts with a Git word.
     Git(Vec<String>),
-    /// A step a producer that builds no typed steps yet encoded, kept as it is.
+    /// A step encoded before, kept as it is.
     Encoded(Vec<String>),
 }
 

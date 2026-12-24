@@ -16,6 +16,7 @@ mod keep_both;
 mod keep_both_view;
 mod original;
 mod original_view;
+mod plans;
 #[cfg(test)]
 mod repo_tests;
 pub mod rerere;

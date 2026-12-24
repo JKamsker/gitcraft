@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::messages::{Msg, spawn_or};
-use super::{Action, Dialog, RepoTab, ops, short};
+use super::{Action, Dialog, RepoTab, short};
 use crate::git::{self, Bisect, Mark, Outcome};
 
 pub(super) use items::mark_color;
@@ -354,7 +354,7 @@ impl RepoTab {
                 &[("back", (back).clone().into())],
             ),
             crate::i18n::text("repo-workflows-bisect-stop-bisect-action-0ddac35c"),
-            ops(&[&["bisect", "reset"]]),
+            crate::repo::operations::git_op(&["bisect", "reset"]),
             None,
         ))
     }

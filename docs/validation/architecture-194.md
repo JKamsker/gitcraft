@@ -2,7 +2,8 @@
 
 Before is `2990cf6b` (`dev` when the work started); after is `27474f98`. The
 review fixes since then changed one count, the coordinator's exports (177 to 178: showing
-the detail panel is shared now); the speed runs don't have them. How the
+the detail panel is shared now), and merging #319 added one more (179); the speed runs have
+neither. How the
 owners and seams are used is in
 [Architecture](../architecture.md#convention-for-new-feature-work).
 

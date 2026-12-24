@@ -330,19 +330,15 @@ impl RepoTab {
             Some(cli) if new.agent.trim() == cli.program => cli.command(&new.prompt),
             _ => new.agent.clone(),
         };
-        let ops = vec![
-            [
-                "worktree",
-                "add",
-                "-b",
-                &new.branch,
-                "--",
-                &new.folder,
-                &new.base,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        ];
+        let ops = crate::repo::operations::git_op(&[
+            "worktree",
+            "add",
+            "-b",
+            &new.branch,
+            "--",
+            &new.folder,
+            &new.base,
+        ]);
         self.agents.made = Some(Made {
             label: label.clone(),
             worktree: worktree.clone(),

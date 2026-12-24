@@ -116,13 +116,13 @@ fn push_refspec_and_topic_cannot_introduce_git_options_or_gerrit_magic_options()
         "a b",
         "a..b",
     ] {
-        assert!(review_ops("origin", bad, "", &sha, &sha).is_err(), "{bad}");
+        assert!(review_push("origin", bad, "", &sha, &sha).is_err(), "{bad}");
     }
-    assert!(review_ops("--mirror", "main", "", &sha, &sha).is_err());
-    assert!(review_ops("origin", "main", "x\ny", &sha, &sha).is_err());
-    let ops = review_ops("origin", "stable/1", "topic,submit%ready=yes", &sha, &sha);
+    assert!(review_push("--mirror", "main", "", &sha, &sha).is_err());
+    assert!(review_push("origin", "main", "x\ny", &sha, &sha).is_err());
+    let push = review_push("origin", "stable/1", "topic,submit%ready=yes", &sha, &sha);
     assert!(
-        matches!(ops, Ok(ops) if ops[1] == vec!["push".to_owned(), "--push-option=topic=topic,submit%ready=yes".to_owned(), "--".to_owned(), "origin".to_owned(), format!("{sha}:refs/for/stable/1")])
+        matches!(push, Ok(push) if push == ["push".to_owned(), "--push-option=topic=topic,submit%ready=yes".to_owned(), "--".to_owned(), "origin".to_owned(), format!("{sha}:refs/for/stable/1")])
     );
 }
 

@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::repo::operations::OperationPlan;
 
 impl RepoTab {
     /// The button (`in_menu`: the menu item) that opens the worktree of pull request `number`
@@ -166,15 +167,11 @@ impl RepoTab {
         let path = self.free_folder(&self.worktree_folder(&name));
         // As git of the repository's machine names it.
         let path_arg = crate::remote::git_path(&path);
-        let strings =
-            |args: &[&str]| -> Vec<String> { args.iter().map(|a| (*a).to_owned()).collect() };
         // A worktree whose folder was deleted by hand still holds its branch for git.
-        let mut ops = vec![strings(&["worktree", "prune"])];
-        match source {
-            Source::Local(name) => {
-                ops.push(strings(&["worktree", "add", "--", &path_arg, &name]));
-            }
-            Source::Track(remote) => ops.push(strings(&[
+        let plan = OperationPlan::default().git(&["worktree", "prune"]);
+        let plan = match source {
+            Source::Local(name) => plan.git(&["worktree", "add", "--", &path_arg, &name]),
+            Source::Track(remote) => plan.git(&[
                 "worktree",
                 "add",
                 "--track",
@@ -183,8 +180,8 @@ impl RepoTab {
                 "--",
                 &path_arg,
                 &remote.name,
-            ])),
-            Source::FromRemote(remote) => ops.push(strings(&[
+            ]),
+            Source::FromRemote(remote) => plan.git(&[
                 "worktree",
                 "add",
                 "-b",
@@ -192,7 +189,7 @@ impl RepoTab {
                 "--",
                 &path_arg,
                 &remote.name,
-            ])),
+            ]),
             Source::Fetch => {
                 let pull_ref = match self.forge() {
                     Some(Forge::GitLab) => format!("refs/merge-requests/{number}/head"),
@@ -210,16 +207,15 @@ impl RepoTab {
                     .unwrap_or_else(|| "origin".to_owned());
                 // Not forced: a `pr-N` of the user's own that went elsewhere is refused by git
                 // rather than overwritten.
-                ops.push(strings(&[
-                    "fetch",
-                    "--",
-                    &from,
-                    &format!("{pull_ref}:refs/heads/{name}"),
-                ]));
-                ops.push(strings(&["worktree", "add", "--", &path_arg, &name]));
+                let fetched = format!("{pull_ref}:refs/heads/{name}");
+                plan.git(&["fetch", "--", &from, &fetched])
+                    .git(&["worktree", "add", "--", &path_arg, &name])
             }
+        };
+        PrWorktree::Create {
+            ops: plan.encode(),
+            path,
         }
-        PrWorktree::Create { ops, path }
     }
 
     /// A branch folder under the repository's shared worktree root.

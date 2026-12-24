@@ -193,11 +193,16 @@ pub(in crate::repo) fn undo_entry(label: &str, kind: &OpKind) -> Option<UndoEntr
             }
             // Resetting moves whatever branch is checked out: another one at the same
             // commit passes the check of HEAD's commit, so the branch is checked too.
-            let guard: Vec<Vec<String>> = parts
-                .next()
-                .map(|branch| vec![expect_symref("HEAD", branch)])
-                .unwrap_or_default();
-            let reset = |to: &str| [guard.clone(), ops(&[&["reset", mode, to]])].concat();
+            let branch = parts.next();
+            let reset = |to: &str| {
+                let plan = OperationPlan::default();
+                match branch {
+                    Some(branch) => plan.expect_symref("HEAD", branch),
+                    None => plan,
+                }
+                .git(&["reset", mode, to])
+                .encode()
+            };
             Some(UndoEntry {
                 id: 0,
                 agent: None,

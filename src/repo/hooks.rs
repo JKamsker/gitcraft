@@ -65,11 +65,10 @@ impl SkipHooks {
 
 /// Where the subcommand of the git step `step` is (after `-c x=y` and the like).
 fn subcommand_at(step: &[String]) -> Option<usize> {
-    let offset = usize::from(
-        step.first()
-            .is_some_and(|word| word == crate::gerrit::AMEND),
-    );
-    let words: Vec<&str> = step[offset..].iter().map(String::as_str).collect();
+    // A Gerrit amend is a commit too, after what marks it.
+    let args = super::operations::gerrit_amend_args(step).unwrap_or(step);
+    let offset = step.len() - args.len();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let sub = crate::git::subcommand(&words)?;
     let mut i = 0;
     while i < words.len() {

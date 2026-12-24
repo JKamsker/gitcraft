@@ -115,7 +115,13 @@ impl RepoTab {
             state.consent = false;
             acts.push(Action::Ops {
                 label: "Download history objects (consented)".into(),
-                ops: super::ops(&[&["fetch", "--refetch", "--no-filter", "--", "origin"]]),
+                ops: super::operations::git_op(&[
+                    "fetch",
+                    "--refetch",
+                    "--no-filter",
+                    "--",
+                    "origin",
+                ]),
                 refresh: Refresh::All,
             });
         }
