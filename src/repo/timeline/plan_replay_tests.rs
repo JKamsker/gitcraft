@@ -6,7 +6,6 @@ use crate::git;
 use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, OpKind, Refresh, RepoTab, Undo};
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 /// Every branch, and the one checked out.
 fn branches(dir: &Path) -> String {
@@ -35,6 +34,7 @@ fn current_label(tab: &RepoTab) -> String {
 #[test]
 fn a_canceled_plan_is_undone_as_far_as_it_got() -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
     let dir = repo("cancel-midway");
     let ctx = egui::Context::default();
     let mut tab = open(&dir, &ctx);
