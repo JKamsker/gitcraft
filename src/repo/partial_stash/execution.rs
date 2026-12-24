@@ -49,13 +49,14 @@ pub(crate) fn run_push(
     head: String,
     roll_back_staged: bool,
 ) -> (Result<String, String>, OpKind) {
+    let steps = push_steps(&args);
     let undo = Undo::Custom {
         undo: pop_undo(),
-        redo: vec![args.clone()],
+        redo: steps.clone(),
     };
     let before = git::resolve(path, "refs/stash").ok();
     let (result, mut kind, _) =
-        run_steps_counted(path, &[args], OpKind::Normal(undo, head), None, false, None);
+        run_steps_counted(path, &steps, OpKind::Normal(undo, head), None, false, None);
     if roll_back_staged
         && result.is_ok()
         && let OpKind::Normal(Undo::Custom { undo, .. }, _) = &mut kind

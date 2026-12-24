@@ -65,7 +65,7 @@ mod folding;
 mod forge_link;
 mod forge_selection;
 pub(crate) mod forks;
-pub(crate) mod gerrit;
+mod gerrit;
 mod ghost;
 mod graph_motion;
 mod graph_order;

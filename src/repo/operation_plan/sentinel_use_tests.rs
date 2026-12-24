@@ -2,7 +2,9 @@
 //! `OperationPlan` and everything else asks `Plan::decode` (or the questions in
 //! `model_saved.rs`): a marker compared or written by hand elsewhere can disagree with both.
 use super::scan;
+use super::table::Sentinel;
 use super::{INVENTORY, Role};
+use crate::repo::operations::EXPECT_HTTPS_ROUTE;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -53,6 +55,10 @@ fn code_only(line: &str) -> String {
     out
 }
 
+fn steps() -> impl Iterator<Item = &'static Sentinel> {
+    INVENTORY.iter().filter(|s| s.role == Role::Step)
+}
+
 fn names<'a>(code: &'a str, constants: &BTreeSet<&str>) -> Option<&'a str> {
     code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .find(|word| constants.contains(word))
@@ -60,13 +66,16 @@ fn names<'a>(code: &'a str, constants: &BTreeSet<&str>) -> Option<&'a str> {
 
 #[test]
 fn only_the_typed_model_names_a_step_marker() -> Result<(), String> {
-    let markers: BTreeSet<_> = INVENTORY
-        .iter()
-        .filter(|s| s.role == Role::Step)
-        .map(|s| s.constant)
+    let markers: BTreeSet<_> = steps().map(|s| s.constant).collect();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let values: BTreeSet<_> = steps().map(|s| s.value).collect();
+    let mut wrong: Vec<_> = scan::scan(root)?
+        .into_iter()
+        .filter(|found| found.constant.is_none() && values.contains(found.value.as_str()))
+        .filter(|found| !MODEL.contains(&found.file.as_str()))
+        .map(|found| format!("  {}:{} {:?}", found.file, found.line, found.value))
         .collect();
-    let mut wrong = Vec::new();
-    for (file, lines) in scan::production(Path::new(env!("CARGO_MANIFEST_DIR")))? {
+    for (file, lines) in scan::production(root)? {
         let file = file.as_str();
         if MODEL.contains(&file) || TEST_PARTS.contains(&file) {
             continue;
@@ -82,7 +91,10 @@ fn only_the_typed_model_names_a_step_marker() -> Result<(), String> {
             let nul = [r"('\0')", r"('\u{0}')", r#"("\0")"#, r#"("\u{0}")"#]
                 .iter()
                 .any(|nul| line.contains(&format!("starts_with{nul}")));
-            if marker.is_some() || (nul && !STAND_IN_HASHES.contains(&file)) {
+            // The one marker without a NUL, which that scan can't see.
+            let route = line.contains(&format!("\"{EXPECT_HTTPS_ROUTE}\""))
+                && scan::constant_name(line.trim_start()).is_none();
+            if marker.is_some() || route || (nul && !STAND_IN_HASHES.contains(&file)) {
                 wrong.push(format!("  {file}:{at} {}", line.trim()));
             }
         }

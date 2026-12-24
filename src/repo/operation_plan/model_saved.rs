@@ -8,12 +8,13 @@ pub(in crate::repo) fn is_expectation(op: &[String]) -> bool {
 }
 
 /// Whether `op` is a step gitcraft reads itself, well formed or not: never a Git command to show
-/// or to judge as one.
+/// or to judge as one. A route proof with the wrong operands is one ([`is_bare_route_proof`]).
 pub(crate) fn is_internal(op: &[String]) -> bool {
-    !matches!(decode::step(op), Step::Git)
+    let step = decode::step(op);
+    !matches!(step, Step::Git) && !is_bare_route_proof(&step)
 }
 
-/// Whether `kind` is a sign-in route proof missing its operand. Its marker is an option, not a
+/// Whether `kind` is a sign-in route proof with no operand, or too many. Its marker is an option, not a
 /// NUL Git would refuse it for, so it is judged as the command it would run as.
 pub(in crate::repo) fn is_bare_route_proof(kind: &Step<'_>) -> bool {
     matches!(kind, Step::Malformed(Malformed::Operands { marker, .. }) if *marker == EXPECT_HTTPS_ROUTE)

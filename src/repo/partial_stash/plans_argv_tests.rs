@@ -15,6 +15,15 @@ fn popping_dropping_and_storing_save_the_same_argv() {
     );
 }
 
+/// It runs, and is redone, as exactly the arguments the dialog made.
+#[test]
+fn pushing_a_stash_saves_the_same_argv() {
+    let push = ["stash", "push", "-u", "-m", "ünï", "--", ":(literal)-x"];
+    let steps = push_steps(&push.map(str::to_owned));
+    assert_eq!(steps, ops(&[&push]));
+    assert_eq!(read_back(&steps), ["git"]);
+}
+
 /// Only the checks of the undo it replaces are kept: the guard's learnt commit, not the pop.
 #[test]
 fn putting_staged_changes_back_saves_the_same_argv() {

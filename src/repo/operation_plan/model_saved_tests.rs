@@ -44,7 +44,8 @@ fn a_reviewed_push_is_one_however_malformed_but_only_an_unbound_one_can_be_bound
 }
 
 /// However many operands follow a marker, the answers are those of the first-word comparisons they
-/// replaced; only a sign-in route proof, which has no NUL, is internal now and was not then.
+/// replaced; only a well-formed sign-in route proof, which has no NUL, is internal now and was
+/// not then.
 #[test]
 fn the_answers_are_those_of_the_comparisons_they_replaced() {
     for sentinel in INVENTORY.iter().filter(|s| s.role == Role::Step) {
@@ -52,7 +53,7 @@ fn the_answers_are_those_of_the_comparisons_they_replaced() {
             let op = step(&[&[sentinel.value][..], &vec!["x"; operands]].concat());
             let first = op.first().map_or("", String::as_str);
             let named = (sentinel.constant, operands);
-            let route = first == EXPECT_HTTPS_ROUTE;
+            let route = first == EXPECT_HTTPS_ROUTE && operands == 1;
             assert_eq!(
                 is_internal(&op),
                 first.starts_with('\0') || route,
@@ -69,14 +70,21 @@ fn the_answers_are_those_of_the_comparisons_they_replaced() {
 
 #[test]
 fn malformed_and_unknown_markers_are_internal_but_check_nothing() {
-    for words in [
-        &[EXPECT, "HEAD"][..],
-        &[TRY],
-        &["\0unknown", "push"],
-        &[EXPECT_HTTPS_ROUTE],
-    ] {
+    for words in [&[EXPECT, "HEAD"][..], &[TRY], &["\0unknown", "push"]] {
         let op = step(words);
         assert!(is_internal(&op) && !is_expectation(&op), "{op:?}");
+    }
+}
+
+/// Git runs it, and refuses it, so preflight and the agent must not hide it.
+#[test]
+fn a_malformed_route_proof_is_judged_and_shown_as_a_command() {
+    for words in [
+        &[EXPECT_HTTPS_ROUTE][..],
+        &[EXPECT_HTTPS_ROUTE, "{}", "push"],
+    ] {
+        let op = step(words);
+        assert!(!is_internal(&op) && !is_expectation(&op), "{op:?}");
     }
 }
 

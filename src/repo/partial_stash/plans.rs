@@ -46,6 +46,11 @@ pub(super) fn reapply_undo(
         .encode()
 }
 
+/// The stash push `args`, which redoing it repeats as it was made.
+pub(super) fn push_steps(args: &[String]) -> Vec<Vec<String>> {
+    git_op(args)
+}
+
 #[cfg(test)]
 #[path = "plans_argv_tests.rs"]
 mod argv_tests;

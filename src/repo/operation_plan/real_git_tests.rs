@@ -20,6 +20,9 @@ fn world() -> Result<World, String> {
     world.git(&["init", "-q", "-b", "main"])?;
     world.git(&["config", "user.name", "Tëst Üser"])?;
     world.git(&["config", "user.email", "t@t"])?;
+    // Whatever the machine has of its own.
+    world.git(&["config", "commit.gpgsign", "false"])?;
+    world.git(&["config", "core.hooksPath", ".git/hooks"])?;
     world.commit("first")?;
     world.git(&["branch", "other"])?;
     world.commit("second")?;
@@ -97,6 +100,11 @@ fn a_plan_refuses_once_what_it_was_built_on_moved() -> Result<(), String> {
         let (result, stopped) = run(&world, &ops, None);
         assert!(result.is_err(), "plan {at}: {result:?}");
         assert_eq!((world.state()?, stopped), (before, 0), "plan {at}");
+        // Back where it was, the same plan runs: nothing else was in its way.
+        world.git(&["reset", "-q", "--hard", &head])?;
+        let (result, stopped) = run(&world, &ops, None);
+        assert!(result.is_ok(), "plan {at}: {result:?}");
+        assert_eq!(stopped, ops.len(), "plan {at}");
     }
     // The same commit on another branch is another branch.
     let world = world()?;

@@ -51,7 +51,11 @@ fn gerrit_review_and_annotated_tag_pushes_keep_the_inspected_objects_and_namespa
     let base = f.receiver_head()?;
     let id = "I0123456789abcdef0123456789abcdef01234567";
     let head = f.commit("review", "review", &format!("Review\n\nChange-Id: {id}"))?;
-    let review = crate::repo::gerrit::review_ops("origin", "main", "", &head, &base)?;
+    let push = crate::gerrit::review_push("origin", "main", "", &head, &base)?;
+    let review = crate::repo::operations::OperationPlan::default()
+        .expect_gerrit_stack(&base, &head)
+        .git(&push)
+        .encode();
     let plan = scan(&f.repo, review, f.profile(), &|| true)?;
     assert_eq!(plan.destination, "refs/for/main");
     execute(&f.repo, &plan, None)?;

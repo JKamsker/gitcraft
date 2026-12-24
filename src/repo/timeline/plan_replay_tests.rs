@@ -157,10 +157,10 @@ fn an_undo_that_stopped_partway_can_be_finished_and_redone() -> Result<(), Strin
     Ok(())
 }
 
-/// A redo that stops halfway leaves the timeline where it was, so it can be asked for again.
+/// A redo that fails before it changed anything leaves the timeline where it was, so it can be asked for again.
 #[test]
 fn a_redo_that_failed_can_be_asked_for_again() -> Result<(), String> {
-    let dir = repo("redo-midway");
+    let dir = repo("redo-refused");
     let ctx = egui::Context::default();
     let mut tab = open(&dir, &ctx);
     let made = commit(&mut tab, &ctx, "ä.txt", "Add ä");

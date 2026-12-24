@@ -1,7 +1,7 @@
 //! Resolve push source trees without contacting or changing a remote. Unknown plans require
 //! an explicit advisory override; they never acquire an automatic "checked" result.
 use crate::git;
-use crate::repo::operations::{is_reviewed_push, unbound_review};
+use crate::repo::operations::{OperationPlan, is_reviewed_push, unbound_review};
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 struct Reads<'a> {
     repo: &'a Path,
@@ -95,10 +95,13 @@ fn evidence_steps(
     }).collect()
 }
 fn bind_step(step: &[String], marker: Vec<String>) -> Vec<String> {
-    if is_reviewed_push(step) {
-        [step.to_vec(), marker].concat()
-    } else {
-        [marker, step.to_vec()].concat()
+    match unbound_review(step) {
+        // One step in, one step out.
+        Some(id) => OperationPlan::default()
+            .reviewed_push(id, Some(&marker))
+            .encode()
+            .concat(),
+        None => [marker, step.to_vec()].concat(),
     }
 }
 

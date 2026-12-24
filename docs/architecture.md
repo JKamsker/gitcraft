@@ -322,8 +322,8 @@ uses `Plan::decode`, or one of the questions in `model_saved.rs`
 (`is_expectation`, `is_internal`, `is_reviewed_push`, ...). That covers dispatch,
 sign-in retries, hooks, dialog previews, push preflight and echoes, the agent's
 approvals and the envelope check. `sentinel_use_tests.rs` fails when production
-code outside the model names a step marker constant of another file, or asks
-with `starts_with` whether a word starts with NUL.
+code outside the model names a step marker constant of another file, spells a step
+marker out, or asks with `starts_with` whether a word starts with NUL.
 
 Tests next to the producers (`plans_argv_tests.rs`, `argv_tests.rs`, ...) pin
 the exact argv of the converted plans with undo and redo steps, taken before they
@@ -346,8 +346,8 @@ keep `UndoEntry.undo` and `redo` as argv with `store::VERSION = 1`:
   reads the other's. A migration would have nothing to convert, and could lose
   entries.
 - Reading an old entry needs no dual path: `Plan::decode` reads each step when it
-  runs. An argv it does not know is `Malformed`, which Git refuses, not a step
-  that is skipped.
+  runs. A marker it does not know, or one with the wrong operands, is `Malformed`,
+  which Git refuses: never a step that is skipped.
 - `store::load` refuses a file with a higher version, and the tab then works
   from memory and never writes over it. A later format change has to raise
   `VERSION`, read version 1, and add its fixtures beside the version-1 ones.

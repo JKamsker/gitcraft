@@ -3,7 +3,6 @@
 //! commits_ on a pull request, which rewrites them and pushes them back.
 
 mod preview;
-#[allow(unused_imports)] // Compatibility re-export.
 #[cfg(test)]
 use preview::fix_preview;
 use preview::plan_fix;
