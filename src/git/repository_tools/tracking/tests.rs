@@ -27,12 +27,10 @@ fn fixture(name: &str) -> Result<(Repo, Vec<Repo>), String> {
     repo.git(&["branch", "origin/topic"])?;
     Ok((repo, hosts))
 }
-fn run(repo: &Repo, ops: &[Vec<String>]) -> Result<(), String> {
+/// Applies the request `json`, as the operation's tracking step does.
+fn run(repo: &Repo, json: &str) -> Result<(), String> {
     let control = crate::git::OpControl::new(|| {});
-    for op in ops {
-        execute(repo.path(), &op[1], Some(&control))?;
-    }
-    Ok(())
+    execute(repo.path(), json, Some(&control)).map(drop)
 }
 #[test]
 fn fetched_catalog_and_exact_multivalue_tracking_undo() -> Result<(), String> {
@@ -47,8 +45,8 @@ fn fetched_catalog_and_exact_multivalue_tracking_undo() -> Result<(), String> {
     let before = values(repo.path(), "main")?;
     let view = read(repo.path(), "main")?;
     assert_eq!(view.choices.len(), 6);
-    let plan = view.plan(Some("refs/remotes/alice/topic"))?;
-    run(&repo, &plan.ops)?;
+    let plan = view.requests(Some("refs/remotes/alice/topic"))?;
+    run(&repo, &plan.apply)?;
     assert_eq!(values(repo.path(), "main")?.remote, ["alice"]);
     assert_eq!(values(repo.path(), "main")?.merge, ["refs/heads/topic"]);
     run(&repo, &plan.undo)?;
@@ -59,8 +57,8 @@ fn fetched_catalog_and_exact_multivalue_tracking_undo() -> Result<(), String> {
         repo.git(&["config", "branch.main.pushRemote"])?.trim(),
         "alice"
     );
-    let unset = read(repo.path(), "main")?.plan(None)?;
-    run(&repo, &unset.ops)?;
+    let unset = read(repo.path(), "main")?.requests(None)?;
+    run(&repo, &unset.apply)?;
     assert_eq!(
         values(repo.path(), "main")?,
         Values {
@@ -77,8 +75,8 @@ fn stale_branch_remote_target_or_prior_tracking_refuses_before_mutation() -> Res
     for change in ["branch", "url", "target", "prior", "removed", "renamed"] {
         let (repo, _host) = fixture(&format!("tracking-stale-{change}"))?;
         let view = read(repo.path(), "main")?;
-        assert!(view.plan(Some("refs/remotes/origin/absent")).is_err());
-        let plan = view.plan(Some("refs/remotes/origin/topic"))?;
+        assert!(view.requests(Some("refs/remotes/origin/absent")).is_err());
+        let plan = view.requests(Some("refs/remotes/origin/topic"))?;
         match change {
             "branch" => {
                 repo.commit("moved", &[])?;
@@ -113,7 +111,7 @@ fn stale_branch_remote_target_or_prior_tracking_refuses_before_mutation() -> Res
             }
         }
         let before = values(repo.path(), "main")?;
-        assert!(run(&repo, &plan.ops).is_err(), "{change}");
+        assert!(run(&repo, &plan.apply).is_err(), "{change}");
         assert_eq!(values(repo.path(), "main")?, before);
     }
     Ok(())
@@ -132,8 +130,8 @@ fn dot_tracking_and_missing_upstream_can_be_unset_and_restored() -> Result<(), S
         if remote == "." {
             assert_eq!(view.current_full, "refs/heads/origin/topic");
         }
-        let plan = view.plan(None)?;
-        run(&repo, &plan.ops)?;
+        let plan = view.requests(None)?;
+        run(&repo, &plan.apply)?;
         run(&repo, &plan.undo)?;
         assert_eq!(values(repo.path(), "main")?, prior);
     }
@@ -150,8 +148,8 @@ fn unresolvable_raw_tracking_can_be_unset_and_restored() -> Result<(), String> {
     let view = read(repo.path(), "main")?;
     assert!(view.current.is_empty());
     assert!(view.has_tracking);
-    let plan = view.plan(None)?;
-    run(&repo, &plan.ops)?;
+    let plan = view.requests(None)?;
+    run(&repo, &plan.apply)?;
     assert!(!read(repo.path(), "main")?.has_tracking);
     run(&repo, &plan.undo)?;
     assert_eq!(values(repo.path(), "main")?, before);
@@ -160,7 +158,7 @@ fn unresolvable_raw_tracking_can_be_unset_and_restored() -> Result<(), String> {
 #[test]
 fn included_tracking_is_blocked_for_set_unset_and_stale_execution() -> Result<(), String> {
     let (repo, _hosts) = fixture("tracking-included")?;
-    let stale = read(repo.path(), "main")?.plan(Some("refs/remotes/alice/topic"))?;
+    let stale = read(repo.path(), "main")?.requests(Some("refs/remotes/alice/topic"))?;
     let included = repo.path().join(".git/tracking-include");
     std::fs::write(
         &included,
@@ -180,10 +178,10 @@ fn included_tracking_is_blocked_for_set_unset_and_stale_execution() -> Result<()
                 .as_deref()
                 .is_some_and(|why| why.contains("branch.main."))
         );
-        assert!(view.plan(None).is_err());
-        assert!(view.plan(Some("refs/remotes/alice/topic")).is_err());
+        assert!(view.requests(None).is_err());
+        assert!(view.requests(Some("refs/remotes/alice/topic")).is_err());
         let before = config(repo.path())?;
-        assert!(run(&repo, &stale.ops).is_err());
+        assert!(run(&repo, &stale.apply).is_err());
         assert_eq!(config(repo.path())?, before);
     }
     Ok(())
@@ -193,8 +191,8 @@ fn leading_dash_and_unicode_local_branch_tracking_roundtrips() -> Result<(), Str
     let (repo, _hosts) = fixture("tracking-unicode-dash")?;
     let branch = "-töpíc";
     repo.git(&["update-ref", &format!("refs/heads/{branch}"), "HEAD"])?;
-    let plan = read(repo.path(), branch)?.plan(Some("refs/remotes/alice/topic"))?;
-    run(&repo, &plan.ops)?;
+    let plan = read(repo.path(), branch)?.requests(Some("refs/remotes/alice/topic"))?;
+    run(&repo, &plan.apply)?;
     assert_eq!(values(repo.path(), branch)?.remote, ["alice"]);
     run(&repo, &plan.undo)?;
     assert!(!read(repo.path(), branch)?.has_tracking);
@@ -202,3 +200,5 @@ fn leading_dash_and_unicode_local_branch_tracking_roundtrips() -> Result<(), Str
 }
 
 mod review;
+
+mod requests;

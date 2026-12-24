@@ -9,6 +9,8 @@ use super::{Answer, Badge, RepoTab};
 use crate::analysis::Failure;
 use crate::analysis::findings::{self, Filter, Finding, Metric, Quality, Report, Severity};
 use crate::analysis::gate::Verdict;
+use crate::repo::Action;
+use crate::repo::diff::findings::open_at;
 use crate::theme::Tokens;
 
 /// The list's height; longer lists scroll.
@@ -74,22 +76,11 @@ fn metric_value(metric: Metric, value: Option<f64>) -> String {
 }
 
 fn severity_label(severity: Option<Severity>) -> &'static str {
-    t(match severity {
-        Some(Severity::Blocker) => "analysis-severity-blocker",
-        Some(Severity::High) => "analysis-severity-high",
-        Some(Severity::Medium) => "analysis-severity-medium",
-        Some(Severity::Low) => "analysis-severity-low",
-        Some(Severity::Info) => "analysis-severity-info",
-        None => "analysis-severity-unknown",
-    })
+    Severity::label(severity)
 }
 
 fn quality_label(quality: Quality) -> &'static str {
-    t(match quality {
-        Quality::Reliability => "analysis-quality-reliability",
-        Quality::Security => "analysis-quality-security",
-        Quality::Maintainability => "analysis-quality-maintainability",
-    })
+    quality.label()
 }
 
 fn severity_color(tokens: &Tokens, severity: Option<Severity>) -> Color32 {
@@ -124,7 +115,11 @@ fn row_text(finding: &Finding) -> String {
 
 fn hover_text(finding: &Finding) -> String {
     crate::i18n::message(
-        "analysis-finding-hover",
+        if finding.path.is_some() {
+            "analysis-finding-hover"
+        } else {
+            "analysis-finding-hover-project"
+        },
         &[
             ("message", finding.message.clone().into()),
             ("rule", finding.rule.clone().into()),
@@ -135,6 +130,34 @@ fn hover_text(finding: &Finding) -> String {
             ("place", place(finding).into()),
         ],
     )
+}
+
+/// What a finding of the popup opens inside gitcraft: its file at the analyzed commit.
+#[derive(Clone, Copy)]
+struct Opener<'a> {
+    project: &'a str,
+    revision: &'a str,
+}
+
+impl<'a> Opener<'a> {
+    fn of(answer: &'a Answer) -> Self {
+        let revision = answer
+            .result
+            .as_ref()
+            .ok()
+            .and_then(|o| o.analysis.as_ref())
+            .and_then(|a| a.revision.as_deref())
+            .unwrap_or_default();
+        Self {
+            project: &answer.query.project,
+            revision,
+        }
+    }
+
+    /// The file view of `finding`'s file at its line; `None` for a finding about the project.
+    fn open(&self, finding: &Finding) -> Option<Action> {
+        open_at(finding, self.project, self.revision)
+    }
 }
 
 fn measures(ui: &mut Ui, report: &Report) {
@@ -179,7 +202,13 @@ fn filters(ui: &mut Ui, filter: &mut Filter) {
 
 impl RepoTab {
     /// The block after the gate's details; nothing when there is nothing to say.
-    pub(super) fn new_code_details(&self, ui: &mut Ui, badge: &Badge, answer: Option<&Answer>) {
+    pub(super) fn new_code_details(
+        &self,
+        ui: &mut Ui,
+        badge: &Badge,
+        answer: Option<&Answer>,
+        acts: &mut Vec<Action>,
+    ) {
         let shown = shown(badge, answer);
         if shown == Shown::Nothing {
             return;
@@ -199,12 +228,18 @@ impl RepoTab {
             }
             Shown::Verified(report) => {
                 measures(ui, report);
-                self.findings_list(ui, report);
+                self.findings_list(ui, report, answer.map(Opener::of), acts);
             }
         }
     }
 
-    fn findings_list(&self, ui: &mut Ui, report: &Report) {
+    fn findings_list(
+        &self,
+        ui: &mut Ui,
+        report: &Report,
+        opener: Option<Opener<'_>>,
+        acts: &mut Vec<Action>,
+    ) {
         ui.add_space(4.0);
         if report.total == 0 {
             ui.label(t("analysis-findings-none"));
@@ -258,8 +293,20 @@ impl RepoTab {
                                 .sense(egui::Sense::click()),
                         )
                         .on_hover_text(hover_text(finding));
-                    if row.clicked() {
+                    // A right-click opens it in SonarQube: no nested menu, which would
+                    // close the gate's popup.
+                    if row.secondary_clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(&finding.link));
+                    }
+                    if row.clicked() {
+                        match opener.and_then(|o| o.open(finding)) {
+                            Some(open) => {
+                                acts.push(open);
+                                ui.close();
+                            }
+                            // A finding about the project has no file to open here.
+                            None => ui.ctx().open_url(egui::OpenUrl::new_tab(&finding.link)),
+                        }
                     }
                 }
             });

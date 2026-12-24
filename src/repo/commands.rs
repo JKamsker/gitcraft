@@ -79,8 +79,25 @@ impl RepoTab {
         {
             return;
         }
-        if self.refs.local.iter().any(|b| b.name == local) {
-            self.checkout(&local, ctx);
+        if let Some(b) = self.refs.local.iter().find(|b| b.name == local) {
+            // The remote's state is what was asked for: a local branch tracking it and only
+            // behind it is brought up to it, not checked out stale. One with commits of its
+            // own (or tracking another branch) is only switched to, losing nothing.
+            let start = remote_start(remote_branch);
+            if trails_remote(b, &start) {
+                let (was, previous) = (b.target.clone(), self.checked_out());
+                let run = checkout_fast_forward_steps(&local, &was, &start);
+                let undo = checkout_pull_undo(&previous, &local, &was, &run);
+                self.run_undoable(
+                    &format!("Checkout and pull {local}"),
+                    run,
+                    Refresh::All,
+                    undo,
+                    ctx,
+                );
+            } else {
+                self.checkout(&local, ctx);
+            }
             return;
         }
         let undo = checkout_remote_undo(&self.checked_out(), &local, remote_branch);
@@ -386,12 +403,19 @@ pub(super) fn checkout_pull_undo(
     if previous.is_empty() {
         return Undo::None;
     }
+    // Git doesn't force-update the branch that is checked out, which `branch` is again when it
+    // was before; `--keep` puts it back without losing uncommitted changes.
+    let put_back: &[&str] = if previous == branch {
+        &["reset", "--keep", was]
+    } else {
+        &["branch", "-f", branch, was]
+    };
     Undo::Custom {
         undo: [expect_ref(&format!("refs/heads/{branch}"))]
             .into_iter()
             .chain(ops(&[
                 &["checkout", "--no-overwrite-ignore", previous, "--"],
-                &["branch", "-f", branch, was],
+                put_back,
             ]))
             .collect(),
         redo: run.to_vec(),
@@ -406,6 +430,35 @@ pub(super) fn checkout_pull_steps(branch: &str, was: &str) -> Vec<Vec<String>> {
         ops(&[
             &["checkout", "--no-overwrite-ignore", branch, "--"],
             &["pull", "--ff-only"],
+        ]),
+    ]
+    .concat()
+}
+
+/// Whether the local branch `b` tracks the remote-tracking branch `remote` (a full ref) and is
+/// behind it with no commits of its own, so that it can be fast-forwarded to it.
+fn trails_remote(b: &Branch, remote: &str) -> bool {
+    // `%(upstream:short)` is `remotes/origin/x` when a tag or branch is called `origin/x` too.
+    let upstream = b.upstream.strip_prefix("remotes/").unwrap_or(&b.upstream);
+    remote.strip_prefix("refs/remotes/") == Some(upstream)
+        && matches!(b.ahead_behind(), (0, behind) if behind > 0)
+}
+
+/// Checks out `branch` (still at `was`) and fast-forwards it to `remote` (a full ref) as fetched,
+/// the state its pill showed. A `--squash` in the branch's `mergeOptions` would leave it where it
+/// was, and a merge overwrites ignored files unless told not to.
+fn checkout_fast_forward_steps(branch: &str, was: &str, remote: &str) -> Vec<Vec<String>> {
+    [
+        vec![expect_ref_at(&BranchRef::local(branch).full(), was)],
+        ops(&[
+            &["checkout", "--no-overwrite-ignore", branch, "--"],
+            &[
+                "merge",
+                "--ff-only",
+                "--no-squash",
+                "--no-overwrite-ignore",
+                remote,
+            ],
         ]),
     ]
     .concat()

@@ -528,6 +528,17 @@
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
+  "203-sonar-findings-overlay": {
+    "changes": [
+      "budget/diff/exported=150",
+      "budget/forge/exported=254",
+      "budget/git/exported=1010",
+      "budget/repo-core/symbols=642"
+    ],
+    "reason": "Issue #203 slice 3 part 2 shows SonarQube findings in the diff gutter. forge (+10): the placement of gitcraft::analysis::positions that 203-1 kept pub(in crate::analysis) is used by the quality-gate overlay (review) and the diff gutter: place, Revisions, Scope, Placement with its Placed/Unplaced entries, Spot, Side, Reason and normalize (also used to open a finding's file). diff (+8): like the coverage gutter, the diff owns and paints the overlay types the review side fills (FindingsAct, Overlay, Gutter, Why, Stale, Status) and open_at, which the popup's findings list uses to open a file at a line. git (+2): changed_lines::of_commit (a commit against its first parent, root commits against the empty tree) and read_staged (HEAD against the index). repo-core (+2): DiffAct::Findings carries FindingsAct and DiffView holds diff::findings::Overlay. No new domain edge or RepoTab mutation pair; review -> diff and review's diff mutation are baselined.",
+    "owner": "@JKamsker",
+    "remediation": "When the diff gains a generic gutter-annotation interface, express coverage and findings marks through it, put one facade in front of analysis gate/findings/positions, and ratchet the budgets."
+  },
   "205-run-record-reachable-109": {
     "changes": [
       "budget/conflicts/exported=109"

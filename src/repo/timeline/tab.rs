@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use super::store::{self, Saved};
 use super::{Awaiting, Ended, Entry, Origin, RefState, observe, snapshot};
 use crate::git;
-use crate::repo::{OpKind, Refresh, RepoTab, Undo, UndoEntry};
+use crate::repo::{OpKind, Refresh, RepoTab, UndoEntry};
 
 impl RepoTab {
     /// A multi-step feature finished outside run_ops; the next read records its undo.
