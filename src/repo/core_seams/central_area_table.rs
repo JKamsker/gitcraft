@@ -134,6 +134,78 @@ pub(super) const ROWS: &[Row] = &[
         closes: &["pr ci file_view diff"],
     },
     Row {
+        name: "reflog entry in the graph",
+        conflict: false,
+        entry: |tab, ctx| {
+            with_rows(tab);
+            tab.index.insert("d".repeat(40), 0);
+            tab.reflog = Some(ReflogView::listing(&"d".repeat(40)));
+            tab.apply(Action::Reflog(ReflogAct::Select(0)), ctx);
+        },
+        closes: &["pr ci compare file_view diff"],
+    },
+    Row {
+        name: "reflog entry not in the graph",
+        conflict: false,
+        entry: |tab, ctx| {
+            tab.reflog = Some(ReflogView::listing(&"6".repeat(40)));
+            tab.apply(Action::Reflog(ReflogAct::Select(0)), ctx);
+        },
+        closes: &["pr ci compare file_view diff"],
+    },
+    Row {
+        name: "reflog entry not in the graph, over a conflict",
+        conflict: true,
+        entry: |tab, ctx| {
+            tab.reflog = Some(ReflogView::listing(&"6".repeat(40)));
+            tab.apply(Action::Reflog(ReflogAct::Select(0)), ctx);
+        },
+        closes: &["pr ci compare file_view diff"],
+    },
+    Row {
+        name: "another forge selected",
+        conflict: false,
+        entry: with_other_forge,
+        closes: &["pr ci versions diff"],
+    },
+    Row {
+        // The setup itself closes the pull request: what is pinned is that the diff stays.
+        name: "another forge selected, no pull request shown",
+        conflict: false,
+        entry: |tab, ctx| {
+            tab.pr_view = None;
+            with_other_forge(tab, ctx);
+        },
+        closes: &["pr ci versions"],
+    },
+    Row {
+        name: "review document",
+        conflict: false,
+        entry: |tab, ctx| tab.apply(Action::Review(ReviewAct::Open(ReviewSource::Working)), ctx),
+        closes: &["file_comparison symbols dossier"],
+    },
+    Row {
+        name: "review document refused under a conflict",
+        conflict: true,
+        entry: |tab, ctx| tab.apply(Action::Review(ReviewAct::Open(ReviewSource::Working)), ctx),
+        closes: &[],
+    },
+    Row {
+        name: "storyboard's code",
+        conflict: true,
+        entry: |tab, ctx| {
+            let (commit, path, line) = ("7".repeat(40), "b.txt".to_owned(), 3);
+            tab.apply(
+                Action::Story(StoryAct::OpenCode { commit, path, line }),
+                ctx,
+            );
+        },
+        closes: &[
+            "review_document dossier symbols file_comparison",
+            "tour diff conflict",
+        ],
+    },
+    Row {
         name: "file comparison",
         conflict: false,
         entry: |tab, ctx| {
