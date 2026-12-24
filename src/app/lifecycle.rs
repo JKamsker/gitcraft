@@ -45,6 +45,9 @@ impl eframe::App for App {
             self.in_window(owner, Self::stop_teleport);
         }
         self.close_drafts();
+        // Here too, not only in `after_exit`: quitting with Cmd+Q on macOS ends the process
+        // without returning from the event loop.
+        crate::repo::RepoTab::finish_timelines();
         crate::instance::closing();
     }
 }

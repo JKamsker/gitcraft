@@ -161,7 +161,8 @@ pub(super) fn write_asked(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes everything asked for and not written: gitcraft is quitting, and its workers are gone.
+/// Writes everything asked for and not written: gitcraft is quitting. A worker still writing one
+/// of them is waited for by [`save_to`].
 pub(super) fn write_all_asked() {
     let paths: Vec<PathBuf> = asked().keys().cloned().collect();
     for path in paths {

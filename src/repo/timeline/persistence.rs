@@ -29,7 +29,8 @@ impl RepoTab {
         );
     }
 
-    /// Writes the timelines still asked for when gitcraft quits, once its workers have ended.
+    /// Writes the timelines still asked for when gitcraft quits. Called as the window closes and
+    /// again once the workers have ended, for a write asked for in between.
     pub(crate) fn finish_timelines() {
         store::write_all_asked();
     }
