@@ -1,0 +1,115 @@
+//! What an analyzer is told.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use serde::Serialize;
+
+use super::{PROTOCOL, Revisions, VERSION};
+use crate::git::{self, changed_lines::FileHunks};
+
+/// The comparison to analyze, as a diff names it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Comparison {
+    /// A commit against its first parent.
+    Commit(String),
+    /// One commit against another.
+    Range { from: String, to: String },
+}
+
+#[derive(Serialize)]
+struct Request<'a> {
+    protocol: &'static str,
+    version: u32,
+    base: Option<&'a str>,
+    head: &'a str,
+    /// The working tree is of `head` (though it may have edits): its files can be read as they
+    /// are instead of from git.
+    head_checked_out: bool,
+    files: Vec<File<'a>>,
+}
+
+#[derive(Serialize)]
+struct File<'a> {
+    path: &'a str,
+    /// Where it was in `base`, for a renamed or copied file.
+    old_path: Option<&'a str>,
+    status: &'static str,
+    binary: bool,
+}
+
+/// A request ready to be written to analyzers' input, and the revisions it is about.
+#[derive(Clone, Debug)]
+pub(crate) struct Prepared {
+    pub revisions: Revisions,
+    pub json: Vec<u8>,
+    /// Where each renamed file was in `base`, by its path in `head`.
+    pub renamed: HashMap<String, String>,
+}
+
+fn file(f: &FileHunks) -> File<'_> {
+    let status = if f.added {
+        "added"
+    } else if f.deleted {
+        "deleted"
+    } else if f.old_path.as_ref().is_none_or(|old| *old == f.path) {
+        "modified"
+    } else if f.copied {
+        "copied"
+    } else {
+        "renamed"
+    };
+    File {
+        path: &f.path,
+        old_path: f
+            .old_path
+            .as_deref()
+            .filter(|_| matches!(status, "copied" | "renamed")),
+        status,
+        binary: f.binary,
+    }
+}
+
+/// The commits `comparison` is of now.
+pub(crate) fn resolve(repo: &Path, comparison: &Comparison) -> Result<Revisions, String> {
+    Ok(match comparison {
+        Comparison::Commit(commit) => {
+            let head = git::resolve(repo, commit)?;
+            let line = git::run(
+                Some(repo),
+                &["rev-list", "--parents", "-n", "1", &head, "--"],
+            )?;
+            let base = line.split_whitespace().nth(1).map(str::to_owned);
+            Revisions { base, head }
+        }
+        Comparison::Range { from, to } => Revisions {
+            base: Some(git::resolve(repo, from)?),
+            head: git::resolve(repo, to)?,
+        },
+    })
+}
+
+/// Reads from git what the request for `revisions` says.
+pub(crate) fn prepare(repo: &Path, revisions: &Revisions) -> Result<Prepared, String> {
+    let files = match &revisions.base {
+        Some(base) => git::changed_lines::read(repo, base, Some(&revisions.head), &[])?,
+        None => git::changed_lines::of_commit(repo, &revisions.head)?.1,
+    };
+    let request = Request {
+        protocol: PROTOCOL,
+        version: VERSION,
+        base: revisions.base.as_deref(),
+        head: &revisions.head,
+        head_checked_out: git::resolve(repo, "HEAD").is_ok_and(|at| at == revisions.head),
+        files: files.iter().map(file).collect(),
+    };
+    let json = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
+    let renamed = request.files.iter().filter(|f| f.status == "renamed");
+    Ok(Prepared {
+        revisions: revisions.clone(),
+        renamed: renamed
+            .filter_map(|f| Some((f.path.to_owned(), f.old_path?.to_owned())))
+            .collect(),
+        json,
+    })
+}

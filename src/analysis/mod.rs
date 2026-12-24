@@ -7,7 +7,11 @@
 //! metrics and findings ([`findings::Report`]) are shown only for an analysis that verdict
 //! verified ([`findings::verified`]); [`positions::place`] says where in a diff they go, for
 //! the diff gutter's findings overlay.
+//!
+//! [`external`] is apart from all that: programs of the repository itself, run once the
+//! user trusted them.
 
+pub(crate) mod external;
 pub(crate) mod findings;
 pub(crate) mod gate;
 pub(crate) mod positions;

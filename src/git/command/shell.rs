@@ -29,10 +29,34 @@ pub struct ShellRun {
 /// quoted variables, never into its text. A failing script is an `Ok` with its exit code;
 /// `Err` only when it couldn't be run.
 pub fn run_shell(dir: &Path, script: &str) -> Result<ShellRun, String> {
+    run_shell_extra(dir, script, Extra::default())
+}
+
+/// [`run_shell`] with `input` on the script's input, stopped (with what it started) after
+/// `timeout`, or once it wrote more than `output_limit` bytes: that is an `Err`. It may take
+/// minutes.
+pub fn run_shell_with(
+    dir: &Path,
+    script: &str,
+    input: Vec<u8>,
+    timeout: std::time::Duration,
+    output_limit: usize,
+) -> Result<ShellRun, String> {
+    let extra = Extra {
+        stdin: Some(input),
+        timeout: Some(timeout),
+        output_limit: Some(output_limit),
+        long: true,
+        ..Extra::default()
+    };
+    run_shell_extra(dir, script, extra)
+}
+
+fn run_shell_extra(dir: &Path, script: &str, extra: Extra) -> Result<ShellRun, String> {
     let extra = Extra {
         pre: vec!["-c", SHELL_ALIAS_ENV_DEF],
         env: vec![(SHELL_SCRIPT_VAR, script.to_owned())],
-        ..Extra::default()
+        ..extra
     };
     let out = execute(Some(dir), &extra, &[SHELL_ALIAS])?;
     Ok(ShellRun {
