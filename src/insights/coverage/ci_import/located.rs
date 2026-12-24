@@ -182,8 +182,10 @@ pub(super) fn located(report: &Report, at: &str, tracked: &Tracked<'_>) -> Locat
     let sources: Vec<String> = report
         .sources
         .iter()
-        .map(|s| normal(s).trim_end_matches('/').to_owned())
-        .filter(|s| !s.is_empty() && s != ".")
+        .map(|s| normal(s))
+        // The top of a file system is a folder like any other: `/` and a name is absolute.
+        .filter(|s| s.starts_with('/') || !matches!(s.trim_end_matches('/'), "" | "."))
+        .map(|s| s.trim_end_matches('/').to_owned())
         .collect();
     let files: Vec<Named<'_, '_>> = report
         .files
@@ -355,6 +357,8 @@ mod tests {
         );
         let both = xml("<source>/ci/r/app</source><source>/ci/r/lib</source>");
         assert_eq!(of(&both, &files)?, pairs(&[]), "either may be meant");
+        let top = xml("<source>/</source>");
+        assert_eq!(of(&top, &files[..1])?, pairs(&[]), "it is /m.py");
         Ok(())
     }
 
@@ -387,6 +391,30 @@ mod tests {
         let one = of(&["src/index.ts"])?;
         assert!(one.files.is_empty());
         assert_eq!(one.doubtful.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_two_packages_of_a_cobertura_report_name_could_be_of_either() -> Result<(), String> {
+        let class = |file: &str, hits: u32| {
+            format!(
+                "<class filename=\"{file}\"><lines><line number=\"1\" hits=\"{hits}\"/></lines></class>"
+            )
+        };
+        let xml = |packages: [String; 2]| {
+            let packages = packages.map(|p| format!("<package><classes>{p}</classes></package>"));
+            format!(
+                "<coverage><packages>{}</packages></coverage>",
+                packages.concat()
+            )
+        };
+        let files = ["a/src/i.ts", "a/src/x.ts", "b/src/i.ts"];
+        let (zero, x) = (class("src/i.ts", 0), class("src/x.ts", 1));
+        let of_two = xml([zero.clone() + &x, class("src/i.ts", 1)]);
+        assert_eq!(of(&of_two, &files)?, pairs(&[("src/x.ts", "a/src/x.ts")]));
+        // Two classes of one package are of one file.
+        let of_one = xml([zero.clone() + &x + &zero, String::new()]);
+        assert_eq!(of(&of_one, &files)?.len(), 2);
         Ok(())
     }
 

@@ -48,14 +48,17 @@ only after the user has read the file and trusted it:
 - The command runs at the top of the repository's working tree, on the machine the repository is
   on (this one, WSL or an SSH host). git's own variables (`GIT_DIR`, `GIT_INDEX_FILE` and the
   like) aren't set, so `git` commands work as in a terminal.
-- At most two analyzers of a repository's tab run at once, whatever they compare. Each is a process of its own, and one that fails doesn't
-  affect the others.
+- At most two analyzers of a repository's tab run at once, whatever they compare; one told to
+  stop counts until it did. Each is a process of its own, and one that fails doesn't affect the
+  others.
 - When the timeout passes or the user cancels, gitcraft ends the process and those it started.
+  On an SSH host it asks the host to; when the connection breaks meanwhile, it can't tell
+  whether they ended.
 - Exit with `0` after writing an answer. With any other exit code the answer isn't read, and the
   end of the standard error output is shown as the reason. Standard error is otherwise ignored,
   so progress can go there.
 - At most 8 MiB of output are read, standard error included. An analyzer that writes more is
-  ended (on an SSH host its answer may be refused only once it is done).
+  ended, or its answer refused once it is done.
 
 ## Request
 

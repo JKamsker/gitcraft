@@ -38,6 +38,8 @@ pub(super) struct State {
     runs: VecDeque<Run>,
     /// Numbers reads and runs.
     number: u64,
+    /// The analyzers started and not ended, those told to stop included.
+    live: usize,
 }
 
 /// The analyzers of one file run on one comparison.
@@ -54,12 +56,8 @@ struct Run {
 
 impl Run {
     fn active(&self) -> bool {
-        self.running() > 0 || self.analyzers.iter().any(|(_, p)| *p == Progress::Waiting)
-    }
-
-    fn running(&self) -> usize {
-        let running = |(_, p): &&(Runnable, Progress)| *p == Progress::Running;
-        self.analyzers.iter().filter(running).count()
+        let active = |p: &Progress| matches!(p, Progress::Waiting | Progress::Running);
+        self.analyzers.iter().any(|(_, p)| active(p))
     }
 
     /// Ends what hasn't, as `failure`.
@@ -74,6 +72,10 @@ impl Run {
 }
 
 impl State {
+    pub(super) fn busy(&self) -> bool {
+        self.live > 0 || self.runs.iter().any(Run::active)
+    }
+
     fn next(&mut self) -> u64 {
         self.number += 1;
         self.number
@@ -151,8 +153,7 @@ impl RepoTab {
                     runs.filter(|r| r.revisions == *of)
                         .for_each(|r| r.end(&Failure::Cancelled));
                 }
-                // Others may run in their place.
-                self.next_analyzers(ctx);
+                // Others run in their place once they ended.
             }
         }
         if let Some(view) = self.diff.as_mut() {
@@ -169,8 +170,10 @@ impl RepoTab {
         let key = view.key.clone();
         let number = self.quality_gate.external.next();
         let (repo, comparison) = (self.path.clone(), comparison(&key));
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |why| (Err(why.clone()), Compared::Failed(why)),
             move || {
                 crate::git::offline(|| {
                     let compared = match comparison.map(|c| request::resolve(&repo, &c)) {
@@ -294,8 +297,7 @@ impl RepoTab {
     fn next_analyzers(&mut self, ctx: &egui::Context) {
         let mut start = Vec::new();
         let external = &mut self.quality_gate.external;
-        let running: usize = external.runs.iter().map(Run::running).sum();
-        let mut free = AT_ONCE.saturating_sub(running);
+        let mut free = AT_ONCE.saturating_sub(external.live);
         for run in &mut external.runs {
             let Some(prepared) = &run.prepared else {
                 continue;
@@ -307,6 +309,7 @@ impl RepoTab {
             {
                 *progress = Progress::Running;
                 free -= 1;
+                external.live += 1;
                 start.push((
                     (run.number, i),
                     analyzer.clone(),
@@ -335,7 +338,9 @@ impl RepoTab {
 
     /// Takes what analyzer `i` of run `number` gave, unless it was cancelled meanwhile.
     fn analyzer_ended(&mut self, (number, i): (u64, usize), result: Result<Report, Failure>) {
-        if let Some(run) = self.quality_gate.external.run_mut(number)
+        let external = &mut self.quality_gate.external;
+        external.live = external.live.saturating_sub(1);
+        if let Some(run) = external.run_mut(number)
             && let Some((_, progress)) = run.analyzers.get_mut(i)
             && *progress == Progress::Running
         {

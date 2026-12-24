@@ -137,3 +137,104 @@ fn the_same_text_of_two_packages_is_not_a_copy() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn a_report_all_of_which_is_doubtful_is_none() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let tracked = files(&["a/src/i.ts", "b/src/i.ts"]);
+    let (whole, part) = ("SF:a/src/i.ts\nDA:1,1\n", "SF:src/i.ts\nDA:1,0\n");
+    let runs = Recorded::default().run(
+        7,
+        "push",
+        &[
+            (1, "coverage", &[("a.lcov", whole), ("b.lcov", part)]),
+            (2, "coverage-all", &[("all.lcov", whole)]),
+        ],
+    )?;
+    let asked = (Path::new(HERE), &runs as &dyn Builds);
+    let import = of(fetch(asked, &project(Forge::GitHub), (SHA, &tracked), None))?;
+    assert_eq!(import.artifact, "coverage-all");
+    Ok(())
+}
+
+#[test]
+fn a_report_nothing_vouches_for_leaves_the_choice_of_another() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let lcov: &[(&str, &str)] = &[("lcov.info", LCOV)];
+    let runs = Recorded::default().run(
+        7,
+        "pull_request",
+        &[(1, "coverage", lcov), (2, "unit-results", lcov)],
+    )?;
+    assert_eq!(
+        get(&runs, None),
+        refused(Refusal::Unproven("coverage".into()), &["unit-results"])
+    );
+    // It is there all the same, to be shown as what it is.
+    assert_eq!(kept(SHA)?.0.artifact, "coverage");
+    Ok(())
+}
+
+#[test]
+fn artifacts_not_looked_into_are_named() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let none: &[(&str, &str)] = &[("index.html", "<html>")];
+    let names: Vec<String> = (1..=6).map(|n| format!("coverage-{n}")).collect();
+    let uploaded: Vec<Uploaded<'_>> = (1..)
+        .zip(&names)
+        .map(|(n, a)| (n, a.as_str(), none))
+        .collect();
+    let runs =
+        Recorded::default()
+            .run(7, "push", &uploaded)?
+            .run(8, "push", &[(9, "unit", none)])?;
+    let Err(Refused { artifacts, .. }) = get(&runs, None) else {
+        return Err("no report is in any".into());
+    };
+    assert_eq!(artifacts, ["coverage-5", "coverage-6", "unit"]);
+    assert_eq!(runs.downloaded.borrow().len(), MAX_DOWNLOADS);
+    Ok(())
+}
+
+#[test]
+fn an_import_is_not_read_with_the_reports_of_another() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let run =
+        |lcov: &str| Recorded::default().run(7, "push", &[(1, "coverage", &[("lcov.info", lcov)])]);
+    of(get(&run(LCOV)?, None))?;
+    let (first, source) = kept(SHA)?;
+    // The same run, run again.
+    of(get(&run("SF:src/lib.rs\nDA:1,8\n")?, None))?;
+    assert!(store::read(&first, &source).is_err());
+    let (second, source) = kept(SHA)?;
+    assert_eq!(store::read(&second, &source)?.files.len(), 1);
+    // Nothing is left of the first.
+    let root = source.ancestors().nth(2).ok_or("no folder")?;
+    let left = std::fs::read_dir(root).map_err(|e| e.to_string())?.count();
+    assert_eq!(left, 1);
+    Ok(())
+}
+
+#[test]
+fn a_choice_is_kept_only_for_an_artifact_that_proved_right() -> Result<(), String> {
+    let _kept = Kept::new()?;
+    let repo = crate::git::fixture::Repo::new("coverage-ci-choice")?;
+    let lcov: &[(&str, &str)] = &[("lcov.info", LCOV)];
+    let tracked = files(&["src/lib.rs"]);
+    let choose = |event: &str| -> Result<(), String> {
+        let runs = Recorded::default().run(7, event, &[(1, "unit", lcov)])?;
+        let found = find(
+            &runs,
+            &project(Forge::GitHub),
+            (SHA, &tracked),
+            Some("unit"),
+        );
+        let found = found.map_err(|r| format!("{r:?}"))?;
+        of(settle(repo.path(), found, Some("unit"))).map(|_| ())
+    };
+    choose("pull_request")?;
+    assert_eq!(configured(repo.path())?, None);
+    choose("push")?;
+    assert_eq!(configured(repo.path())?.as_deref(), Some("unit"));
+    Ok(())
+}

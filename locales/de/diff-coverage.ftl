@@ -39,5 +39,6 @@ diff-coverage-import-nothing = Die CI-Läufe dieses Commits haben keine Artefakt
 diff-coverage-import-no-artifact = Keines der CI-Artefakte dieses Commits ist der Abdeckungsbericht.
 diff-coverage-import-expired = Das Artefakt { $artifact } ist abgelaufen und kann nicht mehr heruntergeladen werden.
 diff-coverage-import-too-big = Das Artefakt { $artifact } ist zu groß, um es hier herunterzuladen.
+diff-coverage-import-unproven = Nichts belegt, dass der Bericht im Artefakt „{ $artifact }“ von diesem Commit ist. Ein anderes Artefakt könnte einen haben.
 diff-coverage-import-no-report = Das Artefakt { $artifact } enthält keinen lcov- oder Cobertura-Bericht über Dateien dieses Commits.
 diff-coverage-import-failed = Der Abdeckungsbericht konnte nicht aus der CI geholt werden: { $error }

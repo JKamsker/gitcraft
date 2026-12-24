@@ -42,5 +42,6 @@ diff-coverage-import-nothing = The CI runs of this commit uploaded no artifacts.
 diff-coverage-import-no-artifact = None of this commit's CI artifacts is the coverage report's.
 diff-coverage-import-expired = The artifact { $artifact } has expired and can't be downloaded any more.
 diff-coverage-import-too-big = The artifact { $artifact } is too big to download here.
+diff-coverage-import-unproven = Nothing shows the report in the artifact “{ $artifact }” to be of this commit. Another artifact may have one.
 diff-coverage-import-no-report = The artifact { $artifact } has no lcov or Cobertura report of this commit's files in it.
 diff-coverage-import-failed = The coverage report couldn't be got from CI: { $error }

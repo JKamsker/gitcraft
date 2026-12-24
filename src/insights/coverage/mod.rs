@@ -82,7 +82,7 @@ pub struct Report {
     pub tests: Vec<String>,
     /// The folders its file names are relative to (Cobertura `<source>`).
     pub sources: Vec<String>,
-    /// The names more than one record of the same test is of (lcov): several reports may have
+    /// The names more than one record of the same test (lcov) or package (Cobertura) is of: several reports may have
     /// been put into one, each with a file of its own by that name.
     repeated: BTreeSet<String>,
 }

@@ -288,7 +288,10 @@ fn two_run_at_once_whatever_they_compare() -> Result<(), String> {
     });
     let running = |state: &Shown| {
         let runs = &state.tab.quality_gate.external.runs;
-        runs.iter().map(Run::running).collect::<Vec<_>>()
+        let running = |(_, p): &&(Runnable, Progress)| *p == Progress::Running;
+        runs.iter()
+            .map(|r| r.analyzers.iter().filter(running).count())
+            .collect::<Vec<_>>()
     };
     let step = |state: &mut Shown| {
         let answer = state.held.remove(0)();
@@ -301,12 +304,19 @@ fn two_run_at_once_whatever_they_compare() -> Result<(), String> {
     // As one ends, one of the other starts.
     step(state);
     assert_eq!(running(state), [1, 1]);
+    assert!(state.tab.quality_gate.analyzing());
+    // One told to stop makes room once it did.
+    state.tab.quality_gate.external.runs[0].end(&Failure::Cancelled);
+    state.settle(&ctx, |tab| tab.next_analyzers(&ctx));
+    assert_eq!(running(state), [0, 1]);
     step(state);
     assert_eq!(running(state), [0, 2]);
     step(state);
+    assert!(state.tab.quality_gate.analyzing());
     step(state);
     assert_eq!(running(state), [0, 0]);
     assert!(state.held.is_empty());
+    assert!(!state.tab.quality_gate.analyzing());
     Ok(())
 }
 
@@ -333,6 +343,37 @@ fn a_cancelled_run_says_so_whatever_comes_later() -> Result<(), String> {
     assert!(shows(&h, &cancelled));
     assert!(!repo.path().join(".git/fake-ran").exists());
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_diff_without_lines_shows_the_analyzers_too() -> Result<(), String> {
+    let (_repo, mut h) = harness("annotations-no-lines")?;
+    // Its only changes are whitespace, which is ignored.
+    if let Some(Some(Ok(data))) = h.state_mut().tab.diff.as_mut().map(|v| v.data.as_mut()) {
+        data.lines.clear();
+    }
+    trust(&mut h);
+    click(&mut h, t("diff-annotations-run"));
+    assert!(shows(&h, t("diff-annotations-summaries")));
+    assert!(shows(&h, &counted("diff-annotations-listed", 2)));
+    Ok(())
+}
+
+#[test]
+fn a_read_that_is_lost_says_so() -> Result<(), String> {
+    let (_repo, mut h) = harness("annotations-read-lost")?;
+    let ctx = h.ctx.clone();
+    let tab = &mut h.state_mut().tab;
+    let ((), jobs) = messages::record_rejected_jobs(|| tab.load_diff_annotations(&ctx));
+    for job in jobs {
+        let answer = job();
+        h.state_mut().settle(&ctx, |tab| tab.handle(answer, &ctx));
+    }
+    let tab = &mut h.state_mut().tab;
+    tab.place_diff_annotations(&ctx);
+    let status = tab.diff.as_ref().and_then(|v| v.annotations.status());
+    assert!(matches!(status, Some(Status::Failed(_))), "{status:?}");
     Ok(())
 }
 

@@ -88,9 +88,10 @@ pub(super) fn shown(
                 Side::Old => a.path == old_path,
             };
             let at = match (here, lines.first(a)) {
+                (false, _) => Err(Why::OtherFile),
+                (true, _) if data.textconv.is_some() => Err(Why::Converted),
                 (true, Some(at)) => Ok(at),
                 (true, None) => Err(Why::NotShown),
-                (false, _) => Err(Why::OtherFile),
             };
             let note = Note {
                 analyzer,

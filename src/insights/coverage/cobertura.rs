@@ -80,7 +80,9 @@ pub fn parse(text: &str) -> Result<Report, String> {
         format: Format::Cobertura,
         ..Report::default()
     };
-    let mut by_path: HashMap<String, usize> = HashMap::new();
+    // Each file, and the package it was last listed in.
+    let mut by_path: HashMap<String, (usize, usize)> = HashMap::new();
+    let mut package = 0usize;
     let mut root = false;
     let mut class: Option<usize> = None;
     let mut methods = 0usize;
@@ -127,17 +129,22 @@ pub fn parse(text: &str) -> Result<Report, String> {
                     }
                 }
             }
+            "package" => package += 1,
             "class" => {
                 let Some(file) = tag.attr("filename") else {
                     continue;
                 };
-                let index = *by_path.entry(file.clone()).or_insert_with(|| {
+                let (index, of) = by_path.entry(file.clone()).or_insert_with(|| {
                     report.files.push(FileCov {
-                        path: file,
+                        path: file.clone(),
                         ..FileCov::default()
                     });
-                    report.files.len() - 1
+                    (report.files.len() - 1, package)
                 });
+                let index = *index;
+                if std::mem::replace(of, package) != package {
+                    report.repeated.insert(file);
+                }
                 class = (!self_closing).then_some(index);
                 methods = 0;
             }

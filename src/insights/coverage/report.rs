@@ -122,8 +122,18 @@ pub(super) struct Loaded {
 impl Loaded {
     /// The report CI made for commit `sha` of `repo`, when the user had it downloaded.
     fn imported(repo: &Path, sha: &str) -> Option<Result<Self, String>> {
-        let (import, source) = super::ci_import::store::stored(repo, sha)?;
-        Some(super::cache::imported(&import, &source).map(|report| Self {
+        let stored = || super::ci_import::store::stored(repo, sha);
+        let (mut import, source) = stored()?;
+        let mut report = super::cache::imported(&import, &source);
+        // Another import may take its place meanwhile: what is said of one isn't of the other.
+        for _ in 0..3 {
+            match stored() {
+                Some((now, _)) if now != import => import = now,
+                _ => break,
+            }
+            report = super::cache::imported(&import, &source);
+        }
+        Some(report.map(|report| Self {
             found: Found {
                 path: import.label(),
                 format: report.format,

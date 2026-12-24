@@ -26,6 +26,7 @@ pub(super) fn said(refused: Refused) -> Import {
         Refusal::Expired(name) => named("diff-coverage-import-expired", name),
         Refusal::TooBig(name) => named("diff-coverage-import-too-big", name),
         Refusal::NoReport(name) => named("diff-coverage-import-no-report", name),
+        Refusal::Unproven(name) => named("diff-coverage-import-unproven", name),
         Refusal::Failed(error) => {
             let words: Vec<&str> = error.split_whitespace().collect();
             let error: String = words.join(" ").chars().take(MAX_ERROR).collect();
@@ -84,7 +85,7 @@ impl RepoTab {
 
     /// Notes where getting the report of commit `rev` stands: for the diff open, if it is of it
     /// (whichever file it shows), and for those opened later.
-    fn coverage_import(&mut self, rev: &str, import: Option<Import>) {
+    pub(super) fn coverage_import(&mut self, rev: &str, import: Option<Import>) {
         match &import {
             Some(import) => self.coverage_imports.insert(rev.to_owned(), import.clone()),
             None => self.coverage_imports.remove(rev),

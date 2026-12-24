@@ -197,7 +197,8 @@ fn what_an_analyzer_says_it_cannot_do_is_no_report() -> Result<(), String> {
 fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), String> {
     let (repo, request) = two_commits("analyzer-stop")?;
     // Bounded all the same, should stopping it fail.
-    let slow = "echo > started; sleep 3; echo late > late.txt";
+    // What writes is a process the analyzer started, which outlives it unless it is stopped too.
+    let slow = "(echo > started; sleep 3; echo late > late.txt) & wait";
     let began = Instant::now();
     let ran = run(
         repo.path(),
@@ -234,10 +235,6 @@ fn an_answer_that_breaks_the_protocol_is_refused_whole() {
     };
     let whole = |rest: &str| {
         format!(r#"{{"protocol":"gitcraft-analyzer","version":1,"base":null,"head":"abc"{rest}}}"#)
-    };
-    let said = |out: &str| match read(out.as_bytes(), &revisions) {
-        Err(Failure::Malformed(why)) => why,
-        other => format!("not refused: {other:?}"),
     };
     assert_eq!(
         read(whole(r#","status":"ok""#).as_bytes(), &revisions),
@@ -313,8 +310,11 @@ fn an_answer_that_breaks_the_protocol_is_refused_whole() {
             "20 summaries",
         ),
     ] {
-        let said = said(&out);
-        assert!(said.contains(why), "{out}\n{said}");
+        let said = read(out.as_bytes(), &revisions);
+        assert!(
+            matches!(&said, Err(Failure::Malformed(said)) if said.contains(why)),
+            "{out}\n{said:?}"
+        );
     }
 }
 

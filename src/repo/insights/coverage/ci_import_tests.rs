@@ -102,6 +102,16 @@ fn view(tab: &mut RepoTab) -> Result<&mut coverage::Overlay, String> {
     Ok(&mut view.coverage)
 }
 
+/// Getting the report of the commit open stands at `import`.
+fn stands(tab: &mut RepoTab, import: Option<Import>) -> Result<(), String> {
+    let key = tab.diff.as_ref().map(|v| v.key.clone());
+    let Some(DiffKey::Commit { hash, .. }) = key else {
+        return Err("no commit open".into());
+    };
+    tab.coverage_import(&hash, import);
+    Ok(())
+}
+
 #[test]
 fn ci_is_offered_only_to_a_repository_with_builds() -> Result<(), String> {
     let mut h = harness("coverage-ci-none", false)?;
@@ -125,9 +135,8 @@ fn ci_is_offered_only_to_a_repository_with_builds() -> Result<(), String> {
     h.run_steps(3);
     assert!(view(h.state_mut())?.importing());
     assert!(h.query_by_label(text("diff-coverage-import")).is_none());
-    h.state_mut().coverage_imports.clear();
     // It came: the report is read again (there is none here, so it is offered again).
-    view(h.state_mut())?.set_import(None);
+    stands(h.state_mut(), None)?;
     h.run_steps(3);
     assert!(h.query_by_label(text("diff-coverage-import")).is_some());
     Ok(())
@@ -182,7 +191,7 @@ fn the_artifact_can_be_chosen_when_none_is_the_reports() -> Result<(), String> {
         why: Refusal::NoArtifact,
         artifacts: vec!["binaries".to_owned(), "unit results".to_owned()],
     };
-    view(h.state_mut())?.set_import(Some(said(refused)));
+    stands(h.state_mut(), Some(said(refused)))?;
     h.run_steps(3);
     let none = text("diff-coverage-import-no-artifact");
     assert!(h.query_by_label(none).is_some());

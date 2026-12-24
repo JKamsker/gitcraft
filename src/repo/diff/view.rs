@@ -122,6 +122,12 @@ impl RepoTab {
             self.whole_file_content(ui, &path, acts);
             return;
         }
+        // They speak of the whole comparison: over every view of the diff, one without lines too.
+        if let Some(view) = &self.diff {
+            let on = settings.diff_annotations;
+            super::annotations::request(view, &self.refs.head, on, acts);
+            super::annotations_view::banner(ui, &view.annotations, on, acts);
+        }
         if let Some(kind) = rich_on
             && self.rich_content(ui, kind, acts)
         {
@@ -184,8 +190,6 @@ impl RepoTab {
         super::coverage::banner(ui, &view.coverage, settings.diff_coverage, ci, acts);
         super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
         super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
-        super::annotations::request(view, &self.refs.head, settings.diff_annotations, acts);
-        super::annotations_view::banner(ui, &view.annotations, settings.diff_annotations, acts);
         if let Some(open) = &view.moved {
             super::moved_view::panel(ui, &t, data, open, acts);
         }

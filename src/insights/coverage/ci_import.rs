@@ -57,6 +57,8 @@ pub(super) struct Import {
     /// The files of the commit that something else in the artifact may be about too: what the
     /// reports say of them isn't all there is.
     pub doubtful: BTreeSet<String>,
+    /// The hash of the reports: the same run can upload others when it is run again.
+    pub digest: String,
 }
 
 impl Import {
@@ -166,6 +168,9 @@ pub enum Refusal {
     TooBig(String),
     /// The artifact holds no report that can be read and is about files of the commit.
     NoReport(String),
+    /// The artifact's report was taken, but nothing shows it to be of the commit, and it could be
+    /// another artifact that is the one.
+    Unproven(String),
     /// The forge's tool, or keeping the report, failed.
     Failed(String),
 }
@@ -224,18 +229,27 @@ pub fn import(
     )
     .map_err(Refusal::Failed)?;
     let files: Vec<String> = files.split_terminator('\0').map(str::to_owned).collect();
-    let import = fetch(
-        (repo, &Live(repo)),
-        projects,
-        (&sha, &files),
-        wanted.as_deref(),
-    )?;
-    if let Some(name) = artifact
-        && import.freshness(&sha).evidence != Evidence::Unknown
-    {
+    let found = find(&Live(repo), projects, (&sha, &files), wanted.as_deref())?;
+    settle(repo, found, artifact).map(|_| ())
+}
+
+/// Keeps the report `found` for `repo`, and the choice of the artifact named `chosen`, when it
+/// gave a report that is of the commit. The choice first: once the report is kept, nothing
+/// would offer it again.
+fn settle(repo: &Path, found: Found, chosen: Option<&str>) -> Result<Import, Refused> {
+    let import = found.import;
+    let proven = import.freshness(&import.sha).evidence != Evidence::Unknown;
+    if let Some(name) = chosen.filter(|_| proven) {
         configure(repo, name).map_err(Refusal::Failed)?;
     }
-    Ok(())
+    store::keep(repo, &import, &found.reports).map_err(Refusal::Failed)?;
+    if !proven && found.others.iter().any(|o| *o != import.artifact) {
+        return Err(Refused {
+            why: Refusal::Unproven(import.artifact),
+            artifacts: found.others,
+        });
+    }
+    Ok(import)
 }
 
 /// The artifact configured for the repository, if one is.
@@ -274,14 +288,22 @@ fn is_direct(project: &Project, run: &Run) -> bool {
         )
 }
 
+/// A report CI made.
+struct Found {
+    import: Import,
+    reports: Vec<archive::Entry>,
+    /// The commit's artifacts that weren't looked into.
+    others: Vec<String>,
+}
+
 /// Finds the coverage report CI made for commit `sha` (whose files are `files`) in the runs of
-/// `projects`, and keeps it for `repo`. A report that is shown to be of the commit is taken before one that isn't.
-fn fetch(
-    (repo, builds): (&Path, &dyn Builds),
+/// `projects`. A report that is shown to be of the commit is taken before one that isn't.
+fn find(
+    builds: &dyn Builds,
     projects: &[Project],
     (sha, files): (&str, &[String]),
     wanted: Option<&str>,
-) -> Result<Import, Refused> {
+) -> Result<Found, Refused> {
     let files = located::Tracked::new(files);
     let mut failed = None;
     let mut runs: Vec<(&Project, Run)> = Vec::new();
@@ -297,10 +319,10 @@ fn fetch(
     let running = runs.iter().any(|(_, r)| r.state == CheckState::Running);
     // Those whose report can be taken without a `.sha` first; else the forge's order (newest).
     runs.sort_by_key(|(project, run)| !is_direct(project, run));
-    let mut names = Vec::new();
+    let mut others = Vec::new();
     let mut downloads = 0;
     let mut unmatched = None;
-    'runs: for (project, run) in runs.iter().take(MAX_RUNS) {
+    for (project, run) in runs.iter().take(MAX_RUNS) {
         let artifacts = match builds.artifacts(project, run.id) {
             Ok(artifacts) => artifacts,
             Err(e) => {
@@ -309,14 +331,11 @@ fn fetch(
             }
         };
         for artifact in artifacts {
-            if !is_coverage(&artifact.name, wanted) {
-                if !names.contains(&artifact.name) {
-                    names.push(artifact.name);
+            if !is_coverage(&artifact.name, wanted) || downloads == MAX_DOWNLOADS {
+                if !others.contains(&artifact.name) {
+                    others.push(artifact.name);
                 }
                 continue;
-            }
-            if downloads == MAX_DOWNLOADS {
-                break 'runs;
             }
             match read(
                 builds,
@@ -326,7 +345,11 @@ fn fetch(
                 &mut downloads,
             ) {
                 Ok((import, reports)) if import.freshness(sha).evidence != Evidence::Unknown => {
-                    return keep(repo, import, &reports);
+                    return Ok(Found {
+                        import,
+                        reports,
+                        others,
+                    });
                 }
                 Ok(found) => unmatched = unmatched.or(Some(found)),
                 Err(refusal) => failed = failed.or(Some(refusal)),
@@ -334,7 +357,11 @@ fn fetch(
         }
     }
     if let Some((import, reports)) = unmatched {
-        return keep(repo, import, &reports);
+        return Ok(Found {
+            import,
+            reports,
+            others,
+        });
     }
     Err(Refused {
         why: failed.unwrap_or(if running {
@@ -342,13 +369,8 @@ fn fetch(
         } else {
             Refusal::NoArtifact
         }),
-        artifacts: names,
+        artifacts: others,
     })
-}
-
-fn keep(repo: &Path, import: Import, reports: &[archive::Entry]) -> Result<Import, Refused> {
-    store::keep(repo, &import, reports).map_err(Refusal::Failed)?;
-    Ok(import)
 }
 
 /// Downloads `artifact` and reads the reports in it.
@@ -386,7 +408,9 @@ fn read(
         }
     }
     let (reports, located): (Vec<_>, Vec<_>) = reports.into_iter().unzip();
-    if located.iter().all(|l| l.files.is_empty()) {
+    let doubtful: BTreeSet<String> = located.iter().flat_map(|l| &l.doubtful).cloned().collect();
+    let mut told = located.iter().flat_map(|l| l.files.values());
+    if told.all(|path| doubtful.contains(path)) {
         return Err(Refusal::NoReport(name));
     }
     let import = Import {
@@ -398,7 +422,8 @@ fn read(
         artifact: name,
         recorded: unpacked.recorded,
         unusable: unpacked.unusable,
-        doubtful: located.iter().flat_map(|l| &l.doubtful).cloned().collect(),
+        doubtful,
+        digest: store::digest(&reports),
         files: located.into_iter().map(|l| l.files).collect(),
         reports: reports.iter().map(|r| r.name.clone()).collect(),
     };

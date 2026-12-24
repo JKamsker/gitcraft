@@ -20,11 +20,17 @@ pub(in crate::repo) enum Import {
     },
 }
 
+impl Import {
+    pub(in crate::repo) fn fetching(&self) -> bool {
+        *self == Self::Fetching
+    }
+}
+
 impl Overlay {
-    /// Notes where getting the report of the commit shown stands; once it came (`None`), the
-    /// report is read again.
+    /// Notes where getting the report of the commit shown stands; once it ended, the
+    /// report is read again: one that can't be shown to be of the commit may have come.
     pub(in crate::repo) fn set_import(&mut self, import: Option<Import>) {
-        if import.is_none() {
+        if import != Some(Import::Fetching) {
             self.asked = None;
         }
         self.import = import;

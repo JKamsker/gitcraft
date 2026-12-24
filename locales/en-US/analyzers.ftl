@@ -60,4 +60,5 @@ diff-annotations-listed = { $count ->
 }
 diff-annotations-row = { $analyzer } · { $severity } · { $place } — { $message } ({ $why })
 diff-annotations-why-not-shown = its line isn't shown in this diff
+diff-annotations-why-converted = this diff shows the file converted, with other lines
 diff-annotations-why-other-file = in another file

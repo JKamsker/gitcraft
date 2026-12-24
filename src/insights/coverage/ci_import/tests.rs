@@ -101,6 +101,16 @@ fn project(forge: Forge) -> Vec<Project> {
     }]
 }
 
+/// Finds the report and keeps it, as an import does.
+fn fetch(
+    (repo, builds): (&Path, &dyn Builds),
+    projects: &[Project],
+    of: (&str, &[String]),
+    wanted: Option<&str>,
+) -> Result<Import, Refused> {
+    settle(repo, find(builds, projects, of, wanted)?, None)
+}
+
 fn get(builds: &Recorded, wanted: Option<&str>) -> Result<Import, Refused> {
     take(builds, Forge::GitHub, (Path::new(HERE), SHA), wanted)
 }

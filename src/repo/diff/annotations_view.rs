@@ -283,6 +283,7 @@ pub(super) fn row_text(analyzer: &str, a: &Annotation, why: Why) -> String {
                 "why",
                 t(match why {
                     Why::NotShown => "diff-annotations-why-not-shown",
+                    Why::Converted => "diff-annotations-why-converted",
                     Why::OtherFile => "diff-annotations-why-other-file",
                 })
                 .into(),

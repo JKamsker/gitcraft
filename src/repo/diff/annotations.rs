@@ -37,6 +37,8 @@ pub(crate) enum AnnotationsAct {
 pub(in crate::repo) enum Why {
     /// It is of this file, but none of its lines is shown.
     NotShown,
+    /// It is of this file, whose lines aren't those shown: a program converted it (textconv).
+    Converted,
     /// It is of another file.
     OtherFile,
 }

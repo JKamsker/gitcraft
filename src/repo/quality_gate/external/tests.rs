@@ -119,6 +119,13 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
             ("a old.rs:20".to_owned(), Why::OtherFile),
         ]
     );
+    // Of a file shown converted, no line shown is one of its own.
+    let mut converted = data;
+    converted.textconv = Some("tail".into());
+    let shown = place::shown(&run.revisions, trusted, Some(&run), "new.rs", &converted);
+    assert_eq!(shown.marked(), 0);
+    let own = shown.listed.iter().filter(|(_, w)| *w == Why::Converted);
+    assert_eq!((own.count(), shown.listed.len()), (6, 8));
     Ok(())
 }
 

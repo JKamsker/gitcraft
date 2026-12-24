@@ -46,11 +46,14 @@ fn id(repo: &Path) -> String {
     hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
+fn import_at(source: &Path) -> Option<Import> {
+    serde_json::from_str(&std::fs::read_to_string(source).ok()?).ok()
+}
+
 /// The import kept for commit `sha` of `repo`, and the file that identifies it.
 pub(in crate::insights::coverage) fn stored(repo: &Path, sha: &str) -> Option<(Import, PathBuf)> {
     let source = folder(repo, sha)?.join(SOURCE);
-    let text = std::fs::read_to_string(&source).ok()?;
-    let import: Import = serde_json::from_str(&text).ok()?;
+    let import = import_at(&source)?;
     (import.sha.eq_ignore_ascii_case(sha) && !import.reports.is_empty()).then_some((import, source))
 }
 
@@ -61,7 +64,19 @@ fn file_name(index: usize, format: Format) -> String {
     }
 }
 
-/// The reports of `import`, read from beside `source` as one.
+/// What tells `reports` from others by the same names.
+pub(super) fn digest(reports: &[Entry]) -> String {
+    let mut hash = Sha256::new();
+    for report in reports {
+        hash.update((report.text.len() as u64).to_le_bytes());
+        hash.update(&report.text);
+    }
+    let hash = hash.finalize();
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The reports of `import`, read from beside `source` as one; an error when another import was
+/// moved there meanwhile, whose reports have other names for other files.
 pub(in crate::insights::coverage) fn read(
     import: &Import,
     source: &Path,
@@ -87,6 +102,9 @@ pub(in crate::insights::coverage) fn read(
             Ok(report)
         })
         .collect::<Result<Vec<_>, String>>()?;
+    if import_at(source).as_ref() != Some(import) {
+        return Err(format!("{} was replaced", import.label()));
+    }
     let mut report = merge::merged(parts);
     // Something in the artifact that couldn't be told apart may say more of these.
     report.files.retain(|f| !import.doubtful.contains(&f.path));
@@ -110,15 +128,24 @@ pub(super) fn keep(repo: &Path, import: &Import, reports: &[Entry]) -> Result<()
     }
     let source = serde_json::to_string_pretty(import).map_err(|e| e.to_string())?;
     std::fs::write(part.path().join(SOURCE), source).map_err(said)?;
-    // Gone already when another import of the same commit does this too; anything else that
-    // keeps it there fails the move.
-    let _ = std::fs::remove_dir_all(&to);
-    if let Err(e) = std::fs::rename(part.path(), &to)
+    // What was kept makes way, and comes back when this can't take its place. Gone already when
+    // another import of the same commit does this too; anything else that keeps it there fails
+    // the move.
+    let aside = tempfile::Builder::new()
+        .prefix(".import-")
+        .tempdir_in(root)
+        .map_err(said)?;
+    let before = aside.path().join("before");
+    let moved = std::fs::rename(&to, &before).is_ok();
+    if let Err(e) = std::fs::rename(part.path(), &to) {
+        if moved {
+            let _ = std::fs::rename(&before, &to);
+        }
         // The same import may have been moved there meanwhile. Not another, which would go on
         // being shown.
-        && stored(repo, &import.sha).is_none_or(|(kept, _)| kept != *import)
-    {
-        return Err(said(e));
+        if stored(repo, &import.sha).is_none_or(|(kept, _)| kept != *import) {
+            return Err(said(e));
+        }
     }
     prune(root);
     Ok(())

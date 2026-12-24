@@ -86,6 +86,13 @@ pub(super) struct State {
     external: external::State,
 }
 
+impl State {
+    /// Whether the repository's analyzers run, or are about to.
+    pub(super) fn analyzing(&self) -> bool {
+        self.external.busy()
+    }
+}
+
 /// What the toolbar shows.
 #[derive(Clone, Debug, PartialEq)]
 enum Badge {

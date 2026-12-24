@@ -62,7 +62,8 @@ pub(crate) fn run(
         let code = (ran.code >= 0).then_some(ran.code);
         return Err(Failure::Exited(code, tail(&ran.stderr)));
     }
-    if ran.stdout.len() > MAX_OUTPUT {
+    // Each of the two is ended at the limit; here they count together.
+    if ran.stdout.len() + ran.stderr.len() > MAX_OUTPUT {
         return Err(Failure::NotRun(format!("> {} MiB", MAX_OUTPUT >> 20)));
     }
     read(&ran.stdout, &request.revisions)
