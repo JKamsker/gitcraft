@@ -253,6 +253,21 @@ pub(super) fn unstage_args(head: &str, path: &str) -> Vec<String> {
     args.iter().map(|a| (*a).to_owned()).collect()
 }
 
+/// What the button for the whole of `file` runs: unstage it when staged (`head`: HEAD's
+/// commit, empty before the first commit), stage it otherwise (marking a conflict resolved).
+fn whole_file_steps(head: &str, file: &crate::git::StatusFile) -> Vec<Vec<String>> {
+    let plan = super::operations::OperationPlan::default();
+    if file.area == Area::Staged {
+        plan.git(&unstage_args(head, &file.path))
+    } else {
+        plan.git(&["--literal-pathspecs", "add", "--", &file.path])
+    }
+    .encode()
+}
+
+#[cfg(test)]
+mod whole_file_argv_tests;
+
 /// `path` as a pathspec that is only that file name, not a pattern (`[ab].txt`, `*`, `:x`).
 /// For commands that run hooks, which would inherit `--literal-pathspecs` (and with it change
 /// how the hook's own git commands read their patterns).
