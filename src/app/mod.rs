@@ -120,7 +120,7 @@ enum Tab {
     Repo(Box<RepoTab>),
     Settings,
     /// A pull request reviewed without a clone of its repository.
-    Review(Box<crate::repo::clone_free::CloneFreeReview>),
+    Review(Box<crate::repo::pr_view::clone_free::CloneFreeReview>),
 }
 
 pub struct App {

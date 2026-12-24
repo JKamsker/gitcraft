@@ -51,6 +51,11 @@ repository and clears old forge views so identical PR/issue numbers cannot mix.
   out in, or makes one beside the repository first: on the local branch, on a new one tracking
   the remote branch, or fetched from the forge for a fork that isn't a remote here.
 
+## Without a clone
+
+A GitHub pull request of a repository you have no clone of opens from its link, to read:
+[Reviewing without a clone](clone-free-review.md).
+
 ## Start work from an issue
 
 - Start work from an issue: _Start work from an issue…_ (the palette, or the button on the pull

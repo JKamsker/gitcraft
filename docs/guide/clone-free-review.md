@@ -1,0 +1,37 @@
+# Reviewing without a clone
+
+A GitHub pull request can be read before, or without, cloning its repository. Paste its link into
+the start page's field or the palette (Ctrl+P), or open it from the browser as a
+[`gitcraft://` link](command-line.md#links-from-the-browser-gitcraft):
+
+- With no clone of the repository among the open tabs and the recent repositories, the pull
+  request opens in a tab of its own, read straight from GitHub.
+- _Review without cloning_, under the field and in the palette, does so even when you have a clone.
+
+The tab shows the description, checks, comments, reviews, discussions on lines and commits. On the
+right are the changed files, 50 at a time (_Show more files_; GitHub lists at most 3,000). Click
+one for its changes, and switch to _File after_ or _File before_ for the whole of it. A file is only
+read from GitHub when you look at it. Above it are the discussions on the file: a line's number goes
+to it. GitHub sends no changes of binary files and of very large ones; the page says so, and the
+file itself can still be shown (up to 2 MiB).
+
+It uses the login of the [GitHub CLI](https://cli.github.com) (`gh auth login`), or the account
+chosen in the connection settings; nothing is written to disk and no Git folder is made.
+
+- **Check out locally…** is for commenting, editing and running it. It opens the pull request in
+  the clone you have, else the clone dialog (HTTPS or SSH) and then the pull request in the new
+  clone.
+- **Not signed in, or refused:** the page says which, with the way to the connection settings.
+- **Too many requests:** it says from what time on GitHub takes more. Until then nothing is sent.
+  What was read stays; the conversation counts against another limit than the files, so one can
+  still load when the other can't.
+- **Pushed to meanwhile:** files and comments of two versions are never mixed. The page says the
+  pull request changed; _Load again_ brings the new one.
+
+## Limits
+
+- GitHub only (github.com, and GitHub Enterprise hosts `gh` is signed in to). A link to another forge
+  offers to clone the repository, as before.
+- It reads only: comments, reviews and merging need the pull request checked out here, or the
+  browser.
+- The tab isn't opened again when gitcraft starts, and goes when the profile is switched.

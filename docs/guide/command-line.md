@@ -26,8 +26,9 @@ Starting gitcraft from a terminal, a file manager's right-click menu, or a link 
 
 - Links from the browser: `gitcraft://open?url=<forge link>` opens that pull request, commit or
   file (`#L40` scrolls the blame to the line) in your clone of the repository, found by its
-  remotes' URLs among the open tabs and the recent repositories; with none, the clone dialog
-  opens with the repository's URL (clone, then open the link again). A link to a pull request opens in a clone whose `origin` is that repository (a fork's `upstream` isn't where its pull requests come from); a file link opens at the linked commit when the clone has it, else as the clone has the file, and a branch with `/` in its name is told from the folders by what the clone has. The link itself pasted into the palette (Ctrl+P) or the start
+  remotes' URLs among the open tabs and the recent repositories; with none, a
+  pull request on GitHub opens [without a clone](clone-free-review.md), and for anything else the
+  clone dialog opens with the repository's URL (clone, then open the link again). A link to a pull request opens in a clone whose `origin` is that repository (a fork's `upstream` isn't where its pull requests come from); a file link opens at the linked commit when the clone has it, else as the clone has the file, and a branch with `/` in its name is told from the folders by what the clone has. The link itself pasted into the palette (Ctrl+P) or the start
   page's field, or given as `gitcraft <link>`, does the same. GitHub, GitLab (groups too),
   Gitea / Forgejo (Codeberg) and Bitbucket links are read by their paths; every link is checked
   (https or http only, a host name with a dot such as `git.example.com`, so not `localhost`, no `..`, a revision that can't be an option) and

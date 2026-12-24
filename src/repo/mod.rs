@@ -118,7 +118,7 @@ pub(crate) mod popout;
 mod postcards;
 mod pr_merge;
 mod pr_review;
-mod pr_view;
+pub(crate) mod pr_view;
 mod practice;
 #[cfg(test)]
 mod process_benchmarks;
@@ -188,7 +188,6 @@ pub use dialogs::Dialog;
 pub(crate) use drafts::DraftShape;
 use messages::{Msg, spawn};
 pub(crate) use palette::{PaletteGeneration, PaletteItem, PaletteRun, Pick};
-pub(crate) use pr_view::clone_free;
 pub(crate) use state::{Compare, CompareData, DiffKey, DiffView, Refresh, Reword, Undo, UndoEntry};
 use state::{OpKind, PendingOp, Search};
 pub(crate) use test_lane::TEST_LANE_TIP;

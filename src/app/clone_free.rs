@@ -1,4 +1,4 @@
-//! The tabs of pull requests reviewed without a clone (see [`crate::repo::clone_free`]): how a
+//! The tabs of pull requests reviewed without a clone (see [`crate::repo::pr_view::clone_free`]): how a
 //! link gets one, and how a clone is made of one when it is asked for.
 
 use super::{App, Tab};
@@ -6,7 +6,7 @@ use crate::forge::Hosting;
 use crate::forge::clone_free::Source;
 use crate::launch::link::{ForgeLink, Target, parse_web_url};
 use crate::launch::open_link;
-use crate::repo::clone_free::{CloneFreeReview, Intent};
+use crate::repo::pr_view::clone_free::{CloneFreeReview, Intent};
 
 /// Whether `link` looks like a pull request on GitHub, whose pages alone are laid out this way.
 /// Which forge its host really is takes git's config, read once it is opened.

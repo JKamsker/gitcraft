@@ -31,7 +31,7 @@ pub(super) enum Answer {
     Overview(Box<PrDetails>, String),
     Conversation(Box<PrDetails>),
     Files(FilesPage),
-    Patch(DiffData),
+    Patch(Box<DiffData>),
     /// The file, and the merge base if it was needed.
     Content(FileText, Option<String>),
 }
@@ -126,7 +126,7 @@ impl CloneFreeReview {
         };
         let ask = match self.pane {
             Pane::Changes => (self.patches.contains_key(&open) && self.drawn.get(&open).is_none())
-                .then(|| Ask::Patch(open)),
+                .then_some(Ask::Patch(open)),
             Pane::Whole(side) => path_on(file, side)
                 .map(|path| (path.to_owned(), side))
                 .filter(|key| self.contents.get(key).is_none())
@@ -207,7 +207,10 @@ impl CloneFreeReview {
             }
             Ask::Patch(path) => {
                 let (patch, dark) = (self.patches.get(&path)?.clone(), self.dark);
-                Box::new(move || Ok(Answer::Patch(diff::forge_patch(&path, &patch, dark))))
+                Box::new(move || {
+                    let data = diff::forge_patch(&path, &patch, dark);
+                    Ok(Answer::Patch(Box::new(data)))
+                })
             }
             Ask::Content(path, side) => {
                 let ((base, head), dark) = (commits?, self.dark);
@@ -247,7 +250,7 @@ impl CloneFreeReview {
             Ok(Answer::Files(page)) => self.files_arrived(page),
             Ok(Answer::Patch(data)) => {
                 if let Ask::Patch(path) = ask {
-                    self.drawn.put(path, Ok(data));
+                    self.drawn.put(path, Ok(*data));
                 }
             }
             Ok(Answer::Content(text, from)) => {
