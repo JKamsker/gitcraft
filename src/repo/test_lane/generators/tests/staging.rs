@@ -194,7 +194,7 @@ fn any_name_and_kind_of_file_is_staged_and_taken_back() -> Result<(), String> {
         &to,
     ])?;
     let fields: Vec<&str> = raw.split('\0').collect();
-    let files = fields.chunks_exact(2);
+    let files = fields.as_chunks::<2>().0.iter();
     let files: Vec<(char, &str)> = files
         .map(|file| (file[0].chars().next().unwrap_or(' '), file[1]))
         .collect();
