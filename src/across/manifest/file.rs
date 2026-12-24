@@ -13,6 +13,9 @@ const MAX_BYTES: u64 = 1 << 20;
 /// The most remotes of one repository taken from a file.
 const MAX_REMOTES: usize = 200;
 
+/// The most characters of what is wrong with a file that are shown.
+const MAX_DETAIL: usize = 200;
+
 /// What is read first: a later version may not have the rest as it is known here.
 #[derive(serde::Deserialize)]
 struct Head {
@@ -51,16 +54,17 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Manifest, String> {
             &[("version", head.version.to_string().into())],
         ));
     }
-    let manifest: Manifest = serde_json::from_slice(bytes).map_err(|e| {
-        message(
-            "workspace-manifest-damaged",
-            &[("detail", e.to_string().into())],
-        )
-    })?;
+    let manifest: Manifest = serde_json::from_slice(bytes).map_err(|e| damaged(&e.to_string()))?;
     checked(manifest)
 }
 
+/// `detail` quotes what is in the file, which can be as long as the file.
 fn damaged(detail: &str) -> String {
+    let mut detail: String = detail.chars().take(MAX_DETAIL + 1).collect();
+    if let Some((end, _)) = detail.char_indices().nth(MAX_DETAIL) {
+        detail.truncate(end);
+        detail.push('…');
+    }
     message("workspace-manifest-damaged", &[("detail", detail.into())])
 }
 
@@ -144,10 +148,15 @@ pub(super) fn folder_name(name: &str) -> bool {
 }
 
 /// Writes `manifest` to `file` whole or not at all: to a new file beside it, then renamed over
-/// it (the save dialog asked about one already there).
+/// it (the save dialog asked about one already there). One that couldn't be opened again isn't
+/// written.
 pub(crate) fn write(file: &Path, manifest: &Manifest) -> Result<(), String> {
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(text("workspace-manifest-too-big").into());
+    }
+    parse(&bytes)?;
     let mut name = file.file_name().unwrap_or_default().to_owned();
     name.push(format!(".{}.tmp", std::process::id()));
     let temp = file.with_file_name(name);

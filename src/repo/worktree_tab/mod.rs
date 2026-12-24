@@ -172,6 +172,7 @@ impl RepoTab {
         Unfinished {
             operation: self.busy_op.is_some()
                 || self.resolver.running()
+                || self.worktree_storage_runs()
                 || self.ssh_setup.as_ref().is_some_and(|s| s.running()),
             terminal: self.terminals.has_running(),
             commit_message: !self.commit_summary.trim().is_empty()

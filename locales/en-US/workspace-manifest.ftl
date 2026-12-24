@@ -18,6 +18,11 @@ workspace-manifest-submodules = { $count ->
         [one] with { $count } submodule commit
        *[other] with { $count } submodule commits
     }
+workspace-manifest-submodules-unpublished = { $count ->
+        [one] No remote is known to have the commit of its submodule { $paths }. Push it there first.
+       *[other] No remote is known to have the commits of its submodules { $paths }. Push them there first.
+    }
+workspace-manifest-unreadable = It can't be saved: a manifest has every repository of the workspace. Settle what is said above and look again, or take that repository out of the workspace.
 workspace-manifest-label = Label
 workspace-manifest-label-none = None
 workspace-manifest-label-known-working = Known working
@@ -55,7 +60,8 @@ workspace-manifest-submodules-empty = { $count ->
 workspace-manifest-kept = They are in the workspace “{ $name }”.
 workspace-manifest-occupied = There is something at { $path } already
 workspace-manifest-no-commit = The commit isn't there any more
-workspace-manifest-moved = The worktree was made, but is not at the commit: a hook may have checked out something else
+workspace-manifest-moved = The worktree at { $path } was made, but is not at the commit: a hook may have checked out something else. Remove it before you try again.
+workspace-manifest-hook = It is complete, but git reported a problem afterwards, most likely from a hook: { $detail }
 
 workspace-manifest-not-one = This isn't a gitcraft workspace manifest.
 workspace-manifest-too-big = This file is too large to be a workspace manifest.

@@ -21,7 +21,8 @@ Repositories in WSL or on another machine over SSH have [a page of their own](re
 - A workspace's exact commits as a file: _Pin to a manifest…_ on its card saves
   `gitcraft-workspace.json`, with each repository's commit, remotes and submodule commits, and a
   label if you want one (_Known working_, _Customer reproduction_). Before saving it says what
-  others won't get: uncommitted changes, and commits no remote is known to have. Passwords,
+  others won't get: uncommitted changes, and commits (also of submodules checked out) that no remote
+  is known to have. A repository that can't be read keeps the manifest from being saved. Passwords,
   tokens and folder paths never go in. _Open a manifest…_ beside the workspaces finds those
   repositories on this computer by their remotes (or choose a folder), checks that each has the
   commit, and makes a new detached worktree of each in one folder, as a workspace of its own.

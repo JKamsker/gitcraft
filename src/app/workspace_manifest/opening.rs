@@ -13,11 +13,13 @@ pub(super) struct Row {
     pub found: Option<Found>,
     /// Its worktree, or why it couldn't be made.
     pub made: Option<Result<PathBuf, String>>,
+    /// What git complained of although it was made: a hook that failed.
+    pub complaint: Option<String>,
 }
 
 enum News {
     Found(usize, Found),
-    Made(usize, Result<PathBuf, String>),
+    Made(usize, Result<(PathBuf, Option<String>), String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -161,7 +163,7 @@ impl Opening {
         self.run(Kind::Creating, ctx, move |tell| {
             for (i, repo, wanted) in todo {
                 let at = folder.join(&wanted.name);
-                let made = manifest::create(&repo, &wanted, &at).map(|()| at);
+                let made = manifest::create(&repo, &wanted, &at).map(|c| (at, c));
                 tell(News::Made(i, made));
             }
         });
@@ -178,7 +180,12 @@ impl Opening {
                 }
                 Ok(News::Made(i, made)) => {
                     if let Some(row) = self.rows.get_mut(i) {
+                        let (made, complaint) = match made {
+                            Ok((folder, complaint)) => (Ok(folder), complaint),
+                            Err(e) => (Err(e), None),
+                        };
                         row.made = Some(made);
+                        row.complaint = complaint;
                     }
                 }
                 Err(TryRecvError::Empty) => return,

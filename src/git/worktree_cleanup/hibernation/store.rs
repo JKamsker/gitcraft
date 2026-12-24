@@ -1,6 +1,7 @@
 //! The records of the hibernated worktrees: a file each in `<git-common-dir>/gitcraft/
 //! hibernated`, written whole or not at all, and a ref each that keeps the commit.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,10 @@ use crate::git;
 const FORMAT: u32 = 1;
 const MAX_FILE: u64 = 64 << 10;
 const REFS: &str = "refs/gitcraft/hibernated";
+/// Of the commits only the worktree itself knew.
+const OWN: &str = "refs/gitcraft/hibernated-own";
+/// The most parents of one commit that keeps others: they are arguments of one command.
+const PARENTS: usize = 200;
 
 /// A hibernated worktree as it was.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +33,9 @@ pub(crate) struct Record {
     /// Ignored files and folders it held, which only the retained folder has.
     pub ignored: usize,
     pub ignored_bytes: u64,
+    /// Ignored folders that are repositories of their own: their commits may be nowhere else.
+    #[serde(default)]
+    pub repositories: Vec<String>,
     /// The name of its folder in recovery.
     #[serde(default)]
     pub retained: Option<String>,
@@ -45,6 +53,7 @@ impl Record {
             saved: now,
             ignored: found.ignored.len(),
             ignored_bytes: found.ignored_size.bytes,
+            repositories: Vec::new(),
             retained: None,
         }
     }
@@ -76,9 +85,66 @@ pub(super) fn pin(repo: &Path, record: &Record) -> Result<(), String> {
     git::run(Some(repo), &["update-ref", &name, &record.head]).map(drop)
 }
 
+/// Keeps the commits that only the worktree's own reflog and refs lead to (made on a detached
+/// HEAD, or before an amend): put away, git doesn't look there when it deletes what nothing
+/// needs. One commit with all of them as its parents does.
+pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(), String> {
+    let here = Some(target.path.as_path());
+    let format = "--format=%(objecttype) %(objectname)";
+    let refs = git::run(here, &["for-each-ref", format, "refs/worktree"])?;
+    let quiet = "log.showSignature=false";
+    let log = ["-c", quiet, "reflog", "show", "--format=commit %H", "HEAD"];
+    let log = git::run(here, &log)?;
+    let ids: Vec<&str> = (refs.lines().chain(log.lines()))
+        .filter_map(|line| line.strip_prefix("commit "))
+        .collect();
+    let args = [
+        "rev-list",
+        "--ignore-missing",
+        "--parents",
+        "--not",
+        "--all",
+        "--not",
+        "--stdin",
+    ];
+    let loose = git::run_input(Some(repo), &args, &format!("{}\n", ids.join("\n")))?;
+    let lines: Vec<Vec<&str>> = (loose.lines())
+        .map(|line| line.split(' ').collect())
+        .collect();
+    let parents: HashSet<&str> = (lines.iter().flat_map(|l| l.iter().skip(1)))
+        .copied()
+        .collect();
+    let tips: Vec<&str> = (lines.iter().filter_map(|l| l.first().copied()))
+        .filter(|id| !parents.contains(id))
+        .collect();
+    let tree = format!("{}^{{tree}}", record.head);
+    let mut keeper: Option<String> = None;
+    for tips in tips.chunks(PARENTS) {
+        let mut args = vec!["commit-tree", &tree, "-m", "Kept by gitcraft"];
+        for parent in tips.iter().copied().chain(keeper.as_deref()) {
+            args.extend(["-p", parent]);
+        }
+        let env = [
+            ("GIT_AUTHOR_NAME", "gitcraft"),
+            ("GIT_AUTHOR_EMAIL", "gitcraft@localhost"),
+            ("GIT_COMMITTER_NAME", "gitcraft"),
+            ("GIT_COMMITTER_EMAIL", "gitcraft@localhost"),
+        ];
+        keeper = Some(git::run_env(Some(repo), &args, &env)?.trim().to_owned());
+    }
+    let Some(keeper) = keeper else {
+        return Ok(());
+    };
+    let name = format!("{OWN}/{}", checked(&record.id)?);
+    git::run(Some(repo), &["update-ref", &name, &keeper]).map(drop)
+}
+
 pub(super) fn unpin(repo: &Path, id: &str) -> Result<(), String> {
-    let name = format!("{REFS}/{}", checked(id)?);
-    git::run(Some(repo), &["update-ref", "-d", &name]).map(drop)
+    for refs in [REFS, OWN] {
+        let name = format!("{refs}/{}", checked(id)?);
+        git::run(Some(repo), &["update-ref", "-d", &name])?;
+    }
+    Ok(())
 }
 
 pub(super) fn write(repo: &Path, record: &Record) -> Result<(), String> {

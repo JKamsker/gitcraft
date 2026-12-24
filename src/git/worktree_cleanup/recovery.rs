@@ -93,13 +93,16 @@ impl Capture {
         std::fs::write(directory.join("record.json"), json).map_err(|e| e.to_string())?;
         // No copy/delete fallback, including across devices. No TempDir destructor may
         // recursively delete this directory once it can contain user content.
-        std::fs::rename(&target.path, directory.join("tree")).map_err(|e| e.to_string())?;
-        Ok(Self {
+        rename(&target.path, &directory.join("tree")).map_err(|e| e.to_string())?;
+        let captured = Self {
             directory,
             registered,
             record,
             _operation: operation,
-        })
+        };
+        // A relative link (`worktree.useRelativePaths`) leads nowhere from there.
+        place::link(&captured.tree(), &captured.record.admin).map_err(|e| captured.rollback(&e))?;
+        Ok(captured)
     }
 
     pub fn tree(&self) -> PathBuf {
@@ -125,6 +128,19 @@ impl Capture {
     }
 }
 
+/// A rename, tried for a while on Windows, where a program that is just ending or a scanner can
+/// keep a folder from being moved for a moment.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries > 0 && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => tries -= 1,
+            other => return other,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 fn record(repo: &Path, directory: &Path) -> Result<Record, String> {
     let root = root(repo)?;
     if directory.parent() != Some(root.as_path())
@@ -137,11 +153,18 @@ fn record(repo: &Path, directory: &Path) -> Result<Record, String> {
     }
     let bytes = crate::safe_read::read_inside(directory, "record.json", 64 << 10)
         .ok_or("Unreadable recovery record")?;
-    let record: Record = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut record: Record = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let parent = record.admin.parent().and_then(Path::file_name);
+    let (Some(name), true) = (
+        record.admin.file_name(),
+        parent == Some("worktrees".as_ref()),
+    ) else {
+        return Err("Invalid recovery metadata".into());
+    };
+    // The item is in this repository's own Git directory, which may have been moved or renamed
+    // since: only the name counts.
     let common = PathBuf::from(archive::repository(repo)?.common_dir);
-    if record.admin.parent() != Some(common.join("worktrees").as_path()) {
-        return Err("Recovery metadata belongs to another repository".into());
-    }
+    record.admin = common.join("worktrees").join(name);
     Ok(record)
 }
 
@@ -191,12 +214,16 @@ impl Store {
         }
         let state = directory.join("git-state");
         if plain_dir(&state) {
+            // Git removes the folder of the registrations with the last of them.
+            if let Some(registrations) = record.admin.parent() {
+                std::fs::create_dir_all(registrations).map_err(|e| e.to_string())?;
+            }
             place::register(directory, &mut record)?;
         }
         if let Some(parent) = record.original.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::rename(&tree, &record.original).map_err(|e| e.to_string())?;
+        rename(&tree, &record.original).map_err(|e| e.to_string())?;
         if plain_dir(&state) {
             if record.admin.symlink_metadata().is_ok() {
                 // Put the tree back in recovery if registration cannot be restored.

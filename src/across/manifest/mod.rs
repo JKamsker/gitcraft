@@ -14,7 +14,11 @@ pub(crate) use file::{read, write};
 pub(crate) use open::{Found, check, create, resolve};
 pub(crate) use pin::{Pinned, assemble, pin};
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+
+use crate::git;
 
 /// The name a manifest is saved under unless another is typed.
 pub(crate) const FILE_NAME: &str = "gitcraft-workspace.json";
@@ -75,6 +79,28 @@ pub(crate) struct Submodule {
     pub url: Option<String>,
 }
 
+/// The remotes of `repo`, each with its URLs, the one to hand on first: as configured when that
+/// is a whole URL, since `url.<base>.insteadOf` can lead to a mirror only this computer knows,
+/// and as git reaches it, since what is configured can be a shorthand only known here.
+fn remotes(repo: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
+    let args = ["config", "-z", "--get-regexp", r"^remote\..*\.url$"];
+    let configured = git::run_ok_codes(Some(repo), &args, &[0, 1])?;
+    let configured: Vec<(&str, &str)> = (configured.split('\0'))
+        .filter_map(|entry| {
+            let (key, url) = entry.split_once('\n')?;
+            Some((key.strip_prefix("remote.")?.strip_suffix(".url")?, url))
+        })
+        .filter(|(_, url)| url.contains("://"))
+        .collect();
+    let both = |remote: git::Remote| {
+        let own = configured.iter().find(|(name, _)| *name == remote.name);
+        let mut urls: Vec<String> = own.map(|(_, url)| (*url).to_owned()).into_iter().collect();
+        urls.push(remote.url);
+        (remote.name, urls)
+    };
+    Ok(git::remotes(repo)?.into_iter().map(both).collect())
+}
+
 impl Manifest {
     fn new(name: String, label: Option<String>, repositories: Vec<Repository>) -> Self {
         Self {
@@ -87,5 +113,7 @@ impl Manifest {
     }
 }
 
+#[cfg(test)]
+mod reach_tests;
 #[cfg(test)]
 mod tests;

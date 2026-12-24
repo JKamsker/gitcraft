@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::git;
 
-struct Scratch(PathBuf);
+pub(super) struct Scratch(pub PathBuf);
 
 impl Scratch {
-    fn new(name: &str) -> Result<Self, String> {
+    pub fn new(name: &str) -> Result<Self, String> {
         let dir =
             std::env::temp_dir().join(format!("gitcraft manifest ü {name} {}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -17,7 +17,7 @@ impl Scratch {
     }
 
     /// A repository with one commit and `url` as its origin.
-    fn repo(&self, name: &str, url: &str) -> Result<PathBuf, String> {
+    pub fn repo(&self, name: &str, url: &str) -> Result<PathBuf, String> {
         let dir = self.0.join(name);
         std::fs::create_dir_all(&dir).map_err(text)?;
         git(&dir, &["init", "-q", "-b", "main"])?;
@@ -41,22 +41,22 @@ impl Drop for Scratch {
     }
 }
 
-fn text(e: std::io::Error) -> String {
+pub(super) fn text(e: std::io::Error) -> String {
     e.to_string()
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git::run(Some(dir), args).map(|out| out.trim().to_owned())
 }
 
-fn commit(repo: &Path, content: &str) -> Result<String, String> {
+pub(super) fn commit(repo: &Path, content: &str) -> Result<String, String> {
     std::fs::write(repo.join("file.txt"), content).map_err(text)?;
     git(repo, &["add", "file.txt"])?;
     git(repo, &["commit", "-qm", content])?;
     git(repo, &["rev-parse", "HEAD"])
 }
 
-fn manifest(repos: &[&Path]) -> Result<Manifest, String> {
+pub(super) fn manifest(repos: &[&Path]) -> Result<Manifest, String> {
     let pinned: Result<Vec<_>, _> = repos.iter().map(|r| pin(r)).collect();
     let repositories = pinned?.into_iter().map(|p| p.repository);
     Ok(assemble("Shop", Some(LABELS[0].to_owned()), repositories))
@@ -163,7 +163,8 @@ fn what_is_not_in_the_commit_is_said() -> Result<(), String> {
     std::fs::write(repo.join("new.txt"), "new").map_err(text)?;
     git(&repo, &["checkout", "-q", "--detach"])?;
     let pinned = pin(&repo)?;
-    assert_eq!((pinned.uncommitted, pinned.unpublished), (2, false));
+    // Its remote is a folder here, which the manifest doesn't name: nobody else has the commit.
+    assert_eq!((pinned.uncommitted, pinned.unpublished), (2, true));
     assert_eq!(pinned.repository.branch, None);
 
     let empty = here.0.join("empty");

@@ -144,8 +144,7 @@ fn a_missing_worktree_that_has_the_branch_leaves_it_detached() -> Result<(), Str
     let wt = f.open_worktree("topic")?;
     let tip = f.repo.tip("topic")?;
     let id = put_away(&f, &wt)?;
-    let retained = list(f.repo.path())?.remove(0).retained.ok_or("purged")?;
-    Store::purge_recovery(f.repo.path(), &retained, |_| Ok(None))?;
+    super::purge(f.repo.path(), &id, |_| Ok(None))?;
     let other = f.scratch.join("other");
     let folder = other.to_string_lossy().into_owned();
     f.repo.git(&["worktree", "add", "-q", &folder, "topic"])?;

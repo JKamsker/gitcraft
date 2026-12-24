@@ -34,13 +34,14 @@ pub(crate) fn resolve(manifest: &Manifest, known: Vec<PathBuf>) -> Vec<Found> {
         LOOKS,
         LOOK_WAIT,
         |repo: &PathBuf| machine_key(repo),
-        |repo: PathBuf| git::remotes(&repo),
+        |repo: PathBuf| super::remotes(&repo),
         || {},
     );
     for (i, remotes) in done {
         // One that is gone, or can't be read, isn't the one looked for.
         if let (Some(keys), Ok(remotes)) = (keys.get_mut(i), remotes) {
-            keys.extend(remotes.iter().filter_map(|r| address::key(&r.url)));
+            let urls = remotes.iter().flat_map(|(_, urls)| urls);
+            keys.extend(urls.filter_map(|url| address::key(url)));
         }
     }
     let find = |wanted: &Repository| {
@@ -99,14 +100,33 @@ fn look(repo: &Path, wanted: &Repository) -> Result<Option<Lacks>, String> {
     if commit.trim() != wanted.commit {
         return Ok(Some(Lacks::Commit));
     }
-    let recorded = git::recorded_submodules(repo, &wanted.commit)?;
+    if wanted.submodules.is_empty() {
+        return Ok(None);
+    }
+    let recorded = match git::recorded_submodules(repo, &wanted.commit) {
+        Ok(recorded) => recorded,
+        // The commit is there and its files aren't: git gets those when it is checked out.
+        Err(_) if partial(repo) => return Ok(None),
+        Err(e) => return Err(e),
+    };
     let differs = (wanted.submodules.iter())
         .find(|s| !(recorded.iter()).any(|here| here.path == s.path && here.hash == s.commit));
     Ok(differs.map(|s| Lacks::Submodule(s.path.clone())))
 }
 
+/// Whether `repo` was cloned without some of its objects.
+fn partial(repo: &Path) -> bool {
+    let named = r"^(extensions\.partialclone|remote\..*\.promisor)$";
+    git::run(Some(repo), &["config", "--get-regexp", named]).is_ok()
+}
+
 /// Adds a worktree of `repo` at `folder`, which mustn't exist, detached at `wanted`'s commit.
-pub(crate) fn create(repo: &Path, wanted: &Repository, folder: &Path) -> Result<(), String> {
+/// What git complained of although the worktree is there is returned.
+pub(crate) fn create(
+    repo: &Path,
+    wanted: &Repository,
+    folder: &Path,
+) -> Result<Option<String>, String> {
     // A link to nowhere, or an empty folder, which git would take, is someone's too.
     if std::fs::symlink_metadata(folder).is_ok() {
         return Err(crate::i18n::message(
@@ -128,12 +148,22 @@ pub(crate) fn create(repo: &Path, wanted: &Repository, folder: &Path) -> Result<
         &spelled,
         &wanted.commit,
     ];
-    git::run(Some(repo), &args)?;
+    let complaint = git::run(Some(repo), &args).err();
+    // Git takes back a worktree it can't check out. One that is still there is whole: only the
+    // `post-checkout` hook, which comes last, failed.
+    if let Some(complaint) = &complaint
+        && !folder.join(".git").is_file()
+    {
+        return Err(complaint.clone());
+    }
     // A hook of the repository can have moved it since.
     let head = git::run(Some(folder), &["rev-parse", "HEAD"])?;
     if head.trim() == wanted.commit {
-        Ok(())
+        Ok(complaint)
     } else {
-        Err(crate::i18n::text("workspace-manifest-moved").into())
+        Err(crate::i18n::message(
+            "workspace-manifest-moved",
+            &[("path", folder.display().to_string().into())],
+        ))
     }
 }

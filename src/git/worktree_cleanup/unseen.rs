@@ -1,12 +1,17 @@
 //! What a worktree holds that `git status` says nothing about, and that would go with it:
-//! its submodules' own repositories, edits git was told not to look for, and other worktrees
-//! inside it.
+//! its submodules' own repositories, edits git was told not to look for, other worktrees
+//! inside it, and repositories in ignored folders.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use super::Blocker;
 use crate::git::{self, Worktree};
+
+/// The most repositories in ignored folders that are named, and how long they are looked for.
+const REPOSITORIES: usize = 20;
+const LOOK_FOR: Duration = Duration::from_secs(10);
 
 /// The private git folder of the worktree at `path`, asked of git now: elsewhere its answers are
 /// remembered for a while, and here another worktree may have been at `path` before.
@@ -61,4 +66,31 @@ pub(super) fn nested(path: &Path, listed: &[Worktree]) -> Option<PathBuf> {
     (listed.iter().filter(|w| !w.bare && w.prunable.is_none()))
         .filter_map(|w| w.path.canonicalize().ok())
         .find(|at| *at != root && at.starts_with(&root))
+}
+
+/// The folders among the `ignored` entries of the worktree at `root` that are repositories of
+/// their own, the first [`REPOSITORIES`] of them. Git lists only the ignored folder they are in.
+pub(super) fn repositories(root: &Path, ignored: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders: Vec<PathBuf> = (ignored.iter().filter_map(|rel| rel.strip_suffix('/')))
+        .map(|rel| root.join(rel))
+        .collect();
+    let deadline = Instant::now() + LOOK_FOR;
+    while let Some(folder) = folders.pop() {
+        if found.len() == REPOSITORIES || Instant::now() > deadline {
+            break;
+        }
+        if folder.join(".git").symlink_metadata().is_ok() {
+            let name = folder.strip_prefix(root).unwrap_or(&folder);
+            found.push(name.to_string_lossy().replace('\\', "/"));
+            continue;
+        }
+        let entries = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        // Not through links: the type is the entry's own.
+        folders.extend(
+            (entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))).map(|e| e.path()),
+        );
+    }
+    found.sort();
+    found
 }

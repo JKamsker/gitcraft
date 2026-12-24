@@ -25,12 +25,11 @@ fn only(f: &Fixture) -> Result<Listed, String> {
 }
 
 fn purge(f: &Fixture) -> Result<(), String> {
-    let directory = only(f)?.retained.ok_or("nothing retained")?;
-    Store::purge_recovery(f.repo.path(), &directory, |_| Ok(None))
+    super::purge(f.repo.path(), &only(f)?.record.id, |_| Ok(None))
 }
 
 fn refs(f: &Fixture) -> Result<String, String> {
-    f.repo.git(&["for-each-ref", "refs/gitcraft/hibernated"])
+    f.repo.git(&["for-each-ref", "refs/gitcraft"])
 }
 
 #[test]
@@ -177,8 +176,7 @@ fn a_deleted_branch_does_not_lose_the_commit() -> Result<(), String> {
 }
 
 #[test]
-fn an_occupied_place_keeps_it_hibernated_and_forgetting_drops_only_the_record() -> Result<(), String>
-{
+fn an_occupied_place_keeps_it_and_it_is_forgotten_only_without_its_folder() -> Result<(), String> {
     let f = Fixture::new("hibernate occupied")?;
     let wt = f.open_worktree("topic")?;
     assert_eq!(put_away(&f, &wt)?, Outcome::Hibernated);
@@ -188,14 +186,14 @@ fn an_occupied_place_keeps_it_hibernated_and_forgetting_drops_only_the_record() 
     assert!(restore(f.repo.path(), &listed.record.id).is_err());
     assert_eq!(only(&f)?, listed);
     assert!(wt.join("someone.txt").is_file());
+    // Without its record nothing would say which commit the folder is of.
+    assert!(forget(f.repo.path(), &listed.record.id).is_err());
+    assert_eq!(only(&f)?, listed);
+    purge(&f)?;
     forget(f.repo.path(), &listed.record.id)?;
     assert_eq!(list(f.repo.path())?, []);
     assert_eq!(refs(&f)?, "");
-    assert_eq!(
-        Store::recoveries(f.repo.path())?.len(),
-        1,
-        "the folder stays"
-    );
+    assert_eq!(Store::recoveries(f.repo.path())?, []);
     Ok(())
 }
 

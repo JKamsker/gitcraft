@@ -52,7 +52,7 @@ pub(crate) enum Outcome {
 /// The build output of the worktree at `path`, `repo` being the worktree the tab shows and
 /// `in_use` why the app knows the other one is in use.
 pub(crate) fn inspect(repo: &Path, path: &Path, in_use: Option<&str>) -> Result<Plan, String> {
-    read(repo, path, in_use).map(|(plan, _)| plan)
+    read(repo, path, in_use, false).map(|(plan, _)| plan)
 }
 
 /// Deletes what `preview` listed, if it is all still so.
@@ -63,7 +63,7 @@ pub(crate) fn delete(
     preview: &Plan,
 ) -> Result<Outcome, String> {
     // Cargo's locks are held until the end: no build starts in between.
-    let (now, _locks) = read(repo, path, in_use)?;
+    let (now, _locks) = read(repo, path, in_use, true)?;
     if !now.blockers.is_empty() {
         return Ok(Outcome::Kept(now.blockers));
     }
@@ -95,8 +95,15 @@ pub(crate) fn delete(
     })
 }
 
-/// The plan as things are now, and Cargo's locks when nothing keeps the output.
-fn read(repo: &Path, path: &Path, in_use: Option<&str>) -> Result<(Plan, scan::Locks), String> {
+/// The plan as things are now, and Cargo's locks when nothing keeps the output and they are to
+/// be held (`hold`). Only looking, they are given back at once: a build, or a second look, must
+/// not wait for the first.
+fn read(
+    repo: &Path,
+    path: &Path,
+    in_use: Option<&str>,
+    hold: bool,
+) -> Result<(Plan, scan::Locks), String> {
     let blocked = |blockers| {
         let plan = Plan {
             blockers,
@@ -130,10 +137,11 @@ fn read(repo: &Path, path: &Path, in_use: Option<&str>) -> Result<(Plan, scan::L
         blockers.push(Blocker::BuildNotIgnored(ours));
         return Ok(blocked(blockers));
     }
-    let locks = scan::lock(&target);
+    let mut locks = scan::lock(&target);
     if locks.is_none() {
         blockers.push(Blocker::Building);
     }
+    locks = locks.filter(|_| hold);
     let mut plan = scan::target(&target);
     if plan.scopes.is_empty() {
         blockers.push(Blocker::NoBuildOutput);

@@ -21,6 +21,10 @@ worktree-storage-build-left = { $count ->
 worktree-storage-build-agree = Delete these for good and give back { $size }
 worktree-storage-build-delete = Delete build output
 worktree-storage-hibernate-kept = Can't be hibernated: { $why }
+worktree-storage-untracked = { $count ->
+        [one] { $count } untracked file: commit, ignore or remove it first
+       *[other] { $count } untracked files: commit, ignore or remove them first
+    }
 worktree-storage-hibernate-agree = Put this worktree away ({ $size }, with { $ignored ->
         [one] { $ignored } ignored entry
        *[other] { $ignored } ignored entries
@@ -37,13 +41,14 @@ worktree-storage-branch-elsewhere = Its branch is checked out in { $path }: deta
 worktree-storage-restore = Restore
 worktree-storage-purge = Delete the kept folder…
 worktree-storage-purge-sure = { $ignored ->
-        [0] Delete the kept folder for good?
-        [one] Delete the kept folder and its { $ignored } ignored entry for good?
-       *[other] Delete the kept folder and its { $ignored } ignored entries for good?
+        [0] Delete the kept folder and its reflog for good?
+        [one] Delete the kept folder, its reflog and its { $ignored } ignored entry for good?
+       *[other] Delete the kept folder, its reflog and its { $ignored } ignored entries for good?
     }
+worktree-storage-repositories = The kept folder holds repositories of their own, whose commits may be nowhere else: { $paths }
 worktree-storage-forget = Forget…
 worktree-storage-forget-sure = Forget it for good?
-worktree-storage-forget-tip = Drops this entry, and what keeps its commit if no branch has it. A folder still kept stays under “Recoverable worktrees” in the worktree cleanup.
+worktree-storage-forget-tip = Drops this entry, and what keeps its commit if no branch has it.
 worktree-storage-changed = Nothing was done: it changed since it was looked at. Look at it again.
 worktree-storage-deleted = Build output deleted, { $freed } given back.
 worktree-storage-deleted-partly = { $freed } given back, but { $count ->
@@ -57,4 +62,5 @@ worktree-storage-back-whole = Restored as it was.
 worktree-storage-back-new = Restored: checked out again.
 
 worktree-hibernate-unknown = That hibernated worktree isn't recorded any more, or a newer gitcraft wrote its record
+worktree-hibernate-still-kept = Its folder is still kept. Restore it, or delete the kept folder first.
 worktree-hibernate-occupied = There is something at { $path } already

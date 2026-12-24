@@ -55,6 +55,19 @@ impl App {
         }
     }
 
+    /// Whether a manifest's worktrees are being made in this window, asked when it is to be
+    /// closed: the dialog is shown again then, since they go in a workspace only once they are
+    /// all there.
+    pub(super) fn manifest_being_made(&mut self) -> bool {
+        match &mut self.manifest {
+            Some(ManifestDialog::Open(opening)) if opening.creating() => {
+                opening.hidden = false;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Shows the manifest whose worktrees are still being made again, if there is one: one at
     /// a time.
     fn show_unfinished_manifest(&mut self) -> bool {

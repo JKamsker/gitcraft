@@ -21,6 +21,10 @@ worktree-storage-build-left = { $count ->
 worktree-storage-build-agree = Diese endgültig löschen und { $size } freigeben
 worktree-storage-build-delete = Build-Ausgabe löschen
 worktree-storage-hibernate-kept = Kein Ruhezustand möglich: { $why }
+worktree-storage-untracked = { $count ->
+        [one] { $count } nicht versionierte Datei: Committe, ignoriere oder entferne sie zuerst
+       *[other] { $count } nicht versionierte Dateien: Committe, ignoriere oder entferne sie zuerst
+    }
 worktree-storage-hibernate-agree = Dieses Arbeitsverzeichnis weglegen ({ $size }, mit { $ignored ->
         [one] { $ignored } ignorierten Eintrag
        *[other] { $ignored } ignorierten Einträgen
@@ -37,13 +41,14 @@ worktree-storage-branch-elsewhere = Sein Branch ist in { $path } ausgecheckt: lo
 worktree-storage-restore = Wiederherstellen
 worktree-storage-purge = Aufbewahrten Ordner löschen…
 worktree-storage-purge-sure = { $ignored ->
-        [0] Den aufbewahrten Ordner endgültig löschen?
-        [one] Den aufbewahrten Ordner und seinen { $ignored } ignorierten Eintrag endgültig löschen?
-       *[other] Den aufbewahrten Ordner und seine { $ignored } ignorierten Einträge endgültig löschen?
+        [0] Den aufbewahrten Ordner und sein Reflog endgültig löschen?
+        [one] Den aufbewahrten Ordner, sein Reflog und seinen { $ignored } ignorierten Eintrag endgültig löschen?
+       *[other] Den aufbewahrten Ordner, sein Reflog und seine { $ignored } ignorierten Einträge endgültig löschen?
     }
+worktree-storage-repositories = Im aufbewahrten Ordner liegen eigene Repositorys, deren Commits vielleicht nirgends sonst sind: { $paths }
 worktree-storage-forget = Vergessen…
 worktree-storage-forget-sure = Endgültig vergessen?
-worktree-storage-forget-tip = Entfernt diesen Eintrag und das, was seinen Commit hält, falls kein Branch ihn hat. Ein noch aufbewahrter Ordner bleibt unter „Wiederherstellbare Worktrees“ beim Aufräumen.
+worktree-storage-forget-tip = Entfernt diesen Eintrag und das, was seinen Commit hält, falls kein Branch ihn hat.
 worktree-storage-changed = Nichts geschehen: Es hat sich seit dem Ansehen geändert. Sieh es erneut an.
 worktree-storage-deleted = Build-Ausgabe gelöscht, { $freed } freigegeben.
 worktree-storage-deleted-partly = { $freed } freigegeben, aber { $count ->
@@ -57,4 +62,5 @@ worktree-storage-back-whole = Wiederhergestellt, wie es war.
 worktree-storage-back-new = Wiederhergestellt: neu ausgecheckt.
 
 worktree-hibernate-unknown = Dieses Arbeitsverzeichnis im Ruhezustand ist nicht mehr verzeichnet, oder ein neueres gitcraft hat seinen Eintrag geschrieben
+worktree-hibernate-still-kept = Sein Ordner ist noch aufbewahrt. Stelle ihn wieder her oder lösche zuerst den aufbewahrten Ordner.
 worktree-hibernate-occupied = An { $path } liegt schon etwas

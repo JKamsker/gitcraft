@@ -19,7 +19,12 @@ pub(crate) struct Back {
     pub detached: Option<Detached>,
 }
 
+/// Brings the hibernated worktree `id` back; seen to its end once begun, as [`super::hibernate`].
 pub(crate) fn restore(repo: &Path, id: &str) -> Result<Back, String> {
+    super::to_its_end(|| back(repo, id))
+}
+
+fn back(repo: &Path, id: &str) -> Result<Back, String> {
     let record = store::read(repo, id)?;
     let worktrees = git::worktree_list(repo, None)?;
     let now = stand(repo, record, &root(repo)?, &worktrees);
@@ -34,7 +39,7 @@ pub(crate) fn restore(repo: &Path, id: &str) -> Result<Back, String> {
         Some(directory) => bring_back(repo, directory, &now)?,
         None => check_out(repo, &now)?,
     }
-    super::forget(repo, id)?;
+    super::drop_record(repo, id)?;
     Ok(Back {
         whole,
         detached: now.detached,

@@ -76,6 +76,7 @@ pub(super) fn pin(ui: &mut Ui, pinning: &mut Pinning, t: &Tokens) -> bool {
     });
     ui.horizontal_wrapped(|ui| {
         ui.label(text("workspace-manifest-label"));
+        let before = pinning.label;
         ui.selectable_value(
             &mut pinning.label,
             None,
@@ -84,7 +85,14 @@ pub(super) fn pin(ui: &mut Ui, pinning: &mut Pinning, t: &Tokens) -> bool {
         for label in LABELS {
             ui.selectable_value(&mut pinning.label, Some(label), label_text(label));
         }
+        if pinning.label != before {
+            // What was saved has the other one.
+            pinning.said = None;
+        }
     });
+    if !pinning.is_reading() && pinning.seen.iter().any(|s| matches!(s, Some(Err(_)))) {
+        small(ui, text("workspace-manifest-unreadable"), t.danger);
+    }
     if let Some((said, failed)) = &pinning.said {
         let color = if *failed { t.danger } else { t.text };
         ui.add(Label::new(RichText::new(said).color(color)).wrap());
@@ -121,6 +129,14 @@ fn left_out(ui: &mut Ui, pinned: &Pinned, t: &Tokens) {
         small(ui, text("workspace-manifest-no-remote"), t.warning);
     } else if pinned.unpublished {
         small(ui, text("workspace-manifest-unpublished"), t.warning);
+    }
+    if !pinned.unpublished_submodules.is_empty() {
+        let args = [
+            ("count", pinned.unpublished_submodules.len().into()),
+            ("paths", pinned.unpublished_submodules.join(", ").into()),
+        ];
+        let line = message("workspace-manifest-submodules-unpublished", &args);
+        small(ui, &line, t.warning);
     }
     let submodules = pinned.repository.submodules.len();
     if submodules > 0 {
@@ -236,6 +252,10 @@ fn stands(ui: &mut Ui, wanted: &Repository, row: &Row, busy: bool, t: &Tokens) -
         Some(Ok(folder)) => {
             let path = [("path", folder.display().to_string().into())];
             small(ui, &message("workspace-manifest-made", &path), t.success);
+            if let Some(complaint) = &row.complaint {
+                let detail = [("detail", complaint.as_str().into())];
+                small(ui, &message("workspace-manifest-hook", &detail), t.warning);
+            }
             if !wanted.submodules.is_empty() {
                 let count = [("count", wanted.submodules.len().into())];
                 let line = message("workspace-manifest-submodules-empty", &count);

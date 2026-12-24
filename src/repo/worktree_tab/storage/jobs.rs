@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 
 use super::{Found, Seen, Window};
-use crate::git::worktree_cleanup::archive::Store;
 use crate::git::worktree_cleanup::{Blocker, build_output, hibernation};
 use crate::repo::RepoTab;
 
@@ -121,18 +120,10 @@ impl RepoTab {
     }
 
     pub(super) fn purge_hibernated(&mut self, id: String, ctx: &egui::Context) {
-        let window = self.worktree_storage.window.as_ref();
-        let retained = window
-            .and_then(|w| w.hibernated.as_ref()?.as_ref().ok())
-            .and_then(|all| all.iter().find(|h| h.record.id == id))
-            .and_then(|h| h.retained.clone());
-        let Some(directory) = retained else {
-            return;
-        };
         let repo = self.path.clone();
         let current_use = self.worktree_cleanup.resource_presence();
         self.storage_step(None, ctx, move || {
-            Store::purge_recovery(&repo, &directory, |path| current_use(&repo, path))?;
+            hibernation::purge(&repo, &id, |path| current_use(&repo, path))?;
             Ok((
                 crate::i18n::text("worktree-storage-purged").to_owned(),
                 false,
@@ -194,7 +185,14 @@ impl RepoTab {
 
 /// What keeps it, in one line.
 pub(super) fn why(blockers: &[Blocker]) -> String {
-    let all: Vec<String> = blockers.iter().map(Blocker::describe).collect();
+    let describe = |blocker: &Blocker| match blocker {
+        // Nothing is archived here, as the cleanup of merged branches offers.
+        Blocker::Untracked(count) => {
+            crate::i18n::message("worktree-storage-untracked", &[("count", (*count).into())])
+        }
+        other => other.describe(),
+    };
+    let all: Vec<String> = blockers.iter().map(describe).collect();
     all.join("; ")
 }
 

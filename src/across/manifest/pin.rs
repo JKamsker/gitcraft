@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::{Address, Manifest, Repository, Submodule, address, file};
+use super::{Address, MAX_NAME, Manifest, Repository, Submodule, address, file};
 use crate::git;
 
 /// A repository as it is now, and what the manifest leaves out of it.
@@ -14,6 +14,8 @@ pub(crate) struct Pinned {
     pub uncommitted: usize,
     /// No remote had the commit when last fetched or pushed to: someone else can't get it.
     pub unpublished: bool,
+    /// Submodules checked out whose recorded commit no remote of theirs had either.
+    pub unpublished_submodules: Vec<String>,
 }
 
 /// What is checked out in `repo` now.
@@ -31,13 +33,10 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
         &["symbolic-ref", "--quiet", "--short", "HEAD"],
         &[0, 1],
     )?;
-    let remotes = (git::remotes(repo)?.into_iter())
-        .filter_map(|remote| {
-            let url = address::portable(&remote.url)?;
-            Some(Address {
-                name: remote.name,
-                url,
-            })
+    let remotes: Vec<Address> = (super::remotes(repo)?.into_iter())
+        .filter_map(|(name, urls)| {
+            let url = urls.iter().find_map(|url| address::portable(url))?;
+            Some(Address { name, url })
         })
         .collect();
     let changes = read(&[
@@ -48,15 +47,19 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
         "--untracked-files=normal",
         "--ignore-submodules=none",
     ])?;
-    let holders = read(&[
-        "for-each-ref",
-        "--count=1",
-        "--contains",
-        &commit,
-        "--format=%(refname)",
-        "refs/remotes",
-    ])?;
+    // Only what a remote named in the manifest has can be had from there.
+    let named: Vec<String> = (remotes.iter())
+        .map(|remote| format!("refs/remotes/{}", remote.name))
+        .collect();
+    let named: Vec<&str> = named.iter().map(String::as_str).collect();
+    let published = !named.is_empty() && held(repo, &commit, &named)?;
     let submodules = git::recorded_submodules(repo, &commit)?;
+    // In one that isn't checked out git answers for this repository, which hasn't the commit:
+    // nothing is known then, and nothing said.
+    let unpublished_submodules = (submodules.iter())
+        .filter(|s| held(&repo.join(&s.path), &s.hash, &["refs/remotes"]) == Ok(false))
+        .map(|s| s.path.clone())
+        .collect();
     Ok(Pinned {
         repository: Repository {
             name: folder(repo),
@@ -73,8 +76,22 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
             commit,
         },
         uncommitted: changes.split('\0').filter(|c| !c.is_empty()).count(),
-        unpublished: holders.trim().is_empty(),
+        unpublished: !published,
+        unpublished_submodules,
     })
+}
+
+/// Whether a ref under one of `refs` has `commit`.
+fn held(repo: &Path, commit: &str, refs: &[&str]) -> Result<bool, String> {
+    let mut args = vec![
+        "for-each-ref",
+        "--count=1",
+        "--contains",
+        commit,
+        "--format=%(refname)",
+    ];
+    args.extend(refs);
+    git::run(Some(repo), &args).map(|out| !out.trim().is_empty())
 }
 
 /// The folder's own name, made one that every system takes.
@@ -104,7 +121,8 @@ pub(crate) fn assemble(
     let mut taken = HashSet::new();
     let repositories = (pinned.into_iter())
         .map(|mut repository| {
-            let first = repository.name.clone();
+            // Room for the number, so that the name stays one a manifest may have.
+            let first: String = repository.name.chars().take(MAX_NAME - 6).collect();
             let mut n = 2;
             while !taken.insert(repository.name.to_lowercase()) {
                 repository.name = format!("{first}-{n}");

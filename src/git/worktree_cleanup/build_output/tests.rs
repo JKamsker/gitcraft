@@ -168,6 +168,20 @@ fn folders_that_are_not_ignored_cargo_output_are_refused() -> Result<(), String>
 }
 
 #[test]
+fn looking_holds_no_lock_that_a_build_would_wait_for() -> Result<(), String> {
+    let f = Fixture::new("build looked at")?;
+    let wt = built(&f)?;
+    let (plan, _held) = super::read(f.repo.path(), &wt, None, false)?;
+    assert_eq!(plan.blockers, []);
+    assert_eq!(look(&f, &wt)?.blockers, []);
+    let (plan, held) = super::read(f.repo.path(), &wt, None, true)?;
+    assert_eq!(plan.blockers, []);
+    assert_eq!(look(&f, &wt)?.blockers, [Blocker::Building]);
+    drop(held);
+    Ok(())
+}
+
+#[test]
 fn a_repository_cloned_by_a_build_script_is_left_alone() -> Result<(), String> {
     let f = Fixture::new("build clone")?;
     let wt = built(&f)?;

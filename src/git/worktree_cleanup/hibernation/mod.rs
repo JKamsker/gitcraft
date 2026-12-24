@@ -100,7 +100,9 @@ pub(crate) fn look(repo: &Path, path: &Path, in_use: Option<String>) -> Result<L
     })
 }
 
-/// Hibernates the worktree as `look` found it, `in_use` asked again just now.
+/// Hibernates the worktree as `look` found it, `in_use` asked again just now. Once begun it is
+/// seen to its end: closing the tab, which stops the git commands run for it, must not leave it
+/// half way.
 pub(crate) fn hibernate(
     repo: &Path,
     look: &Look,
@@ -114,14 +116,33 @@ pub(crate) fn hibernate(
         in_use,
         ..look.target.clone()
     };
-    let mut record = Record::new(&target, &look.found, now);
-    // First the ref: from here on the commit can't be lost, whatever happens to the branch.
-    store::pin(repo, &record)?;
-    let outcome = remove(repo, &target, &look.found, None, false);
+    to_its_end(|| put_away(repo, &target, &look.found, now))
+}
+
+fn to_its_end<T>(work: impl FnOnce() -> T) -> T {
+    crate::tasks::with_cancellation(crate::tasks::Cancellation::default(), work)
+}
+
+fn put_away(repo: &Path, target: &Target, found: &Inspection, now: i64) -> Result<Outcome, String> {
+    let mut record = Record::new(target, found, now);
+    record.repositories = super::unseen::repositories(&target.path, &found.ignored);
+    // First the refs and the record: from here on no commit can be lost, whatever happens to the
+    // branch, and should this be cut short the worktree is still listed.
+    let noted = store::pin(repo, &record)
+        .and_then(|()| store::pin_own(repo, target, &record))
+        .and_then(|()| store::write(repo, &record));
+    if let Err(e) = noted {
+        drop_record(repo, &record.id)?;
+        return Err(e);
+    }
+    let outcome = remove(repo, target, found, None, false);
     let super::Outcome::Removed { recovery, .. } = outcome else {
-        store::unpin(repo, &record.id)?;
+        drop_record(repo, &record.id)?;
+        let moved = |b: &Blocker| matches!(b, Blocker::Moved | Blocker::BranchChanged);
         return match outcome {
-            super::Outcome::Kept(blockers) => Ok(Outcome::Kept(blockers)),
+            super::Outcome::Kept(blockers) if !blockers.iter().any(moved) => {
+                Ok(Outcome::Kept(blockers))
+            }
             super::Outcome::Failed(e) => Err(e),
             _ => Ok(Outcome::Changed),
         };
@@ -131,7 +152,7 @@ pub(crate) fn hibernate(
     if let Err(e) = store::write(repo, &record) {
         // Unrecorded, it would only be found among the recoverable worktrees: put it back.
         Store::restore_recovery(repo, &directory).map_err(|also| format!("{e}. {also}"))?;
-        store::unpin(repo, &record.id)?;
+        drop_record(repo, &record.id)?;
         return Err(e);
     }
     Ok(Outcome::Hibernated)
@@ -180,13 +201,46 @@ pub(super) fn retained(repo: &Path) -> Result<Vec<String>, String> {
     Ok(records.into_iter().filter_map(|r| r.retained).collect())
 }
 
-/// Forgets the hibernated worktree `id`: its record and its ref. A folder still retained stays
-/// among the recoverable worktrees.
+/// Deletes the retained folder of the hibernated worktree `id`; `check_use` is asked last.
+/// From the moment anything goes, the worktree counts as one to check out again: what a purge
+/// that stops half way leaves is listed among the recoverable worktrees.
+pub(crate) fn purge(
+    repo: &Path,
+    id: &str,
+    check_use: impl FnOnce(&Path) -> Result<Option<String>, String>,
+) -> Result<(), String> {
+    let mut record = store::read(repo, id)?;
+    let directory = (record.retained.take()).map(|name| root(repo).map(|root| root.join(name)));
+    let directory = directory.ok_or_else(|| crate::i18n::text("worktree-hibernate-unknown"))??;
+    to_its_end(|| {
+        Store::purge_recovery(repo, &directory, |path| {
+            let in_use = check_use(path)?;
+            if in_use.is_none() {
+                store::write(repo, &record)?;
+            }
+            Ok(in_use)
+        })
+    })
+}
+
+/// Forgets the hibernated worktree `id`. Not while its folder is retained: only its record says
+/// which commit that folder is of, and restored without it, it would be on a branch that moved.
 pub(crate) fn forget(repo: &Path, id: &str) -> Result<(), String> {
+    if let Some(name) = store::read(repo, id)?.retained
+        && plain_dir(&root(repo)?.join(name).join("tree"))
+    {
+        return Err(crate::i18n::text("worktree-hibernate-still-kept").into());
+    }
+    drop_record(repo, id)
+}
+
+fn drop_record(repo: &Path, id: &str) -> Result<(), String> {
     store::remove(repo, id)?;
     store::unpin(repo, id)
 }
 
+#[cfg(test)]
+mod lasting_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -31,7 +31,8 @@ impl RepoTab {
             return;
         };
         let mut linked: Vec<Linked> = (self.worktrees.iter())
-            .filter(|w| !w.main && !w.bare)
+            // The main one only when it was asked about: what keeps it is said then.
+            .filter(|w| !w.bare && (!w.main || Some(&w.path) == first.as_ref()))
             .map(|w| Linked {
                 path: w.path.clone(),
                 name: w.branch.clone().unwrap_or_else(|| w.name()),
@@ -54,6 +55,8 @@ impl RepoTab {
             .open(&mut open)
             .default_size([620.0, 520.0])
             .show(ctx, |ui| {
+                // Above what scrolls: the entry asked about can be far down.
+                standing(ui, window);
                 egui::ScrollArea::vertical()
                     .max_height(620.0)
                     .show(ui, |ui| body(ui, window, &linked, &steps, idle, &mut asked));
@@ -80,6 +83,18 @@ fn dim(ui: &mut Ui, line: &str) {
     ui.add(egui::Label::new(RichText::new(line).color(color).small()).wrap());
 }
 
+/// What the last step said, and that one runs.
+fn standing(ui: &mut Ui, window: &Window) {
+    let t = Tokens::get(ui.ctx());
+    if let Some((said, failed)) = &window.said {
+        let color = if *failed { t.danger } else { t.text };
+        ui.add(egui::Label::new(RichText::new(said).color(color)).wrap());
+    }
+    if window.running {
+        ui.add(crate::spinner::Spinner::new());
+    }
+}
+
 fn body(
     ui: &mut Ui,
     window: &mut Window,
@@ -95,13 +110,6 @@ fn body(
         return;
     }
     dim(ui, text("worktree-storage-intro"));
-    if let Some((said, failed)) = &window.said {
-        let color = if *failed { t.danger } else { t.text };
-        ui.add(egui::Label::new(RichText::new(said).color(color)).wrap());
-    }
-    if window.running {
-        ui.add(crate::spinner::Spinner::new());
-    }
     ui.add_space(6.0);
     let can = idle && !window.running;
     if linked.is_empty() {
@@ -304,13 +312,21 @@ fn hibernated(
     if let Some(detached) = &listed.detached {
         dim(ui, &would_be_detached(detached));
     }
+    let kept = listed.retained.is_some();
+    if kept && !record.repositories.is_empty() {
+        let paths = record.repositories.join(", ");
+        dim(
+            ui,
+            &message("worktree-storage-repositories", &[("paths", paths.into())]),
+        );
+    }
     ui.horizontal_wrapped(|ui| {
         let restore = egui::Button::new(text("worktree-storage-restore")).small();
         if ui.add_enabled(can && !listed.occupied, restore).clicked() {
             asked.push(StorageAct::Restore(record.id.clone()));
         }
         ui.add_enabled_ui(can, |ui| {
-            if listed.retained.is_some() {
+            if kept {
                 let sure = message(
                     "worktree-storage-purge-sure",
                     &[("ignored", record.ignored.into())],
@@ -327,9 +343,10 @@ fn hibernated(
                 Some(Final::Forget) => "worktree-storage-forget-sure",
                 _ => "worktree-storage-forget",
             });
-            let forget = ui.small_button(label);
+            let forget = ui.add_enabled(!kept, egui::Button::new(label).small());
             if forget
                 .on_hover_text(text("worktree-storage-forget-tip"))
+                .on_disabled_hover_text(text("worktree-hibernate-still-kept"))
                 .clicked()
             {
                 asked.push(StorageAct::Forget(record.id.clone()));

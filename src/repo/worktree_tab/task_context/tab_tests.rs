@@ -197,3 +197,24 @@ fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
     );
     assert_eq!(pin_note(&Pin::Committed { file: true }), None);
 }
+
+#[test]
+fn worktree_storage_reads_the_next_steps_with_no_other_worktree_left() -> Result<(), String> {
+    let repo = TestRepo::new("task storage")?;
+    repo.branch("topic", "main")?;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new(repo.path().to_path_buf(), &ctx);
+    settle(&mut tab, &ctx, |t| !t.opening())?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.next_step = "inspect ReadHeader".to_owned();
+    act(&mut tab, TaskAct::Save, &ctx)?;
+    tab.refresh_task_index(&ctx);
+    assert!(tab.task_context.index_read.is_none(), "nothing to switch");
+    let open = crate::repo::worktree_tab::StorageAct::Open(None);
+    tab.apply(Action::WorktreeStorage(open), &ctx);
+    tab.refresh_task_index(&ctx);
+    settle(&mut tab, &ctx, |t| t.task_next_step("topic").is_some())?;
+    assert_eq!(tab.task_next_step("topic"), Some("inspect ReadHeader"));
+    Ok(())
+}

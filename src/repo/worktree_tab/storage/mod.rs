@@ -68,6 +68,16 @@ enum Final {
 }
 
 impl RepoTab {
+    /// Whether the window is open: it shows the next steps of branches no worktree has.
+    pub(super) fn worktree_storage_open(&self) -> bool {
+        self.worktree_storage.window.is_some()
+    }
+
+    /// Whether something is being deleted, put away or brought back.
+    pub(super) fn worktree_storage_runs(&self) -> bool {
+        (self.worktree_storage.window.as_ref()).is_some_and(|w| w.running)
+    }
+
     /// The palette's entry.
     pub(in crate::repo) fn worktree_storage_palette_item(&self) -> (String, String, Action) {
         (

@@ -31,22 +31,31 @@ pub(super) fn register(directory: &Path, record: &mut Record) -> Result<(), Stri
         let json = serde_json::to_vec(record).map_err(|e| e.to_string())?;
         replace(&directory.join("record.json"), &json)?;
     }
-    let link = directory.join("tree").join(".git");
+    link(&directory.join("tree"), &record.admin)
+}
+
+/// Makes the `.git` file of `tree` name `admin` by its whole path, unless it does already.
+pub(super) fn link(tree: &Path, admin: &Path) -> Result<(), String> {
+    let link = tree.join(".git");
     let is_file = std::fs::symlink_metadata(&link).is_ok_and(|m| m.is_file());
     if !is_file {
         return Err("The retained tree has no plain .git file; recovery kept".into());
     }
     let text = std::fs::read_to_string(&link).map_err(|e| e.to_string())?;
-    let line = text.trim_end_matches(['\r', '\n']);
-    let (parent, name) = line
-        .rsplit_once('/')
-        .ok_or("The retained tree's .git file names no worktree; recovery kept")?;
-    let wanted = (record.admin.file_name()).ok_or("Invalid recovery metadata")?;
-    let wanted = wanted.to_string_lossy();
-    if name == wanted {
+    let named = Path::new(
+        text.trim_end_matches(['\r', '\n'])
+            .trim_start_matches("gitdir: "),
+    );
+    // `admin` itself may not be there yet, the folder it goes in is.
+    if named.is_absolute()
+        && named.file_name() == admin.file_name()
+        && let (Some(a), Some(b)) = (named.parent(), admin.parent())
+        && crate::remote::same_dir(a, b)
+    {
         return Ok(());
     }
-    replace(&link, format!("{parent}/{wanted}\n").as_bytes())
+    let named = crate::git::bundle_git_path(admin)?;
+    replace(&link, format!("gitdir: {named}\n").as_bytes())
 }
 
 fn free(admin: &Path) -> Result<PathBuf, String> {

@@ -136,10 +136,11 @@ impl DesktopApp {
             app.windows.parked.insert(ViewportId::ROOT, window);
             app.windows.current = id;
             let profile = app.settings.active_profile;
-            if ctx.input(|i| i.viewport().close_requested()) && !app.window_has_dialog() {
+            let closing = ctx.input(|i| i.viewport().close_requested());
+            if closing && !app.manifest_being_made() && !app.window_has_dialog() {
                 app.return_window(ctx.clone());
             } else {
-                if ctx.input(|i| i.viewport().close_requested()) {
+                if closing {
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
                 app.window_ui(ui, None);

@@ -18,6 +18,11 @@ workspace-manifest-submodules = { $count ->
         [one] mit { $count } Submodul-Commit
        *[other] mit { $count } Submodul-Commits
     }
+workspace-manifest-submodules-unpublished = { $count ->
+        [one] Von keinem Remote ist bekannt, dass es den Commit des Submoduls { $paths } hat. Pushe ihn dort zuerst.
+       *[other] Von keinem Remote ist bekannt, dass es die Commits der Submodule { $paths } hat. Pushe sie dort zuerst.
+    }
+workspace-manifest-unreadable = Es kann nicht gespeichert werden: Ein Manifest enthält jedes Repository des Arbeitsbereichs. Behebe, was oben steht, und prüfe erneut, oder nimm das Repository aus dem Arbeitsbereich.
 workspace-manifest-label = Kennzeichnung
 workspace-manifest-label-none = Keine
 workspace-manifest-label-known-working = Funktioniert nachweislich
@@ -55,7 +60,8 @@ workspace-manifest-submodules-empty = { $count ->
 workspace-manifest-kept = Sie sind im Arbeitsbereich „{ $name }“.
 workspace-manifest-occupied = Unter { $path } gibt es schon etwas
 workspace-manifest-no-commit = Der Commit ist nicht mehr da
-workspace-manifest-moved = Der Worktree wurde angelegt, steht aber nicht auf dem Commit: Ein Hook hat vielleicht etwas anderes ausgecheckt
+workspace-manifest-moved = Der Worktree unter { $path } wurde angelegt, steht aber nicht auf dem Commit: Ein Hook hat vielleicht etwas anderes ausgecheckt. Entferne ihn, bevor du es noch einmal versuchst.
+workspace-manifest-hook = Er ist vollständig, aber git hat danach ein Problem gemeldet, vermutlich aus einem Hook: { $detail }
 
 workspace-manifest-not-one = Das ist kein gitcraft-Arbeitsbereich-Manifest.
 workspace-manifest-too-big = Diese Datei ist zu groß für ein Arbeitsbereich-Manifest.

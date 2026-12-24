@@ -19,7 +19,8 @@ fn settle(
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         crate::repo::hang_diagnostics::poll(tab, ctx);
-        if done(tab) && !tab.is_busy() {
+        // Counting the worktrees' changes runs git in them: on Windows they can't be moved then.
+        if done(tab) && !tab.is_busy() && !tab.counting_worktrees {
             return Ok(());
         }
         if Instant::now() > deadline {

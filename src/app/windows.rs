@@ -201,9 +201,11 @@ impl App {
     }
 
     fn root_close_request(&mut self, ctx: &egui::Context, requested: bool) -> bool {
+        let making = requested && self.manifest_being_made();
         if !self.windows.quit_requested
             && self.windows.current == ViewportId::ROOT
-            && (self.settings.keep_running_in_tray
+            && (making
+                || self.settings.keep_running_in_tray
                 || !self.windows.parked.is_empty()
                 || self.window_has_dialog())
             && requested
