@@ -188,17 +188,22 @@ impl App {
     }
 
     /// Reaches the repository at `path` on another machine in the background; its tab opens
-    /// once it answers. `creds`: what cloned it, for that tab to fetch and push with.
+    /// once it answers. `creds`: what cloned it, for that tab to fetch and push with; `then`:
+    /// what to show in it.
     pub(super) fn connect(
         &mut self,
         path: PathBuf,
         creds: Option<git::Credentials>,
+        then: Option<crate::launch::Then>,
         ctx: &egui::Context,
     ) {
         let label = path.display().to_string();
         self.connect_with(label, creds, ctx, move || {
             repo_root(&path).map_err(Into::into)
         });
+        if let Some(connecting) = self.connecting.last_mut() {
+            connecting.then = then;
+        }
     }
 
     /// Opens, once `find` (run in the background) gives its top folder, a repository on

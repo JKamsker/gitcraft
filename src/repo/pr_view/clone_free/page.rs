@@ -96,7 +96,7 @@ impl CloneFreeReview {
         if let Some(error) = &self.talk_error {
             section(ui, text("clone-free-conversation"));
             remedy = say::show(ui, error, intent);
-        } else if !self.talk {
+        } else if !self.talk && self.error.is_none() {
             ui.add_space(22.0);
             ui.add(Spinner::new());
         }

@@ -81,6 +81,11 @@ pub(in crate::forge) fn get(
     match discovery::parse(&output.stdout, limit) {
         // It printed the start of an answer it couldn't read to its end.
         Ok(response) if response.status < 300 && !output.status.success() => {
+            // Not what it printed, which is part of that answer.
+            let output = std::process::Output {
+                stdout: Vec::new(),
+                ..output
+            };
             Err(said(hosting, &failure("gh", &output)))
         }
         Ok(response) => Ok(response),

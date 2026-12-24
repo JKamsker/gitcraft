@@ -206,8 +206,15 @@ impl CloneFreeReview {
                 })
             }
             Ask::Files(page) => {
-                let (_, head) = commits?;
-                Box::new(move || source.files(&head, page).map(Answer::Files))
+                let version = self.version.clone()?;
+                Box::new(move || {
+                    // A list says nothing of the branch it is against, which may be another one
+                    // since the pages before. That branch having moved on changes no file.
+                    if page > 1 && source.overview()?.0.base_branch != version.base_branch {
+                        return Err(ReadError::Moved);
+                    }
+                    source.files(&version.head, page).map(Answer::Files)
+                })
             }
             Ask::Patch(path) => {
                 let (patch, dark) = (self.patches.get(&path)?.clone(), self.dark);

@@ -31,7 +31,7 @@ impl App {
                 self.active = i;
                 return true;
             }
-            self.connect(path.to_owned(), None, ctx);
+            self.connect(path.to_owned(), None, None, ctx);
             return true;
         }
         match repo_root(path) {

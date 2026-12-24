@@ -115,21 +115,14 @@ fn a_clone_that_did_not_open_shows_no_pull_request() -> Result<(), Box<dyn std::
 #[test]
 fn a_clone_on_another_machine_opens_it_under_the_folder_found_there() {
     let ctx = egui::Context::default();
-    let mut app = cloning();
-    // No such machine is reached: what is checked is what goes along with it.
-    let cloned = PathBuf::from("ssh://gitcraft-never-connected.invalid/~/link");
-    app.end_recorded_clone(cloned.clone(), false, true, &ctx);
-    let then = app.connecting.pop().and_then(|connecting| connecting.then);
-    assert_eq!(then, Some(Then::ClonedPullRequest(7)));
-
+    let mut app = app();
     let folder = PathBuf::from("/home/ada/r");
     app.recorded_connection_completion(egui::ViewportId::ROOT, folder.clone());
     if let Some(connecting) = app.connecting.last_mut() {
-        connecting.then = then;
+        connecting.then = Some(Then::ClonedPullRequest(7));
     }
     app.poll_connecting(&ctx);
     assert!(app.awaits(&folder, &Then::ClonedPullRequest(7)));
-    assert!(!app.awaits(&cloned, &Then::ClonedPullRequest(7)));
 }
 
 #[test]

@@ -53,10 +53,7 @@ impl App {
                         )
                         .ok()
                     });
-                self.connect(dest, creds, ctx);
-                if let Some(connecting) = self.connecting.last_mut() {
-                    connecting.then = pull_request;
-                }
+                self.connect(dest, creds, pull_request, ctx);
             }
             Ok(root) => {
                 // Show it in a start page tab if one is active, otherwise in a new tab.

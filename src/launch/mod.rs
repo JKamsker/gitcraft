@@ -101,5 +101,10 @@ mod tests {
                 matches!(actions.as_slice(), [Action::OpenLinkedPr { number: 42, remote: name }] if name == remote)
             );
         }
+        // In a clone just made, on the forge it finds by itself.
+        assert!(matches!(
+            actions(Then::ClonedPullRequest(42)).as_slice(),
+            [Action::OpenPr(42)]
+        ));
     }
 }

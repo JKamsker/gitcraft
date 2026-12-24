@@ -172,3 +172,24 @@ fn a_renamed_repository_is_known_by_both_names() -> Done {
     assert_ne!(other.id(), id);
     Ok(())
 }
+
+#[test]
+fn a_later_page_of_files_against_another_base_is_not_added() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let link = "Link: <https://api.github.com/x>; rel=\"next\"";
+    let body = json!([fake::changed(HEAD)]).to_string();
+    gh.replies(FILES, "200 OK", &[link], &body)?;
+    gh.answers(
+        "repos/o/r/pulls/7/files?per_page=50&page=2",
+        &json!([fake::added(HEAD)]),
+    )?;
+    let mut page = read()?;
+    let mut overview = fake::overview();
+    overview["base"]["ref"] = json!("next");
+    gh.answers("repos/o/r/pulls/7", &overview)?;
+    click(&mut page, "Show more files (1 left)");
+    let review = &page.state().review;
+    assert_eq!(review.files_error, Some(ReadError::Moved));
+    assert_eq!(review.files.files.len(), 1);
+    Ok(())
+}
