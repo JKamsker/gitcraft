@@ -31,6 +31,9 @@ struct Window {
     first: Option<PathBuf>,
     seen: HashMap<PathBuf, Seen>,
     hibernated: Option<Result<Vec<hibernation::Listed>, String>>,
+    /// The latest reading of these under way, by its number: until it is in, `hibernated` is
+    /// how they were before.
+    listing: Option<u64>,
     /// Something is being deleted, put away or brought back.
     running: bool,
     /// What the last of these said, and whether it failed.

@@ -124,6 +124,8 @@ fn body(
         }
         Some(Ok(all)) if all.is_empty() => dim(ui, text("worktree-storage-hibernated-none")),
         Some(Ok(all)) => {
+            // Read again after a step: until then these may not be there any more.
+            let can = can && window.listing.is_none();
             for (listed, step) in all.iter().zip(steps) {
                 let armed = (window.armed.as_ref())
                     .filter(|(id, _)| *id == listed.record.id)

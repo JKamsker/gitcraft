@@ -63,14 +63,23 @@ impl RepoTab {
     }
 
     fn read_hibernated(&mut self, ctx: &egui::Context) {
+        self.worktree_storage.requests += 1;
+        let request = self.worktree_storage.requests;
+        let Some(window) = &mut self.worktree_storage.window else {
+            return;
+        };
+        window.listing = Some(request);
         let repo = self.path.clone();
         self.then_or(
             ctx,
             false,
             Err,
             move || hibernation::list(&repo),
-            |tab, listed, _| {
-                if let Some(window) = &mut tab.worktree_storage.window {
+            move |tab, listed, _| {
+                if let Some(window) = &mut tab.worktree_storage.window
+                    && window.listing == Some(request)
+                {
+                    window.listing = None;
                     window.hibernated = Some(listed);
                 }
             },

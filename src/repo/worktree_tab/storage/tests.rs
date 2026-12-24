@@ -32,7 +32,10 @@ fn settle(
 /// Nothing is being read or done in the window.
 fn rests(tab: &RepoTab) -> bool {
     (tab.worktree_storage.window.as_ref()).is_some_and(|w| {
-        !w.running && w.hibernated.is_some() && w.seen.values().all(|s| s.pending.is_none())
+        !w.running
+            && w.listing.is_none()
+            && w.hibernated.is_some()
+            && w.seen.values().all(|s| s.pending.is_none())
     })
 }
 
