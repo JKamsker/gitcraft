@@ -16,7 +16,7 @@ pub(super) fn refused_text() -> Option<String> {
 }
 
 /// The chip's text: "Offline · last fetched 3 h ago" (or "never fetched").
-pub(super) fn chip_text(pause: Pause, since_fetch: Option<std::time::Duration>) -> String {
+fn chip_text(pause: Pause, since_fetch: Option<std::time::Duration>) -> String {
     match since_fetch {
         Some(d) => crate::i18n::message(
             "repo-core-2934",

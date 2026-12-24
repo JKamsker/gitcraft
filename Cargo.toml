@@ -53,7 +53,7 @@ notify = "8.2.2"
 notify-rust = "4"
 open = "5"
 portable-pty = "0.9"
-pulldown-cmark = { version = "0.13", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Issue references, find-in-view expressions, and CODEOWNERS patterns.
 regex = "1"
 # Rust review freshness: parse syntax and compare exact function token streams without executing code.
