@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import json
 
-from architecture import (block_end, deltas, history, locate, mask, named_fields, report, results, source_metrics,
-                          sources_at)
+from architecture import (block_end, changed_paths, deltas, first_parent_commits, history, locate, mask, named_fields,
+                          report, results, source_metrics, sources_at)
 from rust_modules import implied_place, module_tree, test_spans
 
 TAB = "pub struct RepoTab {\n    path: String,\n}\n"
@@ -75,6 +75,11 @@ fn actual<'a>(s: &'a str) -> &'a str {
         self.assertEqual(functions[0]["branch_tokens"], 1)
         self.assertEqual(functions[0]["lines"], 8)
 
+    def test_a_quote_ending_a_comment_and_an_array_in_a_signature(self):
+        source = 'fn a() {} // the "end"\nfn b(size: [u8; 4]) -> [u8; 2] {\n    0\n}\nfn c(); // "\nfn d() {}\n'
+        metrics = source_metrics("src/x.rs", source)[1]
+        self.assertEqual([(f["name"], f["lines"]) for f in metrics], [("a", 1), ("b", 3), ("d", 1)])
+
     def test_trait_methods_and_named_fields(self):
         source = '''
 trait T { fn declaration(&self); fn implemented(&self) { if true {} } }
@@ -134,6 +139,17 @@ class GitMetricsTests(unittest.TestCase):
         self.assertEqual(len(after["files"]), 2)
         self.assertEqual(sum(f["added"] for f in after["files"].values()), 100)
         self.assertEqual(sum(f["deleted"] for f in after["files"].values()), 100)
+
+    def test_a_history_cut_off_by_a_shallow_clone_is_refused(self):
+        for n in range(3):
+            (self.root / "a.rs").write_text(f"// {n}\n")
+            self.commit()
+        clone = self.root / "shallow"
+        self.git("clone", "-q", "--depth", "2", self.root.as_uri(), str(clone))
+        with patch("architecture.git", side_effect=lambda *args, **_: self.git("-C", str(clone), *args)):
+            self.assertEqual(len(first_parent_commits("HEAD", 1)), 1)
+            with self.assertRaises(SystemExit):
+                first_parent_commits("HEAD", 2)
 
     def test_sources_are_raw_tracked_blobs_despite_export_attributes(self):
         src = self.root / "src"
@@ -356,6 +372,18 @@ enum Later {
                          {"before": 3, "after": 1, "delta": -2})
         self.assertEqual(written["change_amplification"]["overall"]["touches"]["any"], 1)
 
+    def test_a_merge_changes_what_it_brings_to_its_first_parent(self):
+        self.write({"src/lib.rs": "mod a;\n"})
+        self.git("checkout", "-qb", "side")
+        self.write({"src/a.rs": "fn a() {}\n"})
+        self.git("checkout", "-q", "-")
+        parent = self.write({"src/b.rs": "fn b() {}\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        merge = self.git("rev-parse", "HEAD").decode().strip()
+        with patch("architecture.git", side_effect=self.git):
+            self.assertEqual(first_parent_commits("HEAD", 1), [(merge, parent)])
+            self.assertEqual(changed_paths([(merge, parent)]), {merge: ["src/a.rs"]})
+
     def test_isolated_feature_changes_and_function_trend(self):
         policy = {
             "crates": [{"name": "gitcraft", "root": "src/lib.rs"},
@@ -432,7 +460,7 @@ enum Later {
 class ModuleTests(unittest.TestCase):
     def test_tree_follows_paths_includes_and_test_modules(self):
         sources = {
-            "src/lib.rs": "// mod ghost;\nmod a;\nmod flat;\n#[cfg(any(test, unix))]\nmod either;\n"
+            "src/lib.rs": "// mod ghost;\nmod a;\nmod flat;\n#[cfg(lab)]\nmod rig;\n#[cfg(not(lab))]\nmod plain;\n#[cfg(any(test, unix))]\nmod either;\n"
                           "#[cfg(not(test))]\npub(crate) mod live;\n",
             "src/a/mod.rs": '#[cfg(test)]\n#[path = "../shared/checks.rs"]\nmod checks;\n'
                             '#[path = "seams/b.rs"]\npub mod b;\n#[cfg(all(test, unix))]\nmod unix;\n',
@@ -450,12 +478,14 @@ class ModuleTests(unittest.TestCase):
             "src/flat/inner/more/y.rs": "",
             "src/flat/listed.rs": "",
             "src/flat/after.rs": "",
+            "src/rig.rs": "",
+            "src/plain.rs": "",
             "src/either.rs": "",
             "src/live.rs": "",
             "src/ghost.rs": "",
         }
         codes = {path: mask(source) for path, source in sources.items()}
-        places = module_tree(sources, codes, [{"name": "gitcraft", "root": "src/lib.rs"},
+        places = module_tree(sources, codes, [{"name": "gitcraft", "root": "src/lib.rs", "cfg": {"lab": False}},
                                               {"name": "absent", "root": "tests/*.rs", "test": True}],
                              block_end)
         self.assertEqual({path: tuple(place) for path, place in places.items()}, {
@@ -472,6 +502,7 @@ class ModuleTests(unittest.TestCase):
             "src/flat/inner/more/y.rs": ("gitcraft::flat::inner::more::y", True),
             "src/flat/listed.rs": ("gitcraft::flat::inner", True),
             "src/flat/after.rs": ("gitcraft::flat::after", False),
+            "src/plain.rs": ("gitcraft::plain", False),
             "src/either.rs": ("gitcraft::either", False),
             "src/live.rs": ("gitcraft::live", False),
         })

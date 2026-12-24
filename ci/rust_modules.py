@@ -24,6 +24,7 @@ INCLUDED = re.compile(r'"([^"]+\.rs)"')
 # Only what a normal build leaves out: `any(test, ...)` and `not(test)` stay production.
 TEST_ONLY = re.compile(r"#\[\s*cfg\s*\(\s*(?:test\s*\)|all\s*\((?:[^\]]*[(,\s])?test\s*[,)])")
 NEGATED = re.compile(r"\b(?:not|any)\s*\([^)]*\btest\b")
+FLAG = re.compile(r"#\[\s*cfg\s*\(\s*(not\s*\(\s*)?(\w+)\s*\)")
 TEST_FN = re.compile(r"#\[\s*(?:\w+\s*::\s*)*test\s*[\](]")
 TEST_NAME = re.compile(r"(?:^|/)(?:\w+_)?tests(?:_\w+)?(?:\.rs$|/)")
 
@@ -32,19 +33,30 @@ def test_only(attributes):
     return bool(TEST_ONLY.search(attributes)) and not NEGATED.search(attributes)
 
 
-def item_end(code, at, block_end):
-    """Where the item whose keyword ends at `at` ends: its block, or the `;` it has instead."""
+def boundary(code, at):
+    """Offset of the `{` or `;` that ends the item header at `at`, past `[T; N]` and the like;
+    the end of the code without one."""
     depth = 0
     for i in range(at, len(code)):
         if code[i] in "([":
             depth += 1
         elif code[i] in ")]":
             depth -= 1
-        elif depth == 0 and code[i] == "{":
-            return block_end(code, i)
-        elif depth == 0 and code[i] == ";":
-            return i + 1
+        elif depth <= 0 and code[i] in "{;":
+            return i
     return len(code)
+
+
+def left_out(attributes, flags):
+    """Whether a `#[cfg(flag)]` or `#[cfg(not(flag))]` contradicts the crate's fixed `flags`."""
+    return any(bool(flags[flag]) == bool(negated)
+               for negated, flag in FLAG.findall(attributes) if flag in flags)
+
+
+def item_end(code, at, block_end):
+    """Where the item whose keyword ends at `at` ends: its block, or the `;` it has instead."""
+    body = boundary(code, at)
+    return block_end(code, body) if code[body:body + 1] == "{" else body
 
 
 def test_spans(code, block_end):
@@ -75,15 +87,15 @@ def module_tree(sources, codes, crates, block_end):
     places = {}
     pending = []
 
-    def reach(path, module, test, children=None):
+    def reach(path, module, test, flags, children=None):
         folder = posixpath.dirname(path)
-        pending.append((path, Scope(module, test, folder if children is None else children, folder)))
+        pending.append((path, Scope(module, test, folder if children is None else children, folder), flags))
 
     for crate in crates:
         if crate["root"] in sources:
-            reach(crate["root"], crate["name"], bool(crate.get("test")))
+            reach(crate["root"], crate["name"], bool(crate.get("test")), crate.get("cfg", {}))
     while pending:
-        path, top = pending.pop()
+        path, top, flags = pending.pop()
         # Reached twice (two crates or cfg branches): production wins.
         if path in places and (top.test or not places[path].test):
             continue
@@ -99,6 +111,8 @@ def module_tree(sources, codes, crates, block_end):
         inline = [(match.end() - 1, block_end(code, match.end() - 1), match.group(2),
                    test_only(match.group(1)), placed_at(match)) for match in INLINE_MODULE.finditer(code)]
         for match in FILE_MODULE.finditer(code):
+            if left_out(match.group(1), flags):
+                continue
             scope = scoped(top, inline, match.start(2))
             child = match.group(2)
             module, test = f"{scope.module}::{child}", scope.test or test_only(match.group(1))
@@ -110,7 +124,7 @@ def module_tree(sources, codes, crates, block_end):
                 found = [(beside + ".rs", beside), (beside + "/mod.rs", None)]
             for candidate, children in found:
                 if candidate in sources:
-                    reach(candidate, module, test, children)
+                    reach(candidate, module, test, flags, children)
                     break
         for match in INCLUDE.finditer(code):
             included = INCLUDED.search(source[match.start(1):match.end(1)])
@@ -118,7 +132,7 @@ def module_tree(sources, codes, crates, block_end):
                 posixpath.join(posixpath.dirname(path), included.group(1)))
             if target in sources:
                 scope = scoped(top, inline, match.start())
-                reach(target, scope.module, scope.test)
+                reach(target, scope.module, scope.test, flags)
     return places
 
 

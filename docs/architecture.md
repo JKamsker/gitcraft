@@ -84,8 +84,8 @@ python3 ci/architecture.py --revision "$REV" --commits 207 \
   --results docs/architecture-results.json --compare docs/architecture-results.json
 ```
 
-The history needs the full first-parent window: in a shallow clone, run
-`git fetch --unshallow` first. `--results` writes the compact
+The history needs the full first-parent window: in a shallow clone that cuts it off the
+script stops; run `git fetch --unshallow` first. `--results` writes the compact
 [results](architecture-results.json); `--compare` takes an earlier full report or
 results file (including the schema-1 results' `after`), prints each metric's
 `before`, `after` and `delta`, and records them in the results as `compare`. It
@@ -96,7 +96,9 @@ The full [baseline](architecture-baseline.json) binds the source and Git history
 to a commit and tree. Running at that revision reproduces the JSON, with no
 timestamps or machine paths, except that the current script (schema 3) adds the
 `central_declarations`, `change_amplification` and `fitness` sections to it, and
-`feature_isolation` and `function_trend` when `--policy` is passed. It includes all tracked Rust under `src/` and
+`feature_isolation` and `function_trend` when `--policy` is passed, and counts 27 more
+functions: those with an array type in the signature, or after a comment ending in a quote,
+were missed. The `functions` delta in the committed results includes 80 such functions. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -192,7 +194,8 @@ to one feature touch? It uses the fitness gate's
 revision older than the policy, pass one with `--policy FILE`; without either, the
 section is absent. `ci/rust_modules.py` gives each Rust file its domain by following
 `mod` declarations from the policy's crate roots, `#[path]` and `include!` included,
-and marks files reached only through `#[cfg(test)]` as tests. A path that exists only
+marks files reached only through `#[cfg(test)]` as tests, and leaves out modules behind a
+flag the policy fixes to off for the crate. A path that exists only
 in an older commit gets the module its name implies.
 
 A surveyed commit is a **feature change** when it changes production Rust of at least
@@ -232,15 +235,15 @@ a like-for-like "before".
 ### Function length
 
 `function_trend` summarises function lengths at the newest commit of each window and
-at the oldest surveyed commit, newest first, with production and test code apart (test
+at the first commit of the oldest one, newest first, with production and test code apart (test
 files, `#[test]` functions, and functions, modules and impls under `#[cfg(test)]`). It
 counts functions over 100, 200 and 300 lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
 
 | Production functions | `74027116` | `f06f784d` | `4189435a` | `2990cf6b` |
 | --- | ---: | ---: | ---: | ---: |
-| Count | 1,779 | 6,236 | 12,340 | 13,149 |
+| Count | 1,789 | 6,255 | 12,370 | 13,183 |
 | Median / p95 lines | 12 / 67 | 12 / 59 | 14 / 81 | 13 / 79 |
-| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 389 (3.2%) | 392 (3.0%) |
+| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 389 (3.1%) | 391 (3.0%) |
 | Over 200 lines | 4 | 6 | 65 | 64 |
 | Largest | 476 | 544 | 461 | 461 |
 
@@ -565,7 +568,7 @@ task context, conflict decisions, terminals, offline mode). `RepoTab::additional
 (`core_seams/palette_actions.rs`) only composes: one line per named position, in palette
 order. The coordinator's own commands (behaviour runs and linked copies; staging,
 committing and search; reload and cleanup; the folder; the forge page; new branch and tag)
-are private functions beside it. There is no registry; the order is the order of those
+are functions beside it, private but for the forge page. There is no registry; the order is the order of those
 lines. `palette/mod.rs` puts the selection's entries, the everyday commands, the branch verbs
 and the keyboard commands before these, and drops a later entry whose label repeats an earlier one.
 Its everyday commands (`command_items`) are composed from contributors in the same way, some of
@@ -576,10 +579,13 @@ reload), the folder and new refs are still written there.
 To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
 feature's module, if it has none) and add one line where it belongs in
 `additional_palette_items`, or extend an existing contributor of that feature at the
-position it already has. `core_seams/palette_snapshot.txt` pins every entry the composed
+position it already has. An everyday entry goes into `command_items` instead, where local CI,
+email, dev containers and patches are: an entry in both lists is shown at its position there.
+`core_seams/palette_snapshot.txt` pins every entry the composed
 palette emits in four repository contexts (label, hint, keys and intent, in order). Those
 contexts leave most gates closed, so `core_seams/palette_gates.rs` pins the slots of the
-gated contributions (rerere, submodules, LFS, hotfix, release, new refs) and what the
+gated contributions (rerere, submodules, LFS, hotfix, release, new refs, and among the
+everyday commands the forge page, submodules, LFS and CI) and what the
 rerere, hotfix, release and LFS fetch entries run; extend it when a new entry is gated. Record the snapshot again
 (`GITCRAFT_WRITE_PALETTE_SNAPSHOT=1`) only for an intended palette change, and review its
 diff. Each contributor that is a free function is one item visible beyond its domain, so

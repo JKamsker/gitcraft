@@ -29,6 +29,14 @@ fn no_timeline(name: &str) -> (PathBuf, PathBuf) {
     (dir, file)
 }
 
+/// Held by the tests that write everything asked for, as quitting does, and by the one that
+/// must see a write done without that.
+static QUITTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn quitting() -> std::sync::MutexGuard<'static, ()> {
+    QUITTING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn last_label(saved: Result<store::Saved, String>) -> Option<String> {
     saved.ok()?.entries.last().map(|e| e.label.clone())
 }
@@ -38,6 +46,7 @@ fn last_label(saved: Result<store::Saved, String>) -> Option<String> {
 /// operation look like a change made elsewhere.
 #[test]
 fn a_tab_opened_before_the_last_write_is_done_reads_what_it_writes() {
+    let _alone = quitting();
     let (dir, file) = no_timeline("asked");
     let ctx = egui::Context::default();
     let mut tab = tab_with_entry(&dir, "Commit");
@@ -56,7 +65,7 @@ fn a_tab_opened_before_the_last_write_is_done_reads_what_it_writes() {
     let mut tab = tab_with_entry(&dir, "Rebase");
     let ((), jobs) = crate::repo::messages::record_jobs(|| tab.save_timeline(&ctx));
     drop((tab, jobs));
-    store::write_all_asked();
+    RepoTab::finish_timelines();
     let quit = last_label(store::on_disk(&dir));
     let _ = std::fs::remove_file(&file);
 
@@ -93,6 +102,7 @@ fn a_failed_write_is_kept_and_tried_again() {
 /// so some writes are still queued when their tab's other work is cancelled.
 #[test]
 fn closing_a_tab_does_not_drop_its_queued_write() {
+    let _alone = quitting();
     let ctx = egui::Context::default();
     let files: Vec<PathBuf> = (0..crate::tasks::WORKERS * 4)
         .map(|n| {
@@ -143,4 +153,89 @@ fn opening_a_folder_keeps_the_commits_a_closed_tab_did_not() {
 
     assert!(kept, "the entry was never kept and saved");
     assert!(restored, "the commits are still not kept");
+}
+
+/// What git still has of an entry is kept, nothing else asked for; and a ref made since the
+/// entries were read is not taken for a stale one.
+#[test]
+fn matching_refs_keeps_what_is_left_and_leaves_newer_refs() {
+    let dir = repo("match");
+    let key = store::key(&dir);
+    let head = git::head(&dir);
+    let entry = |id: u64, old: &str, new: &str| super::Entry {
+        id,
+        before: super::RefState {
+            head: old.to_owned(),
+            ..Default::default()
+        },
+        after: super::RefState {
+            head: new.to_owned(),
+            ..Default::default()
+        },
+        ..tab_with_entry(&dir, "Commit").timeline.entries.remove(0)
+    };
+    let gone = |c: char| c.to_string().repeat(40);
+    let entries = [
+        entry(1, &gone('a'), &head),
+        entry(2, &gone('b'), &gone('c')),
+    ];
+    for id in [5, 9] {
+        git_ok(&dir, &["update-ref", &snapshot::ref_name(&key, id), "HEAD"]);
+    }
+    let matched = snapshot::match_refs(&dir, &key, &entries, 5);
+    let kept: Vec<u64> = [1, 2, 5, 9]
+        .into_iter()
+        .filter(|id| keeper_exists(&dir, *id))
+        .collect();
+    let parents = git::run(
+        Some(&dir),
+        &["log", "-1", "--format=%P", &snapshot::ref_name(&key, 1), "--"],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(matched, Ok(()));
+    assert_eq!(kept, [1, 9]);
+    assert_eq!(parents.unwrap_or_default().trim(), head);
+}
+
+/// The window closing writes it too: quitting with Cmd+Q on macOS runs nothing after that.
+#[test]
+fn closing_the_window_writes_what_was_asked_for() {
+    let _alone = quitting();
+    let (dir, file) = no_timeline("window");
+    let ctx = egui::Context::default();
+    let mut tab = tab_with_entry(&dir, "Commit");
+    let ((), jobs) = crate::repo::messages::record_jobs(|| tab.save_timeline(&ctx));
+    drop((tab, jobs));
+    let before = file.exists();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = crate::app::App::new(&cc, None);
+    eframe::App::on_exit(&mut app);
+    let written = last_label(store::on_disk(&dir));
+    let _ = std::fs::remove_file(&file);
+
+    assert!(!before, "the write was not captured");
+    assert_eq!(written.as_deref(), Some("Commit"));
+}
+
+/// A finished write is no longer asked for; one asked for while an older one was written is.
+#[test]
+fn a_newer_write_stays_asked_for_when_an_older_one_ends() {
+    let _alone = quitting();
+    let (dir, file) = no_timeline("newer");
+    let tab = tab_with_entry(&dir, "Commit");
+    let older = store::next_generation();
+    let asked = store::ask(&dir, store::Saved::of(&tab.timeline, &dir));
+    store::written(&file, older);
+    let still = store::is_asked(&file);
+    let done = store::write_asked(&file);
+    let after = store::is_asked(&file);
+    let written = last_label(store::on_disk(&dir));
+    let _ = std::fs::remove_file(&file);
+
+    assert_eq!(asked, Some(file));
+    assert!(still, "the newer write was forgotten");
+    assert_eq!(done, Ok(()));
+    assert!(!after, "a finished write is still asked for");
+    assert_eq!(written.as_deref(), Some("Commit"));
 }

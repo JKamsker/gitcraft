@@ -141,6 +141,11 @@ fn contributed(items: impl IntoIterator<Item = PaletteContribution>) -> Vec<Pale
     items.into_iter().map(PaletteItem::contributed).collect()
 }
 
+/// A label without the ellipsis that says more is asked: the same entry with and without it.
+fn bare(label: &str) -> &str {
+    label.trim_end_matches(['…', ' '])
+}
+
 /// What the palette's entries for a repository were made from: when it changes, they are
 /// made again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,13 +197,13 @@ impl RepoTab {
                 );
             }
         }
-        let mut labels: std::collections::HashSet<String> = items
-            .iter()
-            .map(|i| i.label.trim_end_matches('…').to_owned())
-            .collect();
+        let mut labels: std::collections::HashSet<String> =
+            items.iter().map(|i| bare(&i.label).to_owned()).collect();
         for contribution in self.additional_palette_items(ctx) {
-            if labels.insert(contribution.0.trim_end_matches('…').to_owned()) {
-                items.push(PaletteItem::contributed(contribution));
+            // Compared as shown: the labels above are in the user's language already.
+            let item = PaletteItem::contributed(contribution);
+            if labels.insert(bare(&item.label).to_owned()) {
+                items.push(item);
             }
         }
         let mut commands = std::collections::HashSet::new();

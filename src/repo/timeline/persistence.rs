@@ -59,12 +59,22 @@ impl RepoTab {
     /// Lets go of refs kept for entries no longer in the timeline, and keeps the commits of
     /// those that have none yet.
     pub(in crate::repo::timeline::tab) fn match_kept_refs(&mut self, ctx: &egui::Context) {
-        let entries = self.timeline.entries.clone();
+        let (entries, newest) = (self.timeline.entries.clone(), self.timeline.next_id);
         let (path, key) = (self.path.clone(), store::key(&self.path));
         self.then(
             ctx,
-            move || snapshot::match_refs(&path, &key, &entries),
-            |_, _, _| {},
+            move || {
+                let _ = snapshot::match_refs(&path, &key, &entries, newest);
+                entries.into_iter().map(|e| e.id).collect::<Vec<_>>()
+            },
+            |tab, ids, ctx| {
+                // Forgotten meanwhile: its ref may have been made after it was let go of.
+                let timeline = &mut tab.timeline;
+                let gone = ids.into_iter().filter(|id| timeline.get(*id).is_none());
+                let gone: Vec<u64> = gone.collect();
+                timeline.dropped.extend(gone);
+                tab.release_dropped(ctx);
+            },
         );
     }
 }

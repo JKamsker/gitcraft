@@ -151,6 +151,13 @@ pub(super) fn write_asked(path: &Path) -> Result<(), String> {
     };
     // Kept after a failure: it is still newer than the file, and quitting tries once more.
     save_to(path, &saved, generation)?;
+    written(path, generation);
+    Ok(())
+}
+
+/// Write `generation` of `path` is on disk: nothing is asked for any more, unless a newer one
+/// was meanwhile.
+pub(super) fn written(path: &Path, generation: u64) {
     let mut asked = asked();
     if asked
         .get(path)
@@ -158,7 +165,12 @@ pub(super) fn write_asked(path: &Path) -> Result<(), String> {
     {
         asked.remove(path);
     }
-    Ok(())
+}
+
+/// Whether a write of `path` is asked for and not done.
+#[cfg(test)]
+pub(super) fn is_asked(path: &Path) -> bool {
+    asked().contains_key(path)
 }
 
 /// Writes everything asked for and not written: gitcraft is quitting. A worker still writing one

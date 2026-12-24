@@ -44,7 +44,7 @@ def mask(source):
                     break
                 depth += 1 if nested.group() == "/*" else -1
                 end += nested.end()
-        elif text.endswith('"'):
+        elif text.endswith('"') and not text.startswith("//"):
             if match.group(1) is not None:
                 closing = '"' + match.group(1)
                 close = source.find(closing, end)
@@ -75,10 +75,9 @@ def declarations(code, kind):
     for match in re.finditer(r"\b" + kind + r"\s+(\w+)", code):
         start = match.start()
         # A trait declaration ends at ';'; don't assign it the next method's body.
-        boundary = re.search(r"[;{]", code[match.end():])
-        if boundary is None or boundary.group() == ";":
+        body = rust_modules.boundary(code, match.end())
+        if body == len(code) or code[body] == ";":
             continue
-        body = match.end() + boundary.start()
         end = block_end(code, body)
         yield {
             "name": match.group(1),
@@ -260,7 +259,11 @@ def first_parent_commits(revision, count):
     """(commit, first parent or None) for the surveyed window, newest first."""
     log = git("log", "--first-parent", "--no-show-signature", f"-{count}", "--format=%H %P",
               revision, "--").decode()
-    return [tuple((line.split() + [None])[:2]) for line in log.splitlines()]
+    pairs = [tuple((line.split() + [None])[:2]) for line in log.splitlines()]
+    # The oldest commit of a shallow clone has no parent there: it would count as one huge change.
+    if any(parent is None for _, parent in pairs) and git("rev-parse", "--is-shallow-repository").strip() == b"true":
+        raise SystemExit("architecture: the surveyed history is cut off; run `git fetch --unshallow` first")
+    return pairs
 
 
 def diff_path(raw, prefix):
@@ -516,7 +519,7 @@ def function_trend(revisions, crates):
     for revision in revisions:
         entries = rust_blobs(revision)
         for oid, data in read_blobs(o for o in entries.values() if o not in surveyed).items():
-            source = data.decode("utf-8")
+            source = data.decode("utf-8", "replace")
             code = mask(source)
             spans = rust_modules.test_spans(code, block_end)
             surveyed[oid] = source, code, [
