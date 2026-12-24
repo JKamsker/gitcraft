@@ -245,40 +245,6 @@ impl Workflow {
     }
 }
 
-#[cfg(test)]
-mod fluent_model_tests {
-    use super::*;
-
-    #[test]
-    fn fluent_partition_local_workflow_parser_localizes_errors_and_preserves_job_identity()
-    -> Result<(), String> {
-        let yaml = "on: [push]\njobs:\n  Compile-and-Test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unchanged\n";
-        for (language, expected) in [
-            ("en-US", "Workflow has no jobs mapping"),
-            ("de", "Der Workflow enthält keine jobs-Zuordnung"),
-        ] {
-            crate::i18n::set_language(language);
-            let error = parse("literal.yml".into(), "on: push\n".into()).err();
-            assert_eq!(error.as_deref(), Some(expected));
-            let workflow = parse("literal.yml".into(), yaml.into())?;
-            assert_eq!(workflow.jobs, ["Compile-and-Test"]);
-            assert_eq!(workflow.events, ["push"]);
-            assert_eq!(workflow.source, yaml);
-            let entries = workflow.matrices("Compile-and-Test")?;
-            assert_eq!(entries.len(), 1);
-            let snapshot =
-                workflow.snapshot("push", "Compile-and-Test", &entries[0], "recording-only")?;
-            let snapshot = YamlLoader::load_from_str(&snapshot).map_err(|e| e.to_string())?;
-            assert_eq!(
-                snapshot[0]["jobs"]["Compile-and-Test"]["steps"][0]["run"].as_str(),
-                Some("echo unchanged")
-            );
-        }
-        crate::i18n::set_language("en-US");
-        Ok(())
-    }
-}
-
 pub(super) fn parse_with_witness(file: String, source: String) -> Result<Workflow, ParseFailure> {
     if source.len() > MAX {
         return Err(ParseFailure::TooLarge);
@@ -397,5 +363,39 @@ Self::DynamicNames => "Dynamic or invalid event/job names cannot be selected loc
                 crate::i18n::text("repo-workflows-local_ci-strings-5c665142").into()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod fluent_model_tests {
+    use super::*;
+
+    #[test]
+    fn fluent_partition_local_workflow_parser_localizes_errors_and_preserves_job_identity()
+    -> Result<(), String> {
+        let yaml = "on: [push]\njobs:\n  Compile-and-Test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unchanged\n";
+        for (language, expected) in [
+            ("en-US", "Workflow has no jobs mapping"),
+            ("de", "Der Workflow enthält keine jobs-Zuordnung"),
+        ] {
+            crate::i18n::set_language(language);
+            let error = parse("literal.yml".into(), "on: push\n".into()).err();
+            assert_eq!(error.as_deref(), Some(expected));
+            let workflow = parse("literal.yml".into(), yaml.into())?;
+            assert_eq!(workflow.jobs, ["Compile-and-Test"]);
+            assert_eq!(workflow.events, ["push"]);
+            assert_eq!(workflow.source, yaml);
+            let entries = workflow.matrices("Compile-and-Test")?;
+            assert_eq!(entries.len(), 1);
+            let snapshot =
+                workflow.snapshot("push", "Compile-and-Test", &entries[0], "recording-only")?;
+            let snapshot = YamlLoader::load_from_str(&snapshot).map_err(|e| e.to_string())?;
+            assert_eq!(
+                snapshot[0]["jobs"]["Compile-and-Test"]["steps"][0]["run"].as_str(),
+                Some("echo unchanged")
+            );
+        }
+        crate::i18n::set_language("en-US");
+        Ok(())
     }
 }
