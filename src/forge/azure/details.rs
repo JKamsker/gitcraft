@@ -2,7 +2,8 @@ use super::*;
 use crate::{
     pr_threads::{PrExtras, ReviewFeatures, Thread, ThreadComment},
     pull_request::{
-        Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, items, parse_time,
+        Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, first_time, items,
+        parse_time,
     },
 };
 pub(super) struct Snapshot {
@@ -203,6 +204,7 @@ pub(super) fn read(api: &Api, n: u64) -> Result<PrDetails, String> {
                     state: state(&text(v, "/state")),
                     detail: text(v, "/description"),
                     url: text(v, "/targetUrl"),
+                    at: first_time(v, &["/updatedDate", "/creationDate"]),
                 });
             }
         }
@@ -221,6 +223,7 @@ pub(super) fn read(api: &Api, n: u64) -> Result<PrDetails, String> {
                         crate::i18n::text("backend-azure-policy-501d23").into()
                     },
                     url: parsed.url.clone(),
+                    at: first_time(v, &["/completedDate", "/startedDate"]),
                 });
             }
         }

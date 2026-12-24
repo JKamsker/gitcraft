@@ -83,7 +83,7 @@ impl RepoTab {
                     acts.push(Action::Key(command));
                 }
             }
-            Panel::Pr if esc && open => acts.push(Action::ClosePr),
+            Panel::Pr if esc && open => acts.extend(self.close_pr_layer()),
             Panel::Ci if esc && open => acts.push(Action::CloseCi),
             _ => {}
         }
