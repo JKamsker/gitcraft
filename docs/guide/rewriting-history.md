@@ -48,14 +48,17 @@ Interactive rebase, splitting and moving commits, planning a cherry-pick, bisect
 - They are suggestions, not proven dependencies, so none is ticked by itself. A name is matched
   by its spelling, and a need that shows in neither lines nor names (a changed signature, a
   setting, a behaviour) isn't found: the other commits in between are listed below, to tick as
-  well. Merges are left out, and what a limit left unread is said (_partial_).
+  well. Merges are left out, and what a limit left unread, or a shallow clone doesn't have, is
+  said (_partial_).
 - _Rehearse_ picks the ticked commits and then the commit itself in a scratch worktree, oldest
   first, and says where they conflict or shows the combined patch file by file. A test command
   (the repository's own to begin with) runs on the result. Hooks don't run, and your branches,
   index and files stay as they are. When it applies cleanly and the branch is checked out,
   _Cherry-pick these commits…_ does it for real after asking, undone with Ctrl+Z; otherwise the
   command can be copied. What you ticked is still there when you come back from looking at a
-  commit or a diff; a rehearsal stops when the page closes.
+  commit or a diff. A rehearsal goes on while the repository is read again; it stops when the
+  page closes or another worktree is opened in the tab. The files of submodules aren't checked
+  out for it, which the result says.
 
 ## Drag and drop
 

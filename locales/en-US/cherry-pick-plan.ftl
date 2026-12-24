@@ -70,6 +70,7 @@ cherry-plan-gap-untraced = { $count ->
         [one] The lines of { $count } file weren’t traced.
        *[other] The lines of { $count } files weren’t traced.
     }
+cherry-plan-gap-shallow = This repository has only part of the history (a shallow clone): the oldest commits there seem to have written what is older.
 cherry-plan-gap-unfollowed = { $count ->
         [one] What { $count } suggested commit needs itself wasn’t looked for.
        *[other] What { $count } suggested commits need themselves wasn’t looked for.
@@ -85,7 +86,7 @@ cherry-plan-rehearse = { $count ->
 cherry-plan-rehearse-tip = Picks them one by one in a scratch worktree, which is removed afterwards. Your branches and files stay as they are.
 cherry-plan-stop = Stop
 cherry-plan-stopping = Stopping…
-cherry-plan-outdated = This rehearsal was of another choice or of an earlier state of the branch. Rehearse again.
+cherry-plan-outdated = This rehearsal was of another choice, of another test command or of an earlier state of the branch. Rehearse again.
 cherry-plan-clean = { $count ->
         [one] { $count } commit applies cleanly
        *[other] { $count } commits apply cleanly
@@ -111,6 +112,8 @@ cherry-plan-pick = { $count ->
         [one] Cherry-pick this commit…
        *[other] Cherry-pick these { $count } commits…
     }
+cherry-plan-submodules = { $files } can’t be judged here: a rehearsal has no submodules checked out, so it can’t tell whether one side is simply ahead. In your own checkout the cherry-pick may go through.
+cherry-plan-pick-moved = The branch moved since this was planned. Search for prerequisites again, then rehearse.
 cherry-plan-pick-elsewhere = Only onto the branch it was planned for, when that is checked out and still where it was rehearsed. Check it out, or copy the command.
 cherry-plan-copy = Copy command
 cherry-plan-pick-body = Picks { $commits } onto { $onto }, in this order, as rehearsed.

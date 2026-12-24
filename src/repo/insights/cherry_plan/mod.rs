@@ -36,6 +36,12 @@ pub(crate) struct Choice {
 }
 
 impl Choice {
+    /// The test command to run, if one is given.
+    fn command(&self) -> Option<&str> {
+        let command = self.command.as_deref().map(str::trim);
+        command.filter(|c| !c.is_empty())
+    }
+
     /// The commits to pick, in order: those ticked, then the one asked for.
     fn picks(&self, plan: &Plan) -> Vec<String> {
         plan.earlier
@@ -64,9 +70,11 @@ impl State {
     /// The rehearsal shown, when it is of what is ticked now.
     fn current(&self, choice: &Choice) -> Option<&Rehearsal> {
         let plan = self.plan.ready()?;
-        self.rehearsal
-            .ready()
-            .filter(|r| r.played.target == plan.target_tip && r.played.picks == choice.picks(plan))
+        self.rehearsal.ready().filter(|r| {
+            r.played.target == plan.target_tip
+                && r.played.picks == choice.picks(plan)
+                && r.played.command.as_deref() == choice.command()
+        })
     }
 }
 
@@ -226,7 +234,9 @@ impl RepoTab {
                 }
             }
             Act::ChooseAll(all) => {
-                choice.chosen.clear();
+                if !all {
+                    choice.chosen.clear();
+                }
                 let plan = self.insights.as_ref().map(|v| &v.cherry_plan.plan);
                 let plan = plan.and_then(|p| p.ready()).filter(|_| all);
                 for earlier in plan.iter().flat_map(|p| &p.earlier) {
@@ -258,20 +268,20 @@ impl RepoTab {
         let what = Rehearse {
             target: plan.target_tip.clone(),
             picks: choice.picks(plan),
-            command: choice
-                .command
-                .clone()
-                .map(|c| c.trim().to_owned())
-                .filter(|c| !c.is_empty()),
+            command: choice.command().map(str::to_owned),
         };
         let stop = RunStop::default();
         state.running = Some(Running(stop.clone()));
         let request = state.rehearsal.restart();
-        // Files the clone lacks may be fetched: what is checked out must be whole.
-        self.insight_run(
+        // Files the clone lacks may be fetched: what is checked out must be whole. The answer is
+        // taken by its number alone, which outlives reading the repository again.
+        self.then_or(
             ctx,
+            false,
+            Err,
             move || rehearse(&repo, &what, &stop),
-            move |tab, result, _| {
+            move |tab, result, ctx| {
+                tab.sync_insights_context(ctx);
                 if let Some(state) = tab.cherry_plan_state()
                     && state.rehearsal.accept(request, result)
                 {
@@ -309,6 +319,26 @@ impl RepoTab {
         Some((plan, landed.clone()))
     }
 
+    /// Whether what was rehearsed can be picked now; if not, what to do for it.
+    fn cherry_plan_pickable(
+        &self,
+        tips: &std::collections::HashMap<String, String>,
+    ) -> Result<(), &'static str> {
+        if !self.is_busy() && self.cherry_plan_operation().is_some() {
+            return Ok(());
+        }
+        let plan = self.insights.as_ref().map(|v| &v.cherry_plan.plan);
+        let moved = plan.and_then(|p| p.ready()).is_some_and(|plan| {
+            let tip = tips.get(git::short_ref(&plan.target));
+            tip.is_some_and(|tip| *tip != plan.target_tip)
+        });
+        Err(text(if moved {
+            "cherry-plan-pick-moved"
+        } else {
+            "cherry-plan-pick-elsewhere"
+        }))
+    }
+
     fn cherry_plan_pick(&mut self, ctx: &egui::Context) {
         if self.is_busy() {
             return;
@@ -344,7 +374,7 @@ impl RepoTab {
         let branches = self.insight_branches();
         let tips = self.insight_tips();
         let selected = self.cherry_plan_selected();
-        let ready = !self.is_busy() && self.cherry_plan_operation().is_some();
+        let pick = self.cherry_plan_pickable(&tips);
         let Some(view) = self.insights.as_mut() else {
             return;
         };
@@ -373,7 +403,7 @@ impl RepoTab {
             .show(ui, |ui| {
                 view::plan(ui, state, choice, table, acts);
                 result::command(ui, state, choice, acts);
-                result::rehearsal(ui, state, choice, ready, acts);
+                result::rehearsal(ui, state, choice, pick, acts);
             });
     }
 }

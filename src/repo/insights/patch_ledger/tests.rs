@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::git::fixture::Repo;
 use crate::insights::patch_ledger::{Flag, Status, Upstream};
-use crate::repo::insights::tests::draw;
+use crate::repo::insights::tests::{awake, draw};
 
 impl crate::repo::insights::context::namespace_tests::Fixture for State {
     fn seed(&mut self) {
@@ -220,5 +220,70 @@ fn a_damaged_ledger_is_said_and_never_written_over() -> Result<(), String> {
     settle(&mut tab, &ctx)?;
     let now = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     assert_eq!(now, "{");
+    Ok(())
+}
+
+/// One pass of the page with `events`, the shortcuts before it as in the window.
+fn pass(tab: &mut RepoTab, ctx: &egui::Context, events: Vec<egui::Event>) {
+    let mut acts = Vec::new();
+    let input = egui::RawInput {
+        events,
+        ..Default::default()
+    };
+    ctx.run_ui(input, |ui| {
+        tab.shortcuts(ui.ctx(), &mut acts);
+        egui::CentralPanel::default().show(ui, |ui| tab.insights_ui(ui, &mut acts));
+    })
+    .drop_without_applying_deltas();
+    for act in acts {
+        tab.apply(act, ctx);
+    }
+}
+
+#[test]
+fn the_form_opens_with_the_keyboard_and_keeps_it() -> Result<(), String> {
+    let repo = Repo::new("ledger-tab-keys")?;
+    let commit = repo.commit("base", &[("a.txt", Some("a\n"))])?;
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut tab = RepoTab::new_deferred(repo.path().to_path_buf(), &ctx);
+    awake(&mut tab, &ctx);
+    tab.apply(act(Act::Record(commit, "base".into())), &ctx);
+    let start = Instant::now();
+    while state(&mut tab)?.read.ready().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(10));
+        tab.poll(&ctx);
+    }
+    pass(&mut tab, &ctx, Vec::new());
+    let focused = |ctx: &egui::Context| ctx.memory(|m| m.focused());
+    let field = focused(&ctx).ok_or("no field has the keyboard")?;
+    // The first check puts its findings above the form.
+    assert!(state(&mut tab)?.report.ready().is_none());
+    settle(&mut tab, &ctx)?;
+    assert!(state(&mut tab)?.report.ready().is_some());
+    pass(&mut tab, &ctx, vec![egui::Event::Text("!".into())]);
+    assert_eq!(focused(&ctx), Some(field));
+    assert!(form(&mut tab)?.entry.purpose.contains('!'));
+    // So does reading the repository again.
+    tab.refresh_on_focus(&ctx);
+    pass(&mut tab, &ctx, Vec::new());
+    assert_eq!(focused(&ctx), Some(field));
+    // Esc only leaves the field; asked again, what isn't saved is kept.
+    let esc = || {
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    settle(&mut tab, &ctx)?;
+    pass(&mut tab, &ctx, Vec::new());
+    pass(&mut tab, &ctx, esc());
+    assert!(focused(&ctx).is_none() && state(&mut tab)?.refused.is_none());
+    pass(&mut tab, &ctx, esc());
+    assert!(state(&mut tab)?.refused.is_some() && tab.patch_being_written());
     Ok(())
 }

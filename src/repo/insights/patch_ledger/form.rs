@@ -1,6 +1,6 @@
 //! Writing an entry of the ledger.
 
-use egui::{RichText, Ui};
+use egui::{Align, RichText, Ui};
 
 use super::words::status_word;
 use super::{Act, Form, State, act};
@@ -11,12 +11,22 @@ use crate::repo::insights::common;
 use crate::theme::Tokens;
 
 /// The form, when an entry is being written; and why the last change wasn't saved.
-pub(super) fn show(ui: &mut Ui, state: &State, form: &mut Option<Form>, acts: &mut Vec<Action>) {
+pub(super) fn show(
+    ui: &mut Ui,
+    state: &mut State,
+    form: &mut Option<Form>,
+    acts: &mut Vec<Action>,
+) {
     let t = Tokens::get(ui.ctx());
+    // Opened from further down the page, it would be out of sight.
+    let reveal = std::mem::take(&mut state.reveal);
+    if reveal {
+        ui.scroll_to_cursor(Some(Align::TOP));
+    }
     if let Some(why) = &state.refused {
         ui.label(RichText::new(why).color(t.danger));
     }
-    let busy = state.saving || state.read.loading;
+    let busy = state.saving || state.read.loading || state.read.ready().is_none();
     let Some(Form { entry, .. }) = form else {
         return;
     };
@@ -52,21 +62,30 @@ pub(super) fn show(ui: &mut Ui, state: &State, form: &mut Option<Form>, acts: &m
                     "patch-ledger-test-hint",
                 ),
             ] {
-                let label = ui.label(text(label));
-                ui.add_enabled(
-                    !busy,
-                    egui::TextEdit::singleline(value)
-                        .hint_text(text(hint))
-                        .desired_width(420.0),
-                )
-                .labelled_by(label.id);
+                let said = ui.label(text(label));
+                // An id of its own: what comes and goes above it doesn't take the keyboard away.
+                let field = ui
+                    .add_enabled(
+                        !state.saving,
+                        egui::TextEdit::singleline(value)
+                            .id_salt(label)
+                            .hint_text(text(hint))
+                            .desired_width(420.0),
+                    )
+                    .labelled_by(said.id);
+                if reveal && state.refused.is_none() && label == "patch-ledger-purpose" {
+                    field.request_focus();
+                }
                 ui.end_row();
             }
             ui.label(text("patch-ledger-status"));
-            ui.horizontal(|ui| {
-                for status in Status::ALL {
-                    ui.selectable_value(&mut entry.status, status, status_word(status));
-                }
+            ui.add_enabled_ui(!state.saving, |ui| {
+                ui.set_min_height(ui.spacing().interact_size.y);
+                ui.horizontal(|ui| {
+                    for status in Status::ALL {
+                        ui.selectable_value(&mut entry.status, status, status_word(status));
+                    }
+                });
             });
             ui.end_row();
         });

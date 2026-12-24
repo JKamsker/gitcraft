@@ -132,7 +132,7 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   (patch-id), a commit whose message names it, its pull request or its title, or when picking it
   there changes nothing; _conflicts with upstream_ with the files and the upstream commits that
   changed them; _not on the branch_ when the fork lost it; _possibly reverted_ when a later
-  commit of the fork says that it reverts it. One that was rebased is found again
+  commit of the fork says that it reverts it, or the merge that brought it. One that was rebased is found again
   by its change, and _Follow the rewritten commit_ writes down the new one.
 - These are findings, not verdicts. Nothing is dropped and no status is changed for you: a patch
   leaves the ledger only with _Remove from ledger…_, which asks first. The fork's commits that

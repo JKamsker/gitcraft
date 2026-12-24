@@ -6,9 +6,10 @@ use std::path::Path;
 
 use super::{Change, Clue, Limits, Written, symbols};
 use crate::git;
+use crate::insights::commits;
 use crate::insights::transform::{self, diff};
 
-/// More names than this in one `git grep` would make its command line long.
+/// More names or paths than this aren't asked for at once.
 const NAMES_AT_ONCE: usize = 200;
 /// More ranges of a file than this aren't traced.
 const MAX_RANGES: usize = 300;
@@ -26,7 +27,7 @@ pub(super) fn of(
     let mut missed = 0;
     let hash = &needing.commit.hash;
     // A commit without a parent changes nothing that was there.
-    if let Ok(parent) = git::resolve(repo, &format!("{hash}^")) {
+    if let Some(parent) = commits::resolve(repo, &format!("{hash}^"))? {
         let index: HashMap<&str, usize> = earlier
             .iter()
             .enumerate()
@@ -39,11 +40,15 @@ pub(super) fn of(
             target,
             index,
         };
-        let changed = changed(&span)?;
-        clues.extend(files(&span, &changed)?);
+        let mut changed = changed(&span)?;
+        let lacking = lacking(&span, &changed)?;
+        // Nothing is needed for deleting a file that isn't there.
+        changed.retain(|f| !(f.deleted && lacking.contains(&f.path)));
+        let (made, unasked) = files(&span, &changed, &lacking, limits)?;
+        clues.extend(made);
         let (lines, untraced) = lines(&span, &changed, limits)?;
         clues.extend(lines);
-        missed = untraced;
+        missed = unasked + untraced;
     }
     clues.extend(names(repo, needing, earlier, target)?);
     Ok((clues, missed))
@@ -66,6 +71,8 @@ impl Span<'_> {
             "--literal-pathspecs",
             "-c",
             "log.follow=false",
+            "-c",
+            "log.showRoot=true",
             "log",
             "--no-show-signature",
             "-1",
@@ -87,16 +94,17 @@ impl Span<'_> {
 struct Before {
     path: String,
     submodule: bool,
+    /// Deleted, and not moved elsewhere.
+    deleted: bool,
 }
 
 /// The files that a commit changes, moves or deletes.
 fn changed(span: &Span) -> Result<Vec<Before>, String> {
-    // Without renames, a moved file is one deleted: its old name is what must be there.
     let args = [
         "diff-tree",
         "-r",
         "--raw",
-        "--no-renames",
+        "-M",
         "--ignore-submodules=none",
         "--diff-filter=a",
         "-z",
@@ -107,20 +115,26 @@ fn changed(span: &Span) -> Result<Vec<Before>, String> {
     let out = git::run(Some(span.repo), &args)?;
     let mut fields = out.split('\0');
     let mut changed = Vec::new();
-    // `:<mode before> <mode after> <blob> <blob> <letter>`, then the name.
-    while let (Some(modes), Some(path)) = (fields.next(), fields.next()) {
+    // `:<mode before> <mode after> <blob> <blob> <letter>`, then the name; of a moved file the
+    // old one, then the new one.
+    while let (Some(how), Some(path)) = (fields.next(), fields.next()) {
+        let letter = how.rsplit(' ').next().unwrap_or_default();
+        if letter.starts_with(['R', 'C']) {
+            fields.next();
+        }
         changed.push(Before {
             path: path.to_owned(),
-            submodule: modes.starts_with(":160000 "),
+            submodule: how.starts_with(":160000 "),
+            deleted: letter == "D",
         });
     }
     Ok(changed)
 }
 
-/// Who created the files `changed` that the target lacks.
-fn files(span: &Span, changed: &[Before]) -> Result<Vec<(usize, Clue)>, String> {
-    let mut clues = Vec::new();
-    for some in changed.chunks(NAMES_AT_ONCE) {
+/// Which of the files `changed` the target doesn't have.
+fn lacking(span: &Span, changed: &[Before]) -> Result<BTreeSet<String>, String> {
+    let mut lacking = BTreeSet::new();
+    for some in commits::runs(changed, NAMES_AT_ONCE, |f| &f.path) {
         let mut args = vec![
             "--literal-pathspecs",
             "ls-tree",
@@ -133,14 +147,28 @@ fn files(span: &Span, changed: &[Before]) -> Result<Vec<(usize, Clue)>, String> 
         args.extend(some.iter().map(|f| f.path.as_str()));
         let there = git::run(Some(span.repo), &args)?;
         let there: BTreeSet<&str> = there.split('\0').collect();
-        for file in some.iter().filter(|f| !there.contains(f.path.as_str())) {
-            if let Some(i) = span.latest(&file.path, "--diff-filter=A")? {
-                let path = file.path.clone();
-                clues.push((i, Clue::File { path }));
-            }
+        let gone = some.iter().filter(|f| !there.contains(f.path.as_str()));
+        lacking.extend(gone.map(|f| f.path.clone()));
+    }
+    Ok(lacking)
+}
+
+/// Who created the files `changed` that the target lacks, and how many weren't asked about.
+fn files(
+    span: &Span,
+    changed: &[Before],
+    lacking: &BTreeSet<String>,
+    limits: &Limits,
+) -> Result<(Vec<(usize, Clue)>, usize), String> {
+    let mut clues = Vec::new();
+    let made = || changed.iter().filter(|f| lacking.contains(&f.path));
+    for file in made().take(limits.max_files) {
+        if let Some(i) = span.latest(&file.path, "--diff-filter=A")? {
+            let path = file.path.clone();
+            clues.push((i, Clue::File { path }));
         }
     }
-    Ok(clues)
+    Ok((clues, made().count().saturating_sub(limits.max_files)))
 }
 
 /// The lines a change touches in one file, and those next to them; each in order, none
@@ -223,11 +251,17 @@ fn lines(
     limits: &Limits,
 ) -> Result<(Vec<(usize, Clue)>, usize), String> {
     let all = transform::Limits::default();
-    let read = diff::read(span.repo, span.parent, span.hash, &all)?;
+    let read = match diff::read(span.repo, span.parent, span.hash, &all) {
+        Err(e) if commits::said_too_much(&e) => return Ok((Vec::new(), changed.len())),
+        read => read?,
+    };
+    // The files asked about, as they were named before.
+    let asked: BTreeSet<&str> = changed.iter().map(|f| f.path.as_str()).collect();
     let submodules = changed.iter().filter(|f| f.submodule);
     let whole: BTreeSet<&str> = submodules
         .map(|f| f.path.as_str())
         .chain(read.binaries.iter().map(String::as_str))
+        .filter(|path| asked.contains(path))
         .collect();
     let mut untraced = read.too_large.len() + read.beyond + usize::from(read.hunks_cut);
     untraced += whole.len().saturating_sub(limits.max_files);
@@ -240,7 +274,8 @@ fn lines(
     }
     let mut touched: BTreeMap<String, Touched> = BTreeMap::new();
     for hunk in read.hunks {
-        if !hunk.old_path.is_empty() && !whole.contains(hunk.old_path.as_str()) {
+        let path = hunk.old_path.as_str();
+        if asked.contains(path) && !whole.contains(path) {
             let file = touched.entry(hunk.old_path).or_default();
             file.add(hunk.old_start, hunk.old_len);
         }
@@ -285,7 +320,13 @@ fn names(
     earlier: &[Change],
     target: &str,
 ) -> Result<Vec<(usize, Clue)>, String> {
-    let definers = symbols::definers(earlier.iter().map(|c| &c.names));
+    // Of two branches merged, the one doesn't build on the other.
+    let range = format!("{target}..{}", needing.commit.hash);
+    let before = git::run(Some(repo), &["rev-list", &range, "--"])?;
+    let before: BTreeSet<&str> = before.lines().collect();
+    let earlier_ones = earlier.iter().enumerate();
+    let before = earlier_ones.filter(|(_, c)| before.contains(c.commit.hash.as_str()));
+    let definers = symbols::definers(before.map(|(i, c)| (i, &c.names)));
     let used: Vec<(&String, &(String, u32), usize)> = needing
         .names
         .used
@@ -293,16 +334,10 @@ fn names(
         .filter_map(|(name, at)| Some((name, at, *definers.get(name.as_str())?)))
         .collect();
     let mut clues = Vec::new();
-    let mut before: HashMap<usize, bool> = HashMap::new();
-    for some in used.chunks(NAMES_AT_ONCE) {
+    for some in commits::runs(&used, NAMES_AT_ONCE, |(name, ..)| name.as_str()) {
         let there = there(repo, some.iter().map(|(name, ..)| name.as_str()), target)?;
         for &(name, used, i) in some.iter().filter(|(name, ..)| !there.contains(*name)) {
-            let by = &earlier[i];
-            // Of two branches merged, the one doesn't build on the other.
-            let builds_on = *before
-                .entry(i)
-                .or_insert_with(|| git::is_ancestor(repo, &by.commit.hash, &needing.commit.hash));
-            if let Some(defined) = by.names.added.get(name).filter(|_| builds_on) {
+            if let Some(defined) = earlier[i].names.added.get(name) {
                 clues.push((
                     i,
                     Clue::Symbol {

@@ -40,6 +40,10 @@ pub(super) fn replace(file: &Path, was: Option<&[u8]>, bytes: &[u8]) -> Result<(
     if read(file)?.as_deref() != was {
         return Err(changed());
     }
+    // As others may read and write it now, where that can be kept.
+    if let Ok(before) = std::fs::metadata(file) {
+        let _ = std::fs::set_permissions(&lock.0, before.permissions());
+    }
     new.write_all(bytes)
         .and_then(|()| new.sync_all())
         .map_err(failed)?;
@@ -107,7 +111,10 @@ fn script(file: &str, old: Option<usize>, new: usize) -> String {
     let lock = remote::sh_path(&lock_name(file));
     let file = remote::sh_path(file);
     let same = match old {
-        Some(old) => format!("head -c {old} \"$t\" | cmp -s - {file}"),
+        Some(old) => format!(
+            "test -e {file} || exit {CHANGED}\n\
+             head -c {old} \"$t\" | cmp -s - {file}"
+        ),
         None => format!("test ! -e {file}"),
     };
     let from = old.unwrap_or(0) + 1;
@@ -127,8 +134,12 @@ fn script(file: &str, old: Option<usize>, new: usize) -> String {
          sleep 1\n\
          done\n\
          trap 'rm -f \"$t\" \"$l\"' EXIT\n\
-         {same} || exit {CHANGED}\n\
+         {same}\n\
+         case $? in 0) ;; 1) exit {CHANGED} ;; *) exit 1 ;; esac\n\
+         test ! -e {file} || cp -p -- {file} \"$l\" 2>/dev/null\n\
+         chmod u+w \"$l\" || exit 1\n\
          tail -c +{from} \"$t\" > \"$l\" || exit 1\n\
+         sync \"$l\" 2>/dev/null || sync\n\
          mv -f -- \"$l\" {file} || exit 1\n\
          trap 'rm -f \"$t\"' EXIT\n"
     )

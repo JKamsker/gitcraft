@@ -26,6 +26,7 @@ patch-ledger-gap-untried = { $count ->
         [one] { $count } Patch mit Konflikten hat mehr als { $before } Patches des Verzeichnisses vor sich und wurde nicht nach ihnen probiert.
        *[other] { $count } Patches mit Konflikten haben mehr als { $before } Patches des Verzeichnisses vor sich und wurden nicht nach ihnen probiert.
     }
+patch-ledger-gap-shallow = Dieses Repository hat nur einen Teil der Geschichte (ein flacher Klon); ein Patch kann daher als fehlend gelten, obwohl er da ist.
 patch-ledger-gap-unrecorded = Von { $count } Commits, die nicht im Verzeichnis stehen, sind nur die neuesten aufgeführt.
 
 patch-ledger-empty = Noch kein Patch festgehalten
@@ -35,9 +36,12 @@ patch-ledger-unrecorded = { $count ->
        *[other] { $count } Commits des Forks stehen nicht im Verzeichnis
     }
 patch-ledger-record = Aufnehmen…
+patch-ledger-record-name = { $commit } eintragen: { $summary }
 patch-ledger-edit = Bearbeiten
+patch-ledger-edit-name = „{ $purpose }“ bearbeiten
 patch-ledger-more = und { $count } weitere
 
+patch-ledger-busy = Das Verzeichnis wird gerade gelesen oder gespeichert. Nichts wurde geändert: Versuche es gleich noch einmal.
 patch-ledger-unsaved = Speichere zuerst, was du gerade schreibst, oder brich es ab.
 patch-ledger-form-new = Patch aufnehmen
 patch-ledger-form-edit = Patch bearbeiten
@@ -101,11 +105,13 @@ patch-ledger-unsure = Ob er sich anwenden lässt, war nicht festzustellen: { $wh
 
 patch-ledger-error-folder = Git hat nicht gesagt, wo die Daten des Repositorys liegen.
 patch-ledger-error-unreadable = { $file } kann nicht gelesen werden und bleibt, wie sie ist: { $why }
+patch-ledger-error-ids = ihre Patches sind nicht so nummeriert, wie sie es sein müssen, jeder mit einer eigenen Nummer
 patch-ledger-error-large = sie ist zu groß
 patch-ledger-error-newer = ein neueres gitcraft hat sie geschrieben
 patch-ledger-error-changed = Das Verzeichnis wurde seit dem Lesen anderswo geändert. Nichts wurde gespeichert: Lies es neu ein und speichere dann.
 patch-ledger-error-entry = Dieser Patch wurde anderswo geändert oder entfernt, nachdem du ihn geöffnet hast. Nichts wurde gespeichert, und was du geschrieben hast, steht noch hier: Kopiere, was du brauchst, brich ab und bearbeite den Patch, wie er jetzt ist.
 patch-ledger-error-locked = Ein anderes gitcraft schreibt gerade das Verzeichnis, oder eines wurde dabei unterbrochen. Läuft keines, lösche { $file }.
+patch-ledger-error-moved = Dieser Patch gehört inzwischen zu einem anderen Commit. Nichts wurde gespeichert: Warte die neue Prüfung ab.
 patch-ledger-error-twice = Dieser Commit steht schon im Verzeichnis.
 patch-ledger-error-commit = Der Commit konnte nicht gelesen werden.
 patch-ledger-error-check = Der Patch konnte nicht geprüft werden.

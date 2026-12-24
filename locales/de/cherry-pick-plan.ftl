@@ -16,8 +16,11 @@ cherry-plan-find = Voraussetzungen suchen
 cherry-plan-landed = { $target } hat diesen Commit bereits.
 cherry-plan-landed-as = { $target } hat dieselbe Änderung schon einmal bekommen, als { $commit }. Sie könnte dort seitdem zurückgenommen worden sein.
 cherry-plan-summary = { $count ->
-        [one] { $count } früherer Commit fehlt auf { $target }; { $suggested } davon könnten nötig sein.
-       *[other] { $count } frühere Commits fehlen auf { $target }; { $suggested } davon könnten nötig sein.
+        [one] { $count } früherer Commit fehlt auf { $target }
+       *[other] { $count } frühere Commits fehlen auf { $target }
+    }; { $suggested ->
+        [one] { $suggested } davon könnte nötig sein.
+       *[other] { $suggested } davon könnten nötig sein.
     }
 cherry-plan-already = { $count ->
         [one] { $count } weiterer, dessen Änderung dort schon ein anderer Commit gemacht hat
@@ -70,6 +73,7 @@ cherry-plan-gap-untraced = { $count ->
         [one] Die Zeilen von { $count } Datei wurden nicht zurückverfolgt.
        *[other] Die Zeilen von { $count } Dateien wurden nicht zurückverfolgt.
     }
+cherry-plan-gap-shallow = Dieses Repository hat nur einen Teil der Geschichte (ein flacher Klon): Die ältesten Commits darin scheinen geschrieben zu haben, was älter ist.
 cherry-plan-gap-unfollowed = { $count ->
         [one] Was { $count } vorgeschlagener Commit selbst braucht, wurde nicht gesucht.
        *[other] Was { $count } vorgeschlagene Commits selbst brauchen, wurde nicht gesucht.
@@ -85,7 +89,7 @@ cherry-plan-rehearse = { $count ->
 cherry-plan-rehearse-tip = Übernimmt sie nacheinander in einem temporären Worktree, der danach entfernt wird. Deine Branches und Dateien bleiben, wie sie sind.
 cherry-plan-stop = Anhalten
 cherry-plan-stopping = Wird angehalten…
-cherry-plan-outdated = Dieser Probelauf galt einer anderen Auswahl oder einem früheren Stand des Branches. Bitte erneut proben.
+cherry-plan-outdated = Dieser Probelauf galt einer anderen Auswahl, einem anderen Testbefehl oder einem früheren Stand des Branches. Bitte erneut proben.
 cherry-plan-clean = { $count ->
         [one] { $count } Commit lässt sich ohne Konflikt anwenden
        *[other] { $count } Commits lassen sich ohne Konflikt anwenden
@@ -111,6 +115,8 @@ cherry-plan-pick = { $count ->
         [one] Diesen Commit cherry-picken…
        *[other] Diese { $count } Commits cherry-picken…
     }
+cherry-plan-submodules = { $files } lässt sich hier nicht beurteilen: Im Probelauf sind keine Submodule ausgecheckt, daher ist nicht zu erkennen, ob eine Seite nur weiter ist. In deinem eigenen Checkout könnte der Cherry-pick gelingen.
+cherry-plan-pick-moved = Der Branch steht nicht mehr dort, wo geplant wurde. Suche die Voraussetzungen erneut und probe dann.
 cherry-plan-pick-elsewhere = Nur auf den Branch, für den geplant wurde, wenn er ausgecheckt ist und noch dort steht, wo geprobt wurde. Checke ihn aus oder kopiere den Befehl.
 cherry-plan-copy = Befehl kopieren
 cherry-plan-pick-body = Übernimmt { $commits } in dieser Reihenfolge auf { $onto }, wie geprobt.

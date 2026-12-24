@@ -175,6 +175,7 @@ fn gap(gap: &Gap) -> String {
         Gap::LargeFiles(n) => ("cherry-plan-gap-large", n),
         Gap::Untraced(n) => ("cherry-plan-gap-untraced", n),
         Gap::Unfollowed(n) => ("cherry-plan-gap-unfollowed", n),
+        Gap::Shallow => return text("cherry-plan-gap-shallow").to_owned(),
     };
     message(id, &[("count", (*count).into())])
 }

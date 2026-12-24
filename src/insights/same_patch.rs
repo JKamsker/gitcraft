@@ -4,11 +4,14 @@
 
 use std::path::Path;
 
+use super::commits;
 use crate::git;
 
 /// With more files than this the whole history is compared rather than that of the files (the
 /// command line stays short).
 const MAX_PATHS: usize = 200;
+/// So many commits with the same patch-id are compared line by line.
+const MAX_COMPARED: usize = 20;
 
 /// The files `commit` changes against its first parent (a rename as a removal and an addition).
 pub(super) fn files_of(repo: &Path, commit: &str) -> Result<Vec<String>, String> {
@@ -22,6 +25,7 @@ pub(super) fn files_of(repo: &Path, commit: &str) -> Result<Vec<String>, String>
             "--name-only",
             "--no-renames",
             "-z",
+            "--end-of-options",
             commit,
             "--",
         ],
@@ -62,15 +66,54 @@ pub(super) fn find(repo: &Path, commit: &str, tip: &str) -> Result<Vec<String>, 
     ];
     args.extend(parents.iter().map(String::as_str));
     args.push("--");
-    if files.len() <= MAX_PATHS {
-        args.extend(files.iter().map(String::as_str));
-    }
+    let short = files.len() <= MAX_PATHS && !commits::too_long(files.iter().map(String::as_str));
+    let files = if short { &files[..] } else { &[] };
+    args.extend(files.iter().map(String::as_str));
     let out = git::run(Some(repo), &args)?;
-    Ok(out
-        .lines()
-        .filter_map(|l| l.strip_prefix('='))
-        .map(str::to_owned)
-        .collect())
+    let alike: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix('=')).collect();
+    if alike.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Patch-ids leave whitespace out: indenting a line and taking the indent back are the same
+    // to them.
+    let ours = edits(repo, commit, files)?;
+    let cut = commits::is_shallow(repo)?;
+    let mut found = Vec::new();
+    for hash in alike.into_iter().take(MAX_COMPARED) {
+        // Where the history was cut off, a commit seems to add every file there is.
+        let whole = cut && commits::resolve(repo, &format!("{hash}^"))?.is_none();
+        if !whole && edits(repo, hash, files)? == ours {
+            found.push(hash.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+/// What `commit` changes in `files` (in all, when none is given), line by line as Git says it,
+/// but not where.
+fn edits(repo: &Path, commit: &str, files: &[String]) -> Result<Vec<String>, String> {
+    let mut args = vec![
+        "--literal-pathspecs",
+        "diff-tree",
+        "-r",
+        "--root",
+        "--no-commit-id",
+        "-p",
+        "-U0",
+        "--no-renames",
+        "--no-textconv",
+        "--no-ext-diff",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        commit,
+        "--",
+    ];
+    args.extend(files.iter().map(String::as_str));
+    let out = git::run(Some(repo), &args)?;
+    // A line of a file is said after `+` or `-`.
+    let place = |line: &&str| line.starts_with("@@ ") || line.starts_with("index ");
+    let lines = out.split('\n').filter(|line| !place(line));
+    Ok(lines.map(str::to_owned).collect())
 }
 
 #[cfg(test)]
@@ -108,6 +151,38 @@ mod tests {
         repo.git(&["checkout", "-q", "--orphan", "again"])?;
         let again = repo.commit("again", &[("a.txt", Some("1\n"))])?;
         assert_eq!(find(repo.path(), &root, "again")?, [again]);
+        Ok(())
+    }
+
+    #[test]
+    fn whitespace_alone_is_a_change() -> Result<(), String> {
+        let repo = Repo::new("same-patch-space")?;
+        repo.commit("base", &[("a.py", Some("if x:\n    y()\nz()\n"))])?;
+        repo.git(&["checkout", "-q", "-b", "fork"])?;
+        let ours = repo.commit("in", &[("a.py", Some("if x:\n    y()\n    z()\n"))])?;
+        repo.commit("out", &[("a.py", Some("if x:\n    y()\nz()\n"))])?;
+        assert!(find(repo.path(), &ours, "fork")?.is_empty());
+        let again = repo.commit("again", &[("a.py", Some("if x:\n    y()\n    z()\n"))])?;
+        repo.git(&["checkout", "-q", "main"])?;
+        repo.git(&["cherry-pick", &ours])?;
+        repo.git(&["commit", "-q", "--amend", "-m", "theirs"])?;
+        assert_eq!(find(repo.path(), &again, "main")?, [repo.rev("main")?]);
+        Ok(())
+    }
+
+    #[test]
+    fn where_the_history_is_cut_nothing_is_the_same() -> Result<(), String> {
+        let repo = Repo::new("same-patch-shallow")?;
+        repo.commit("base", &[("b.txt", Some("b\n"))])?;
+        repo.git(&["branch", "aside"])?;
+        repo.commit("theirs", &[("a.txt", Some("a\n"))])?;
+        let later = repo.commit("later", &[("c.txt", Some("c\n"))])?;
+        repo.git(&["checkout", "-q", "aside"])?;
+        let ours = repo.commit("ours", &[("a.txt", Some("a\n"))])?;
+        std::fs::write(repo.path().join(".git/shallow"), format!("{later}\n"))
+            .map_err(|e| e.to_string())?;
+        assert!(commits::is_shallow(repo.path())?);
+        assert!(find(repo.path(), &ours, "main")?.is_empty());
         Ok(())
     }
 }

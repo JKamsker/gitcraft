@@ -93,6 +93,51 @@ impl RepoTab {
         }
     }
 
+    /// The same repository is read again (the window has the focus back, F5): what is shown
+    /// stays until then, and a rehearsal goes on.
+    pub(in crate::repo) fn reread_repository_context(&mut self) {
+        let kept = self.insights.as_mut().map(|view| {
+            let plan = std::mem::take(&mut view.cherry_plan);
+            (plan, view.patch_ledger.kept())
+        });
+        self.invalidate_repository_context();
+        if let (Some(view), Some((plan, ledger))) = (&mut self.insights, kept) {
+            view.cherry_plan = plan;
+            view.patch_ledger = ledger;
+        }
+    }
+
+    /// [`Self::insight_then`] for work whose `then` lets go of something: it runs too, with what
+    /// `failed` makes of the error, when the work broke off.
+    pub(super) fn insight_or<T: Send + 'static>(
+        &self,
+        ctx: &egui::Context,
+        failed: impl FnOnce(String) -> T + Send + 'static,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        let request = Read::capture(self);
+        let work = move || crate::git::offline(work);
+        self.then_or(ctx, false, failed, work, move |tab, result, ctx| {
+            tab.sync_insights_context(ctx);
+            if request.current(tab) {
+                then(tab, result, ctx);
+            }
+        });
+    }
+
+    /// Esc, when the page is open: whether it is. A field or an open menu that had the keys as
+    /// the page was last drawn let go of them before this is asked, and that is all Esc does.
+    pub(in crate::repo) fn insights_back(&self, acts: &mut Vec<crate::repo::Action>) -> bool {
+        let Some(view) = &self.insights else {
+            return false;
+        };
+        if !view.holds_keys {
+            acts.push(crate::repo::Action::Insights(super::InsightsAct::Back));
+        }
+        true
+    }
+
     /// Observe shared A→B→A preferences and route changes before reads, replies or painting.
     pub(in crate::repo) fn sync_insights_context(&mut self, ctx: &egui::Context) {
         let (_, epoch) = super::super::forge_selection::lifetime(ctx, self.repo_key());

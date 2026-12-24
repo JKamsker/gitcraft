@@ -9,7 +9,10 @@ use crate::insights::transform::diff::{Listed, PLAIN, parse_numstat};
 
 /// How scratch commits are made: no hook of the repository runs, nothing is signed (no key
 /// prompt), and no resolution recorded earlier is put in unseen, nor one of these recorded.
-const SCRATCH_CONFIG: [&str; 6] = [
+/// Submodules aren't checked out there.
+const SCRATCH_CONFIG: [&str; 8] = [
+    "-c",
+    "submodule.recurse=false",
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -54,6 +57,9 @@ pub enum Outcome {
         step: usize,
         commit: String,
         files: Vec<String>,
+        /// Those of them that are submodules. Without their commits Git can't see that one side
+        /// is ahead of the other, so in the user's checkout they may well not conflict.
+        submodules: Vec<String>,
     },
     /// Git refused `commit` for another reason.
     Failed {
@@ -160,6 +166,7 @@ fn play(repo: &Path, dir: &Path, what: &Rehearse, stop: &RunStop) -> Result<Outc
                 step,
                 commit,
                 files,
+                submodules: submodules_in_conflict(dir),
             });
         }
         // Git stops too at a commit that has nothing left to change.
@@ -184,6 +191,15 @@ fn play(repo: &Path, dir: &Path, what: &Rehearse, stop: &RunStop) -> Result<Outc
         landed,
         empty,
     })
+}
+
+fn submodules_in_conflict(dir: &Path) -> Vec<String> {
+    let out = git::run(Some(dir), &["ls-files", "-u", "-z"]).unwrap_or_default();
+    // `<mode> <blob> <stage>`, a tab, then the name.
+    let unmerged = out.split('\0').filter_map(|entry| entry.split_once('\t'));
+    let submodules = unmerged.filter(|(how, _)| how.starts_with("160000 "));
+    let names: std::collections::BTreeSet<&str> = submodules.map(|(_, name)| name).collect();
+    names.into_iter().map(str::to_owned).collect()
 }
 
 /// Whether a pick is going on in `dir` that changes nothing.

@@ -1,10 +1,11 @@
 //! The ledger as it is shown: what it is compared with, its patches with what was found of each,
 //! and the fork's commits that aren't in it.
 
-use egui::{RichText, Ui};
+use egui::{RichText, Ui, WidgetType};
 
 use super::words::{self, Said, flag_word, status_word};
 use super::{Act, State, act};
+use crate::a11y::a11y;
 use crate::git;
 use crate::i18n::{message, text};
 use crate::insights::Evidence;
@@ -112,7 +113,7 @@ fn compared_with(ui: &mut Ui, upstream: &Upstream, t: &Tokens) {
 fn summary(entries: &[Entry], report: &Report) -> String {
     let flags: Vec<Flag> = entries
         .iter()
-        .filter_map(|e| Some(found(report, e.id)?.flags(e.status)))
+        .filter_map(|e| Some(found(report, e)?.flags(e.status)))
         .flatten()
         .collect();
     let count = |flag: Flag| flags.iter().filter(|f| **f == flag).count();
@@ -126,8 +127,10 @@ fn summary(entries: &[Entry], report: &Report) -> String {
     )
 }
 
-fn found(report: &Report, id: u64) -> Option<&Checked> {
-    report.entries.iter().find(|c| c.id == id)
+/// What was found of `entry`: nothing yet, when it is about another commit since.
+fn found<'a>(report: &'a Report, entry: &Entry) -> Option<&'a Checked> {
+    let is = |c: &&Checked| c.id == entry.id && c.named == entry.commit;
+    report.entries.iter().find(is)
 }
 
 /// The patches, then the commits that aren't written down.
@@ -167,7 +170,7 @@ fn commit_link(ui: &mut Ui, commit: &str, title: &str, acts: &mut Vec<Action>) {
 
 fn patch(ui: &mut Ui, entry: &Entry, report: Option<&Report>, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
-    let checked = report.and_then(|r| found(r, entry.id));
+    let checked = report.and_then(|r| found(r, entry));
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         crate::repo::widgets::chip(ui, status_word(entry.status), t.text_dim);
@@ -179,7 +182,14 @@ fn patch(ui: &mut Ui, entry: &Entry, report: Option<&Report>, acts: &mut Vec<Act
         let title = checked.and_then(|c| c.commit.as_ref());
         let title = title.map_or(entry.commit.as_str(), |c| &c.summary);
         commit_link(ui, &entry.commit, title, acts);
-        if ui.small_button(text("patch-ledger-edit")).clicked() {
+        let edit = ui.small_button(text("patch-ledger-edit"));
+        let args = [("purpose", entry.purpose.as_str().into())];
+        a11y(
+            &edit,
+            WidgetType::Button,
+            message("patch-ledger-edit-name", &args),
+        );
+        if edit.clicked() {
             acts.push(act(Act::Edit(entry.id)));
         }
     });
@@ -247,6 +257,7 @@ fn findings(
     {
         acts.push(act(Act::Change(Change::Follow {
             id: entry.id,
+            was: entry.commit.clone(),
             commit: now.hash.clone(),
         })));
     }
@@ -340,7 +351,14 @@ fn unrecorded(ui: &mut Ui, commits: &[Brief], acts: &mut Vec<Action>) {
         .show(ui, |ui| {
             for commit in commits {
                 ui.horizontal(|ui| {
-                    if ui.small_button(text("patch-ledger-record")).clicked() {
+                    let record = ui.small_button(text("patch-ledger-record"));
+                    let args = [
+                        ("commit", short(&commit.hash).into()),
+                        ("summary", commit.summary.as_str().into()),
+                    ];
+                    let name = message("patch-ledger-record-name", &args);
+                    a11y(&record, WidgetType::Button, name);
+                    if record.clicked() {
                         let (hash, title) = (commit.hash.clone(), commit.summary.clone());
                         acts.push(act(Act::Record(hash, title)));
                     }
@@ -366,7 +384,7 @@ fn as_table(ui: &mut Ui, entries: &[Entry], report: Option<&Report>, acts: &mut 
     for entry in entries {
         let (mut flags, mut evidence) = (Vec::new(), Vec::new());
         if let Some(report) = report
-            && let Some(checked) = found(report, entry.id)
+            && let Some(checked) = found(report, entry)
         {
             flags.extend(checked.flags(entry.status).into_iter().map(flag_word));
             evidence.push(words::standing(checked, &report.branch.0).0);

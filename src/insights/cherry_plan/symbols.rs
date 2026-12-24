@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::insights::impact::scan::mask;
 use crate::insights::transform::diff::Hunk;
 
-/// Shorter names (`i`, `id`, `ok`) say nothing.
-const MIN_NAME: usize = 3;
+/// Shorter names (`i`, `id`, `ok`) say nothing, nor do longer ones, which nobody wrote.
+const NAME: std::ops::RangeInclusive<usize> = 3..=200;
+/// A longer line was made by a program (a minified script) and isn't read.
+const MAX_LINE: usize = 2000;
 
 /// Files whose text is prose or data, where a word after `class` or `type` defines nothing.
 const NOT_CODE: [&str; 14] = [
@@ -73,7 +75,7 @@ fn tokens(line: &str) -> Vec<Tok<'_>> {
 }
 
 fn is_name(word: &str) -> bool {
-    word.chars().count() >= MIN_NAME && !word.starts_with(|c: char| c.is_ascii_digit())
+    NAME.contains(&word.chars().count()) && !word.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// The names the code line `line` defines.
@@ -157,26 +159,46 @@ fn is_code(path: &str) -> bool {
 /// A name, and the file and line it is at.
 type Places = BTreeMap<String, (String, u32)>;
 
+/// Names, each with a file it is in.
+type InFiles = BTreeSet<(String, String)>;
+
 /// What a change's lines say of names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Names {
     /// Those it defines anew; one it only moves or edits the definition of isn't here.
     pub added: Places,
-    /// Those whose definition it removes.
-    pub removed: BTreeSet<String>,
+    /// Every definition it adds and removes.
+    defined: InFiles,
+    removed: InFiles,
     /// Those its added lines use and it doesn't define, where they are first used.
     pub used: Places,
+}
+
+/// Whether the hunk is of a submodule: its commit is said as a line of text.
+fn is_submodule(hunk: &Hunk) -> bool {
+    let mut lines = hunk.added.iter().chain(&hunk.removed);
+    lines.all(|line| {
+        let commit = line.strip_prefix("Subproject commit ");
+        commit.is_some_and(|c| c.bytes().all(|b| b.is_ascii_hexdigit()))
+    })
+}
+
+/// The lines as one text, comments and strings blanked.
+fn text_of(lines: &[String]) -> String {
+    let read = |line: &String| if line.len() > MAX_LINE { "" } else { line }.to_owned();
+    mask(&lines.iter().map(read).collect::<Vec<_>>().join("\n"))
 }
 
 /// Reads the names off a change's hunks.
 pub(super) fn read(hunks: &[Hunk]) -> Names {
     let mut names = Names::default();
-    for hunk in hunks.iter().filter(|h| is_code(&h.path)) {
-        let added = mask(&hunk.added.join("\n"));
-        for (n, line) in added.lines().enumerate() {
+    let code = |h: &&Hunk| is_code(&h.path) && !is_submodule(h);
+    for hunk in hunks.iter().filter(code) {
+        for (n, line) in text_of(&hunk.added).lines().enumerate() {
             let at = || (hunk.path.clone(), hunk.new_start + n as u32);
             for name in definitions(line) {
                 names.added.entry(name.to_owned()).or_insert_with(at);
+                names.defined.insert((name.to_owned(), hunk.path.clone()));
             }
             for tok in tokens(line) {
                 if let Tok::Word(word) = tok
@@ -187,40 +209,49 @@ pub(super) fn read(hunks: &[Hunk]) -> Names {
                 }
             }
         }
-        for line in mask(&hunk.removed.join("\n")).lines() {
+        for line in text_of(&hunk.removed).lines() {
+            let before = |name: &str| (name.to_owned(), hunk.old_path.clone());
             names
                 .removed
-                .extend(definitions(line).into_iter().map(str::to_owned));
+                .extend(definitions(line).into_iter().map(before));
         }
     }
     names.used.retain(|name, _| !names.added.contains_key(name));
-    let edited: Vec<String> = names
-        .added
-        .keys()
-        .filter(|name| names.removed.contains(*name))
-        .cloned()
-        .collect();
-    for name in edited {
-        names.added.remove(&name);
-        names.removed.remove(&name);
-    }
+    let moved: BTreeSet<&String> = names.removed.iter().map(|(name, _)| name).collect();
+    names.added.retain(|name, _| !moved.contains(name));
     names
 }
 
-/// Which of `changes` (oldest first) introduced each name still defined after them all.
+/// Which of `changes` (oldest first, each with a number) introduced each name that is still
+/// defined after them all.
 pub(super) fn definers<'a>(
-    changes: impl IntoIterator<Item = &'a Names>,
+    changes: impl IntoIterator<Item = (usize, &'a Names)>,
 ) -> HashMap<&'a str, usize> {
-    let mut found = HashMap::new();
-    for (i, names) in changes.into_iter().enumerate() {
-        for name in &names.removed {
-            found.remove(name.as_str());
+    // The files a name is defined in, each with the change it is there by.
+    let mut found: HashMap<&str, HashMap<&str, usize>> = HashMap::new();
+    for (i, names) in changes {
+        let mut moved: HashMap<&str, usize> = HashMap::new();
+        for (name, file) in &names.removed {
+            let files = found.get_mut(name.as_str());
+            if let Some(by) = files.and_then(|files| files.remove(file.as_str())) {
+                let first = moved.entry(name).or_insert(by);
+                *first = by.min(*first);
+            }
         }
-        for name in names.added.keys() {
-            found.entry(name.as_str()).or_insert(i);
+        for (name, file) in &names.defined {
+            // One moved or edited is there by the change that introduced it, if that is known.
+            let new = names.added.contains_key(name).then_some(i);
+            if let Some(by) = new.or_else(|| moved.get(name.as_str()).copied()) {
+                let files = found.entry(name).or_default();
+                files.entry(file).or_insert(by);
+            }
         }
     }
-    found
+    let first = |(name, files): (&'a str, HashMap<&str, usize>)| {
+        let first = files.into_values().min()?;
+        Some((name, first))
+    };
+    found.into_iter().filter_map(first).collect()
 }
 
 #[cfg(test)]
@@ -277,6 +308,7 @@ mod tests {
         let lines = |l: &[&str]| l.iter().map(|&s| s.to_owned()).collect::<Vec<_>>();
         read(&[Hunk {
             path: path.to_owned(),
+            old_path: path.to_owned(),
             new_start: 10,
             removed: lines(removed),
             added: lines(added),
@@ -293,9 +325,32 @@ mod tests {
             names("a.rs", &["fn gone() {}"], &[]),
             names("README.md", &[], &["the class Prose"]),
         ];
-        let found = definers(&changes);
+        let found = definers(changes.iter().enumerate());
         assert_eq!(found.get("helper"), Some(&0));
         assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_name_is_there_until_its_last_definition_goes() {
+        let changes = [
+            names("a.rs", &[], &["fn helper() {}"]),
+            names("b.rs", &[], &["fn helper() {}"]),
+            names("a.rs", &["fn helper() {}"], &[]),
+            names("b.rs", &["fn helper() {}"], &[]),
+        ];
+        let after = |n: usize| {
+            let found = definers(changes[..n].iter().enumerate());
+            found.get("helper").copied()
+        };
+        assert_eq!([after(2), after(3), after(4)], [Some(0), Some(1), None]);
+    }
+
+    #[test]
+    fn submodules_and_lines_a_program_made_hold_no_names() {
+        let bump = format!("Subproject commit {}", "a".repeat(40));
+        assert_eq!(names("sub", &[], &[&bump]), Names::default());
+        let long = "func (".repeat(1000);
+        assert_eq!(names("a.min.js", &[], &[&long]), Names::default());
     }
 
     #[test]

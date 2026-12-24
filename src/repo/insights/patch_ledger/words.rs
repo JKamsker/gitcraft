@@ -55,7 +55,7 @@ pub(super) fn sign<'a>(sign: &'a Sign, upstream: &str) -> Said<'a> {
         Sign::NamesRequest(_) => "patch-ledger-sign-request",
         Sign::SameTitle(_) => "patch-ledger-sign-title",
         Sign::NothingLeft => "patch-ledger-sign-nothing",
-        Sign::TakenBack(_) => "patch-ledger-sign-back",
+        Sign::TakenBack { .. } => "patch-ledger-sign-back",
     };
     let commit = sign.commit();
     let hash = commit.map_or("", |c| short(&c.hash));

@@ -266,12 +266,122 @@ fn files_without_lines_are_traced_as_a_whole() -> Result<(), String> {
 #[test]
 fn files_are_found_by_their_name_as_it_is() -> Result<(), String> {
     let repo = repo("plan-names")?;
-    let odd = "ü \"x\" [a].txt";
+    let odd = if cfg!(windows) {
+        "ü x [a].txt"
+    } else {
+        "ü \"x\" [a].txt"
+    };
     repo.commit("make", &[(odd, Some("1\n2\n3\n"))])?;
     let picked = repo.commit("change", &[(odd, Some("1\nX\n3\n"))])?;
     let plan = ask(&repo, &picked)?;
     let wrote = Clue::Lines(written(odd, 2));
     assert_eq!(clues(&plan), [("make", vec![&file(odd), &wrote])]);
+    Ok(())
+}
+
+#[test]
+fn lines_are_numbered_as_in_the_file_whatever_shows_it() -> Result<(), String> {
+    let repo = repo("plan-textconv")?;
+    repo.commit("other", &[("a.nb", Some("1\n2\n3\n4\n5\n6\n"))])?;
+    repo.git(&["branch", "-f", "main"])?;
+    repo.commit("aside", &[("a.nb", Some("1\nX\n3\n4\n5\n6\n"))])?;
+    repo.commit("wrote", &[("a.nb", Some("1\nX\n3\n4\nY\n6\n"))])?;
+    let picked = repo.commit("change", &[("a.nb", Some("1\nX\n3\n4\nZ\n6\n"))])?;
+    // As shown, the file starts three lines later.
+    repo.git(&["config", "diff.nb.textconv", "sed 1,3d"])?;
+    let attributes = repo.path().join(".git/info/attributes");
+    std::fs::write(attributes, "*.nb diff=nb\n").map_err(|e| e.to_string())?;
+    let plan = ask(&repo, &picked)?;
+    let lines = Clue::Lines(written("a.nb", 5));
+    assert_eq!(clues(&plan), [("wrote", vec![&lines])]);
+    Ok(())
+}
+
+#[test]
+fn a_file_moved_is_followed_and_one_deleted_needs_nothing() -> Result<(), String> {
+    let repo = repo("plan-moved")?;
+    let text = "one\ntwo\nthree\nfour\nfive\n";
+    repo.commit("make", &[("old.txt", Some(text)), ("tmp.txt", Some("t\n"))])?;
+    let moved = text.replace("three", "3");
+    let files = [
+        ("old.txt", None),
+        ("new.txt", Some(moved.as_str())),
+        ("tmp.txt", None),
+    ];
+    let picked = repo.commit("move", &files)?;
+    let plan = ask(&repo, &picked)?;
+    let lines = Clue::Lines(written("old.txt", 3));
+    assert_eq!(clues(&plan), [("make", vec![&file("old.txt"), &lines])]);
+    // The other file alone, which the target doesn't have, is as good as deleted there.
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"])?;
+    let picked = repo.commit("tidy", &[("tmp.txt", None)])?;
+    assert_eq!(clues(&ask(&repo, &picked)?), []);
+    Ok(())
+}
+
+#[test]
+fn a_name_is_from_the_branch_that_uses_it() -> Result<(), String> {
+    let repo = repo("plan-parallel")?;
+    let helper = [("util.rs", Some("pub fn tidy_up() {}\n"))];
+    repo.git(&["checkout", "-q", "-b", "other"])?;
+    let first = repo.commit("helper", &helper)?;
+    repo.commit("aside", &[("b.txt", Some("c\n"))])?;
+    repo.git(&["checkout", "-q", "feature"])?;
+    repo.commit("start", &[("s.txt", Some("s\n"))])?;
+    repo.git(&["cherry-pick", &first])?;
+    let here = repo.rev("HEAD")?;
+    repo.commit("go", &[("go.rs", Some("pub fn go_on() { tidy_up(); }\n"))])?;
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge", "other"])?;
+    let picked = repo.commit("use", &[("use.rs", Some("fn all() { go_on(); }\n"))])?;
+    let plan = ask(&repo, &picked)?;
+    let needed: Vec<&str> = sides(&plan)
+        .0
+        .iter()
+        .map(|e| e.commit.hash.as_str())
+        .collect();
+    assert!(needed.contains(&here.as_str()), "{plan:?}");
+    assert!(!needed.contains(&first.as_str()));
+    Ok(())
+}
+
+#[test]
+fn submodules_are_compared_whatever_is_configured() -> Result<(), String> {
+    let repo = repo("plan-submodules")?;
+    let at = |n: &str| {
+        let entry = format!("160000,{},sub", n.repeat(40));
+        repo.git(&["update-index", "--add", "--cacheinfo", &entry])?;
+        repo.git(&["commit", "-q", "-m", n])?;
+        repo.rev("HEAD")
+    };
+    repo.git(&["checkout", "-q", "main"])?;
+    at("1")?;
+    repo.git(&["branch", "-f", "feature"])?;
+    at("9")?;
+    repo.git(&["checkout", "-q", "-f", "feature"])?;
+    at("2")?;
+    let picked = at("3")?;
+    repo.git(&["config", "diff.ignoreSubmodules", "all"])?;
+    let plan = ask(&repo, &picked)?;
+    let whole = Clue::Whole { path: "sub".into() };
+    assert_eq!(clues(&plan), [("2", vec![&whole])]);
+    // Without their commits, whether they really conflict can't be told in a scratch worktree.
+    let (outcome, _) = play(&repo, &[&picked], None)?;
+    let Outcome::Stopped { submodules, .. } = outcome else {
+        return Err(format!("{outcome:?}"));
+    };
+    assert_eq!(submodules, ["sub"]);
+    Ok(())
+}
+
+#[test]
+fn a_title_made_to_look_like_a_commit_is_only_a_title() -> Result<(), String> {
+    let repo = repo("plan-forged")?;
+    let title = "Tidy\u{1e}>\u{1f}--output=b.txt\u{1f}\u{1f}Alice\u{1f}1\u{1f}Tidy";
+    repo.commit(title, &[("n.txt", Some("n\n"))])?;
+    let picked = repo.commit("change", &[("n.txt", Some("m\n"))])?;
+    let plan = ask(&repo, &picked)?;
+    assert_eq!(plan.earlier.len(), 1);
+    assert_eq!(plan.earlier[0].commit.summary, title);
     Ok(())
 }
 
@@ -318,6 +428,7 @@ fn a_rehearsal_stops_without_the_prerequisite_and_passes_with_it() -> Result<(),
         step: 1,
         commit: c.clone(),
         files: vec!["b.txt".into()],
+        submodules: vec![],
     };
     assert_eq!((alone, tested), (stopped, None));
     let (both, tested) = play(&repo, &[&a, &c], Some("cat b.txt; test -f n.txt"))?;

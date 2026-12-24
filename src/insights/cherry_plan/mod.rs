@@ -17,7 +17,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{Provenance, same_patch};
+use super::{Provenance, commits, same_patch};
 use crate::git;
 
 /// How much is read.
@@ -155,6 +155,8 @@ pub enum Gap {
     Untraced(usize),
     /// Not every suggested commit was asked what it needs itself.
     Unfollowed(usize),
+    /// The history was fetched only in part: the oldest commit there seems to write everything.
+    Shallow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,7 +205,7 @@ pub fn plan(repo: &Path, commit: &str, target: &str, limits: &Limits) -> Result<
         gaps: Vec::new(),
         provenance,
     };
-    if git::is_ancestor(repo, &picked, &target_tip) {
+    if commits::is_in(repo, &picked, &target_tip)? {
         plan.landed = Some(Landed::Itself);
         return Ok(plan);
     }
@@ -213,6 +215,9 @@ pub fn plan(repo: &Path, commit: &str, target: &str, limits: &Limits) -> Result<
         .map(Landed::As);
     let between = read::between(repo, &picked, &target_tip, limits)?;
     plan.gaps = between.gaps;
+    if commits::is_shallow(repo)? {
+        plan.gaps.push(Gap::Shallow);
+    }
     let large = subject.large + between.changes.iter().map(|c| c.large).sum::<usize>();
     if large > 0 {
         plan.gaps.push(Gap::LargeFiles(large));

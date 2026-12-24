@@ -164,6 +164,8 @@ pub(crate) struct InsightsView {
     pub(crate) kind: Kind,
     /// Tables in place of the pictures (for reading, copying, a screen reader).
     pub(crate) table: bool,
+    /// See [`RepoTab::insights_back`].
+    holds_keys: bool,
     /// The views read once already: showing one again doesn't read it again.
     loaded: HashSet<Kind>,
     /// Shared preference lifetime last observed, including another tab's A→B→A.
@@ -194,6 +196,7 @@ impl InsightsView {
         Self {
             kind,
             table: false,
+            holds_keys: false,
             loaded: HashSet::new(),
             forge_epoch: None,
             namespace: None,
@@ -429,17 +432,8 @@ impl RepoTab {
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        self.insight_run(ctx, move || crate::git::offline(work), then);
-    }
-
-    /// [`RepoTab::then`] for what a view runs that may fetch (a checkout in a partial clone).
-    fn insight_run<T: Send + 'static>(
-        &self,
-        ctx: &egui::Context,
-        work: impl FnOnce() -> T + Send + 'static,
-        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
-    ) {
         let request = context::Read::capture(self);
+        let work = move || crate::git::offline(work);
         self.then(ctx, work, move |tab, result, ctx| {
             tab.sync_insights_context(ctx);
             if request.current(tab) {

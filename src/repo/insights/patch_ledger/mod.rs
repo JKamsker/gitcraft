@@ -24,11 +24,29 @@ pub(crate) struct State {
     saving: bool,
     /// Why the last change wasn't saved, or a form not opened.
     refused: Option<String>,
+    /// The form, or why it wasn't opened, is to be scrolled to.
+    reveal: bool,
 }
 
 impl State {
     pub(super) fn retire_repository(&mut self) {
         *self = Self::default();
+    }
+
+    /// What is shown while the ledger is read again.
+    pub(super) fn kept(&mut self) -> Self {
+        Self {
+            read: self.read.kept(),
+            report: self.report.kept(),
+            saving: false,
+            refused: self.refused.take(),
+            reveal: self.reveal,
+        }
+    }
+
+    fn refuse(&mut self, why: String) {
+        self.refused = Some(why);
+        self.reveal = true;
     }
 
     fn entry(&self, is: impl Fn(&Entry) -> bool) -> Option<Entry> {
@@ -131,8 +149,9 @@ impl RepoTab {
         };
         let request = state.read.start();
         state.refused = None;
-        self.insight_then(
+        self.insight_or(
             ctx,
+            Err,
             move || ledger::load(&repo),
             move |tab, loaded, ctx| {
                 let state = tab.patch_ledger_state();
@@ -236,9 +255,10 @@ impl RepoTab {
             return;
         };
         if unsaved {
-            state.refused = Some(text("patch-ledger-unsaved").to_owned());
+            state.refuse(text("patch-ledger-unsaved").to_owned());
         } else {
             state.refused = None;
+            state.reveal = true;
             self.insight_drafts.patch = Some(Form::of(entry));
         }
     }
@@ -246,18 +266,22 @@ impl RepoTab {
     /// Makes `change` to the ledger as it was read, then checks what it holds now.
     fn patch_ledger_change(&mut self, change: Change, ctx: &egui::Context) {
         let repo = self.path.clone();
-        let Some(state) = self.patch_ledger_state().filter(|s| !s.saving) else {
+        let Some(state) = self.patch_ledger_state() else {
             return;
         };
-        let Some(loaded) = state.read.ready().filter(|_| !state.read.loading).cloned() else {
+        let still = !state.saving && !state.read.loading;
+        let Some(loaded) = state.read.ready().filter(|_| still).cloned() else {
+            state.refuse(text("patch-ledger-busy").to_owned());
             return;
         };
         state.saving = true;
         state.refused = None;
         let request = state.read.start();
         let made = change.clone();
-        self.insight_then(
+        let before = loaded.clone();
+        self.insight_or(
             ctx,
+            move |error| (before, Some(error)),
             // Refused, the ledger is what it was.
             move || match ledger::change(&repo, &loaded, change) {
                 Ok(changed) => (changed, None),
@@ -272,7 +296,9 @@ impl RepoTab {
                     return;
                 }
                 let saved = refused.is_none();
-                state.refused = refused;
+                if let Some(why) = refused {
+                    state.refuse(why);
+                }
                 // Not saved, the form stays as it is.
                 if saved {
                     tab.patch_ledger_changed(&made);
@@ -293,7 +319,7 @@ impl RepoTab {
             Change::Remove(id) => {
                 form.take_if(|f| f.entry.id == *id);
             }
-            Change::Follow { id, commit } => {
+            Change::Follow { id, commit, .. } => {
                 if let Some(form) = form.as_mut().filter(|f| f.entry.id == *id) {
                     form.entry.commit.clone_from(commit);
                     form.was.commit.clone_from(commit);
@@ -309,7 +335,7 @@ impl RepoTab {
     pub(super) fn patch_ledger_back(&mut self) -> bool {
         if self.patch_being_written() {
             if let Some(state) = self.patch_ledger_state() {
-                state.refused = Some(text("patch-ledger-unsaved").to_owned());
+                state.refuse(text("patch-ledger-unsaved").to_owned());
             }
             return true;
         }
@@ -324,13 +350,13 @@ impl RepoTab {
         };
         let table = view.table;
         let state = &mut view.patch_ledger;
-        match common::slot_state(ui, &state.read, text("patch-ledger-what")) {
-            SlotState::Retry => {
-                acts.push(Action::Insights(InsightsAct::Reload));
-                return;
-            }
-            SlotState::Waiting => return,
-            SlotState::Ready => {}
+        let read = common::slot_state(ui, &state.read, text("patch-ledger-what"));
+        if read == SlotState::Retry {
+            acts.push(Action::Insights(InsightsAct::Reload));
+        }
+        // What was written can be copied and cancelled though the ledger can't be read.
+        if read != SlotState::Ready && state.read.error().is_none() {
+            return;
         }
         if let Some(report) = state.report.ready_mut().filter(|_| !tips.is_empty()) {
             report.provenance.check_tips(|name| tips.get(name).cloned());

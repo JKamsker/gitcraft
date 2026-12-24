@@ -6,14 +6,15 @@
 use std::path::Path;
 
 use super::store::Entry;
-use crate::git;
 use crate::insights::cherry_plan::Brief;
-use crate::insights::{Evidence, same_patch};
+use crate::insights::{Evidence, commits, same_patch};
 
 /// A shorter title ("Fix typo", "WIP") is one anybody may have used.
 const MIN_TITLE: usize = 15;
 /// So many commits are looked at that hold a title or a number searched for somewhere.
 const MAX_NAMING: &str = "-n200";
+/// A patch taken back and forth is followed so many times.
+const MAX_BACK: usize = 50;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sign {
@@ -29,8 +30,8 @@ pub enum Sign {
     SameTitle(Brief),
     /// Picking it onto upstream changes nothing.
     NothingLeft,
-    /// This upstream commit says that it reverts the one upstream has it by.
-    TakenBack(Brief),
+    /// The upstream commit `by` says that it reverts `of`, one that upstream has it by.
+    TakenBack { of: String, by: Brief },
 }
 
 impl Sign {
@@ -48,51 +49,21 @@ impl Sign {
             | Sign::NamesCommit(c)
             | Sign::NamesRequest(c)
             | Sign::SameTitle(c)
-            | Sign::TakenBack(c) => Some(c),
+            | Sign::TakenBack { by: c, .. } => Some(c),
             Sign::Contains | Sign::NothingLeft => None,
         }
     }
 }
 
-/// Before each commit, and between its fields.
-const RECORD: char = '\x1e';
-const FIELD: char = '\x1f';
-
-/// The commits `git log args` lists.
-pub(super) fn log(repo: &Path, args: &[&str]) -> Result<Vec<Brief>, String> {
-    let mut all = vec![
-        "--literal-pathspecs",
-        "log",
-        "--no-show-signature",
-        "--encoding=UTF-8",
-        "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
-    ];
-    all.extend(args);
-    let out = git::run(Some(repo), &all)?;
-    Ok(out
-        .split(RECORD)
-        .skip(1)
-        .filter_map(|record| {
-            let mut fields = record.trim_end_matches('\n').splitn(4, FIELD);
-            Some(Brief {
-                hash: fields.next()?.to_owned(),
-                author: fields.next()?.to_owned(),
-                time: fields.next()?.parse().unwrap_or(0),
-                summary: fields.next()?.to_owned(),
-            })
-        })
-        .collect())
-}
-
 /// The commit `rev`.
 pub(super) fn brief(repo: &Path, rev: &str) -> Result<Brief, String> {
-    log(repo, &["-1", rev, "--"])?
-        .pop()
-        .ok_or_else(|| crate::i18n::text("patch-ledger-error-commit").to_owned())
+    let found = commits::log(repo, &["-1", rev, "--"])?;
+    let found = found.into_iter().next();
+    found.ok_or_else(|| crate::i18n::text("patch-ledger-error-commit").to_owned())
 }
 
 /// The latest commit since `since` on `tip` whose message says, as `git revert` writes it, that
-/// it reverts `hash`; none when that was reverted in turn.
+/// it reverts `hash`, or the merge that brought it; none when that was reverted in turn.
 pub(super) fn reverted(
     repo: &Path,
     hash: &str,
@@ -103,17 +74,66 @@ pub(super) fn reverted(
         let grep = format!("--grep=This reverts commit {hash}");
         let range = format!("{since}..{tip}");
         let args = ["--fixed-strings", "-n1", &grep, &range, "--"];
-        Ok(log(repo, &args)?.pop())
+        Ok(commits::log(repo, &args)?.into_iter().next())
     };
-    let Some(revert) = latest(hash, since)? else {
+    let revert = match latest(hash, since)? {
+        Some(revert) => Some(revert),
+        None => merge_reverted(repo, hash, since, tip)?,
+    };
+    let Some(revert) = revert else {
         return Ok(None);
     };
     // Taken back and forth: every other one leaves it there.
     let (mut last, mut standing) = (revert.clone(), true);
-    while let Some(next) = latest(&last.hash, &last.hash)? {
+    for _ in 0..MAX_BACK {
+        let Some(next) = latest(&last.hash, &last.hash)? else {
+            break;
+        };
         (last, standing) = (next, !standing);
     }
     Ok(standing.then_some(revert))
+}
+
+/// The latest commit since `since` on `tip` that says it reverts a merge which brought `hash`.
+fn merge_reverted(
+    repo: &Path,
+    hash: &str,
+    since: &str,
+    tip: &str,
+) -> Result<Option<Brief>, String> {
+    let range = format!("{since}..{tip}");
+    let grep = "--grep=changes made to ";
+    let args = ["--fixed-strings", MAX_NAMING, grep, &range, "--"];
+    for (revert, message) in commits::messages(repo, &args)? {
+        let Some((merge, before)) = merge_named(&message) else {
+            continue;
+        };
+        let known = |rev: &str| commits::resolve(repo, rev);
+        if let (Some(merge), Some(before)) = (known(merge)?, known(before)?)
+            && commits::is_in(repo, hash, &merge)?
+            && !commits::is_in(repo, hash, &before)?
+        {
+            return brief(repo, &revert).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+/// The merge that the message of `git revert -m` names, and the commit it goes back to: `This
+/// reverts commit <merge>, reversing changes made to <commit>.`
+fn merge_named(message: &str) -> Option<(&str, &str)> {
+    let after = |text: &'_ str, words: &str| -> Option<usize> {
+        text.find(words).map(|at| at + words.len())
+    };
+    let hash = |text: &'_ str| -> Option<usize> {
+        let end = text.find(|c: char| !c.is_ascii_hexdigit());
+        let end = end.unwrap_or(text.len());
+        commits::is_hash(&text[..end]).then_some(end)
+    };
+    let rest = &message[after(message, "This reverts commit ")?..];
+    let merge = &rest[..hash(rest)?];
+    let rest = &rest[after(rest, "changes made to ")?..];
+    Some((merge, &rest[..hash(rest)?]))
 }
 
 /// The signs that `upstream` (a commit) has `patch`, the change of `entry`.
@@ -123,22 +143,30 @@ pub(super) fn of(
     patch: &Brief,
     upstream: &str,
 ) -> Result<Vec<Sign>, String> {
-    if git::is_ancestor(repo, &patch.hash, upstream) {
-        let back = reverted(repo, &patch.hash, &patch.hash, upstream)?.map(Sign::TakenBack);
+    let back = |of: &str| -> Result<Option<Sign>, String> {
+        let of = of.to_owned();
+        let by = reverted(repo, &of, &of, upstream)?;
+        Ok(by.map(|by| Sign::TakenBack { of, by }))
+    };
+    if commits::is_in(repo, &patch.hash, upstream)? {
+        let back = back(&patch.hash)?;
         return Ok([Sign::Contains].into_iter().chain(back).collect());
     }
     let mut signs = Vec::new();
     // The latest: an earlier one was reverted, or there would be nothing to change again.
     if let Some(same) = same_patch::find(repo, &patch.hash, upstream)?.first() {
         signs.push(Sign::Same(brief(repo, same)?));
-        signs.extend(reverted(repo, same, same, upstream)?.map(Sign::TakenBack));
+        signs.extend(back(same)?);
     }
     for named in named(repo, entry, patch, upstream)? {
         // Each commit is said once.
         let hash = |s: &Sign| s.commit().map(|c| c.hash.clone());
-        if !signs.iter().any(|s| hash(s) == hash(&named)) {
-            signs.push(named);
-        }
+        let Some(of) = hash(&named).filter(|h| !signs.iter().any(|s| hash(s).as_ref() == Some(h)))
+        else {
+            continue;
+        };
+        signs.push(named);
+        signs.extend(back(&of)?);
     }
     Ok(signs)
 }
@@ -155,7 +183,7 @@ fn named(
     // Each searched for by itself: many commits with a common title don't hide the others.
     let find = |what: &str, is: &dyn Fn(&str) -> bool| -> Result<Option<Brief>, String> {
         let grep = format!("--grep={what}");
-        let found = log(repo, &["--fixed-strings", MAX_NAMING, &grep, &range, "--"])?;
+        let found = commits::log(repo, &["--fixed-strings", MAX_NAMING, &grep, &range, "--"])?;
         Ok(found.into_iter().find(|c| is(&c.summary)))
     };
     let title = patch.summary.trim();
@@ -208,6 +236,20 @@ fn request_number(link: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_merge_a_revert_names_is_read_off_its_message() {
+        let (a, b) = ("a".repeat(40), "b".repeat(40));
+        let said = format!("Revert\n\nThis reverts commit {a}, reversing\nchanges made to {b}.\n");
+        assert_eq!(merge_named(&said), Some((a.as_str(), b.as_str())));
+        for other in [
+            format!("This reverts commit {a}."),
+            format!("This reverts commit --all, reversing\nchanges made to {b}."),
+            format!("This reverts commit {a}, reversing\nchanges made to é."),
+        ] {
+            assert_eq!(merge_named(&other), None);
+        }
+    }
 
     #[test]
     fn titles_and_requests_are_told_as_forges_write_them() {

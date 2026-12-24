@@ -5,6 +5,7 @@
 //! Nor is one made to an entry while its form was open ([`Change::Put`]). A file that can't be read, or that a later
 //! gitcraft wrote, is an error, never taken for an empty ledger.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,8 @@ use crate::{git, remote};
 const FORMAT: u32 = 1;
 /// The largest file read; a ledger is a few lines of text for each patch.
 const MAX_FILE: usize = 8 * 1024 * 1024;
+/// No entry has a greater number, nor 0, which is one not added yet.
+const MAX_ID: u64 = u32::MAX as u64;
 
 /// Where the user says a patch stands. What Git finds never changes it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -108,9 +111,10 @@ pub enum Change {
     },
     /// The entry with this id taken out.
     Remove(u64),
-    /// The entry with this id is about this commit now.
+    /// The entry with this id, about the commit `was`, is about this one now.
     Follow {
         id: u64,
+        was: String,
         commit: String,
     },
     Upstream(Option<String>),
@@ -133,9 +137,13 @@ struct Saved {
 }
 
 fn file_of(repo: &Path) -> Result<PathBuf, String> {
-    let ask = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    const ABSOLUTE: &str = "--path-format=absolute";
+    let ask = ["rev-parse", ABSOLUTE, "--git-common-dir"];
     let out = git::run(Some(repo), &ask)?;
     let common = out.trim_end_matches(['\n', '\r']);
+    // A Git that doesn't know the option prints it, then the folder seen from the repository.
+    let common = common.strip_prefix(ABSOLUTE).unwrap_or(common);
+    let common = common.trim_start_matches(['\n', '\r']);
     if common.is_empty() {
         return Err(crate::i18n::text("patch-ledger-error-folder").to_owned());
     }
@@ -173,6 +181,17 @@ fn parse(bytes: &[u8]) -> Result<Ledger, String> {
         return Err(crate::i18n::text("patch-ledger-error-newer").to_owned());
     }
     let saved: Saved = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    // Written by hand, or merged: which entry a change is about must be plain.
+    let ids: BTreeSet<u64> = saved.ledger.entries.iter().map(|e| e.id).collect();
+    let numbers = 1..=MAX_ID;
+    if ids.len() < saved.ledger.entries.len()
+        || !ids
+            .iter()
+            .chain([&saved.ledger.last_id.max(1)])
+            .all(|id| numbers.contains(id))
+    {
+        return Err(crate::i18n::text("patch-ledger-error-ids").to_owned());
+    }
     Ok(saved.ledger)
 }
 
@@ -196,10 +215,16 @@ pub fn change(repo: &Path, loaded: &Loaded, change: Change) -> Result<Loaded, St
             ledger.put(*entry);
         }
         Change::Remove(id) => ledger.entries.retain(|e| e.id != id),
-        Change::Follow { id, commit } => {
-            if let Some(entry) = ledger.entries.iter_mut().find(|e| e.id == id) {
-                entry.commit = commit;
+        Change::Follow { id, was, commit } => {
+            if ledger.entries.iter().any(|e| e.commit == commit) {
+                return Err(crate::i18n::text("patch-ledger-error-twice").to_owned());
             }
+            let entry = ledger.entries.iter_mut().find(|e| e.id == id);
+            // What was found may be of a commit written down before.
+            let Some(entry) = entry.filter(|e| e.commit == was) else {
+                return Err(crate::i18n::text("patch-ledger-error-moved").to_owned());
+            };
+            entry.commit = commit;
         }
         Change::Upstream(name) => ledger.upstream = name,
         Change::Branch(name) => ledger.branch = name,
@@ -215,6 +240,9 @@ fn save(loaded: &Loaded, ledger: Ledger) -> Result<Loaded, String> {
     };
     let mut bytes = serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
+    if bytes.len() > MAX_FILE {
+        return Err(crate::i18n::text("patch-ledger-error-large").to_owned());
+    }
     whole::replace(&loaded.file, loaded.raw.as_deref(), &bytes)?;
     Ok(Loaded {
         ledger: saved.ledger,

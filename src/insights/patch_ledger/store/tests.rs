@@ -78,15 +78,15 @@ fn changes_name_a_commit_there_is_and_only_once() -> Result<(), String> {
     let both = change(repo.path(), &first, at(0, "main"))?;
     assert_eq!(both.ledger.entries[1].commit, two);
     // One whose commit is gone stays, and can be written about.
-    let commit = "1".repeat(40);
-    let gone = change(
-        repo.path(),
-        &both,
-        Change::Follow {
-            id: 1,
-            commit: commit.clone(),
-        },
-    )?;
+    let follow = |was: &str, commit: &str| Change::Follow {
+        id: 1,
+        was: was.to_owned(),
+        commit: commit.to_owned(),
+    };
+    let gone = change(repo.path(), &both, follow(&one, &"1".repeat(40)))?;
+    // What was found of the commit written down before says nothing of the one now.
+    assert!(change(repo.path(), &gone, follow(&one, &"2".repeat(40))).is_err());
+    assert!(change(repo.path(), &gone, follow(&"1".repeat(40), &two)).is_err());
     let was = gone.ledger.entries[0].clone();
     let better = Entry {
         purpose: "better".into(),
@@ -143,6 +143,11 @@ fn a_file_that_cant_be_read_is_an_error_and_stays() -> Result<(), String> {
         "{\"version\": 1, \"entries\": [{\"id\": 1}]}",
         "{\"version\": 1, \"entries\": [{\"id\": 1, \"purpose\": \"\", \"commit\": \"\", \
          \"status\": \"else\"}]}",
+        // An entry without a number, two with the same, and one no other can follow.
+        "{\"version\": 1, \"entries\": [{\"id\": 0, \"purpose\": \"\", \"commit\": \"\"}]}",
+        "{\"version\": 1, \"entries\": [{\"id\": 1, \"purpose\": \"\", \"commit\": \"\"}, \
+         {\"id\": 1, \"purpose\": \"\", \"commit\": \"\"}]}",
+        "{\"version\": 1, \"entries\": [], \"last_id\": 18446744073709551615}",
     ] {
         std::fs::write(&file, text).map_err(|e| e.to_string())?;
         assert!(load(repo.path()).is_err(), "{text}");

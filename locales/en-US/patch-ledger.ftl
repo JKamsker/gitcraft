@@ -26,6 +26,7 @@ patch-ledger-gap-untried = { $count ->
         [one] { $count } conflicting patch has more than { $before } patches of the ledger before it, and wasn’t tried after them.
        *[other] { $count } conflicting patches have more than { $before } patches of the ledger before them, and weren’t tried after them.
     }
+patch-ledger-gap-shallow = This repository has only part of the history (a shallow clone), so a patch may be said to be missing though it is there.
 patch-ledger-gap-unrecorded = Only the latest of { $count } commits that aren’t in the ledger are listed.
 
 patch-ledger-empty = No patch is written down yet
@@ -35,9 +36,12 @@ patch-ledger-unrecorded = { $count ->
        *[other] { $count } commits of the fork aren’t in the ledger
     }
 patch-ledger-record = Record…
+patch-ledger-record-name = Record { $commit }: { $summary }
 patch-ledger-edit = Edit
+patch-ledger-edit-name = Edit “{ $purpose }”
 patch-ledger-more = and { $count } more
 
+patch-ledger-busy = The ledger is being read or saved. Nothing was changed: try again in a moment.
 patch-ledger-unsaved = Save what you are writing first, or cancel it.
 patch-ledger-form-new = Record a patch
 patch-ledger-form-edit = Edit the patch
@@ -101,11 +105,13 @@ patch-ledger-unsure = Whether it applies couldn’t be told: { $why }
 
 patch-ledger-error-folder = Git didn’t say where the repository’s data is.
 patch-ledger-error-unreadable = { $file } can’t be read, and is left as it is: { $why }
+patch-ledger-error-ids = its patches aren’t numbered as they must be, each with its own number
 patch-ledger-error-large = it is too large
 patch-ledger-error-newer = a newer gitcraft wrote it
 patch-ledger-error-changed = The ledger was changed elsewhere since it was read. Nothing was saved: read it again, then save.
 patch-ledger-error-entry = This patch was changed or taken out elsewhere after you opened it. Nothing was saved, and what you wrote is still here: copy what you need, cancel, and edit the patch as it is now.
 patch-ledger-error-locked = Another gitcraft is writing the ledger, or one broke off while it did. If none is running, delete { $file }.
+patch-ledger-error-moved = This patch is about another commit now. Nothing was saved: wait for the new check.
 patch-ledger-error-twice = That commit is in the ledger already.
 patch-ledger-error-commit = The commit couldn’t be read.
 patch-ledger-error-check = The patch couldn’t be checked.

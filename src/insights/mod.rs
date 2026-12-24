@@ -7,6 +7,7 @@
 pub mod cherry_plan;
 pub mod churn;
 pub mod ci_path;
+mod commits;
 pub mod conflict_radar;
 pub mod constellation;
 pub mod coupling;

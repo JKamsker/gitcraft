@@ -154,7 +154,7 @@ fn a_reverted_patch_is_not_simply_there() -> Result<(), String> {
     repo.git(&["checkout", "-q", "main"])?;
     let found = check(repo.path(), &ledger)?.entries.remove(0);
     assert_eq!(found.reverted, None);
-    let [Sign::Same(_), Sign::TakenBack(by)] = &found.signs[..] else {
+    let [Sign::Same(_), Sign::TakenBack { by, .. }] = &found.signs[..] else {
         return Err(format!("{:?}", found.signs));
     };
     assert_eq!(by.hash, back);
@@ -172,7 +172,10 @@ fn a_reverted_patch_is_not_simply_there() -> Result<(), String> {
     let taken = Checked {
         signs: vec![
             Sign::Contains,
-            Sign::TakenBack(same.clone()),
+            Sign::TakenBack {
+                of: ours.clone(),
+                by: same.clone(),
+            },
             Sign::NothingLeft,
         ],
         ..found
@@ -327,5 +330,110 @@ fn without_an_upstream_nothing_is_compared() -> Result<(), String> {
     let report = check(repo.path(), &ledger)?;
     assert_eq!(report.entries[0].standing, Standing::Off { alike: None });
     assert_eq!(report.entries[0].applying, Some(Applying::Clean));
+    Ok(())
+}
+
+const CHANGED: [(&str, Option<&str>); 1] = [("a.txt", Some("1\nX\n3\n4\n5\n"))];
+
+#[test]
+fn a_patch_picked_again_after_its_revert_is_there() -> Result<(), String> {
+    let repo = fork("ledger-again")?;
+    let ours = repo.commit("ours", &CHANGED)?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    repo.git(&["cherry-pick", &ours])?;
+    let found = check(repo.path(), &ledger(&[&ours]))?.entries.remove(0);
+    assert_eq!((found.standing, found.reverted), (Standing::On, None));
+    Ok(())
+}
+
+#[test]
+fn the_revert_of_the_merge_that_brought_a_patch_is_told() -> Result<(), String> {
+    let repo = fork("ledger-merge-reverted")?;
+    repo.git(&["checkout", "-q", "-b", "topic"])?;
+    let ours = repo.commit("ours", &CHANGED)?;
+    repo.git(&["checkout", "-q", "upstream"])?;
+    let before = repo.commit("aside", &[("b.txt", Some("c\n"))])?;
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge", "topic"])?;
+    repo.git(&["revert", "--no-edit", "-m1", "HEAD"])?;
+    let revert = repo.rev("HEAD")?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", "HEAD"])?;
+    let mut ledger = ledger(&[&ours, &before]);
+    ledger.branch = Some("refs/heads/upstream".into());
+    let report = check(repo.path(), &ledger)?;
+    let [found, other] = &report.entries[..] else {
+        return Err(format!("{report:?}"));
+    };
+    let [Sign::Contains, Sign::TakenBack { of, by }] = &found.signs[..] else {
+        return Err(format!("{:?}", found.signs));
+    };
+    assert_eq!((of, &by.hash), (&ours, &revert));
+    assert_eq!(found.applying, Some(Applying::Clean));
+    assert_eq!(found.flags(Status::Carried), [Flag::PossiblyReverted]);
+    // What was there before the merge is there still.
+    assert_eq!(
+        (&other.signs[..], &other.reverted),
+        (&[Sign::Contains][..], &None)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_patch_that_conflicts_doesnt_stand_in_the_way_of_later_ones() -> Result<(), String> {
+    let repo = fork("ledger-independent")?;
+    let one = repo.commit("one", &[("a.txt", Some("1\n2\nOURS\n4\n5\n"))])?;
+    let two = repo.commit("two", &[("b.txt", Some("c\n"))])?;
+    let three = repo.commit("three", &[("b.txt", Some("d\n"))])?;
+    upstream(&repo, "theirs", &[("a.txt", Some("1\n2\nTHEIRS\n4\n5\n"))])?;
+    let report = check(repo.path(), &ledger(&[&one, &two, &three]))?;
+    let applying: Vec<_> = report.entries.iter().map(|e| e.applying.clone()).collect();
+    assert!(matches!(applying[0], Some(Applying::Conflicts(_))));
+    assert_eq!(
+        applying[1..],
+        [Some(Applying::Clean), Some(Applying::AfterEarlier)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sign_taken_back_leaves_the_others() -> Result<(), String> {
+    let repo = fork("ledger-relanded")?;
+    let title = "Keep the lock while writing";
+    let ours = repo.commit(title, &CHANGED)?;
+    let ledger = ledger(&[&ours]);
+    upstream(&repo, &format!("{title} (#12)"), &CHANGED)?;
+    repo.git(&["checkout", "-q", "upstream"])?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", "HEAD"])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let flags = |ledger: &Ledger| -> Result<Vec<Flag>, String> {
+        let found = check(repo.path(), ledger)?.entries.remove(0);
+        Ok(found.flags(Status::Carried))
+    };
+    assert!(!flags(&ledger)?.contains(&Flag::PossiblyUpstreamed));
+    // Landed again in another way, it may be there; until that is taken back too.
+    let other = [("a.txt", Some("1\nY\n3\n4\n5\n"))];
+    upstream(&repo, &format!("{title} (#15)"), &other)?;
+    assert!(flags(&ledger)?.contains(&Flag::PossiblyUpstreamed));
+    repo.git(&["checkout", "-q", "upstream"])?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    repo.git(&["update-ref", "refs/remotes/upstream/main", "HEAD"])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    assert!(!flags(&ledger)?.contains(&Flag::PossiblyUpstreamed));
+    Ok(())
+}
+
+#[test]
+fn a_title_made_to_look_like_an_option_does_nothing() -> Result<(), String> {
+    let repo = fork("ledger-forged")?;
+    let title = |hash: &str| format!("Tidy\u{1e}{hash}\u{1f}Alice\u{1f}1\u{1f}Tidy");
+    let ours = repo.commit(&title("--output=b.txt"), &CHANGED)?;
+    // One that would have itself reverted for ever.
+    let body = format!("{}\n\nThis reverts commit {ours}.", title(&ours));
+    let back = repo.commit(&body, &[("a.txt", Some("1\n2\n3\n4\n5\n"))])?;
+    let found = check(repo.path(), &ledger(&[&ours]))?.entries.remove(0);
+    assert_eq!((&found.standing, &found.error), (&Standing::On, &None));
+    assert_eq!(found.reverted.map(|c| c.hash), Some(back));
+    let kept = std::fs::read_to_string(repo.path().join("b.txt")).map_err(|e| e.to_string())?;
+    assert_eq!(kept, "b\n");
     Ok(())
 }

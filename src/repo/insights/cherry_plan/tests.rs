@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::git::fixture::Repo;
-use crate::repo::insights::tests::draw;
+use crate::repo::insights::tests::{awake, draw};
 
 impl crate::repo::insights::context::namespace_tests::Fixture for State {
     fn seed(&mut self) {
@@ -175,6 +175,49 @@ fn closing_the_page_stops_the_rehearsal() -> Result<(), String> {
         assert!(start.elapsed() < Duration::from_secs(20), "timed out");
         std::thread::sleep(Duration::from_millis(20));
     }
+    Ok(())
+}
+
+#[test]
+fn a_rehearsal_outlives_reading_the_repository_again() -> Result<(), String> {
+    let repo = Repo::new("plan-tab-refresh")?;
+    repo.commit("base", &[("b.txt", Some("b\n"))])?;
+    repo.git(&["checkout", "-q", "-b", "feature"])?;
+    let other = repo.commit("other", &[("o.txt", Some("o\n"))])?;
+    let picked = repo.commit("picked", &[("n.txt", Some("n\n"))])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let ctx = egui::Context::default();
+    let mut tab = tab(&repo, &ctx)?;
+    awake(&mut tab, &ctx);
+    tab.apply(act(Act::Open(picked.clone())), &ctx);
+    wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
+    // All that are suggested come to what is ticked already.
+    tab.apply(act(Act::Toggle(other.clone())), &ctx);
+    tab.apply(act(Act::ChooseAll(true)), &ctx);
+    assert_eq!(picks(&tab)?, [other, picked]);
+    tab.insight_drafts.plan.command = Some(" git --version ".into());
+    tab.apply(act(Act::Rehearse), &ctx);
+    let running = state(&tab)?.running.as_ref().ok_or("not running")?;
+    let stop = running.0.clone();
+    // The window has the focus back: the plan stays in sight, and the rehearsal goes on.
+    tab.refresh_on_focus(&ctx);
+    assert!(!stop.stopped() && tab.rehearsing_picks());
+    assert!(state(&tab)?.plan.ready().is_some());
+    wait(&mut tab, &ctx, |s| s.running.is_none());
+    assert!(current(&tab)?.is_some_and(|r| r.tested.is_some()));
+    tab.refresh_on_focus(&ctx);
+    draw(&mut tab, &ctx, 1200.0);
+    wait(&mut tab, &ctx, |s| !s.plan.loading);
+    assert!(current(&tab)?.is_some());
+    // It is of the command that was run, and of no other.
+    tab.insight_drafts.plan.command = Some("git --version".into());
+    assert!(current(&tab)?.is_some());
+    tab.insight_drafts.plan.command = Some("git --help".into());
+    assert!(current(&tab)?.is_none());
+    // Another repository's page has nothing of it.
+    tab.path = "/nonexistent/elsewhere".into();
+    tab.sync_insights_context(&ctx);
+    assert!(state(&tab)?.rehearsal.value.is_none());
     Ok(())
 }
 

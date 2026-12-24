@@ -10,8 +10,8 @@ use super::standing::{Located, Standing, locate};
 use super::store::{Entry, Ledger, Status};
 use crate::git;
 use crate::git::simulate::{self, Features, Outcome};
-use crate::insights::Provenance;
 use crate::insights::cherry_plan::Brief;
+use crate::insights::{Provenance, commits};
 
 /// Patches checked at once.
 const WORKERS: usize = 4;
@@ -19,6 +19,8 @@ const WORKERS: usize = 4;
 const MAX_UNRECORDED: usize = 300;
 /// With more patches before it than this, a conflicting one isn't tried after them.
 const MAX_BEFORE: usize = 60;
+/// So many of those before it are left out for conflicting themselves.
+const MAX_DROPPED: usize = 10;
 /// The upstream commits said to have changed a conflicting file.
 const MAX_TOUCHING: &str = "-n3";
 
@@ -53,8 +55,9 @@ pub enum Applying {
 /// What was found of a patch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checked {
-    /// The entry's id.
+    /// The entry's id, and the commit it named.
     pub id: u64,
+    pub named: String,
     /// Its commit, when it is there.
     pub commit: Option<Brief>,
     pub standing: Standing,
@@ -87,13 +90,21 @@ impl Checked {
     /// What stands out, given where the user says that the patch stands.
     pub fn flags(&self, status: Status) -> Vec<Flag> {
         let there = matches!(self.standing, Standing::On | Standing::Rewritten(_));
+        let back = |hash: &str| {
+            let is = |s: &Sign| matches!(s, Sign::TakenBack { of, .. } if of == hash);
+            self.signs.iter().any(is)
+        };
         // Taken back and made again there, nothing is left of it to pick.
-        let taken_back = self.signs.iter().any(|s| matches!(s, Sign::TakenBack(_)))
-            && !self.signs.contains(&Sign::NothingLeft);
-        let upstreamed = self.signs.contains(&Sign::Contains) && !taken_back;
+        let nothing_left = self.signs.contains(&Sign::NothingLeft);
+        let contains = self.signs.contains(&Sign::Contains) && (nothing_left || !back(&self.named));
+        let named = |s: &Sign| match s {
+            Sign::TakenBack { .. } => false,
+            sign => sign.commit().is_some_and(|c| !back(&c.hash)),
+        };
+        let upstreamed = nothing_left || contains || self.signs.iter().any(named);
         let mut flags = Vec::new();
         if status.open() {
-            if !self.signs.is_empty() && !taken_back {
+            if upstreamed {
                 flags.push(Flag::PossiblyUpstreamed);
             }
             if matches!(self.applying, Some(Applying::Conflicts(_))) {
@@ -105,7 +116,7 @@ impl Checked {
             if self.reverted.is_some() {
                 flags.push(Flag::PossiblyReverted);
             }
-        } else if there && !upstreamed && self.reverted.is_none() {
+        } else if there && !contains && self.reverted.is_none() {
             flags.push(Flag::StillOnBranch);
         }
         flags
@@ -169,6 +180,8 @@ fn upstream(repo: &Path, ledger: &Ledger) -> Upstream {
 struct Against<'a> {
     repo: &'a Path,
     upstream: Option<&'a str>,
+    /// Where the fork's branch is.
+    branch: &'a str,
     features: Result<Features, String>,
     /// The fork's own commits, by hash: how many come before each.
     own: HashMap<String, usize>,
@@ -226,6 +239,7 @@ pub fn check(repo: &Path, ledger: &Ledger) -> Result<Report, String> {
     let against = Against {
         repo,
         upstream: upstream_tip,
+        branch: &branch_tip,
         features: simulate::features(repo),
         own,
         carried,
@@ -233,6 +247,9 @@ pub fn check(repo: &Path, ledger: &Ledger) -> Result<Report, String> {
     };
     let entries = check_all(&ledger.entries, &located, &against);
     let mut gaps = Vec::new();
+    if commits::is_shallow(repo)? {
+        gaps.push(crate::i18n::text("patch-ledger-gap-shallow").to_owned());
+    }
     let untried = against.untried.load(Ordering::Relaxed);
     if untried > 0 {
         let args = [("count", untried.into()), ("before", MAX_BEFORE.into())];
@@ -273,36 +290,15 @@ pub fn check(repo: &Path, ledger: &Ledger) -> Result<Report, String> {
 /// one whose change upstream has.
 fn own(repo: &Path, upstream: &str, branch: &str) -> Result<Vec<(char, Brief)>, String> {
     let sides = format!("{upstream}...{branch}");
-    let out = git::run(
-        Some(repo),
-        &[
-            "log",
-            "--no-show-signature",
-            "--encoding=UTF-8",
-            "--topo-order",
-            "--cherry-mark",
-            "--right-only",
-            "--no-merges",
-            "-z",
-            "--format=%m%x1f%H%x1f%an%x1f%ct%x1f%s",
-            &sides,
-            "--",
-        ],
-    )?;
-    Ok(out
-        .split('\0')
-        .filter_map(|record| {
-            let mut fields = record.trim_matches('\n').splitn(5, '\x1f');
-            let mark = fields.next()?.chars().next()?;
-            let commit = Brief {
-                hash: fields.next()?.to_owned(),
-                author: fields.next()?.to_owned(),
-                time: fields.next()?.parse().unwrap_or(0),
-                summary: fields.next()?.to_owned(),
-            };
-            Some((mark, commit))
-        })
-        .collect())
+    let args = [
+        "--topo-order",
+        "--cherry-mark",
+        "--right-only",
+        "--no-merges",
+        &sides,
+        "--",
+    ];
+    commits::marked(repo, &args)
 }
 
 /// What `work` gives for each of `items`, a few at a time, in their order; `None` where it
@@ -354,6 +350,7 @@ fn check_all(entries: &[Entry], located: &[Located], against: &Against) -> Vec<C
 fn unchecked(entry: &Entry, located: &Located) -> Checked {
     Checked {
         id: entry.id,
+        named: entry.commit.clone(),
         commit: located.patch.clone(),
         standing: located.standing.clone(),
         reverted: located.reverted.clone(),
@@ -365,6 +362,14 @@ fn unchecked(entry: &Entry, located: &Located) -> Checked {
 
 fn check_one(entry: &Entry, located: &Located, against: &Against) -> Checked {
     let mut found = unchecked(entry, located);
+    // Picked again since it was reverted, nothing of it is missing there.
+    if let (Some(_), Some(hash), Ok(features)) =
+        (&found.reverted, located.on_branch(), &against.features)
+        && let Ok(again) = simulate::cherry_pick(against.repo, *features, against.branch, &[hash])
+        && again.outcome == (Outcome::Clean { changes: false })
+    {
+        found.reverted = None;
+    }
     if let Some(patch) = &located.patch
         && let Err(e) = examine(entry, patch, located, against, &mut found)
     {
@@ -412,7 +417,7 @@ fn examine(
             let range = format!("{hash}..{upstream}");
             let files = files.into_iter().map(|file| {
                 let args = ["--no-merges", MAX_TOUCHING, &range, "--", &file.path];
-                let changed_by = signs::log(against.repo, &args)?;
+                let changed_by = commits::log(against.repo, &args)?;
                 Ok(Conflict {
                     path: file.path,
                     kinds: file.kinds,
@@ -445,6 +450,18 @@ fn applies_after(hash: &str, against: &Against, features: Features, upstream: &s
         return false;
     }
     picks.push(hash);
-    simulate::cherry_pick(against.repo, features, upstream, &picks)
-        .is_ok_and(|p| matches!(p.outcome, Outcome::Clean { .. }))
+    for _ in 0..=MAX_DROPPED {
+        let tried = simulate::cherry_pick(against.repo, features, upstream, &picks);
+        match tried.map(|p| p.outcome) {
+            Ok(Outcome::Clean { .. }) => return true,
+            // One before it conflicts itself: this one may not need it.
+            Ok(Outcome::Conflicts {
+                stop: Some(stop), ..
+            }) if (1..picks.len()).contains(&stop.index) && picks.len() > 2 => {
+                picks.remove(stop.index - 1);
+            }
+            _ => return false,
+        }
+    }
+    false
 }

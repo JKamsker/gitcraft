@@ -179,9 +179,11 @@ pub struct Read {
 }
 
 /// What makes git print a plain patch whatever its configuration says.
-pub(in crate::insights) const PLAIN: [&str; 9] = [
+pub(in crate::insights) const PLAIN: [&str; 10] = [
     "--no-color",
     "--no-ext-diff",
+    // Lines are numbered as they are in the file.
+    "--no-textconv",
     "--no-relative",
     "--inter-hunk-context=0",
     "--submodule=short",

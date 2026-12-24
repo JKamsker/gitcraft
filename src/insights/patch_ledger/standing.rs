@@ -4,9 +4,8 @@
 use std::path::Path;
 
 use super::signs;
-use crate::git;
 use crate::insights::cherry_plan::Brief;
-use crate::insights::same_patch;
+use crate::insights::{commits, same_patch};
 
 /// Whether the fork's branch has the patch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -46,8 +45,19 @@ impl Located {
 /// Where the patch `commit` is on `branch`; `upstream` is upstream's tip, if it is known.
 pub(super) fn locate(repo: &Path, commit: &str, branch: &str, upstream: Option<&str>) -> Located {
     let mut found = Located::default();
-    let Ok(patch) = git::resolve(repo, commit).and_then(|hash| signs::brief(repo, &hash)) else {
-        return found;
+    let patch = commits::resolve(repo, commit).and_then(|hash| match hash {
+        Some(hash) => signs::brief(repo, &hash).map(Some),
+        None => Ok(None),
+    });
+    let patch = match patch {
+        Ok(Some(patch)) => patch,
+        Ok(None) => return found,
+        // Not read is not gone.
+        Err(e) => {
+            found.standing = Standing::Off { alike: None };
+            found.error = Some(e);
+            return found;
+        }
     };
     match standing(repo, &patch, branch, upstream) {
         Ok(standing) => found.standing = standing,
@@ -79,20 +89,31 @@ fn standing(
     branch: &str,
     upstream: Option<&str>,
 ) -> Result<Standing, String> {
-    if git::is_ancestor(repo, &patch.hash, branch) {
+    if commits::is_in(repo, &patch.hash, branch)? {
         return Ok(Standing::On);
     }
     // One upstream made as well is upstream's, not the fork's rewritten.
-    let of_upstream = |hash: &str| upstream.is_some_and(|tip| git::is_ancestor(repo, hash, tip));
+    let of_upstream = |hash: &str| match upstream {
+        Some(tip) => commits::is_in(repo, hash, tip),
+        None => Ok(false),
+    };
     for same in same_patch::find(repo, &patch.hash, branch)? {
-        if !of_upstream(&same) {
+        if !of_upstream(&same)? {
             return Ok(Standing::Rewritten(signs::brief(repo, &same)?));
         }
     }
     let grep = format!("--grep={}", patch.summary);
     let range = format!("{}..{branch}", patch.hash);
-    let alike = signs::log(repo, &["--fixed-strings", "-n50", &grep, &range, "--"])?
-        .into_iter()
-        .find(|c| !c.summary.is_empty() && c.summary == patch.summary && !of_upstream(&c.hash));
+    let titled = commits::log(repo, &["--fixed-strings", "-n50", &grep, &range, "--"])?;
+    let mut alike = None;
+    for commit in titled {
+        if !commit.summary.is_empty()
+            && commit.summary == patch.summary
+            && !of_upstream(&commit.hash)?
+        {
+            alike = Some(commit);
+            break;
+        }
+    }
     Ok(Standing::Off { alike })
 }

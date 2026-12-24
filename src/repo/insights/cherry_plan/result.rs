@@ -55,12 +55,13 @@ pub(super) fn command(ui: &mut Ui, state: &State, choice: &mut Choice, acts: &mu
     });
 }
 
-/// How the last rehearsal went; `ready`: what it gave can be picked onto the branch checked out.
+/// How the last rehearsal went; `ready`: what it gave can be picked onto the branch checked out,
+/// or why not.
 pub(super) fn rehearsal(
     ui: &mut Ui,
     state: &State,
     choice: &Choice,
-    ready: bool,
+    ready: Result<(), &'static str>,
     acts: &mut Vec<Action>,
 ) {
     let t = Tokens::get(ui.ctx());
@@ -116,10 +117,16 @@ pub(super) fn rehearsal(
             step,
             commit,
             files,
+            submodules,
         } => {
             stopped(ui, "cherry-plan-stopped", *step, done, commit, acts);
             for file in files.iter().take(SHOWN_FILES) {
                 ui.label(RichText::new(file).monospace());
+            }
+            if !submodules.is_empty() {
+                let files = submodules.join(", ");
+                let said = message("cherry-plan-submodules", &[("files", files.into())]);
+                ui.label(RichText::new(said).color(t.warning));
             }
         }
         Outcome::Failed {
@@ -188,15 +195,15 @@ fn tested(ui: &mut Ui, done: &Rehearsal, t: &Tokens) {
 }
 
 /// Picking what was rehearsed onto the branch checked out, or its command to run elsewhere.
-fn pick(ui: &mut Ui, landed: &[String], ready: bool, acts: &mut Vec<Action>) {
+fn pick(ui: &mut Ui, landed: &[String], ready: Result<(), &'static str>, acts: &mut Vec<Action>) {
     if landed.is_empty() {
         return;
     }
     ui.horizontal_wrapped(|ui| {
         let label = message("cherry-plan-pick", &[("count", landed.len().into())]);
         if ui
-            .add_enabled(ready, egui::Button::new(label))
-            .on_disabled_hover_text(text("cherry-plan-pick-elsewhere"))
+            .add_enabled(ready.is_ok(), egui::Button::new(label))
+            .on_disabled_hover_text(ready.err().unwrap_or_default())
             .clicked()
         {
             acts.push(act(Act::Pick));
