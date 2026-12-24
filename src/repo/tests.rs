@@ -425,9 +425,6 @@ mod race_tests;
 #[path = "direct_tests/refresh_stress.rs"]
 mod refresh_stress;
 
-#[path = "direct_tests/operation_admission.rs"]
-mod operation_admission;
-
 #[path = "direct_tests/startup_and_mutations.rs"]
 mod startup_and_mutations;
 

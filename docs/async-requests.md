@@ -312,7 +312,7 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   reads on their way, two tabs of one repository, a tab closed during its operation),
   `repo::ci_status::worktree_switch_reads` (answers across park and show),
   `repo::tests::refresh_stress` (hundreds of refreshes, with a bound on the jobs of a tab; the
-  process service bounds what runs at once) and `repo::tests::operation_admission` (starters
+  process service bounds what runs at once) and `repo::running::operation_admission` (starters
   look at the operation slot).
 - Watching: `repo::watch::setup_tests` (a superseded setup) and
   `repo::watch_remote::poller_tests` (one look at a time, cancellation in the queue and while

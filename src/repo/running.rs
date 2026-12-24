@@ -464,3 +464,7 @@ mod tests {
         assert_eq!(with_not_run("Odd", &dropped), "Odd (Fetch, Push not run)");
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests/operation_admission.rs"]
+mod operation_admission;
