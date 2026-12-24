@@ -175,7 +175,10 @@ impl RepoTab {
                     && let Some(op) = &mut tab.last_op
                 {
                     match serde_json::to_string(&binding) {
-                        Ok(json) => op.ops.insert(0, vec![EXPECT_HTTPS_ROUTE.into(), json]),
+                        Ok(json) => {
+                            let route = OperationPlan::default().expect_https_route(&json);
+                            op.ops.splice(..0, route.encode());
+                        }
                         Err(_) => {
                             tab.status = Some(crate::repo::Notice::plain((
                                 crate::i18n::text("repo-core-2956").into(),

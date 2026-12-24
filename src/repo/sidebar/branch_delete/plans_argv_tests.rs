@@ -83,9 +83,8 @@ fn deleting_a_branch_here_and_on_the_remote_saves_the_same_argv() {
 
 #[test]
 fn redoing_a_delete_saves_the_same_argv() {
-    let steps = ops(&[&["branch", "-D", "--", "x"]]);
     assert_eq!(
-        redo_delete("x", steps),
+        redo_delete("x"),
         ops(&[&[EXPECT, "refs/heads/x", ""], &["branch", "-D", "--", "x"]])
     );
 }

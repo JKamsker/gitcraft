@@ -26,8 +26,63 @@ enum Has {
 }
 
 /// Where `link` opens: in the first of `clones` whose hosting remote is its repository, else
-/// in one with it as another remote, or an offer to clone it when none has it.
+/// in one with it as another remote. When none has it, a pull request opens without a clone
+/// where that can be; anything else is an offer to clone it.
 pub(crate) fn resolve_link(link: &ForgeLink, clones: &[Known]) -> Result<Resolved, String> {
+    in_clone(link, clones).unwrap_or_else(|| {
+        let clone = || Then::Clone(link.clone_url());
+        Ok(elsewhere(without_clone(link).unwrap_or_else(clone)))
+    })
+}
+
+/// The pull request `link` names, to review without a clone, whatever clones are here.
+pub(crate) fn review(link: &ForgeLink) -> Result<Resolved, String> {
+    without_clone(link).map(elsewhere).ok_or_else(|| {
+        crate::i18n::message(
+            "clone-free-github-only",
+            &[("host", link.host.as_str().into())],
+        )
+    })
+}
+
+/// The pull request `links` name, each by another name of its repository, to work on here: in
+/// its clone, else once it is cloned from one of the addresses given.
+pub(crate) fn check_out(
+    links: &[ForgeLink],
+    clones: &[Known],
+    https: String,
+    ssh: String,
+) -> Result<Resolved, String> {
+    if let Some(opened) = links.iter().find_map(|link| in_clone(link, clones)) {
+        return opened;
+    }
+    match links.first().map(|link| &link.target) {
+        Some(&Target::PullRequest(number)) => {
+            Ok(elsewhere(Then::CloneToReview { https, ssh, number }))
+        }
+        _ => Ok(elsewhere(Then::Clone(https))),
+    }
+}
+
+/// What there is no repository here for.
+fn elsewhere(then: Then) -> Resolved {
+    Resolved {
+        root: PathBuf::new(),
+        then,
+    }
+}
+
+fn without_clone(link: &ForgeLink) -> Option<Then> {
+    let Target::PullRequest(number) = link.target else {
+        return None;
+    };
+    let hosting = crate::forge::hosting_without_clone(&link.clone_url())?;
+    crate::forge::clone_free::Source::new(hosting.clone(), number)?;
+    Some(Then::Review { hosting, number })
+}
+
+/// Where `link` opens among `clones`, if one of them has its repository.
+fn in_clone(link: &ForgeLink, clones: &[Known]) -> Option<Result<Resolved, String>> {
     let mut found: Option<(Has, &Known, String)> = None;
     for clone in clones {
         let Some((has, remote)) = has_repo(clone, link) else {
@@ -40,12 +95,12 @@ pub(crate) fn resolve_link(link: &ForgeLink, clones: &[Known]) -> Result<Resolve
             break;
         }
     }
-    let Some((_, clone, remote)) = found else {
-        return Ok(Resolved {
-            root: PathBuf::new(),
-            then: Then::Clone(link.clone_url()),
-        });
-    };
+    let (_, clone, remote) = found?;
+    Some(open_in(link, clone, remote))
+}
+
+/// What `link` opens in `clone`, which has its repository as `remote`.
+fn open_in(link: &ForgeLink, clone: &Known, remote: String) -> Result<Resolved, String> {
     let root = &clone.path;
     let then = match &link.target {
         Target::Repo => Then::Nothing,
@@ -190,6 +245,10 @@ mod tests {
             known(&mine),
         ];
         let only_fork = [fork_known];
+        let only_mine = [Known {
+            path: mine.clone(),
+            remotes: git::remotes(&mine).ok(),
+        }];
         let head = git::run(Some(&mine), &["rev-parse", "HEAD"])?
             .trim()
             .to_owned();
@@ -220,6 +279,42 @@ mod tests {
         // The clone whose origin is o/r, not the fork listed before it.
         let pr = pr?;
         assert_eq!(pr.root, mine);
+        // It is reviewed without a clone when asked to, though it has one; working on it uses
+        // the clone there is.
+        let link = parse_web_url("https://github.com/o/r/pull/12")?;
+        let review_of = |link: &ForgeLink| review(link).map(|resolved| resolved.then);
+        assert!(matches!(
+            review_of(&link)?,
+            Then::Review { hosting, number: 12 } if hosting.path == "o/r"
+        ));
+        assert!(review(&parse_web_url("https://codeberg.org/o/r/pulls/1")?).is_err());
+        assert_eq!(
+            in_clone(&link, &only_mine).map(|opened| opened.map(|o| o.root)),
+            Some(Ok(mine.clone()))
+        );
+        // Under its old name too.
+        let renamed = parse_web_url("https://github.com/o/new-name/pull/12")?;
+        let opened = check_out(
+            &[renamed, link.clone()],
+            &only_mine,
+            String::new(),
+            String::new(),
+        );
+        assert_eq!(opened.map(|o| o.root), Ok(mine.clone()));
+        let (https, ssh) = ("https".to_owned(), "ssh".to_owned());
+        assert_eq!(
+            check_out(std::slice::from_ref(&link), &[], https.clone(), ssh.clone())?.then,
+            Then::CloneToReview {
+                https,
+                ssh,
+                number: 12
+            }
+        );
+        // Without one, a pull request on GitHub opens all the same.
+        assert!(matches!(
+            resolve_link(&link, &[])?.then,
+            Then::Review { number: 12, .. }
+        ));
         let fork_pr = fork_pr?;
         assert_eq!(fork_pr.root, fork);
         assert_eq!(

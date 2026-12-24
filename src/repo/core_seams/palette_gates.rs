@@ -2,7 +2,6 @@
 //! contexts leave most of these gates closed.
 use super::*;
 use crate::repo::conflict::rerere::Setup;
-use crate::repo::ops;
 
 fn labels(tab: &RepoTab, ctx: &egui::Context) -> Vec<String> {
     tab.additional_palette_items(ctx)
@@ -101,7 +100,7 @@ fn gated_contributions_run_their_intents() {
         action(&tab, "LFS: Fetch"),
         Some(Action::Ops { label, ops: steps, refresh: Refresh::All })
             if label == "LFS: Fetch"
-                && format!("{steps:?}") == format!("{:?}", ops(&[&["lfs", "fetch"]]))
+                && format!("{steps:?}") == format!("{:?}", crate::repo::operations::git_op(&["lfs", "fetch"]))
     ));
 }
 

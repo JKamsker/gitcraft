@@ -2,21 +2,16 @@
 //! The steps are typed (`OperationPlan`), and saved as the argv they encode to.
 
 use crate::repo::Undo;
-use crate::repo::operations::OperationPlan;
-
-/// The one Git step `args`.
-fn git(args: &[&str]) -> Vec<Vec<String>> {
-    OperationPlan::default().git(args).encode()
-}
+use crate::repo::operations::git_op;
 
 /// Pushing the tag `name` to `remote`.
 pub(super) fn push_tag(remote: &str, name: &str) -> Vec<Vec<String>> {
-    git(&["push", remote, &format!("refs/tags/{name}")])
+    git_op(&["push", remote, &format!("refs/tags/{name}")])
 }
 
 /// Deleting the tag `name` on `remote`.
 pub(super) fn delete_remote_tag(remote: &str, name: &str) -> Vec<Vec<String>> {
-    git(&["push", remote, "--delete", &format!("refs/tags/{name}")])
+    git_op(&["push", remote, "--delete", &format!("refs/tags/{name}")])
 }
 
 /// Deleting the tag `name`, only while it still points at `object` (what the menu saw): one
@@ -24,8 +19,8 @@ pub(super) fn delete_remote_tag(remote: &str, name: &str) -> Vec<Vec<String>> {
 /// undoing would bring back.
 pub(super) fn delete_tag(name: &str, object: Option<&str>) -> Vec<Vec<String>> {
     match object {
-        Some(object) => git(&["update-ref", "-d", &format!("refs/tags/{name}"), object]),
-        None => git(&["tag", "-d", "--", name]),
+        Some(object) => git_op(&["update-ref", "-d", &format!("refs/tags/{name}"), object]),
+        None => git_op(&["tag", "-d", "--", name]),
     }
 }
 
@@ -36,35 +31,35 @@ pub(super) fn delete_tag_undo(name: &str, object: &str) -> Undo {
     Undo::Custom {
         // `--no-sign`: with tag.gpgSign set, git would make a new signed tag (asking for a
         // message) instead of pointing the name at the object that was there.
-        undo: git(&["tag", "--no-sign", "--", name, object]),
-        redo: git(&["tag", "-d", "--", name]),
+        undo: git_op(&["tag", "--no-sign", "--", name, object]),
+        redo: git_op(&["tag", "-d", "--", name]),
     }
 }
 
 /// Locking the worktree at `path`, or unlocking it when `locked`.
 pub(super) fn toggle_worktree_lock(path: &str, locked: bool) -> Vec<Vec<String>> {
     let verb = if locked { "unlock" } else { "lock" };
-    git(&["worktree", verb, path])
+    git_op(&["worktree", verb, path])
 }
 
 /// Removing the worktree at `path`; `force`: even with changes there, or locked.
 pub(super) fn remove_worktree(path: &str, force: bool) -> Vec<Vec<String>> {
     if force {
-        git(&["worktree", "remove", "--force", "--force", path])
+        git_op(&["worktree", "remove", "--force", "--force", path])
     } else {
-        git(&["worktree", "remove", path])
+        git_op(&["worktree", "remove", path])
     }
 }
 
 /// Forgetting the worktrees whose folders are gone.
 pub(super) fn prune_worktrees() -> Vec<Vec<String>> {
-    git(&["worktree", "prune"])
+    git_op(&["worktree", "prune"])
 }
 
 /// Deleting the branch `short` on `remote`, only while it is at `target`, where it was last
 /// fetched: commits pushed since are others'.
 pub(super) fn delete_remote_branch(remote: &str, short: &str, target: &str) -> Vec<Vec<String>> {
-    git(&[
+    git_op(&[
         "push",
         &format!("--force-with-lease=refs/heads/{short}:{target}"),
         remote,
@@ -75,12 +70,12 @@ pub(super) fn delete_remote_branch(remote: &str, short: &str, target: &str) -> V
 
 /// Fetching `remote`, pruning the remote branches gone there.
 pub(super) fn fetch_remote(remote: &str) -> Vec<Vec<String>> {
-    git(&["fetch", "--prune", remote])
+    git_op(&["fetch", "--prune", remote])
 }
 
 /// Removing `remote`, with its remote branches.
 pub(super) fn remove_remote(remote: &str) -> Vec<Vec<String>> {
-    git(&["remote", "remove", remote])
+    git_op(&["remote", "remove", remote])
 }
 
 #[cfg(test)]

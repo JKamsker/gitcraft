@@ -1,6 +1,22 @@
 //! Gerrit dialogs and graph links, using the same operation runner as an ordinary push.
 
+use super::operations::OperationPlan;
 use super::{Action, Dialog, RepoTab};
+
+/// Sends `head` for review on `target`, once every commit after `base` can still be a change.
+pub(crate) fn review_ops(
+    remote: &str,
+    target: &str,
+    topic: &str,
+    head: &str,
+    base: &str,
+) -> Result<Vec<Vec<String>>, String> {
+    let push = crate::gerrit::review_push(remote, target, topic, head, base)?;
+    Ok(OperationPlan::default()
+        .expect_gerrit_stack(base, head)
+        .git(&push)
+        .encode())
+}
 
 impl RepoTab {
     pub(super) fn review_dialog(&self) -> Option<Dialog> {
@@ -69,6 +85,7 @@ impl RepoTab {
 
 #[cfg(test)]
 mod tests {
+    use super::review_ops;
     use crate::gerrit::*;
     use crate::git;
     use std::path::{Path, PathBuf};

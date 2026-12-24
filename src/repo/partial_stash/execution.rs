@@ -2,14 +2,6 @@
 
 use super::*;
 
-/// Popping the stash back, but only while it is still the newest one.
-pub(super) fn pop_undo() -> Vec<Vec<String>> {
-    [expect_ref("refs/stash")]
-        .into_iter()
-        .chain(ops(&[&["stash", "pop", "--index"]]))
-        .collect()
-}
-
 /// Makes the undo of a stash of only what is staged put the staged changes back with `git
 /// apply` (the working tree first, then the index), then drop the stash: `git stash pop --index`
 /// refuses while the files it changes have other changes, which a file staged in part always
@@ -47,27 +39,7 @@ pub(super) fn reapply_staged_undo(path: &Path, undo: &mut Vec<Vec<String>>) {
     let Ok(file) = git::save_patch_for(path, &patch) else {
         return;
     };
-    // The check that the stash is still the newest stays first. Then that it holds what the
-    // patch was made from: redone, it is made again from what is staged then, which may be
-    // more, and dropping it would lose that.
-    undo.retain(|step| is_expectation(step));
-    undo.extend([
-        expect_tree("stash@{0}^1", &base),
-        expect_tree("stash@{0}^2", &staged),
-    ]);
-    // Both checked before either is applied, so that it isn't left half done.
-    undo.extend(ops(&[
-        &["apply", "--check", "--whitespace=nowarn", &file],
-        &["apply", "--cached", "--check", "--whitespace=nowarn", &file],
-        &["apply", "--whitespace=nowarn", &file],
-        &["apply", "--cached", "--whitespace=nowarn", &file],
-        &["stash", "drop", "-q"],
-    ]));
-}
-
-/// `git stash store` of a snapshot, as its redo runs it again.
-pub(super) fn store_args(snapshot: &git::Snapshot) -> Vec<String> {
-    ops(&[&["stash", "store", "-m", &snapshot.message, &snapshot.commit]]).concat()
+    *undo = reapply_undo(undo, (&base, &staged), &file);
 }
 
 /// Makes the stash `request` asks for, in the background, and keeps its undo.
@@ -77,13 +49,14 @@ pub(crate) fn run_push(
     head: String,
     roll_back_staged: bool,
 ) -> (Result<String, String>, OpKind) {
+    let steps = push_steps(&args);
     let undo = Undo::Custom {
         undo: pop_undo(),
-        redo: vec![args.clone()],
+        redo: steps.clone(),
     };
     let before = git::resolve(path, "refs/stash").ok();
     let (result, mut kind, _) =
-        run_steps_counted(path, &[args], OpKind::Normal(undo, head), None, false, None);
+        run_steps_counted(path, &steps, OpKind::Normal(undo, head), None, false, None);
     if roll_back_staged
         && result.is_ok()
         && let OpKind::Normal(Undo::Custom { undo, .. }, _) = &mut kind
@@ -191,12 +164,9 @@ pub(super) fn run_snapshot(
         }
         Err(e) => return (Err(e), OpKind::plain()),
     };
-    let store = vec![store_args(&snapshot)];
+    let store = store_steps(&snapshot.message, &snapshot.commit);
     let undo = Undo::Custom {
-        undo: [expect_ref("refs/stash")]
-            .into_iter()
-            .chain(ops(&[&["stash", "drop", "-q"]]))
-            .collect(),
+        undo: drop_undo(),
         redo: store.clone(),
     };
     let (result, kind, _) =

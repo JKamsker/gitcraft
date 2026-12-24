@@ -134,3 +134,28 @@ fn clone_completion_without_open_preserves_owner_home_and_remembers_path() -> Re
     assert!(app.cloning.is_none());
     Ok(())
 }
+
+#[test]
+fn a_review_open_in_another_window_is_not_opened_twice() -> Result<(), String> {
+    let h = recorded_harness();
+    let ctx = h.ctx.clone();
+    let mut app = h.state().as_ref().ok_or("App")?.app.lock().map_err(|e| e.to_string())?;
+    let hosting = || crate::forge::Hosting {
+        forge: crate::forge::Forge::GitHub,
+        host: "github.com".into(),
+        path: "o/r".into(),
+        web: "https://github.com".into(),
+    };
+    app.tabs = vec![Tab::Home];
+    app.active = 0;
+    app.open_review(hosting(), 7, &ctx);
+    let tabs = std::mem::replace(&mut app.tabs, vec![Tab::Home]);
+    let child = ViewportId::from_hash_of("review-owner");
+    app.windows.parked.insert(child, Window::new(tabs, ViewportId::ROOT, None));
+    app.open_review(hosting(), 7, &ctx);
+    assert!(matches!(app.tabs.as_slice(), [Tab::Home]));
+    assert!(app.windows.focused_elsewhere);
+    let named = app.window_targets();
+    assert!(named.iter().any(|(id, name)| *id == child && name == "r #7"));
+    Ok(())
+}

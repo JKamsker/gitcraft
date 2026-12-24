@@ -3,7 +3,7 @@ use super::*;
 impl RepoTab {
     /// Runs the rebase the editor describes.
     pub(in crate::repo) fn run_rebase(&mut self, ctx: &egui::Context) {
-        let guard = self.same_branch();
+        let guard = self.checked_out_ref();
         let Some(editor) = &mut self.rebase else {
             return;
         };
@@ -63,7 +63,7 @@ impl RepoTab {
         command: Result<Ready, String>,
         ctx: &egui::Context,
     ) {
-        let current_guard = self.same_branch();
+        let current_guard = self.checked_out_ref();
         let Some(editor) = self.rebase.as_mut().filter(|e| e.id == id) else {
             return;
         };
@@ -104,13 +104,12 @@ impl RepoTab {
                     )));
                     return;
                 }
-                let guards = [retained_guard.clone(), expect_ref_at("HEAD", &head)];
                 self.rebase = None;
-                let steps = [guards.to_vec(), vec![command]].concat();
+                let steps = plans::guarded_rewrite(&retained_guard, &head, command);
                 let undo = if refs.is_empty() {
                     Undo::HeadMove { mode: "--keep" }
                 } else {
-                    moved_refs_undo(retained_guard, &head, &refs, &steps)
+                    plans::moved_refs_undo(&retained_guard, &head, &refs, &steps)
                 };
                 self.run_undoable(label, steps, Refresh::All, undo, ctx);
             }

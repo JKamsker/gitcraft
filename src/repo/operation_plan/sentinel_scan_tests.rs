@@ -20,6 +20,29 @@ pub(super) struct Found {
 
 /// Every NUL-prefixed literal under `root/src`, in path order.
 pub(super) fn scan(root: &Path) -> Result<Vec<Found>, String> {
+    let files = sources(root)?;
+    Ok(files.iter().flat_map(|(f, t)| scan_text(f, t)).collect())
+}
+
+/// Lines and their numbers.
+pub(super) type Numbered = Vec<(usize, String)>;
+
+/// Every source file with production code under `root/src`, in path order, and its lines
+/// outside test-only items, numbered.
+pub(super) fn production(root: &Path) -> Result<Vec<(String, Numbered)>, String> {
+    let numbered = |text: &str| {
+        let lines = production_lines(text).into_iter();
+        lines.map(|(at, line)| (at, line.to_owned())).collect()
+    };
+    let files = sources(root)?.into_iter();
+    Ok(files
+        .filter(|(file, _)| !test_only(file))
+        .map(|(file, text)| (file, numbered(&text)))
+        .collect())
+}
+
+/// The files under `root/src`, relative to `root` with `/`, and their text.
+fn sources(root: &Path) -> Result<Vec<(String, String)>, String> {
     let mut files = Vec::new();
     collect(&root.join("src"), &mut files)?;
     files.sort();
@@ -29,7 +52,7 @@ pub(super) fn scan(root: &Path) -> Result<Vec<Found>, String> {
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
         let file = relative.to_string_lossy().replace('\\', "/");
-        found.extend(scan_text(&file, &text));
+        found.push((file, text));
     }
     Ok(found)
 }
@@ -62,6 +85,21 @@ pub(super) fn scan_text(file: &str, text: &str) -> Vec<Found> {
     if test_only(file) {
         return Vec::new();
     }
+    production_lines(text)
+        .into_iter()
+        .flat_map(|(at, line)| {
+            literals(line).into_iter().map(move |value| Found {
+                file: file.to_owned(),
+                line: at,
+                constant: constant_name(line.trim_start()),
+                value,
+            })
+        })
+        .collect()
+}
+
+/// The lines of `text` that are neither a comment nor in a test-only item, numbered from 1.
+fn production_lines(text: &str) -> Vec<(usize, &str)> {
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
     let mut at = 0;
@@ -72,12 +110,7 @@ pub(super) fn scan_text(file: &str, text: &str) -> Vec<Found> {
             continue;
         }
         if !code.starts_with("//") {
-            found.extend(literals(line).into_iter().map(|value| Found {
-                file: file.to_owned(),
-                line: at + 1,
-                constant: constant_name(code),
-                value,
-            }));
+            found.push((at + 1, *line));
         }
         at += 1;
     }
@@ -120,7 +153,7 @@ fn past_item(lines: &[&str], at: usize) -> usize {
 }
 
 /// `NAME` of a `[pub(..)] const NAME: &str = …` line.
-fn constant_name(code: &str) -> Option<String> {
+pub(super) fn constant_name(code: &str) -> Option<String> {
     let (before, rest) = code.split_once("const ")?;
     let visibility = before.trim();
     if !(visibility.is_empty() || visibility.starts_with("pub")) {

@@ -14,13 +14,13 @@ use crate::forge::links::Target;
 use crate::git;
 use crate::menu_item::{MenuItem, bounded_menu};
 use crate::repo::actions::{BranchRef, cherry_pick_action, interactive_rebase_action};
+use crate::repo::commit_actions::reset_steps;
 use crate::repo::commit_actions::revert_action;
 use crate::repo::conflict_check::Op;
 use crate::repo::ghost::{GhostOp, offer};
-use crate::repo::operations::{expect_ref_at, expect_symref};
 use crate::repo::rewrite::RewriteAct;
 use crate::repo::{
-    Action, Dialog, RepoTab, Undo, WIP_HASH, fast_forward_action, merge_action, ops, rebase_action,
+    Action, Dialog, RepoTab, Undo, WIP_HASH, fast_forward_action, merge_action, rebase_action,
 };
 
 /// Where a row remembers which branch pill was right-clicked, for its menu.

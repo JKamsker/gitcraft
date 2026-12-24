@@ -20,15 +20,15 @@ pub(super) fn stash(repo: &Path, message: &str) -> Result<Plan, String> {
     }
     Ok(Plan {
         label: "Stash".to_owned(),
-        ops: ops(&[&args]),
+        ops: git_op(&args),
         refresh: Refresh::All,
         undo: Undo::Custom {
             // This stash, not one pushed since.
-            undo: [expect_ref("refs/stash")]
-                .into_iter()
-                .chain(ops(&[&["stash", "pop", "--index"]]))
-                .collect(),
-            redo: ops(&[&args]),
+            undo: OperationPlan::default()
+                .expect_ref("refs/stash")
+                .git(&["stash", "pop", "--index"])
+                .encode(),
+            redo: git_op(&args),
         },
         ask: None,
     })
@@ -46,7 +46,7 @@ pub(super) fn replay(
     step.push(&hash);
     Ok(Plan {
         label: format!("{what} {}", short(&hash)),
-        ops: ops(&[&step]),
+        ops: git_op(&step),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
         ask: None,
@@ -154,11 +154,10 @@ pub(super) fn reset(
         ResetMode::Hard => "hard",
     };
     // Only while what was read here is still checked out, where it was.
-    let steps = vec![
-        here.same_checkout(),
-        expect_ref_at("HEAD", &here.head),
-        ops(&[&["reset", mode.flag(), &hash]]).concat(),
-    ];
+    let steps = here
+        .same_checkout(&here.head)
+        .git(&["reset", mode.flag(), &hash])
+        .encode();
     let ask = match mode {
         ResetMode::Soft => None,
         ResetMode::Mixed => mixed_ask(repo, here, &hash, &target)?,
@@ -216,11 +215,7 @@ pub(super) fn rewrite(repo: &Path, here: &Here, commit: &str, edit: Edit) -> Res
     });
     Ok(Plan {
         label: format!("{what} {}", short(&hash)),
-        ops: vec![
-            here.same_checkout(),
-            expect_ref_at("HEAD", &editor.head),
-            command,
-        ],
+        ops: here.same_checkout(&editor.head).git(&command).encode(),
         refresh: Refresh::All,
         undo: Undo::HeadMove { mode: "--keep" },
         ask,
@@ -248,18 +243,17 @@ pub(super) fn delete_branch(
     }
     let flag = if force { "-D" } else { "-d" };
     // Only while it is where it was read: commits it got since are not what was approved.
-    let steps = vec![
-        expect_ref_at(&format!("refs/heads/{name}"), &target),
-        ops(&[&["branch", flag, "--", name]]).concat(),
-    ];
-
+    let steps = OperationPlan::default()
+        .expect_ref_at(&format!("refs/heads/{name}"), &target)
+        .git(&["branch", flag, "--", name])
+        .encode();
     Ok(Plan {
         label: format!("Delete branch {name}"),
         ops: steps,
         refresh: Refresh::All,
         undo: Undo::Custom {
-            undo: ops(&[&["branch", "--", name, &target]]),
-            redo: redo_delete(name, ops(&[&["branch", "-D", "--", name]])),
+            undo: git_op(&["branch", "--", name, &target]),
+            redo: redo_delete(name),
         },
         ask: Some(Ask::from_presentation(AskPresentation::DeleteBranch {
             name: name.to_owned(),

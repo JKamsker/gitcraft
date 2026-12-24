@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use super::pull::PullMode;
 use super::toolbar::reveal_label;
-use super::{Action, Dialog, DiffKey, Refresh, RepoTab, ops};
+use super::{Action, Dialog, DiffKey, Refresh, RepoTab};
 use crate::repo::rewrite::RewriteAct;
 
 /// One palette entry.
@@ -300,7 +300,7 @@ impl RepoTab {
                     "remote",
                     Action::Ops {
                         label: label.into(),
-                        ops: ops(&[&args]),
+                        ops: crate::repo::operations::git_op(&args),
                         refresh: Refresh::All,
                     },
                 ));

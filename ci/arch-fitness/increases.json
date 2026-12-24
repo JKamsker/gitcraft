@@ -355,6 +355,15 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-cherry-plan-patch-ledger": {
+    "changes": [
+      "budget/insights/exported=371",
+      "budget/repo-core/symbols=643"
+    ],
+    "reason": "Issue #173 items 14 and 16 add the cherry-pick planner and the patch ledger. insights (+30): its data lives in gitcraft::insights and its views in gitcraft::repo::insights, which share only the crate root, so what the views read (the plan with its clues and gaps, the rehearsal and its outcome, the ledger's entries, changes and report) must be pub; most of it is enums and structs drawn field by field. git is unchanged: blame_ranges is new, and dossier::quoted_path is private again, as blame gives names unquoted. repo-core (+1): the RepoTab field insight_drafts: insights::drafts::Drafts, which keeps what was written or ticked while the page is closed (opening a commit from it closes it), as review_purpose does. No new domain edge or RepoTab mutation pair: the graph's menu and the lifecycle call RepoTab methods, and dialogs open through open_dialog.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain a single module root for data and views, then narrow these to pub(in that root) and ratchet the budget; fold blame_ranges into blame_plain when its callers take several ranges."
+  },
   "173-file-metadata-backend-api": {
     "changes": [
       "budget/git/exported=1008"
@@ -555,13 +564,17 @@
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
   },
-  "173-cherry-plan-patch-ledger": {
+  "173-6-clone-free-review": {
     "changes": [
-      "budget/insights/exported=371",
-      "budget/repo-core/symbols=643"
+      "budget/app/domains=18",
+      "budget/app/exported=91",
+      "budget/diff/exported=153",
+      "budget/forge/exported=259",
+      "budget/review/exported=118",
+      "cycles/edges/[\"app\",\"review\"]"
     ],
-    "reason": "Issue #173 items 14 and 16 add the cherry-pick planner and the patch ledger. insights (+30): its data lives in gitcraft::insights and its views in gitcraft::repo::insights, which share only the crate root, so what the views read (the plan with its clues and gaps, the rehearsal and its outcome, the ledger's entries, changes and report) must be pub; most of it is enums and structs drawn field by field. git is unchanged: blame_ranges is new, and dossier::quoted_path is private again, as blame gives names unquoted. repo-core (+1): the RepoTab field insight_drafts: insights::drafts::Drafts, which keeps what was written or ticked while the page is closed (opening a commit from it closes it), as review_purpose does. No new domain edge or RepoTab mutation pair: the graph's menu and the lifecycle call RepoTab methods, and dialogs open through open_dialog.",
+    "reason": "Issue #173 item 6 reviews a GitHub pull request in a tab of the window without any repository, so no RepoTab can host it. app -> review (policy: layered, allowed downwards): Tab::Review holds review's CloneFreeReview and carries out its Intent; the edge joins the existing cycle only because review already used app at adoption. app (+2): launch::open_link::review and check_out, which the window calls to resolve a link; launch and app share only the crate root. review (+2): CloneFreeReview and Intent. forge (+5): clone_free's Source, ReadError, FilesPage and ReviewFile, and hosting_without_clone, which finds a link's forge with no clone to ask. diff (+3): forge_patch and forge_patch_rows draw a patch given as text with its line numbers, sharing the drawing of interdiff_rows; file_text::show_text shows a file already read, for a caller whose failures are typed. No new forbidden edge, re-export or RepoTab mutation.",
     "owner": "@JKamsker",
-    "remediation": "Give the insights domain a single module root for data and views, then narrow these to pub(in that root) and ratchet the budget; fold blame_ranges into blame_plain when its callers take several ranges."
+    "remediation": "Remove review's legacy use of app, which takes app -> review out of the cycle, or let tabs without a repository implement a shell-owned trait so app names no feature type; then ratchet the budgets."
   }
 }

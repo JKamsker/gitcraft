@@ -3,7 +3,7 @@
 
 pub(super) mod palette;
 
-use super::{Action, OpKind, Refresh, RepoTab, ops};
+use super::{Action, OpKind, Refresh, RepoTab};
 use crate::settings::Settings;
 
 /// `git submodule update --init --recursive`: each submodule cloned if it isn't and checked
@@ -14,7 +14,7 @@ const UPDATE: [&str; 4] = ["submodule", "update", "--init", "--recursive"];
 pub(super) fn update_all() -> Action {
     Action::Ops {
         label: "Update submodules".into(),
-        ops: ops(&[&UPDATE]),
+        ops: super::operations::git_op(&UPDATE),
         refresh: Refresh::All,
     }
 }
@@ -26,7 +26,7 @@ pub(super) fn update_one(path: &str) -> Action {
     args.extend(["--", &literal]);
     Action::Ops {
         label: format!("Update submodule {path}"),
-        ops: ops(&[&args]),
+        ops: super::operations::git_op(&args),
         refresh: Refresh::All,
     }
 }
@@ -49,7 +49,7 @@ impl RepoTab {
         {
             self.run_ops(
                 "Update submodules",
-                ops(&[&UPDATE]),
+                super::operations::git_op(&UPDATE),
                 Refresh::All,
                 OpKind::plain(),
                 ctx,

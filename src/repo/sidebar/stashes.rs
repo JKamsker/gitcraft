@@ -4,8 +4,9 @@ use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 
 use crate::git::{self, Stash};
 use crate::icons;
+use crate::repo::operations::OperationPlan;
 use crate::repo::pinned_sections::{Button, Header, Sections};
-use crate::repo::{Action, Dialog, Refresh, RepoTab, ops};
+use crate::repo::{Action, Dialog, Refresh, RepoTab};
 use crate::theme::Tokens;
 
 impl RepoTab {
@@ -103,24 +104,25 @@ pub(in crate::repo) enum StashOp {
 /// first checks that the number is still that commit's, so that it never drops another stash.
 pub(in crate::repo) fn stash_ops(stash: &Stash, op: StashOp) -> Vec<Vec<String>> {
     let (name, hash) = (stash.name.as_str(), stash.hash.as_str());
+    let seen = OperationPlan::default();
     if op == StashOp::Apply || name.is_empty() || hash.is_empty() {
         let target = if hash.is_empty() { name } else { hash };
         return match op {
-            StashOp::Apply => ops(&[&["stash", "apply", "--index", target]]),
-            StashOp::Pop => ops(&[&["stash", "pop", "--index", name]]),
-            StashOp::Drop => ops(&[&["stash", "drop", name]]),
-        };
+            StashOp::Apply => seen.git(&["stash", "apply", "--index", target]),
+            StashOp::Pop => seen.git(&["stash", "pop", "--index", name]),
+            StashOp::Drop => seen.git(&["stash", "drop", name]),
+        }
+        .encode();
     }
     // Each an ancestor of the other: the same commit.
-    let mut steps = ops(&[
-        &["merge-base", "--is-ancestor", name, hash],
-        &["merge-base", "--is-ancestor", hash, name],
-    ]);
-    steps.extend(match op {
-        StashOp::Pop => ops(&[&["stash", "pop", "--index", name]]),
-        _ => ops(&[&["stash", "drop", name]]),
-    });
-    steps
+    let same = seen
+        .git(&["merge-base", "--is-ancestor", name, hash])
+        .git(&["merge-base", "--is-ancestor", hash, name]);
+    match op {
+        StashOp::Pop => same.git(&["stash", "pop", "--index", name]),
+        _ => same.git(&["stash", "drop", name]),
+    }
+    .encode()
 }
 
 /// Apply / pop / drop for `stash`, by what it is rather than where it was in the list.
@@ -178,6 +180,9 @@ fn menu(
     }
 }
 
+#[cfg(test)]
+#[path = "stashes_argv_tests.rs"]
+mod argv_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
