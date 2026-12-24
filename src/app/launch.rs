@@ -23,12 +23,24 @@ pub(super) struct Launching {
 impl App {
     #[cfg(test)]
     pub(super) fn recorded_launch_completion(&mut self, owner: egui::ViewportId, root: PathBuf) {
+        let then = Then::Nothing;
+        self.recorded_launch(owner, Resolved { root, then });
+    }
+
+    #[cfg(test)]
+    pub(super) fn recorded_launch(&mut self, owner: egui::ViewportId, resolved: Resolved) {
         let (tx, rx) = channel();
-        let _ = tx.send(Ok(Resolved {
-            root,
-            then: Then::Nothing,
-        }));
+        let _ = tx.send(Ok(resolved));
         self.launching.resolving.push((owner, rx));
+    }
+
+    /// Whether `then` is to be shown once the tab of `root` is there.
+    #[cfg(test)]
+    pub(super) fn awaits(&self, root: &Path, then: &Then) -> bool {
+        self.launching
+            .waiting
+            .iter()
+            .any(|(path, waiting)| path == root && waiting == then)
     }
 
     /// Starts carrying out `cmd`, its relative paths taken from `cwd`.
@@ -57,9 +69,16 @@ impl App {
                 return;
             }
         }
-        // Where a link's clone may be: the open tabs, with the remotes they read (a tab
-        // elsewhere not read yet is left out: it would be reached just to look), then the
-        // recent repositories of this machine.
+        let clones = self.known_clones();
+        self.resolve_launch(ctx, move || {
+            crate::launch::resolve::resolve_among(&cmd, &cwd, &clones)
+        });
+    }
+
+    /// Where a link's clone may be: the open tabs, with the remotes they read (a tab elsewhere
+    /// not read yet is left out: it would be reached just to look), then the recent
+    /// repositories of this machine.
+    pub(super) fn known_clones(&self) -> Vec<Known> {
         let mut clones: Vec<Known> = self
             .tabs
             .iter()
@@ -84,10 +103,20 @@ impl App {
                 });
             }
         }
+        clones
+    }
+
+    /// Makes sense of a request with `work`, off the window's thread, then carries it out in
+    /// this window.
+    pub(super) fn resolve_launch(
+        &mut self,
+        ctx: &egui::Context,
+        work: impl FnOnce() -> Result<Resolved, String> + Send + 'static,
+    ) {
         let (tx, rx) = channel();
         let ctx = ctx.clone();
         crate::connections::spawn(move || {
-            let _ = tx.send(crate::launch::resolve::resolve_among(&cmd, &cwd, &clones));
+            let _ = tx.send(work());
             ctx.request_repaint();
         });
         self.launching.resolving.push((self.windows.current, rx));
@@ -118,6 +147,14 @@ impl App {
                 then: Then::Clone(url),
                 ..
             }) => self.offer_clone(url),
+            Ok(Resolved {
+                then: Then::Review { hosting, number },
+                ..
+            }) => self.open_review(hosting, number, ctx),
+            Ok(Resolved {
+                then: Then::CloneToReview { https, ssh, number },
+                ..
+            }) => self.offer_review_clone(https, ssh, number),
             Ok(resolved) => {
                 if crate::remote::is_remote(&resolved.root) {
                     self.open_repo(&resolved.root, ctx);
@@ -125,10 +162,15 @@ impl App {
                     // Already the top folder, as tabs name it.
                     self.open_root(resolved.root.clone(), ctx);
                 }
-                self.launching.waiting.push((resolved.root, resolved.then));
+                self.show_once_open(resolved.root, resolved.then);
             }
             Err(e) => self.report(e),
         }
+    }
+
+    /// Shows `then` once the tab of the repository at `root` is there.
+    pub(super) fn show_once_open(&mut self, root: PathBuf, then: Then) {
+        self.launching.waiting.push((root, then));
     }
 
     fn finish_waiting_launches(&mut self, ctx: &egui::Context) {

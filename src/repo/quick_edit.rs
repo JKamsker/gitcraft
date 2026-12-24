@@ -6,12 +6,11 @@ use std::collections::HashMap;
 
 use egui::Ui;
 
-use super::operations::OperationPlan;
 use super::rebase::{RebaseEditor, Step};
 use super::{Action, Dialog, Msg, Refresh, RepoTab, Undo, short, spawn};
 use crate::git::{self, Commit, RebaseCommit};
 use crate::menu_item::{MenuItem, same_reason_below};
-use crate::repo::rewrite::RewriteAct;
+use crate::repo::rewrite::{RewriteAct, plans::guarded_rewrite};
 
 /// A change to one commit made from its menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,7 +188,7 @@ impl RepoTab {
                     _ => Action::Rewrite(RewriteAct::QuickEdit {
                         edit,
                         hash: hash.to_owned(),
-                        branch_guard: self.same_branch(),
+                        branch_guard: self.checked_out_ref(),
                     }),
                 });
             }
@@ -202,7 +201,7 @@ impl RepoTab {
         let drop = Action::Rewrite(RewriteAct::QuickEdit {
             edit: Edit::Drop,
             hash: hash.to_owned(),
-            branch_guard: self.same_branch(),
+            branch_guard: self.checked_out_ref(),
         });
         let (Some(commit), Some(branch)) = (
             line.iter().find(|c| c.hash == hash),
@@ -290,7 +289,7 @@ impl RepoTab {
         &mut self,
         edit: Edit,
         hash: String,
-        branch_guard: Vec<String>,
+        branch_guard: String,
         ctx: &egui::Context,
     ) {
         // Confirmed (a drop) while something started meanwhile (the background fetch): said,
@@ -329,7 +328,7 @@ impl RepoTab {
         &mut self,
         edit: Edit,
         hash: String,
-        branch_guard: Vec<String>,
+        branch_guard: String,
         result: Result<Vec<RebaseCommit>, String>,
         ctx: &egui::Context,
     ) {
@@ -348,7 +347,7 @@ impl RepoTab {
     fn quick_edit_ready(
         &mut self,
         label: &str,
-        branch_guard: Vec<String>,
+        branch_guard: String,
         command: Result<(Vec<String>, String), String>,
         ctx: &egui::Context,
     ) {
@@ -379,7 +378,7 @@ impl RepoTab {
             // The todo list replaces the commits read: not one made since (in the terminal).
             Ok((command, head)) => self.run_undoable(
                 label,
-                guarded_commands(branch_guard, &head, command),
+                guarded_rewrite(&branch_guard, &head, command),
                 Refresh::All,
                 Undo::HeadMove { mode: "--keep" },
                 ctx,
@@ -389,17 +388,6 @@ impl RepoTab {
             }
         }
     }
-}
-
-/// The rebase `command` of a quick edit, run only while the branch the edit was asked on is
-/// still checked out (`branch`: the guard `same_branch` encoded, kept as it is) and HEAD is still
-/// at `head`, where the commits replayed were read.
-fn guarded_commands(branch: Vec<String>, head: &str, command: Vec<String>) -> Vec<Vec<String>> {
-    OperationPlan::default()
-        .encoded([branch])
-        .expect_ref_at("HEAD", head)
-        .git(&command)
-        .encode()
 }
 
 #[cfg(test)]

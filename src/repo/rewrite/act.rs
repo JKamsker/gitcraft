@@ -28,7 +28,7 @@ pub(crate) enum RewriteAct {
     QuickEdit {
         edit: quick_edit::Edit,
         hash: String,
-        branch_guard: Vec<String>,
+        branch_guard: String,
     },
     /// Open the interactive rebase editor for the commits after `onto`.
     InteractiveRebase {

@@ -4,6 +4,8 @@
 use egui::{RichText, Ui};
 
 use super::App;
+use super::clone_free::reviewable;
+use super::panels::Toast;
 use crate::launch::Command;
 use crate::launch::link::{self, ForgeLink, Target};
 use crate::theme::Tokens;
@@ -21,7 +23,7 @@ impl App {
         let typed = self.home_link.trim().to_owned();
         // Said why it isn't one only once it starts like a link.
         let parsed = looks_like_link(&typed).then(|| link::parse_any(&typed));
-        let mut open = false;
+        let (mut open, mut review) = (false, false);
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.horizontal(|ui| {
                 let field = ui.add(
@@ -46,6 +48,12 @@ impl App {
             match &parsed {
                 Some(Ok(link)) => {
                     ui.label(RichText::new(describe(link)).color(t.text_dim).small());
+                    if reviewable(link) {
+                        review = ui
+                            .button(crate::i18n::text("clone-free-review"))
+                            .on_hover_text(crate::i18n::text("clone-free-review-why"))
+                            .clicked();
+                    }
                 }
                 Some(Err(e)) => {
                     ui.label(RichText::new(e).color(t.text_faint).small());
@@ -54,23 +62,20 @@ impl App {
             }
         });
         // Kept in the field: if it can't be opened (not fetched yet…), it is there to try again.
-        if open && let Some(Ok(link)) = parsed {
-            self.open_link(link, &ui.ctx().clone());
+        if let Some(Ok(link)) = parsed {
+            let ctx = ui.ctx().clone();
+            if review {
+                self.review_link(link, &ctx);
+            } else if open {
+                self.open_link(link, &ctx);
+            }
         }
     }
 
     /// Opens the clone dialog for a linked repository no clone of which is here (one already
     /// open keeps what is typed in it).
     pub(super) fn offer_clone(&mut self, url: String) {
-        use super::panels::Toast;
-        if self.clone_form.is_some() || self.cloning.is_some() {
-            self.toasts.push(Toast::new(
-                crate::i18n::message(
-                    "interaction-palette-clone-busy",
-                    &[("url", url.as_str().into())],
-                ),
-                false,
-            ));
+        if self.clone_busy(&url) {
             return;
         }
         self.start_clone();
@@ -87,6 +92,20 @@ impl App {
             ),
             non_ascii,
         ));
+    }
+}
+
+impl App {
+    /// Whether another clone is being set up or made, so that the one of `url` has to wait; it
+    /// says so.
+    pub(super) fn clone_busy(&mut self, url: &str) -> bool {
+        let busy = self.clone_form.is_some() || self.cloning.is_some();
+        if busy {
+            let text =
+                crate::i18n::message("interaction-palette-clone-busy", &[("url", url.into())]);
+            self.toasts.push(Toast::new(text, false));
+        }
+        busy
     }
 }
 

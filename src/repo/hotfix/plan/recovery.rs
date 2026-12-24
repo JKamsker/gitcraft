@@ -3,14 +3,13 @@
 use super::*;
 
 /// Sets `branch`'s upstream back as it was, as config (the remote's branch may be gone).
-pub(super) fn upstream_back(branch: &At) -> Vec<Vec<String>> {
+pub(super) fn upstream_back(branch: &At) -> OperationPlan {
     let Some((remote, merge)) = &branch.upstream else {
-        return Vec::new();
+        return OperationPlan::default();
     };
-    vec![
-        strings(&["config", &format!("branch.{}.remote", branch.name), remote]),
-        strings(&["config", &format!("branch.{}.merge", branch.name), merge]),
-    ]
+    OperationPlan::default()
+        .git(&["config", &format!("branch.{}.remote", branch.name), remote])
+        .git(&["config", &format!("branch.{}.merge", branch.name), merge])
 }
 
 /// Steps that put back what a finish that stopped part-way did, from how things are now
@@ -19,21 +18,23 @@ pub(super) fn upstream_back(branch: &At) -> Vec<Vec<String>> {
 pub(crate) fn recover(f: &Finish, c: &Choices, now: &Now) -> Option<Vec<Vec<String>>> {
     let h = &f.hotfix;
     let hotfix_ref = format!("refs/heads/{}", h.name);
-    let mut steps = Vec::new();
+    let mut steps = OperationPlan::default();
     let mut changed = false;
     if now.merging {
-        steps.push(strings(&["merge", "--abort"]));
+        steps = steps.git(&["merge", "--abort"]);
         changed = true;
     }
     if now.hotfix.is_none() {
-        steps.push(expect_ref_at(&hotfix_ref, ""));
-        steps.push(strings(&["branch", &h.name, &h.head]));
-        steps.extend(upstream_back(h));
+        steps = steps
+            .expect_ref_at(&hotfix_ref, "")
+            .git(&["branch", &h.name, &h.head])
+            .then(upstream_back(h));
         changed = true;
     }
     if now.head != hotfix_ref {
-        steps.push(expect_symref("HEAD", &now.head));
-        steps.push(strings(&["checkout", &h.name, "--"]));
+        steps = steps
+            .expect_symref("HEAD", &now.head)
+            .git(&["checkout", &h.name, "--"]);
         changed = true;
     }
     for t in f.targets(c) {
@@ -41,25 +42,16 @@ pub(crate) fn recover(f: &Finish, c: &Choices, now: &Now) -> Option<Vec<Vec<Stri
             continue;
         };
         if *at != t.head {
-            steps.push(strings(&[
-                "update-ref",
-                &format!("refs/heads/{}", t.name),
-                &t.head,
-                at,
-            ]));
+            steps = steps.git(&["update-ref", &format!("refs/heads/{}", t.name), &t.head, at]);
             changed = true;
         }
     }
     if let Some(tag) = &now.tag {
-        steps.push(strings(&[
-            "update-ref",
-            "-d",
-            &format!("refs/tags/{}", c.tag.trim()),
-            tag,
-        ]));
+        let tag_ref = format!("refs/tags/{}", c.tag.trim());
+        steps = steps.git(&["update-ref", "-d", &tag_ref, tag]);
         changed = true;
     }
-    changed.then_some(steps)
+    changed.then(|| steps.encode())
 }
 
 /// How things are after a finish stopped (see [`recover`]).

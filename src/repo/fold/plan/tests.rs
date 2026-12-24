@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::operations::{expect_ref_at, expect_symref};
 
 fn commit(hash: &str, parents: &[&str]) -> Commit {
     Commit {
@@ -234,7 +235,13 @@ fn aborting_a_stopped_fold_puts_the_staged_changes_back() {
     };
     assert!(recorded.is_some(), "continuing records the fold");
     if let Some((undo, redo)) = recorded {
-        assert_eq!(undo.last(), Some(&soft_reset("c")));
-        assert_eq!(redo.last(), Some(&soft_reset("ORIG_HEAD")));
+        assert_eq!(
+            undo.last(),
+            Some(&soft_reset("c").map(str::to_owned).to_vec())
+        );
+        assert_eq!(
+            redo.last(),
+            Some(&soft_reset("ORIG_HEAD").map(str::to_owned).to_vec())
+        );
     }
 }

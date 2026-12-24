@@ -118,6 +118,17 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   worktree's working tree has opens the worktree itself). _Ask a
   coding agent_ optionally runs `claude -p` (or `codex exec`) here with the task and the paths,
   no file contents, for a second opinion.
+- Task context (a local branch's menu, the worktree switcher or the palette): the next step,
+  commands, pinned paths and an issue link of what you were doing on a branch, kept in the
+  repository's Git folder for all its worktrees, not in its history. It says how the branch and
+  the pinned paths changed since. When a branch is renamed, in gitcraft or elsewhere, its context
+  goes along, as long as the branch's reflog records the rename and still reaches back to when
+  the context was saved, and the new name has no context yet. Saving never replaces a context
+  that changed meanwhile without saying so first. When the new name already has a context, for
+  example one left by a deleted branch, the window shows that one and says that the renamed
+  branch's waits: _Remove_ brings it in. The window lists the contexts of branches that no longer
+  exist: _Use for this branch_ moves one to a branch without a context, _Remove_ deletes it.
+  Nothing is removed by itself.
 
 ## Submodules
 

@@ -160,7 +160,7 @@ impl Plan {
         for op in &self.original {
             if push_words(op).is_some() {
                 before = false;
-            } else if !op.first().is_some_and(|value| value.starts_with('\0')) {
+            } else if !crate::repo::operations::is_internal(op) {
                 steps.push((before, display_path(&op.join(" "))));
             }
         }

@@ -461,4 +461,5 @@ mod actions;
 mod paint;
 
 mod labels;
-use labels::{column_of, gutter_width, line_label, map_keyboard};
+use labels::{column_of, gutter_width};
+pub(super) use labels::{line_label, map_keyboard};

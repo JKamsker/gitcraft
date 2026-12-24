@@ -30,6 +30,7 @@ impl App {
         result: Result<PathBuf, String>,
         ctx: &egui::Context,
     ) {
+        let pull_request = self.cloning_form.as_ref().and_then(CloneForm::pull_request);
         match result {
             Err(_) if cancelled => {
                 self.clone_failed = false;
@@ -52,7 +53,7 @@ impl App {
                         )
                         .ok()
                     });
-                self.connect(dest, creds, ctx);
+                self.connect(dest, creds, pull_request, ctx);
             }
             Ok(root) => {
                 // Show it in a start page tab if one is active, otherwise in a new tab.
@@ -67,6 +68,9 @@ impl App {
                     )
                 {
                     self.credentials_for(&root, creds);
+                }
+                if let Some(then) = pull_request {
+                    self.show_once_open(root, then);
                 }
             }
             // Back to the form, asking for credentials.
@@ -119,6 +123,27 @@ impl App {
             rx,
             control: git::OpControl::new(|| {}),
         });
+    }
+    /// Finishes the clone the dialog open is for, as if it had been made at `root`.
+    #[cfg(test)]
+    pub(in crate::app) fn finish_recorded_clone(&mut self, root: PathBuf, ctx: &egui::Context) {
+        self.end_recorded_clone(root, false, true, ctx);
+    }
+    #[cfg(test)]
+    pub(in crate::app) fn end_recorded_clone(
+        &mut self,
+        root: PathBuf,
+        cancelled: bool,
+        open_after: bool,
+        ctx: &egui::Context,
+    ) {
+        self.cloning_form = self.clone_form.take();
+        let result = if cancelled {
+            Err("cancelled".to_owned())
+        } else {
+            Ok(root.clone())
+        };
+        self.finish_clone(root, cancelled, open_after, result, ctx);
     }
     #[cfg(test)]
     pub(in crate::app) fn recorded_clone_without_open(

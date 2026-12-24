@@ -36,6 +36,7 @@ pub(super) fn tab_ui(ui: &mut Ui, placed: Placed<'_>, env: &mut TabEnv<'_>) {
             crate::i18n::text("interaction-tabs-settings").to_owned(),
             false,
         ),
+        Tab::Review(review) => (review.about(), false),
     };
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let name = title.galley.text();
@@ -58,7 +59,7 @@ pub(super) fn tab_ui(ui: &mut Ui, placed: Placed<'_>, env: &mut TabEnv<'_>) {
     let default_look = TabLook::default();
     let look = match tab {
         Tab::Repo(r) => tab_looks.get(&r.path).unwrap_or(&default_look),
-        Tab::Home | Tab::Settings => &default_look,
+        Tab::Home | Tab::Settings | Tab::Review(_) => &default_look,
     };
     let accent = look.color.color(t);
     let p = ui.painter();
@@ -82,6 +83,7 @@ pub(super) fn tab_ui(ui: &mut Ui, placed: Placed<'_>, env: &mut TabEnv<'_>) {
     let icon = match tab {
         Tab::Home => "plus",
         Tab::Settings => "settings",
+        Tab::Review(_) => "git-pull-request",
         Tab::Repo(_) => look.icon(),
     };
     // A chosen colour also marks the tab when it is in the background.

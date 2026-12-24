@@ -16,7 +16,7 @@ pub(super) fn wip_menu(resp: &Response, idle: bool, acts: &mut Vec<Action>) {
             {
                 acts.push(Action::Ops {
                     label: "Stage all".into(),
-                    ops: ops(&[&["add", "-A"]]),
+                    ops: crate::repo::operations::git_op(&["add", "-A"]),
                     refresh: Refresh::Status,
                 });
             }

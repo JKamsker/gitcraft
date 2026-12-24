@@ -38,7 +38,7 @@ fn excluded_overlap_validation_handles_ancestry_and_message_options() {
         assert_eq!(push_args(&request, &work).is_err(), blocked);
     }
     for message in ["--include-untracked", "--", "--staged"] {
-        let args = ops(&[&["stash", "push", "-m", message]]).remove(0);
+        let args = crate::repo::ops(&[&["stash", "push", "-m", message]]).remove(0);
         let request = push_request(&args).expect("stash push");
         assert_eq!(request.mode, StashMode::Everything);
         assert!(!request.untracked);
@@ -234,7 +234,7 @@ fn ignored_replacements_refuse_shared_agent_stash_execution() -> Result<(), Stri
         let before = repo.state()?;
         let stash_before = repo.git(&["stash", "list"])?;
         // The agent plan uses these shared arguments and the shared execution runner.
-        let args = ops(&[&stash_push_args()]);
+        let args = crate::repo::ops(&[&stash_push_args()]);
         let (result, _, stopped) =
             run_steps_counted(repo.path(), &args, OpKind::plain(), None, false, None);
         assert!(

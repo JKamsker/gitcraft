@@ -157,7 +157,7 @@ pub(crate) fn show(
     find: &mut Find,
     source: impl FnOnce() -> Source,
     history: Result<(), &str>,
-    mut links: Option<LineMenu<'_>>,
+    links: Option<LineMenu<'_>>,
     location: Option<(&std::cell::Cell<Option<usize>>, Option<usize>)>,
 ) -> Option<(u32, u32)> {
     let t = Tokens::get(ui.ctx());
@@ -179,6 +179,22 @@ pub(crate) fn show(
         }
         Some(Ok(data)) => data,
     };
+    show_text(ui, id, data, find, source, history, links, location)
+}
+
+/// [`show`] of a file that is there.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_text(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    data: &FileText,
+    find: &mut Find,
+    source: impl FnOnce() -> Source,
+    history: Result<(), &str>,
+    mut links: Option<LineMenu<'_>>,
+    location: Option<(&std::cell::Cell<Option<usize>>, Option<usize>)>,
+) -> Option<(u32, u32)> {
+    let t = Tokens::get(ui.ctx());
     let note = match data.binary {
         Some(size) => Some(crate::i18n::message(
             "repo-core-2465",
