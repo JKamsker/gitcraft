@@ -100,13 +100,7 @@ impl RepoTab {
                     ),
                     crate::i18n::text("repo-core-1115"),
                     // Only while it is where it was last fetched: commits pushed since are others'.
-                    ops(&[&[
-                        "push",
-                        &format!("--force-with-lease=refs/heads/{short}:{}", b.target),
-                        remote,
-                        "--delete",
-                        &format!("refs/heads/{short}"),
-                    ]]),
+                    menu_plans::delete_remote_branch(remote, short, &b.target),
                     None,
                 )
                 .preview_of(
@@ -231,7 +225,7 @@ impl RepoTab {
         {
             acts.push(Action::Ops {
                 label: format!("Fetch {}", remote.name),
-                ops: ops(&[&["fetch", "--prune", &remote.name]]),
+                ops: menu_plans::fetch_remote(&remote.name),
                 refresh: Refresh::All,
             });
         }
@@ -279,7 +273,7 @@ impl RepoTab {
                     ],
                 ),
                 crate::i18n::text("repo-core-0305"),
-                ops(&[&["remote", "remove", &remote.name]]),
+                menu_plans::remove_remote(&remote.name),
                 None,
             )));
         }

@@ -9,7 +9,7 @@ use std::path::Path;
 use super::criteria::Kept;
 use crate::forge::Issue;
 use crate::git;
-use crate::repo::operations::try_step;
+use crate::repo::operations::OperationPlan;
 
 /// The issue's number.
 const NUMBER: &str = "gitcraft-issue";
@@ -98,6 +98,11 @@ fn civil_date(days: i64) -> (i64, u32, u32) {
 
 /// The steps that write `link` to `branch`'s config.
 pub(crate) fn write_ops(branch: &str, link: &IssueLink) -> Vec<Vec<String>> {
+    write_plan(branch, link).encode()
+}
+
+/// [`write_ops`], typed: one `git config` each.
+fn write_plan(branch: &str, link: &IssueLink) -> OperationPlan {
     [
         (NUMBER, link.number.to_string()),
         (TITLE, link.title.clone()),
@@ -114,8 +119,9 @@ pub(crate) fn write_ops(branch: &str, link: &IssueLink) -> Vec<Vec<String>> {
         ),
     ]
     .into_iter()
-    .map(|(key, value)| vec!["config".to_owned(), format!("branch.{branch}.{key}"), value])
-    .collect()
+    .fold(OperationPlan::default(), |plan, (key, value)| {
+        plan.git(&["config", &format!("branch.{branch}.{key}"), &value])
+    })
 }
 
 /// Takes the link off `branch`: its number first, which is what makes it a link, so that the
@@ -224,13 +230,12 @@ pub(crate) struct Start {
 /// The steps that start the work `start` says, `link` written to the branch's config once the
 /// branch is there (and checked out, for here): a step that fails leaves no link behind.
 pub(crate) fn start_ops(start: &Start, link: &IssueLink) -> Vec<Vec<String>> {
-    let s = |args: &[&str]| -> Vec<String> { args.iter().map(|a| (*a).to_owned()).collect() };
     let name = start.branch.as_str();
-    let mut ops = Vec::new();
+    let mut plan = OperationPlan::default();
     // A worktree whose folder was deleted by hand still holds its branch for git: checking it
     // out, here or in a new worktree, would be refused.
     if start.source == Source::Exists || matches!(start.place, Place::NewWorktree(_)) {
-        ops.push(s(&["worktree", "prune"]));
+        plan = plan.git(&["worktree", "prune"]);
     }
     if let Some((remote, base)) = &start.fetch {
         let says = crate::i18n::message(
@@ -240,7 +245,7 @@ pub(crate) fn start_ops(start: &Start, link: &IssueLink) -> Vec<Vec<String>> {
                 ("base", (base).clone().into()),
             ],
         );
-        ops.push(try_step(&["fetch", remote, base], &says));
+        plan = plan.try_git(&["fetch", remote, base], &says);
     }
     let (track, from) = match &start.source {
         Source::New { from } => ("--no-track", Some(from.as_str())),
@@ -251,19 +256,18 @@ pub(crate) fn start_ops(start: &Start, link: &IssueLink) -> Vec<Vec<String>> {
         (Place::Here, Some(from)) => {
             // Made and checked out in one: a checkout refused (changes in the way) makes no
             // branch either.
-            ops.push(s(&["checkout", "-b", name, track, from, "--"]));
+            plan = plan.git(&["checkout", "-b", name, track, from, "--"]);
         }
-        (Place::Here, None) => ops.push(s(&["checkout", name, "--"])),
+        (Place::Here, None) => plan = plan.git(&["checkout", name, "--"]),
         (Place::NewWorktree(path), Some(from)) => {
-            ops.push(s(&["worktree", "add", track, "-b", name, "--", path, from]));
+            plan = plan.git(&["worktree", "add", track, "-b", name, "--", path, from]);
         }
         (Place::NewWorktree(path), None) => {
-            ops.push(s(&["worktree", "add", "--", path, name]));
+            plan = plan.git(&["worktree", "add", "--", path, name]);
         }
         (Place::Worktree, _) => {}
     }
-    ops.extend(write_ops(name, link));
-    ops
+    plan.then(write_plan(name, link)).encode()
 }
 
 #[cfg(test)]
@@ -422,3 +426,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "link_argv_tests.rs"]
+mod argv_tests;

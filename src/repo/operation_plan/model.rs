@@ -223,3 +223,9 @@ mod parity_tests;
 #[cfg(test)]
 #[path = "model_encode_coverage_tests.rs"]
 mod encode_coverage_tests;
+
+#[cfg(test)]
+#[path = "model_read_back.rs"]
+mod read_back;
+#[cfg(test)]
+pub(in crate::repo) use read_back::read_back;

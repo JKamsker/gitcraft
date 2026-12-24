@@ -3,7 +3,7 @@ fn a_branch_with_no_upstream_is_published_and_tracks_it() -> Result<(), String> 
     let w = world("publish")?;
     run(&w.mine, &["checkout", "-q", "-b", "feature"])?;
     let tip = commit(&w.mine, "feature")?;
-    let steps = [publish_args("feature", "origin")];
+    let steps = publish_ops("feature", "origin");
     let (result, _) = run_steps(&w.mine, &steps, OpKind::plain(), None);
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(git::resolve(&w.bare, "refs/heads/feature"), Ok(tip));
@@ -25,7 +25,7 @@ fn a_refused_first_push_is_checked_where_it_went() -> Result<(), String> {
     run(&w.theirs, &["push", "-q", "-u", "origin", "feature"])?;
     run(&w.mine, &["checkout", "-q", "-b", "feature"])?;
     commit(&w.mine, "my feature")?;
-    let steps = [publish_args("feature", "origin")];
+    let steps = publish_ops("feature", "origin");
     let (result, _) = run_steps(&w.mine, &steps, OpKind::plain(), None);
     let error = result.err().ok_or("the first push must be refused")?;
     let (line, why) =

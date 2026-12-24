@@ -2,6 +2,7 @@
 //! contexts leave most of these gates closed.
 use super::*;
 use crate::repo::conflict::rerere::Setup;
+use crate::repo::ops;
 
 fn labels(tab: &RepoTab, ctx: &egui::Context) -> Vec<String> {
     tab.additional_palette_items(ctx)
