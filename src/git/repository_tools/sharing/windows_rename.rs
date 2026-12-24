@@ -45,8 +45,12 @@ pub(super) fn no_replace(source: &File, directory: &File, name: &str) -> io::Res
                 "backend-rename-metadata-too-large-40ee73",
             ))
         })?;
+    // SetFileInformationByHandle reads the name up to its NUL, whatever FileNameLength says, so
+    // the buffer always has room for one: without it, a name that filled the buffer exactly ran
+    // on into the memory after it, and the rename failed or went to another name.
     let bytes = offset
         .checked_add(name_bytes)
+        .and_then(|bytes| bytes.checked_add(std::mem::size_of::<u16>()))
         .ok_or_else(|| {
             io::Error::other(crate::i18n::text(
                 "backend-rename-metadata-too-large-40ee73",
@@ -62,7 +66,7 @@ pub(super) fn no_replace(source: &File, directory: &File, name: &str) -> io::Res
         )
     })?;
     // SAFETY: defaulted FILE_RENAME_INFO storage has the required native alignment
-    // and at least its fixed header plus the full UTF-16 name/NUL.
+    // and at least its fixed header plus the full UTF-16 name and its NUL, which stays zero.
     // The structure's fields are scalar/union fields with valid zero representations.
     // Both handles are borrowed from live Files for this call only. The name is one
     // validated relative component; copying writes exactly wide.len() u16s into the
@@ -152,5 +156,45 @@ pub(super) fn discard(source: &File) -> io::Result<()> {
         } else {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    /// The buffer's size is rounded up to a whole number of 24-byte headers, so one name length
+    /// in twelve fills it exactly: every length of two rounds arrives under its own name.
+    #[test]
+    fn every_name_length_is_renamed_to_exactly_that_name() -> Result<(), String> {
+        const DIRECTORY: u32 = 0x0200_0000;
+        const READ_WRITE_DELETE: u32 = 0x8000_0000 | 0x4000_0000 | 0x0001_0000;
+        let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let directory = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(DIRECTORY)
+            .open(root.path())
+            .map_err(|e| e.to_string())?;
+        for length in 1..=24 {
+            let name = "n".repeat(length);
+            let source = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .access_mode(READ_WRITE_DELETE)
+                .open(root.path().join("source"))
+                .map_err(|e| e.to_string())?;
+            super::no_replace(&source, &directory, &name).map_err(|e| format!("{length}: {e}"))?;
+            drop(source);
+            let names = std::fs::read_dir(root.path())
+                .and_then(|entries| {
+                    entries
+                        .map(|entry| entry.map(|entry| entry.file_name()))
+                        .collect::<std::io::Result<Vec<_>>>()
+                })
+                .map_err(|e| e.to_string())?;
+            assert_eq!(names, [std::ffi::OsString::from(&name)]);
+            std::fs::remove_file(root.path().join(&name)).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
