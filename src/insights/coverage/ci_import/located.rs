@@ -3,33 +3,63 @@
 //! (`src/lib.rs` is also the end of `crates/a/src/lib.rs`), so the names are settled together:
 //! the folder the report was made in is the one under which most of them are files of the
 //! commit. When several are, it takes the runner's usual checkout or the report's own folder to
-//! tell; without, none is taken. A name that is none under it is left out, so its lines are unknown.
+//! tell. A name that isn't settled is left out, and what files it could have been is kept: what
+//! another report of the same artifact says of them isn't all there is.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::super::{Report, normal};
 
-/// The files of the commit, looked up by their whole path and by their last name.
+/// The files of the commit, looked up by their whole path and by its end.
 pub(super) struct Tracked<'a> {
     paths: HashSet<&'a str>,
-    by_name: HashMap<&'a str, Vec<&'a str>>,
+    /// In the order of their letters from the last to the first.
+    by_end: Vec<&'a str>,
+    /// The most folders one is in.
+    depth: usize,
 }
 
 impl<'a> Tracked<'a> {
     pub fn new(paths: &'a [String]) -> Self {
-        let mut by_name = HashMap::<&str, Vec<&str>>::new();
-        for path in paths {
-            by_name.entry(last(path)).or_default().push(path);
-        }
+        let mut by_end: Vec<&str> = paths.iter().map(String::as_str).collect();
+        by_end.sort_unstable_by(|a, b| a.bytes().rev().cmp(b.bytes().rev()));
         Self {
-            paths: paths.iter().map(String::as_str).collect(),
-            by_name,
+            paths: by_end.iter().copied().collect(),
+            depth: paths
+                .iter()
+                .map(|p| p.matches('/').count())
+                .max()
+                .unwrap_or(0),
+            by_end,
         }
+    }
+
+    /// The files whose path is `name`, or ends in it after a `/`.
+    fn ending(&self, name: &str) -> impl Iterator<Item = &'a str> {
+        let from = self
+            .by_end
+            .partition_point(|p| p.bytes().rev().lt(name.bytes().rev()));
+        let (all, name) = (self.by_end.get(from..).unwrap_or_default(), name.to_owned());
+        all.iter()
+            .copied()
+            .take_while({
+                let name = name.clone();
+                move |p| p.ends_with(&name)
+            })
+            .filter(move |p| {
+                p.strip_suffix(&name)
+                    .is_some_and(|f| f.is_empty() || f.ends_with('/'))
+            })
     }
 }
 
-fn last(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+/// What is known of a report's names.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Located {
+    /// The file of the commit each name is; those not here are none.
+    pub files: BTreeMap<String, String>,
+    /// The files of the commit a name that isn't settled could be.
+    pub doubtful: BTreeSet<String>,
 }
 
 /// Where a report was made, against the commit's top folder.
@@ -48,30 +78,52 @@ fn is_absolute(name: &str) -> bool {
 /// The names `path` may stand for: joined to each of the report's sources, or as it is.
 fn names(path: &str, sources: &[String]) -> Vec<String> {
     let path = normal(path);
-    let sources: Vec<String> = sources
-        .iter()
-        .map(|s| normal(s).trim_end_matches('/').to_owned())
-        .filter(|s| !s.is_empty() && s != ".")
-        .collect();
     if sources.is_empty() || is_absolute(&path) {
         return vec![path];
     }
     sources.iter().map(|s| format!("{s}/{path}")).collect()
 }
 
-/// Every place `name` would be a file of the commit from.
-fn places(name: &str, tracked: &Tracked<'_>) -> Vec<Place> {
-    let fits = tracked.by_name.get(last(name)).into_iter().flatten();
-    fits.filter_map(|path| {
-        if is_absolute(name) {
-            let top = name.strip_suffix(path)?.strip_suffix('/')?;
-            Some(Place::Top(top.to_owned()))
-        } else {
-            let folder = path.strip_suffix(name)?;
-            (folder.is_empty() || folder.ends_with('/')).then(|| Place::Folder(folder.to_owned()))
+/// A file of the report: its name there, the names that may stand for, and every file of the
+/// commit those would be, with the place each would be so from.
+struct Named<'r, 'a> {
+    raw: &'r str,
+    names: Vec<String>,
+    fits: Vec<(Place, &'a str)>,
+}
+
+fn named<'r, 'a>(raw: &'r str, sources: &[String], tracked: &Tracked<'a>) -> Named<'r, 'a> {
+    let names = names(raw, sources);
+    let mut fits = Vec::new();
+    for name in &names {
+        if !is_absolute(name) {
+            fits.extend(tracked.ending(name).filter_map(|path| {
+                Some((
+                    Place::Folder(path.strip_suffix(name.as_str())?.to_owned()),
+                    path,
+                ))
+            }));
+            continue;
         }
-    })
-    .collect()
+        for (at, _) in name.rmatch_indices('/').take(tracked.depth + 1) {
+            if let Some(path) = tracked.paths.get(&name[at + 1..]) {
+                fits.push((Place::Top(name[..at].to_owned()), *path));
+            }
+        }
+    }
+    Named { raw, names, fits }
+}
+
+impl Named<'_, '_> {
+    /// Whether it lies under `place`, a file of the commit or not.
+    fn under(&self, place: &Place) -> bool {
+        self.names.iter().any(|n| match place {
+            Place::Top(top) => n
+                .strip_prefix(top.as_str())
+                .is_some_and(|rest| rest.starts_with('/')),
+            Place::Folder(_) => !is_absolute(n),
+        })
+    }
 }
 
 /// The checkout GitHub's runners make, when `name` is in one: `…/work/<repo>/<repo>`
@@ -91,45 +143,56 @@ fn checkout(name: &str) -> Option<&str> {
     None
 }
 
-/// The place most names fit. Between ones that fit as many, only one that something else speaks
-/// for: `known`. Any other could give a file the coverage of another.
-fn best(votes: &HashMap<Place, usize>, absolute: bool, known: &[Place]) -> Option<Place> {
-    let of_kind = || {
-        votes
-            .iter()
-            .filter(|(p, _)| matches!(p, Place::Top(_)) == absolute)
-    };
-    let most = of_kind().map(|(_, n)| *n).max()?;
-    let tied: Vec<&Place> = of_kind()
+/// The place, an absolute one or not, most of `files` are files of the commit from. Between
+/// ones that fit as many, only one that something else speaks for: `known`. One nothing speaks
+/// for also has to explain most of what lies under it, or it is a coincidence (a file of an
+/// installed package named like one of the commit).
+fn best(files: &[Named<'_, '_>], absolute: bool, known: &[Place]) -> Option<Place> {
+    let mut votes = HashMap::<&Place, usize>::new();
+    for file in files {
+        let places: HashSet<&Place> = file.fits.iter().map(|(p, _)| p).collect();
+        let of_kind = |p: &&Place| matches!(p, Place::Top(_)) == absolute;
+        for place in places.into_iter().filter(of_kind) {
+            *votes.entry(place).or_default() += 1;
+        }
+    }
+    let spoken_for = || known.iter().find(|p| votes.contains_key(p)).cloned();
+    let most = *votes.values().max()?;
+    let tied: Vec<&Place> = votes
+        .iter()
         .filter(|(_, n)| **n == most)
-        .map(|(p, _)| p)
+        .map(|(p, _)| *p)
         .collect();
     match tied.as_slice() {
-        [one] => Some((*one).clone()),
+        [one] => {
+            let under = files.iter().filter(|f| f.under(one)).count();
+            if known.contains(one) || most * 2 > under {
+                Some((*one).clone())
+            } else {
+                spoken_for()
+            }
+        }
         many => known.iter().find(|p| many.contains(p)).cloned(),
     }
 }
 
-/// The file of the commit each name in `report` is; those not here are none. `at` is the
-/// report's own name in the archive, which can tell the package it is of.
-pub(super) fn located(
-    report: &Report,
-    at: &str,
-    tracked: &Tracked<'_>,
-) -> BTreeMap<String, String> {
-    let names: Vec<(&str, Vec<String>)> = report
+/// Settles the names in `report`. `at` is its own name in the archive, which can tell the
+/// package it is of.
+pub(super) fn located(report: &Report, at: &str, tracked: &Tracked<'_>) -> Located {
+    let sources: Vec<String> = report
+        .sources
+        .iter()
+        .map(|s| normal(s).trim_end_matches('/').to_owned())
+        .filter(|s| !s.is_empty() && s != ".")
+        .collect();
+    let files: Vec<Named<'_, '_>> = report
         .files
         .iter()
-        .map(|f| (f.path.as_str(), names(&f.path, &report.sources)))
+        .map(|f| named(&f.path, &sources, tracked))
         .collect();
-    let mut votes = HashMap::<Place, usize>::new();
-    for name in names.iter().flat_map(|(_, names)| names) {
-        for place in places(name, tracked) {
-            *votes.entry(place).or_default() += 1;
-        }
-    }
-    let all = || names.iter().flat_map(|(_, names)| names);
-    let tops: Vec<Place> = all()
+    let tops: Vec<Place> = files
+        .iter()
+        .flat_map(|f| &f.names)
         .find_map(|n| checkout(n))
         .map(|top| Place::Top(top.to_owned()))
         .into_iter()
@@ -139,34 +202,39 @@ pub(super) fn located(
         .rmatch_indices('/')
         .filter_map(|(end, _)| Some(Place::Folder(at.get(..=end)?.to_owned())))
         .collect();
-    let (top, folder) = (best(&votes, true, &tops), best(&votes, false, &folders));
-    let path_of = |name: &String| {
-        let path = if is_absolute(name) {
-            let Some(Place::Top(top)) = &top else {
-                return None;
-            };
-            name.strip_prefix(top.as_str())?
-                .strip_prefix('/')?
-                .to_owned()
-        } else {
-            let Some(Place::Folder(folder)) = &folder else {
-                return None;
-            };
-            format!("{folder}{name}")
-        };
-        tracked.paths.contains(path.as_str()).then_some(path)
-    };
-    names
-        .iter()
-        .filter_map(|(raw, names)| {
-            let mut paths: Vec<String> = names.iter().filter_map(path_of).collect();
-            paths.sort();
-            paths.dedup();
-            // Two sources with a file of that name: it can't be told which was meant.
-            let path = paths.pop().filter(|_| paths.is_empty())?;
-            Some(((*raw).to_owned(), path))
-        })
-        .collect()
+    let top = best(&files, true, &tops);
+    let folder = best(&files, false, &folders);
+    let chosen = |p: &Place| Some(p) == top.as_ref() || Some(p) == folder.as_ref();
+    let relative = |p: &Place| matches!(p, Place::Folder(_));
+    // Reports of several folders put into one: a relative name could be of any.
+    let mixed = folder.is_some()
+        && files.iter().any(|f| {
+            f.fits.iter().any(|(p, _)| relative(p)) && !f.fits.iter().any(|(p, _)| chosen(p))
+        });
+    let mut out = Located::default();
+    for file in &files {
+        let mut paths: Vec<&str> = file
+            .fits
+            .iter()
+            .filter(|(p, _)| chosen(p))
+            .map(|(_, path)| *path)
+            .collect();
+        paths.sort_unstable();
+        paths.dedup();
+        let of_any = mixed && file.fits.len() > 1 && file.fits.iter().any(|(p, _)| relative(p));
+        match paths.as_slice() {
+            [path] if !of_any => {
+                out.files.insert(file.raw.to_owned(), (*path).to_owned());
+            }
+            // Outside the checkout, or not a file of the commit.
+            [] if top.is_some() && !file.fits.iter().any(|(p, _)| relative(p)) => {}
+            // Two sources with a file of that name, several folders, or no telling.
+            _ => out
+                .doubtful
+                .extend(file.fits.iter().map(|(_, path)| (*path).to_owned())),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -188,9 +256,8 @@ mod tests {
             },
             report,
         )?;
-        Ok(located(&report, name, &Tracked::new(&tracked))
-            .into_iter()
-            .collect())
+        let located = located(&report, name, &Tracked::new(&tracked));
+        Ok(located.files.into_iter().collect())
     }
 
     fn lcov(names: &[&str]) -> String {
@@ -284,6 +351,60 @@ mod tests {
         );
         let both = xml("<source>/ci/r/app</source><source>/ci/r/lib</source>");
         assert_eq!(of(&both, &files)?, pairs(&[]), "either may be meant");
+        Ok(())
+    }
+
+    #[test]
+    fn reports_of_several_folders_put_together_settle_only_what_is_one_s() -> Result<(), String> {
+        let files: Vec<String> = [
+            "a/src/index.ts",
+            "a/src/x.ts",
+            "a/src/z.ts",
+            "b/src/index.ts",
+            "b/src/y.ts",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let of = |names: &[&str]| -> Result<Located, String> {
+            let report = parse("a.info", &lcov(names))?;
+            Ok(located(&report, "lcov.info", &Tracked::new(&files)))
+        };
+        let both = of(&["src/index.ts", "src/x.ts", "src/z.ts", "src/y.ts"])?;
+        let settled: Vec<&String> = both.files.values().collect();
+        assert_eq!(settled, ["a/src/x.ts", "a/src/z.ts"]);
+        let doubtful: Vec<&String> = both.doubtful.iter().collect();
+        assert_eq!(doubtful, ["a/src/index.ts", "b/src/index.ts", "b/src/y.ts"]);
+        // Nothing tells which it is of: both may have more than another report says.
+        let one = of(&["src/index.ts"])?;
+        assert!(one.files.is_empty());
+        assert_eq!(one.doubtful.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn a_coincidence_is_not_the_checkout() -> Result<(), String> {
+        let files = [
+            "utils.py",
+            "src/pkg/utils.py",
+            "src/pkg/cli.py",
+            "src/pkg/core.py",
+        ];
+        let installed = "/home/runner/work/r/r/.tox/py/site-packages/pkg";
+        let names = ["utils.py", "cli.py", "core.py"].map(|n| format!("{installed}/{n}"));
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        assert_eq!(of(&lcov(&names), &files)?, pairs(&[]));
+        // Nor of names that aren't.
+        assert_eq!(
+            of(&lcov(&["utils.py", "a.py", "b.py"]), &files[..1])?,
+            pairs(&[])
+        );
+        // A file of the checkout itself still is one.
+        let real = "/home/runner/work/r/r/src/pkg/cli.py";
+        let names = [&names[..], &[real]].concat();
+        assert_eq!(
+            of(&lcov(&names), &files)?,
+            pairs(&[(real, "src/pkg/cli.py")])
+        );
         Ok(())
     }
 }

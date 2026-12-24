@@ -72,9 +72,9 @@ impl Runnable {
     }
 
     /// Whether the repository's file is still the one trusted: a checkout may have brought
-    /// another, and other scripts with it.
-    pub(super) fn current(&self, repo: &Path) -> bool {
-        matches!(read(repo), Ok(Some(file)) if file.digest == self.1)
+    /// another, and other scripts with it. Or why it can't be read.
+    pub(super) fn current(&self, repo: &Path) -> Result<bool, String> {
+        Ok(read(repo)?.is_some_and(|file| file.digest == self.1))
     }
 }
 
@@ -100,8 +100,11 @@ impl File {
 }
 
 fn parse(text: &str) -> Result<Vec<Analyzer>, String> {
-    let contents: Contents = serde_json::from_str(text)
-        .map_err(|e| message("analyzer-file-invalid", &[("error", e.to_string().into())]))?;
+    let contents: Contents = serde_json::from_str(text).map_err(|e| {
+        // It can repeat a field's name, as long as the file allows.
+        let error = super::response::one_line(&e.to_string());
+        message("analyzer-file-invalid", &[("error", error.into())])
+    })?;
     let analyzers = contents.analyzers;
     if analyzers.is_empty() || analyzers.len() > MAX_ANALYZERS {
         return Err(message(
@@ -122,7 +125,11 @@ fn parse(text: &str) -> Result<Vec<Analyzer>, String> {
             return of("analyzer-file-duplicate");
         }
         // What the user is shown before trusting it must be all there is.
-        let hidden = |c: char| super::response::unshown(c) && !matches!(c, '\n' | '\t');
+        let hidden = |c: char| match c {
+            '\n' | '\t' | ' ' => false,
+            // A space that isn't one to the shell looks like one.
+            c => super::response::unshown(c) || c.is_whitespace(),
+        };
         if analyzer.command.trim().is_empty() || analyzer.command.chars().any(hidden) {
             return of("analyzer-file-command");
         }

@@ -117,6 +117,10 @@ impl RepoTab {
             Side::WorkTree | Side::Index => self.refs.head.as_str(),
         };
         let ticket = view.coverage.begin(view.data_request, source, revision);
+        if let Side::Commit(rev) = &side {
+            view.coverage
+                .show_import(self.coverage_imports.get(rev).cloned());
+        }
         let (repo, path) = (self.path.clone(), key.path().to_owned());
         self.then(
             ctx,

@@ -106,6 +106,7 @@ impl RepoTab {
             prs_loaded: None,
             ci: ci_status::CiStatuses::default(),
             quality_gate: Default::default(),
+            coverage_imports: Default::default(),
             weakened: Default::default(),
             dco: dco::Dco::default(),
             collisions: None,

@@ -3,10 +3,10 @@
 //!
 //! What such a report is of is judged as strictly as a report here is. A `.sha` file beside it
 //! in the artifact says which commit was tested, and wins. Without one, a run started by a
-//! push, a schedule or by hand checked out the commit the forge lists it under, so the report
-//! is taken for that commit's (inferred). A pull request's run tests the merge with the base
+//! push, a merge queue, a release, a schedule or by hand checked out the commit the forge lists
+//! it under, so the report is taken for that commit's (inferred). A pull request's run tests the merge with the base
 //! branch, whose lines need not be the commit's: its report says nothing without a `.sha`.
-//! Nor does any whose `.sha` can't be read.
+//! Nor does any whose `.sha` can't be read, or of a run started by anything else.
 
 mod archive;
 mod located;
@@ -14,7 +14,7 @@ pub(super) mod store;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,9 @@ pub(super) struct Import {
     pub sha: String,
     pub run: u64,
     pub url: String,
-    /// The run checked out `sha` itself, as far as what started it tells.
+    /// What started the run, as the forge calls it.
+    pub event: String,
+    /// The run checked out `sha` itself, as far as that tells.
     pub direct: bool,
     pub artifact: String,
     /// The commit the artifact's own `.sha` records, if it has one.
@@ -52,6 +54,9 @@ pub(super) struct Import {
     pub reports: Vec<String>,
     /// For each report, the file of the commit each name in it is ([`located`]).
     pub files: Vec<BTreeMap<String, String>>,
+    /// The files of the commit that something else in the artifact may be about too: what the
+    /// reports say of them isn't all there is.
+    pub doubtful: BTreeSet<String>,
 }
 
 impl Import {
@@ -72,7 +77,8 @@ impl Import {
 
     /// Nothing says it is of the commit, since a pull request's run tests the merge.
     pub fn of_merge(&self) -> bool {
-        self.recorded.is_none() && !self.unusable && !self.direct
+        let unsaid = self.recorded.is_none() && !self.unusable;
+        unsaid && !self.direct && self.event.starts_with("pull_request")
     }
 
     /// What it is called where a report's path is shown.
@@ -111,14 +117,36 @@ impl Import {
                 stale: None,
             };
         }
+        let tested = if self.of_merge() {
+            "tested a pull request merged into its base".to_owned()
+        } else {
+            let event: String = self.event.chars().take(40).collect();
+            format!("was started by {event:?}, which doesn't tell the commit tested")
+        };
         Freshness {
             evidence: Evidence::Unknown,
             said: format!(
-                "CI run {} tested a pull request merged into its base, and its artifact has no \
-                 .sha recording the commit",
+                "CI run {} {tested}, and its artifact has no .sha recording the commit",
                 self.run
             ),
             stale: None,
+        }
+    }
+}
+
+/// No report was imported.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub why: Refusal,
+    /// The commit's other artifacts, which the report could be in.
+    pub artifacts: Vec<String>,
+}
+
+impl From<Refusal> for Refused {
+    fn from(why: Refusal) -> Self {
+        Self {
+            why,
+            artifacts: Vec::new(),
         }
     }
 }
@@ -130,15 +158,14 @@ pub enum Refusal {
     NoRuns,
     /// Its runs haven't finished, and none has uploaded a report yet.
     Running,
-    /// No artifact is the configured one, or looks like coverage: the names there are.
-    NoArtifact(Vec<String>),
-    /// The forge deleted the artifact (its retention ended). With the other artifacts there
-    /// are, as below.
-    Expired(String, Vec<String>),
+    /// No artifact is the configured one, or looks like coverage.
+    NoArtifact,
+    /// The forge deleted the artifact (its retention ended).
+    Expired(String),
     /// The artifact is bigger than [`MAX_ARCHIVE`].
-    TooBig(String, Vec<String>),
-    /// The artifact holds no report that can be read.
-    NoReport(String, Vec<String>),
+    TooBig(String),
+    /// The artifact holds no report that can be read and is about files of the commit.
+    NoReport(String),
     /// The forge's tool, or keeping the report, failed.
     Failed(String),
 }
@@ -177,26 +204,38 @@ fn online() -> Result<(), String> {
 }
 
 /// Gets the coverage report CI made for the commit `rev` of `repo` in the runs of `projects`,
-/// from the artifact configured (first configuring `artifact`, when one was chosen), and keeps
-/// it, for the readings of the commit's coverage to come.
+/// from the artifact configured, or from `artifact` when one was chosen, and keeps it, for the
+/// readings of the commit's coverage to come. One chosen is configured once it gave a report
+/// that is of the commit.
 pub fn import(
     repo: &Path,
     projects: &[Project],
     rev: &str,
     artifact: Option<&str>,
-) -> Result<(), Refusal> {
+) -> Result<(), Refused> {
     let sha = git::resolve(repo, rev).map_err(Refusal::Failed)?;
-    if let Some(name) = artifact {
-        configure(repo, name).map_err(Refusal::Failed)?;
-    }
-    let wanted = configured(repo).map_err(Refusal::Failed)?;
+    let wanted = match artifact {
+        Some(name) => Some(name.to_owned()),
+        None => configured(repo).map_err(Refusal::Failed)?,
+    };
     let files = git::run(
         Some(repo),
         &["ls-tree", "-r", "-z", "--name-only", "--full-tree", &sha],
     )
     .map_err(Refusal::Failed)?;
     let files: Vec<String> = files.split_terminator('\0').map(str::to_owned).collect();
-    fetch(&Live(repo), projects, (&sha, &files), wanted.as_deref()).map(|_| ())
+    let import = fetch(
+        (repo, &Live(repo)),
+        projects,
+        (&sha, &files),
+        wanted.as_deref(),
+    )?;
+    if let Some(name) = artifact
+        && import.freshness(&sha).evidence != Evidence::Unknown
+    {
+        configure(repo, name).map_err(Refusal::Failed)?;
+    }
+    Ok(())
 }
 
 /// The artifact configured for the repository, if one is.
@@ -230,18 +269,19 @@ fn is_direct(project: &Project, run: &Run) -> bool {
     project.forge == Forge::GitLab
         || matches!(
             run.event.as_str(),
-            "push" | "schedule" | "workflow_dispatch"
+            // Of a merge queue it is the commit that becomes the branch's.
+            "push" | "schedule" | "workflow_dispatch" | "merge_group" | "release"
         )
 }
 
 /// Finds the coverage report CI made for commit `sha` (whose files are `files`) in the runs of
-/// `projects`, and keeps it. A report that is shown to be of the commit is taken before one that isn't.
+/// `projects`, and keeps it for `repo`. A report that is shown to be of the commit is taken before one that isn't.
 fn fetch(
-    builds: &dyn Builds,
+    (repo, builds): (&Path, &dyn Builds),
     projects: &[Project],
     (sha, files): (&str, &[String]),
     wanted: Option<&str>,
-) -> Result<Import, Refusal> {
+) -> Result<Import, Refused> {
     let files = located::Tracked::new(files);
     let mut failed = None;
     let mut runs: Vec<(&Project, Run)> = Vec::new();
@@ -252,7 +292,7 @@ fn fetch(
         }
     }
     if runs.is_empty() {
-        return Err(failed.unwrap_or(Refusal::NoRuns));
+        return Err(failed.unwrap_or(Refusal::NoRuns).into());
     }
     let running = runs.iter().any(|(_, r)| r.state == CheckState::Running);
     // Those whose report can be taken without a `.sha` first; else the forge's order (newest).
@@ -286,7 +326,7 @@ fn fetch(
                 &mut downloads,
             ) {
                 Ok((import, reports)) if import.freshness(sha).evidence != Evidence::Unknown => {
-                    return keep(import, &reports);
+                    return keep(repo, import, &reports);
                 }
                 Ok(found) => unmatched = unmatched.or(Some(found)),
                 Err(refusal) => failed = failed.or(Some(refusal)),
@@ -294,20 +334,20 @@ fn fetch(
         }
     }
     if let Some((import, reports)) = unmatched {
-        return keep(import, &reports);
+        return keep(repo, import, &reports);
     }
-    Err(match failed {
-        Some(Refusal::Expired(name, _)) => Refusal::Expired(name, names),
-        Some(Refusal::TooBig(name, _)) => Refusal::TooBig(name, names),
-        Some(Refusal::NoReport(name, _)) => Refusal::NoReport(name, names),
-        Some(refusal) => refusal,
-        None if running => Refusal::Running,
-        None => Refusal::NoArtifact(names),
+    Err(Refused {
+        why: failed.unwrap_or(if running {
+            Refusal::Running
+        } else {
+            Refusal::NoArtifact
+        }),
+        artifacts: names,
     })
 }
 
-fn keep(import: Import, reports: &[archive::Entry]) -> Result<Import, Refusal> {
-    store::keep(&import, reports).map_err(Refusal::Failed)?;
+fn keep(repo: &Path, import: Import, reports: &[archive::Entry]) -> Result<Import, Refused> {
+    store::keep(repo, &import, reports).map_err(Refusal::Failed)?;
     Ok(import)
 }
 
@@ -321,37 +361,46 @@ fn read(
 ) -> Result<(Import, Vec<archive::Entry>), Refusal> {
     let name = artifact.name.clone();
     if artifact.expired {
-        return Err(Refusal::Expired(name, Vec::new()));
+        return Err(Refusal::Expired(name));
     }
     if artifact.size.is_some_and(|s| s > MAX_ARCHIVE as u64) {
-        return Err(Refusal::TooBig(name, Vec::new()));
+        return Err(Refusal::TooBig(name));
     }
     *downloads += 1;
     let bytes = builds.archive(project, artifact).map_err(Refusal::Failed)?;
     let unpacked =
         archive::reports(&bytes, sha).map_err(|e| Refusal::Failed(format!("{name}: {e}")))?;
     if unpacked.reports.is_empty() {
-        return Err(Refusal::NoReport(name, Vec::new()));
+        return Err(Refusal::NoReport(name));
+    }
+    // A copy would count each run twice; the same text of another package isn't one.
+    let mut reports = Vec::<(archive::Entry, located::Located)>::new();
+    for entry in unpacked.reports {
+        let Ok(report) = parse(&entry.name, &entry.text) else {
+            continue;
+        };
+        let located = located::located(&report, &entry.name, files);
+        let copy = |(e, l): &(archive::Entry, _)| e.text == entry.text && *l == located;
+        if !reports.iter().any(copy) {
+            reports.push((entry, located));
+        }
+    }
+    let (reports, located): (Vec<_>, Vec<_>) = reports.into_iter().unzip();
+    if located.iter().all(|l| l.files.is_empty()) {
+        return Err(Refusal::NoReport(name));
     }
     let import = Import {
         sha: sha.to_ascii_lowercase(),
         run: run.id,
         url: run.url.clone(),
+        event: run.event.clone(),
         direct: is_direct(project, run),
         artifact: name,
         recorded: unpacked.recorded,
         unusable: unpacked.unusable,
-        files: unpacked
-            .reports
-            .iter()
-            .map(|r| {
-                parse(&r.name, &r.text).map_or_else(
-                    |_| BTreeMap::new(),
-                    |report| located::located(&report, &r.name, files),
-                )
-            })
-            .collect(),
-        reports: unpacked.reports.iter().map(|r| r.name.clone()).collect(),
+        doubtful: located.iter().flat_map(|l| &l.doubtful).cloned().collect(),
+        files: located.into_iter().map(|l| l.files).collect(),
+        reports: reports.iter().map(|r| r.name.clone()).collect(),
     };
-    Ok((import, unpacked.reports))
+    Ok((import, reports))
 }

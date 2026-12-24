@@ -171,9 +171,12 @@ impl Overlay {
     }
 
     /// Starts a read for `reading` of the diff at `head`; returns its ticket. The marks go: they
-    /// may be of other lines.
+    /// may be of other lines. Anything else said stays until the answer, as long as HEAD does.
     pub(in crate::repo) fn begin(&mut self, reading: u64, head: &str) -> u64 {
+        let same = self.asked.as_ref().is_some_and(|(_, at)| at == head);
+        let status = self.status.take();
         *self = Self {
+            status: status.filter(|s| same && !matches!(s, Status::Shown(_))),
             asked: Some((reading, head.to_owned())),
             ticket: TICKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
             ..Self::default()

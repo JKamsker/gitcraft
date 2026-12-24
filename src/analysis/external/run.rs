@@ -31,14 +31,13 @@ pub(crate) fn run(
     cancel: &Cancellation,
 ) -> Result<Report, Failure> {
     let asked = tasks::with_cancellation(cancel.clone(), || {
-        analyzer.current(repo).then(|| request.json(repo))
+        Ok(analyzer.current(repo)?.then(|| request.json(repo)))
     });
-    let Some(asked) = asked else {
-        return Err(if cancel.is_cancelled() {
-            Failure::Cancelled
-        } else {
-            Failure::Changed
-        });
+    let asked = match asked {
+        _ if cancel.is_cancelled() => return Err(Failure::Cancelled),
+        Ok(Some(asked)) => asked,
+        Ok(None) => return Err(Failure::Changed),
+        Err(why) => return Err(not_run(why)),
     };
     let analyzer = analyzer.analyzer();
     let timeout = Duration::from_secs(analyzer.timeout);
@@ -52,10 +51,12 @@ pub(crate) fn run(
     }
     let ran = match ran {
         Ok(ran) => ran,
-        Err(_) if began.elapsed() >= timeout => {
+        // On another machine a wait for the connection comes first, and `why` tells the two
+        // apart.
+        Err(_) if began.elapsed() >= timeout && !crate::remote::is_remote(repo) => {
             return Err(Failure::TimedOut(analyzer.timeout));
         }
-        Err(why) => return Err(Failure::NotRun(shown(&why, SAID))),
+        Err(why) => return Err(not_run(why)),
     };
     if ran.code != 0 {
         let code = (ran.code >= 0).then_some(ran.code);
@@ -65,6 +66,10 @@ pub(crate) fn run(
         return Err(Failure::NotRun(format!("> {} MiB", MAX_OUTPUT >> 20)));
     }
     read(&ran.stdout, &request.revisions)
+}
+
+fn not_run(why: String) -> Failure {
+    Failure::NotRun(shown(&why, SAID))
 }
 
 /// The end of what it said on its error output.

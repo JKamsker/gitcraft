@@ -120,9 +120,9 @@ pub(super) struct Loaded {
 }
 
 impl Loaded {
-    /// The report CI made for commit `sha`, when the user had it downloaded.
-    fn imported(sha: &str) -> Option<Result<Self, String>> {
-        let (import, source) = super::ci_import::store::stored(sha)?;
+    /// The report CI made for commit `sha` of `repo`, when the user had it downloaded.
+    fn imported(repo: &Path, sha: &str) -> Option<Result<Self, String>> {
+        let (import, source) = super::ci_import::store::stored(repo, sha)?;
         Some(super::cache::imported(&import, &source).map(|report| Self {
             found: Found {
                 path: import.label(),
@@ -145,12 +145,13 @@ impl Loaded {
     /// be of that commit, else the one downloaded from CI for it, else `here` after all.
     pub(super) fn best(
         here: Option<Result<Self, String>>,
+        repo: &Path,
         sha: &str,
     ) -> Result<Option<Self>, String> {
         let matches = |l: &Self| l.found.freshness.evidence != Evidence::Unknown;
         match here {
             Some(Ok(loaded)) if matches(&loaded) => Ok(Some(loaded)),
-            here => Self::imported(sha).or(here).transpose(),
+            here => Self::imported(repo, sha).or(here).transpose(),
         }
     }
 }

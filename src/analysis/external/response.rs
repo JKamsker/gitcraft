@@ -80,7 +80,7 @@ struct Envelope {
 /// without width, a change of the writing direction).
 pub(super) fn unshown(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{202a}'..='\u{202e}' | '\u{61c}' | '\u{180e}' | '\u{e0000}'..='\u{e007f}')
 }
 
 /// `text` as it may be shown: lines kept, unshown characters gone, at most `max` characters.
@@ -98,7 +98,7 @@ pub(super) fn shown(text: &str, max: usize) -> String {
 }
 
 /// `text` in one line, as it may be shown.
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     shown(&words.join(" "), MAX_NAME)
 }

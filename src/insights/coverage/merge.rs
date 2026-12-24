@@ -30,12 +30,13 @@ pub(super) fn merged(mut parts: Vec<Report>) -> Report {
         ..Report::default()
     };
     let mut at = std::collections::HashMap::<String, usize>::new();
+    let mut named = std::collections::HashMap::<String, usize>::new();
     for part in parts {
         let tests: Vec<usize> = part
             .tests
             .iter()
             .map(|name| {
-                out.tests.iter().position(|t| t == name).unwrap_or_else(|| {
+                *named.entry(name.clone()).or_insert_with(|| {
                     out.tests.push(name.clone());
                     out.tests.len() - 1
                 })

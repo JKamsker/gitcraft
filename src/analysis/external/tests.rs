@@ -197,7 +197,7 @@ fn what_an_analyzer_says_it_cannot_do_is_no_report() -> Result<(), String> {
 fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), String> {
     let (repo, request) = two_commits("analyzer-stop")?;
     // Bounded all the same, should stopping it fail.
-    let slow = "sleep 20; echo late > late.txt";
+    let slow = "echo > started; sleep 3; echo late > late.txt";
     let began = Instant::now();
     let ran = run(
         repo.path(),
@@ -206,18 +206,22 @@ fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), Stri
         &Cancellation::default(),
     );
     assert_eq!(ran, Err(Failure::TimedOut(1)));
-    assert!(began.elapsed() < Duration::from_secs(15));
+    std::fs::remove_file(repo.path().join("started")).map_err(|e| e.to_string())?;
 
     let cancel = Cancellation::default();
     let slow = analyzer(&repo, slow, 60)?;
     let ran = std::thread::scope(|s| {
         let running = s.spawn(|| run(repo.path(), &slow, &request, &cancel));
-        std::thread::sleep(Duration::from_millis(300));
+        let started = repo.path().join("started");
+        while !started.exists() && !running.is_finished() && began.elapsed().as_secs() < 60 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         cancel.cancel();
         running.join().map_err(|_| "panicked".to_owned())
     })?;
     assert_eq!(ran, Err(Failure::Cancelled));
-    assert!(began.elapsed() < Duration::from_secs(15));
+    // What they had started would have written by now.
+    std::thread::sleep(Duration::from_secs(4));
     assert!(!repo.path().join("late.txt").exists());
     Ok(())
 }
@@ -333,6 +337,9 @@ fn only_the_exact_text_trusted_may_run() -> Result<(), String> {
         r#"{"analyzers":[{"name":" ","command":"x"}]}"#.to_owned(),
         r#"{"analyzers":[{"name":"a","command":" "}]}"#.to_owned(),
         r#"{"analyzers":[{"name":"a","command":"x \u202e y"}]}"#.to_owned(),
+        // Drawn as nothing, or as a space.
+        r#"{"analyzers":[{"name":"a","command":"x\u206ay"}]}"#.to_owned(),
+        r#"{"analyzers":[{"name":"a","command":"x\u00a0y"}]}"#.to_owned(),
         r#"{"analyzers":[{"name":"a","command":"x","timeout":0}]}"#.to_owned(),
         r#"{"analyzers":[{"name":"a","command":"x","timeout":601}]}"#.to_owned(),
         // A field gitcraft doesn't know may be a condition it would be wrong to pass over.
@@ -342,6 +349,14 @@ fn only_the_exact_text_trusted_may_run() -> Result<(), String> {
         assert!(file.analyzers.is_err(), "{bad}");
         assert!(file.trusted(Some(&file.digest)).is_none(), "{bad}");
     }
+
+    // What it repeats of the file is a line at most.
+    let long = File::new(format!(r#"{{"{}\n":1}}"#, "x\\n".repeat(20_000)));
+    let said = long.analyzers.err().ok_or("taken")?;
+    assert!(
+        said.lines().count() == 1 && said.chars().count() < 400,
+        "{said}"
+    );
 
     let repo = Repo::new("analyzer-file")?;
     assert_eq!(super::config::read(repo.path())?, None);

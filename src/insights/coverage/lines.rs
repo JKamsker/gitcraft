@@ -73,7 +73,7 @@ pub fn of_lines(
         .map(|name| here(repo, side, path, (&ask, &sha), (&reports, name), &mut from));
     // The report CI made for a commit is of its files only, not of uncommitted changes.
     let loaded = match side {
-        Side::Commit(_) => Loaded::best(here, &sha)?,
+        Side::Commit(_) => Loaded::best(here, repo, &sha)?,
         Side::WorkTree | Side::Index => here.transpose()?,
     };
     let Some(loaded) = loaded else {

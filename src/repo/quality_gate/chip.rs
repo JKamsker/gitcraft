@@ -268,7 +268,12 @@ impl RepoTab {
             }
             if saved.is_some() && ui.button(t("analysis-binding-remove")).clicked() {
                 Binding::store(ui.ctx(), &self.path, None);
-                self.quality_gate = super::State::default();
+                // The repository's own analyzers aren't the server's.
+                let external = std::mem::take(&mut self.quality_gate.external);
+                self.quality_gate = super::State {
+                    external,
+                    ..Default::default()
+                };
                 keep = false;
             }
         });

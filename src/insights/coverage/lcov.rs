@@ -12,6 +12,7 @@ pub fn parse(text: &str) -> Result<Report, String> {
         ..Report::default()
     };
     let mut by_path: HashMap<String, usize> = HashMap::new();
+    let mut tests: HashMap<&str, usize> = HashMap::new();
     let mut test: Option<usize> = None;
     let mut file: Option<usize> = None;
     let mut records = 0;
@@ -20,14 +21,10 @@ pub fn parse(text: &str) -> Result<Report, String> {
         if let Some(name) = line.strip_prefix("TN:") {
             let name = name.trim();
             test = (!name.is_empty()).then(|| {
-                report
-                    .tests
-                    .iter()
-                    .position(|t| t == name)
-                    .unwrap_or_else(|| {
-                        report.tests.push(name.to_owned());
-                        report.tests.len() - 1
-                    })
+                *tests.entry(name).or_insert_with(|| {
+                    report.tests.push(name.to_owned());
+                    report.tests.len() - 1
+                })
             });
         } else if let Some(path) = line.strip_prefix("SF:") {
             records += 1;

@@ -223,8 +223,11 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
     // No report is said outright: it must not read as nothing found.
     for (name, progress) in &shown.analyzers {
         if let Progress::Failed(failure) = progress {
-            let said = format!("{name}: {}", failure.text());
-            ui.label(RichText::new(said).small().color(tokens.warning));
+            // In one line, so that it leaves the diff its room. The summaries have it all.
+            let all = format!("{name}: {}", failure.text());
+            let said = RichText::new(all.lines().next().unwrap_or_default());
+            let line = egui::Label::new(said.small().color(tokens.warning)).truncate();
+            ui.add(line).on_hover_text(all.as_str());
         }
     }
     if shown.ran() {
@@ -243,8 +246,15 @@ fn summaries(ui: &mut Ui, tokens: &Tokens, shown: &Shown) {
                 .max_height(180.0)
                 .show(ui, |ui| {
                     for (name, progress) in &shown.analyzers {
-                        let Progress::Done(report) = progress else {
-                            continue;
+                        let report = match progress {
+                            Progress::Done(report) => report,
+                            Progress::Failed(failure) => {
+                                ui.label(RichText::new(name).small().strong());
+                                let text = RichText::new(failure.text()).small();
+                                ui.label(text.color(tokens.warning));
+                                continue;
+                            }
+                            _ => continue,
                         };
                         let head = format!("{name}: {}", found(report));
                         ui.label(RichText::new(head).small().strong());

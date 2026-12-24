@@ -1,8 +1,11 @@
-//! Imported reports on disk, in gitcraft's own data folder: `coverage-ci/<commit>/`, holding
-//! `source.json` (an [`Import`]) and the reports it lists. Never in the repository.
+//! Imported reports on disk, in gitcraft's own data folder: `coverage-ci/<commit>-<repository>/`,
+//! holding `source.json` (an [`Import`]) and the reports it lists. Never in the repository. Each
+//! repository has its own: another's CI (a fork's, say) may have measured the same commit.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+use sha2::{Digest, Sha256};
 
 use super::{Import, archive::Entry};
 use crate::insights::coverage::{Format, Report, merge, parse};
@@ -28,17 +31,24 @@ fn root() -> Option<PathBuf> {
     crate::portable::data_dir().map(|d| d.join("coverage-ci"))
 }
 
-/// The folder of commit `sha`'s import (which may not exist); `None` for anything but a full id.
-fn folder(sha: &str) -> Option<PathBuf> {
+/// The folder of the import of commit `sha` in the repository `repo` (which may not exist);
+/// `None` for anything but a full id.
+fn folder(repo: &Path, sha: &str) -> Option<PathBuf> {
     let full = matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| b.is_ascii_hexdigit());
     full.then(root)
         .flatten()
-        .map(|r| r.join(sha.to_ascii_lowercase()))
+        .map(|r| r.join(format!("{}-{}", sha.to_ascii_lowercase(), id(repo))))
 }
 
-/// The import kept for commit `sha`, and the file that identifies it.
-pub(in crate::insights::coverage) fn stored(sha: &str) -> Option<(Import, PathBuf)> {
-    let source = folder(sha)?.join(SOURCE);
+/// What a repository's folders are told by: enough of its path's hash.
+fn id(repo: &Path) -> String {
+    let hash = Sha256::digest(repo.to_string_lossy().as_bytes());
+    hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The import kept for commit `sha` of `repo`, and the file that identifies it.
+pub(in crate::insights::coverage) fn stored(repo: &Path, sha: &str) -> Option<(Import, PathBuf)> {
+    let source = folder(repo, sha)?.join(SOURCE);
     let text = std::fs::read_to_string(&source).ok()?;
     let import: Import = serde_json::from_str(&text).ok()?;
     (import.sha.eq_ignore_ascii_case(sha) && !import.reports.is_empty()).then_some((import, source))
@@ -77,13 +87,16 @@ pub(in crate::insights::coverage) fn read(
             Ok(report)
         })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(merge::merged(parts))
+    let mut report = merge::merged(parts);
+    // Something in the artifact that couldn't be told apart may say more of these.
+    report.files.retain(|f| !import.doubtful.contains(&f.path));
+    Ok(report)
 }
 
 /// Keeps `import` with its `reports`, in place of what was kept for the same commit. Written
 /// apart and moved into place whole, so a half-written import is never read.
-pub(super) fn keep(import: &Import, reports: &[Entry]) -> Result<(), String> {
-    let to = folder(&import.sha).ok_or("no folder to keep the report in")?;
+pub(super) fn keep(repo: &Path, import: &Import, reports: &[Entry]) -> Result<(), String> {
+    let to = folder(repo, &import.sha).ok_or("no folder to keep the report in")?;
     let root = to.parent().ok_or("no folder to keep the report in")?;
     let said = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(root).map_err(said)?;
@@ -101,8 +114,9 @@ pub(super) fn keep(import: &Import, reports: &[Entry]) -> Result<(), String> {
     // keeps it there fails the move.
     let _ = std::fs::remove_dir_all(&to);
     if let Err(e) = std::fs::rename(part.path(), &to)
-        // Another import of the same commit was moved there meanwhile: as good.
-        && stored(&import.sha).is_none()
+        // The same import may have been moved there meanwhile. Not another, which would go on
+        // being shown.
+        && stored(repo, &import.sha).is_none_or(|(kept, _)| kept != *import)
     {
         return Err(said(e));
     }

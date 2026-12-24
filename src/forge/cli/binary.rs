@@ -42,35 +42,45 @@ pub(in crate::forge) fn run_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ci::Project;
+    use crate::ci::deployments::{Artifact, artifact_archive};
 
     #[test]
-    fn an_archive_is_asked_of_the_selected_repository_and_comes_back_as_bytes() -> Result<(), String>
-    {
-        let hosting = Hosting {
-            forge: Forge::GitHub,
-            host: "github.com".into(),
-            path: "owner/repo".into(),
-            web: "https://github.com".into(),
-        };
-        let mut got = Vec::new();
-        let calls = recording::run(vec![Ok("UEsDBP8A".into())], || {
-            got = hosting.tool_bytes(
-                Path::new("."),
-                &["api", "repos/owner/repo/actions/artifacts/7/zip"],
-                1024,
-            )?;
-            Ok(())
-        })?;
-        assert_eq!(got, b"PK\x03\x04\xff\x00");
-        assert_eq!(calls.len(), 1);
-        assert!(
-            calls[0]
-                .args
-                .iter()
-                .any(|a| a == "repos/owner/repo/actions/artifacts/7/zip"),
-            "{:?}",
-            calls[0].args
-        );
+    fn each_forge_is_asked_for_its_archive() -> Result<(), String> {
+        for (forge, host, path, endpoint) in [
+            (
+                Forge::GitHub,
+                "github.com",
+                "owner/repo",
+                "repos/owner/repo/actions/artifacts/7/zip",
+            ),
+            (
+                Forge::GitLab,
+                "gitlab.com",
+                "group/sub/repo",
+                "projects/group%2Fsub%2Frepo/jobs/7/artifacts",
+            ),
+        ] {
+            let project = Project {
+                forge,
+                host: host.into(),
+                path: path.into(),
+            };
+            let artifact = Artifact {
+                id: 7,
+                ..Artifact::default()
+            };
+            let mut got = Vec::new();
+            let calls = recording::run(vec![Ok("UEsDBP8A".into())], || {
+                got = artifact_archive(Path::new("."), &project, &artifact, 1024)?;
+                Ok(())
+            })?;
+            assert_eq!(got, b"PK\x03\x04\xff\x00");
+            let [call] = calls.as_slice() else {
+                return Err(format!("{} calls", calls.len()));
+            };
+            assert!(call.args.iter().any(|a| a == endpoint), "{:?}", call.args);
+        }
         Ok(())
     }
 }

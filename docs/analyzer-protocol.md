@@ -25,7 +25,8 @@ its standard output. This is version 1 of the protocol.
 | `timeout` | optional: the seconds it may run, 1 to 600 (60 when left out) |
 
 The file is a plain file of at most 64 KiB with 1 to 16 analyzers. One with any other field, or
-that breaks a rule above, is refused whole.
+that breaks a rule above, is refused whole. So is a command with a character that is drawn as
+nothing, or as a space without being one.
 
 ## Trust
 

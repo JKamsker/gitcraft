@@ -8,6 +8,8 @@ use super::super::{Format, MAX_REPORT, SIDECAR, parse};
 
 /// At most so many reports of one archive are taken (one per test project).
 const MAX_REPORTS: usize = 64;
+/// More `<source>` folders than any project has; each is tried for each file.
+const MAX_SOURCES: usize = 64;
 /// A `.sha` holds a line or two.
 const MAX_SIDECAR: u64 = 4096;
 
@@ -44,8 +46,8 @@ fn format_of(name: &str) -> Option<Format> {
 }
 
 /// The reports in the archive `bytes`: every lcov one, or without any every Cobertura one (the
-/// two usually say the same, so they aren't added up). Files that don't read as a report are
-/// left out.
+/// two usually say the same, so they aren't added up). Files that don't read as a report, or
+/// have no file in them, are left out.
 pub(super) fn reports(bytes: &[u8], sha: &str) -> Result<Unpacked, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut names: Vec<String> = zip
@@ -64,12 +66,19 @@ pub(super) fn reports(bytes: &[u8], sha: &str) -> Result<Unpacked, String> {
             let text = member(&mut zip, name, left)?;
             left -= text.len() as u64;
             let text = String::from_utf8_lossy(&text).into_owned();
-            if parse(name, &text).is_ok() {
-                out.reports.push(Entry {
-                    name: name.clone(),
-                    text,
-                });
+            let Ok(report) = parse(name, &text) else {
+                continue;
+            };
+            if report.sources.len() > MAX_SOURCES {
+                return Err(format!("{name}: more than {MAX_SOURCES} source folders"));
             }
+            if report.files.is_empty() {
+                continue;
+            }
+            out.reports.push(Entry {
+                name: name.clone(),
+                text,
+            });
         }
         if !out.reports.is_empty() {
             break;

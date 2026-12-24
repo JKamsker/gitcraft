@@ -53,7 +53,7 @@ fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Sh
     let repo = crate::git::fixture::Repo::new(name)?;
     let file = serde_json::json!({ "analyzers": [
         { "name": "fake", "command": FAKE },
-        { "name": "broken", "command": "echo no config >&2; exit 2" },
+        { "name": "broken", "command": "printf 'no config\nin sight\n' >&2; exit 2" },
     ] });
     repo.commit(
         "one",
@@ -175,9 +175,12 @@ fn a_trusted_analyzers_annotations_are_marked_and_listed() -> Result<(), String>
     assert!(ran.exists());
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
     // The one that failed says so, and didn't stop the other.
-    let failed = Failure::Exited(Some(2), "no config".into()).text();
-    assert!(shows(&h, &format!("broken: {failed}")));
+    // In one line, and in full with the summaries.
+    let failed = Failure::Exited(Some(2), "no config\nin sight".into()).text();
+    let line = failed.lines().next().unwrap_or_default();
+    assert!(shows(&h, &format!("broken: {line}")));
     click(&mut h, t("diff-annotations-summaries"));
+    assert!(shows(&h, &failed));
     assert!(shows(&h, "Two files read"));
     // What has no line here is listed, and opens its file.
     click(&mut h, &counted("diff-annotations-listed", 1));
@@ -212,6 +215,16 @@ fn a_trusted_analyzers_annotations_are_marked_and_listed() -> Result<(), String>
     // As it was: its results are there again.
     std::fs::write(&file, text).map_err(|e| e.to_string())?;
     read_again(&mut h);
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
+
+    // Nothing is known any more of what was read: it is read again.
+    h.state_mut().tab.quality_gate = Default::default();
+    if let Some(view) = h.state_mut().tab.diff.as_mut() {
+        view.annotations.forget();
+    }
+    h.run_steps(6);
+    assert!(shows(&h, t("diff-annotations-run")));
+    click(&mut h, t("diff-annotations-run"));
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
 
     // Off: nothing of it.

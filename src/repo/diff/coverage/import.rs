@@ -30,6 +30,12 @@ impl Overlay {
         self.import = import;
     }
 
+    /// Shows where getting it stands, begun from another file's diff maybe.
+    pub(in crate::repo) fn show_import(&mut self, import: Option<Import>) {
+        self.import = import;
+    }
+
+    #[cfg(test)]
     pub(in crate::repo) fn importing(&self) -> bool {
         self.import == Some(Import::Fetching)
     }

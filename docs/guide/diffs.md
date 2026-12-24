@@ -241,14 +241,17 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
     its Cobertura files are.
   - A `.sha` beside the report in the artifact says which commit was tested, as above, and a
     report of another commit is stale. Without one, the report of a run started by a push, a
-    schedule or by hand is taken to be of the commit the run is listed under. A pull request's
-    run tests the merge with the base branch, so without a `.sha` its report isn't applied.
+    merge queue, a release, a schedule or by hand is taken to be of the commit the run is listed
+    under. A pull request's run tests the merge with the base branch, so without a `.sha` its
+    report isn't applied.
     Nor is any with a `.sha` that names no commit.
   - The names in the report, which are of the CI machine, are matched with the commit's files as
     a whole: the folder under which most of them are its files is taken to be the checkout. When
     several fit as well, GitHub's usual checkout path or the report's own folder in the artifact
-    decides. A file that isn't found so, or could be another as well, shows unknown.
-  - Reports are kept in gitcraft's data folder (the 20 newest), never in the repository.
+    decides. A file that isn't found so, or could be another as well, shows unknown. So does
+    one that another report of the artifact may be about too, when that can't be told.
+  - Reports are kept in gitcraft's data folder (the 20 newest), never in the repository. Each
+    repository folder has its own.
 - To measure exactly what is staged, let the command of
   [Test staged changes](committing.md#test-staged-changes) write the report and the tree it
   tests outside its disposable snapshot, for example

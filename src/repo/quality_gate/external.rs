@@ -185,16 +185,14 @@ impl RepoTab {
                 let external = &mut tab.quality_gate.external;
                 if external.file.as_ref().is_none_or(|(n, _)| *n < number) {
                     // What another file listed isn't shown any more, so it couldn't be
-                    // cancelled either.
-                    let digest = file
-                        .as_ref()
-                        .ok()
-                        .and_then(|f| f.as_ref())
-                        .map(|f| &f.digest);
-                    let others = external.runs.iter_mut();
-                    others
-                        .filter(|r| Some(&r.digest) != digest)
-                        .for_each(|r| r.end(&Failure::Changed));
+                    // cancelled either. One that couldn't be read may be the same.
+                    if let Ok(file) = &file {
+                        let digest = file.as_ref().map(|f| &f.digest);
+                        let others = external.runs.iter_mut();
+                        others
+                            .filter(|r| Some(&r.digest) != digest)
+                            .for_each(|r| r.end(&Failure::Changed));
+                    }
                     external.file = Some((number, file));
                 }
                 if let Some(view) = tab.diff.as_mut()
@@ -210,10 +208,11 @@ impl RepoTab {
     fn place_diff_annotations(&mut self, ctx: &egui::Context) {
         let trusted = trusted_digest(ctx, &self.path);
         let external = &self.quality_gate.external;
-        let Some((_, file)) = &external.file else {
+        let Some(view) = self.diff.as_mut() else {
             return;
         };
-        let Some(view) = self.diff.as_mut() else {
+        let Some((_, file)) = &external.file else {
+            view.annotations.reload();
             return;
         };
         let Some(Ok(data)) = &view.data else {
@@ -318,9 +317,8 @@ impl RepoTab {
         }
         for (at, analyzer, prepared, cancel) in start {
             let repo = self.path.clone();
-            self.then_or(
+            self.then_or_slowly(
                 ctx,
-                false,
                 |why| Err(Failure::NotRun(why)),
                 move || run::run(&repo, &analyzer, &prepared, &cancel),
                 move |tab, result, ctx| {

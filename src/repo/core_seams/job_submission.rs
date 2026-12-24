@@ -33,37 +33,29 @@ impl RepoTab {
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
         let tx = tx.unwrap_or_else(|| self.tx.clone());
-        let then = std::sync::Arc::new(std::sync::Mutex::new(Some(then)));
-        let failure_then = std::sync::Arc::clone(&then);
-        let failure = move |error| {
-            let found = failed(error);
-            Msg::Then(Box::new(move |tab, ctx| {
-                if let Some(then) = failure_then
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-                {
-                    then(tab, found, ctx);
-                }
-            }))
+        let submit = |failure: Failure, job: Job| {
+            if mutation {
+                spawn_mutation(&tx, ctx, failure, job);
+            } else {
+                spawn_or(&tx, ctx, failure, job);
+            }
         };
-        let job = move || {
-            let found = work();
-            Msg::Then(Box::new(move |tab, ctx| {
-                if let Some(then) = then
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-                {
-                    then(tab, found, ctx);
-                }
-            }))
-        };
-        if mutation {
-            spawn_mutation(&tx, ctx, failure, job);
-        } else {
-            spawn_or(&tx, ctx, failure, job);
-        }
+        answered(failed, work, then, submit);
+    }
+
+    /// [`Self::then_or`] for work that takes minutes and nothing else waits for: some workers
+    /// are always left to the rest, in every tab.
+    pub(in crate::repo) fn then_or_slowly<T: Send + 'static>(
+        &self,
+        ctx: &egui::Context,
+        failed: impl FnOnce(String) -> T + Send + 'static,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        let (tx, slowly) = (&self.tx, crate::tasks::Priority::Background);
+        answered(failed, work, then, |failure, job| {
+            spawn_with(tx, ctx, slowly, None, tx.cancel.clone(), failure, job);
+        });
     }
 
     /// Runs `work` in the background, then `then` with what it gave, on the UI thread. A job
@@ -96,6 +88,46 @@ impl RepoTab {
             then(self, found, ctx);
         }
     }
+}
+
+type Failure = Box<dyn FnOnce(String) -> Msg + Send>;
+type Job = Box<dyn FnOnce() -> Msg + Send>;
+
+/// Submits `work`, answered by `then` on the UI thread, once: with what it gave, or with what
+/// `failed` makes of why it was lost.
+fn answered<T: Send + 'static>(
+    failed: impl FnOnce(String) -> T + Send + 'static,
+    work: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    submit: impl FnOnce(Failure, Job),
+) {
+    let then = std::sync::Arc::new(std::sync::Mutex::new(Some(then)));
+    let failure_then = std::sync::Arc::clone(&then);
+    let failure = move |error| {
+        let found = failed(error);
+        Msg::Then(Box::new(move |tab, ctx| {
+            if let Some(then) = failure_then
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+            {
+                then(tab, found, ctx);
+            }
+        }))
+    };
+    let job = move || {
+        let found = work();
+        Msg::Then(Box::new(move |tab, ctx| {
+            if let Some(then) = then
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+            {
+                then(tab, found, ctx);
+            }
+        }))
+    };
+    submit(Box::new(failure), Box::new(job));
 }
 
 /// [`spawn`], sending what `failed` makes of what `job` said if it panics: the message it

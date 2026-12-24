@@ -4,12 +4,18 @@
 use egui_kittest::{Harness, kittest::Queryable};
 
 use super::ci_import::said;
-use crate::insights::coverage::ci_import::Refusal;
+use crate::insights::coverage::ci_import::{Refusal, Refused};
 use crate::network::{Pause, test_pause};
 use crate::repo::diff::coverage::{CoverageAct, Import};
 use crate::repo::diff::{DiffAct, coverage};
 use crate::repo::{Action, DiffKey, DiffView, RepoTab, messages};
 use crate::settings::Settings;
+
+thread_local! {
+    /// The artifacts the view asked imports from.
+    static CHOSEN: std::cell::RefCell<Vec<Option<String>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
 
 /// `tab`'s forge is GitHub's `owner/repo`.
 fn on_github(tab: &mut RepoTab, ctx: &egui::Context) {
@@ -71,6 +77,9 @@ fn harness(name: &str, github: bool) -> Result<Harness<'static, RepoTab>, String
                     if !load && !matches!(act, Action::Diff(DiffAct::Coverage(_))) {
                         continue;
                     }
+                    if let Action::Diff(DiffAct::Coverage(CoverageAct::Import(name))) = &act {
+                        CHOSEN.with(|c| c.borrow_mut().push(name.clone()));
+                    }
                     let (_, jobs) = messages::record_jobs(|| tab.apply(act, ui.ctx()));
                     if load {
                         for job in jobs {
@@ -109,6 +118,14 @@ fn ci_is_offered_only_to_a_repository_with_builds() -> Result<(), String> {
     assert!(view(h.state_mut())?.importing());
     assert!(h.query_by_label(text("diff-coverage-importing")).is_some());
     assert!(h.query_by_label(text("diff-coverage-import")).is_none());
+    // Another file's diff of the commit says so too, and doesn't start it again.
+    if let Some(view) = h.state_mut().diff.as_mut() {
+        view.coverage = Default::default();
+    }
+    h.run_steps(3);
+    assert!(view(h.state_mut())?.importing());
+    assert!(h.query_by_label(text("diff-coverage-import")).is_none());
+    h.state_mut().coverage_imports.clear();
     // It came: the report is read again (there is none here, so it is offered again).
     view(h.state_mut())?.set_import(None);
     h.run_steps(3);
@@ -145,7 +162,7 @@ fn offline_mode_refuses_and_says_why() -> Result<(), String> {
     h.get_by_label(text("diff-coverage-import")).click();
     h.run_steps(3);
     drop(offline);
-    let why = said(Refusal::Failed(Pause::Switch.why().to_owned()));
+    let why = said(Refusal::Failed(Pause::Switch.why().to_owned()).into());
     let Import::Failed { said, .. } = why else {
         return Err("not refused".into());
     };
@@ -161,15 +178,21 @@ fn offline_mode_refuses_and_says_why() -> Result<(), String> {
 fn the_artifact_can_be_chosen_when_none_is_the_reports() -> Result<(), String> {
     let mut h = harness("coverage-ci-choose", true)?;
     h.run_steps(4);
-    let names = vec!["binaries".to_owned(), "unit results".to_owned()];
-    view(h.state_mut())?.set_import(Some(said(Refusal::NoArtifact(names))));
+    let refused = Refused {
+        why: Refusal::NoArtifact,
+        artifacts: vec!["binaries".to_owned(), "unit results".to_owned()],
+    };
+    view(h.state_mut())?.set_import(Some(said(refused)));
     h.run_steps(3);
     let none = text("diff-coverage-import-no-artifact");
     assert!(h.query_by_label(none).is_some());
     h.get_by_label(text("diff-coverage-import-choose")).click();
     h.run_steps(3);
+    CHOSEN.with(|c| c.borrow_mut().clear());
     h.get_by_label("unit results").click();
     h.run_steps(3);
     assert!(view(h.state_mut())?.importing());
+    let chosen = CHOSEN.with(|c| c.borrow().clone());
+    assert_eq!(chosen, [Some("unit results".to_owned())]);
     Ok(())
 }

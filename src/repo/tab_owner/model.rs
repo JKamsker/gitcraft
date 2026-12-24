@@ -119,6 +119,8 @@ pub struct RepoTab {
     pub(in crate::repo) ci: ci_status::CiStatuses,
     /// The SonarQube quality gate of the checkout (see `quality_gate`).
     pub(in crate::repo) quality_gate: quality_gate::State,
+    /// Where getting coverage reports from CI stands, by commit; one that came isn't here.
+    pub(in crate::repo) coverage_imports: HashMap<String, diff::coverage::Import>,
     /// The _weakens checks_ scans of the file lists shown.
     pub(in crate::repo) weakened: weakened_marks::WeakenedMarks,
     /// Whether commits are signed off (DCO), and the sign-offs of the pull request shown.

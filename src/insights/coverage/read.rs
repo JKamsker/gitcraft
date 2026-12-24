@@ -199,7 +199,7 @@ pub fn analyze(repo: &Path, ask: &Ask, chosen: Option<&str>) -> Result<Coverage,
         .map(|name| read_report(repo, name, ask, &sha, committed, &changed));
     // A report picked by hand is the one shown, whatever CI has.
     let loaded = match (ask, chosen) {
-        (Ask::Commit(_), None) => Loaded::best(here, &sha)?,
+        (Ask::Commit(_), None) => Loaded::best(here, repo, &sha)?,
         _ => here.transpose()?,
     };
 
