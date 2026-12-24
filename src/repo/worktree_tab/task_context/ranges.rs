@@ -102,14 +102,19 @@ fn on_branch_of(name: &str, refname: &str) -> String {
         (_, Some(rest)) if rest.starts_with('{') && !rest.starts_with("{-") => name,
         _ => return name.to_owned(),
     };
-    // Only a branch's short name has an upstream to Git (`topic@{u}`), only the full one is
-    // no tag of that name.
-    let lower = rest.to_ascii_lowercase();
-    let tracked = ["@{u}", "@{upstream}", "@{push}"];
     match refname.strip_prefix("refs/heads/") {
-        Some(short) if tracked.iter().any(|t| lower.starts_with(t)) => format!("{short}{rest}"),
+        Some(short) if asks_upstream(rest) => format!("{short}{rest}"),
         _ => format!("{refname}{rest}"),
     }
+}
+
+/// Whether `rest`, what follows a branch's name, asks for its upstream: Git knows that of the
+/// short name alone (`topic@{u}`), and takes it for the branch's whatever tags there are.
+fn asks_upstream(rest: &str) -> bool {
+    let rest = rest.to_ascii_lowercase();
+    ["@{u}", "@{upstream}", "@{push}"]
+        .iter()
+        .any(|t| rest.starts_with(t))
 }
 
 /// Resolves those of `ranges` that aren't yet, against the repository as it is now, for the
@@ -125,12 +130,7 @@ pub(super) fn resolve(
         // Checked again: a saved file can hold anything.
         let typed = Range::typed(&range.spec);
         let ends = (typed.as_ref().and_then(|r| r.spec.split_once(".."))).and_then(|(from, to)| {
-            // A branch before a tag of its name, which is what Git alone would take.
-            let commit = |name| {
-                let name = on_branch_of(name, refname);
-                super::check::tip(repo, &format!("refs/heads/{name}"))
-                    .or_else(|| super::check::tip(repo, &name))
-            };
+            let commit = |name| super::check::tip(repo, &named(repo, name, refname));
             commit(from).zip(commit(to))
         });
         let Some((from, to)) = ends else {
@@ -151,23 +151,58 @@ fn contains(repo: &Path, tip: &str, commit: &str) -> bool {
     git::run_ok_codes(Some(repo), &args, &[0]).is_ok()
 }
 
+/// `name` as Git is asked for it: a branch before a tag of its name, which is what Git alone
+/// would take.
+fn named(repo: &Path, name: &str, refname: &str) -> String {
+    let name = on_branch_of(name, refname);
+    let end = (name.find(['~', '^']).into_iter().chain(name.find("@{"))).min();
+    let (branch, rest) = name.split_at(end.unwrap_or(name.len()));
+    if asks_upstream(rest) {
+        return name;
+    }
+    // Asked for by itself: Git reads a longer name ending in `-g<hash>` as that commit.
+    let full = format!("refs/heads/{branch}");
+    let args = ["show-ref", "--verify", "--quiet", &full];
+    match git::run_ok_codes(Some(repo), &args, &[0]) {
+        Ok(_) => format!("{full}{rest}"),
+        Err(_) => name,
+    }
+}
+
+/// Pins `range` among `ranges`: one pinned under the same names moves to what they mean now,
+/// once it is saved. False when there is no room.
+pub(super) fn pin(ranges: &mut Vec<Range>, range: Range) -> bool {
+    if let Some(same) = ranges.iter_mut().find(|r| r.spec == range.spec) {
+        *same = range;
+    } else if ranges.len() < MAX_RANGES {
+        ranges.push(range);
+    } else {
+        return false;
+    }
+    true
+}
+
 impl Window {
-    /// Pins the range typed. One pinned under the same names moves to what they mean now, once
-    /// it is saved. False when nothing was: it is no range, or there is no room.
+    /// Pins the range typed. False when nothing was: it is no range, or there is no room.
     pub(super) fn pin_range(&mut self) -> bool {
-        let Some(range) = Range::typed(&self.new_range) else {
-            return false;
-        };
-        let ranges = &mut self.draft.ranges;
-        if let Some(same) = ranges.iter_mut().find(|r| r.spec == range.spec) {
-            *same = range;
-        } else if ranges.len() < MAX_RANGES {
-            ranges.push(range);
-        } else {
-            return false;
+        let pinned =
+            Range::typed(&self.new_range).is_some_and(|range| pin(&mut self.draft.ranges, range));
+        if pinned {
+            self.new_range.clear();
         }
-        self.new_range.clear();
-        true
+        pinned
+    }
+
+    /// The range `typed` in the field when Save was pressed is among those `saved`: it is
+    /// pinned, and leaves its field unless something else was typed there since.
+    pub(super) fn typed_was_saved(&mut self, typed: Option<Range>, saved: Vec<Range>) {
+        let range = typed.and_then(|t| saved.into_iter().find(|s| s.spec == t.spec));
+        if let Some(range) = range {
+            if self.new_range.trim() == range.spec {
+                self.new_range.clear();
+            }
+            pin(&mut self.draft.ranges, range);
+        }
     }
 }
 
@@ -193,7 +228,8 @@ fn state(repo: &Path, range: &Range, tip: Option<&str>) -> State {
         return State::Missing;
     }
     let commits = format!("{}..{}", range.from, range.to);
-    let count = git::run(Some(repo), &["rev-list", "--count", &commits])
+    // Only what is here counts: a partial clone doesn't fetch commits for the window.
+    let count = git::offline(|| git::run(Some(repo), &["rev-list", "--count", &commits]))
         .ok()
         .and_then(|out| out.trim().parse().ok());
     let Some(count) = count else {

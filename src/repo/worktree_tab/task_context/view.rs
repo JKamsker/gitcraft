@@ -187,6 +187,7 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     let room = ui.ctx().content_rect().height() - AROUND_FIELDS;
     egui::ScrollArea::vertical()
         .max_height(room.max(120.0))
+        .min_scrolled_height(room.max(120.0))
         .show(ui, |ui| {
             fields(ui, window, here, acts);
             ui.add_space(6.0);

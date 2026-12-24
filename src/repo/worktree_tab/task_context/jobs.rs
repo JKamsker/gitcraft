@@ -61,10 +61,7 @@ impl RepoTab {
                 let folder = store::folder(&repo)?;
                 let saved = store::load(&folder, &refname(&branch));
                 let fresh = match &saved {
-                    // Only what is here counts: a partial clone doesn't fetch for a window.
-                    Ok(Some(saved)) => Some(crate::git::offline(|| {
-                        check::check(&repo, saved, worktree.as_deref())
-                    })),
+                    Ok(Some(saved)) => Some(check::check(&repo, saved, worktree.as_deref())),
                     _ => None,
                 };
                 Ok(Read { saved, fresh })
@@ -93,19 +90,21 @@ impl RepoTab {
 
     /// Saves what the window holds (removes the context when it holds nothing).
     pub(super) fn save_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &mut self.task_context.window else {
+        let Some(window) = &self.task_context.window else {
             return;
         };
         if window.pending.is_some() || window.unavailable {
             return;
         }
-        // One typed and not pinned yet is meant to be saved too.
-        window.pin_range();
         let branch = window.branch.clone();
         let mut task = window.draft.task();
+        // A range typed and not pinned yet is meant too. It stays in its field, and what is
+        // pinned as it is, until it is saved: its names may be wrong.
+        let typed = (ranges::Range::typed(&window.new_range))
+            .filter(|range| ranges::pin(&mut task.ranges, range.clone()));
         let repo = self.path.clone();
         let here = self.path.clone();
-        self.write_task_context(ctx, "task-context-saved", move || {
+        self.write_task_context(ctx, "task-context-saved", typed, move || {
             let folder = store::folder(&repo)?;
             let name = refname(&branch);
             let tip = check::tip(&repo, &name);
@@ -124,19 +123,22 @@ impl RepoTab {
             return;
         }
         window.draft = Draft::default();
+        window.new_range.clear();
         let branch = window.branch.clone();
         let repo = self.path.clone();
-        self.write_task_context(ctx, "task-context-removed", move || {
+        self.write_task_context(ctx, "task-context-removed", None, move || {
             store::delete(&store::folder(&repo)?, &refname(&branch)).map(|()| Vec::new())
         });
     }
 
-    /// Runs `write` in the background, which answers the ranges it saved, then says how it went
-    /// (`done` when it did), reads the context again and lets the switcher's list be read again.
+    /// Runs `write` in the background, which answers the ranges it saved (the one still `typed`
+    /// in its field too), then says how it went (`done` when it did), reads the context again
+    /// and lets the switcher's list be read again.
     fn write_task_context(
         &mut self,
         ctx: &egui::Context,
         done: &'static str,
+        typed: Option<ranges::Range>,
         write: impl FnOnce() -> Result<Vec<ranges::Range>, String> + Send + 'static,
     ) {
         self.task_context.requests += 1;
@@ -156,6 +158,7 @@ impl RepoTab {
             window.said = Some(match result {
                 Ok(saved) => {
                     ranges::adopt(&mut window.draft.ranges, &saved);
+                    window.typed_was_saved(typed, saved);
                     (crate::i18n::text(done).to_owned(), false)
                 }
                 Err(e) => (e, true),

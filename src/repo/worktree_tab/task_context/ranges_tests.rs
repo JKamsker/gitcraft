@@ -244,6 +244,8 @@ fn a_branch_goes_before_a_tag_of_its_name() -> Result<(), String> {
     let base = repo.tip("main")?;
     repo.git(&["tag", "topic"])?;
     repo.git(&["tag", "v1"])?;
+    // Git takes a name like this for the commit after its `-g`, unless there is such a ref.
+    let described = format!("main..rel-g{}", &base[..8]);
     repo.branch("topic", "main")?;
     repo.commit("a.txt", "a\n", "a")?;
     let tip = repo
@@ -255,6 +257,10 @@ fn a_branch_goes_before_a_tag_of_its_name() -> Result<(), String> {
         ranges::resolve(repo.path(), &refname("topic"), Some(&tip), &mut ranges)?;
         assert_eq!((&ranges[0].from, &ranges[0].to), (&base, &tip), "{spec}");
     }
+    repo.git(&["tag", described.trim_start_matches("main..")])?;
+    let mut ranges = [range(&described)?];
+    ranges::resolve(repo.path(), &refname("topic"), Some(&tip), &mut ranges)?;
+    assert_eq!(ranges[0].to, tip);
     Ok(())
 }
 
@@ -332,10 +338,30 @@ fn ranges_are_pinned_compared_and_moved_in_the_window() -> Result<(), String> {
     h.run_steps(4);
     crate::repo::detail::responsive_tests::evidence(&mut h, "task-many-ranges");
     assert!(h.get_by_label("Save").rect().bottom() < 480.0);
-    let unpin = h.get_all_by_label("Unpin").next().ok_or("no Unpin")?;
-    assert!(unpin.rect().right() < 700.0);
+    let right = |unpin: egui_kittest::Node<'_>| unpin.rect().right();
+    let furthest = h.get_all_by_label("Unpin").map(right).fold(0.0, f32::max);
+    assert!(furthest < 700.0, "{furthest}");
     let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
-    window.draft.ranges = kept;
+    window.draft.ranges.clone_from(&kept);
+
+    // Refused: the field keeps what is wrong in it, and a pin of the same names its commits.
+    let (tab, _) = h.state_mut();
+    let window = tab.task_context.window.as_mut().ok_or("shut")?;
+    window.new_range = "main..topci".to_owned();
+    act(tab, TaskAct::Save, &ctx)?;
+    let window = tab.task_context.window.as_ref().ok_or("shut")?;
+    assert_eq!(
+        (&window.draft.ranges, &*window.new_range),
+        (&kept, "main..topci")
+    );
+    assert!(window.said.as_ref().is_some_and(|(_, failed)| *failed));
+    repo.checkout("main")?;
+    repo.git(&["branch", "-q", "-D", "topic"])?;
+    let window = tab.task_context.window.as_mut().ok_or("shut")?;
+    window.new_range = "main..topic".to_owned();
+    act(tab, TaskAct::Save, &ctx)?;
+    let window = tab.task_context.window.as_ref().ok_or("shut")?;
+    assert_eq!(window.draft.ranges, kept);
 
     // The same names again: what they mean now, once saved.
     let window = h.state_mut().0.task_context.window.as_mut().ok_or("shut")?;
