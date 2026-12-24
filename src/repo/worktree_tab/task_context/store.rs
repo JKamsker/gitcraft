@@ -17,6 +17,8 @@ use crate::git;
 pub(super) const FORMAT: u32 = 1;
 /// The largest file read; a context is a few lines of text.
 const MAX_FILE: u64 = 256 * 1024;
+/// The largest one written: a context may grow a little when it moves to a longer name.
+const MAX_SAVED: usize = MAX_FILE as usize - 16 * 1024;
 /// At most this many files are looked at for the switcher's list.
 const MAX_LISTED: usize = 500;
 /// At most this many pins and commands are kept.
@@ -58,11 +60,26 @@ pub(super) struct Saved {
     pub tip: Option<String>,
     /// When it was saved (seconds since the epoch).
     pub saved: i64,
+    /// Since when the branch is known by this name, if it was renamed since it was saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<i64>,
     /// The worktree it was saved in.
     #[serde(default)]
     pub worktree: String,
     #[serde(flatten)]
     pub task: Task,
+}
+
+impl Saved {
+    /// Whether `other` is this save, perhaps moved to another branch name in between.
+    pub fn is_same_save(&self, other: &Saved) -> bool {
+        let at = |saved: &Saved| Saved {
+            refname: String::new(),
+            renamed: None,
+            ..saved.clone()
+        };
+        at(self) == at(other)
+    }
 }
 
 /// Why a saved context can't be shown.
@@ -143,10 +160,15 @@ pub(super) fn save(
         refname: refname.to_owned(),
         tip,
         saved: now,
+        renamed: None,
         worktree: worktree.display().to_string(),
         task,
     };
     let bytes = serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_SAVED {
+        let args = [("limit", (MAX_SAVED / 1024).into())];
+        return Err(crate::i18n::message("task-context-too-large", &args));
+    }
     write_whole(&file_of(folder, refname), &bytes)?;
     Ok(Some(saved))
 }
@@ -192,37 +214,80 @@ pub(super) fn delete(folder: &Path, refname: &str) -> Result<(), String> {
 }
 
 /// The next step of every readable context in `folder`, by the branch's ref name: what the
-/// worktree switcher shows. Damaged, foreign and newer files are left out.
+/// worktree switcher shows.
 pub(super) fn list(folder: &Path) -> BTreeMap<String, String> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return BTreeMap::new();
+    let found = all(folder, MAX_LISTED).unwrap_or_default().0;
+    (found.into_iter())
+        .map(|saved| (saved.refname, saved.task.next_step))
+        .collect()
+}
+
+/// Every readable context among the first `most` files of `folder`, and how many files there
+/// can't be read (damaged, foreign, or written by a newer gitcraft).
+pub(super) fn all(folder: &Path, most: usize) -> Result<(Vec<Saved>, usize), String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
+        Err(e) => return Err(failed(e)),
     };
-    let mut found = BTreeMap::new();
-    for entry in entries.flatten().take(MAX_LISTED) {
-        let path = entry.path();
+    let (mut found, mut unreadable) = (Vec::new(), 0);
+    for entry in entries.take(most) {
+        let path = entry.map_err(failed)?.path();
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Ok(Some(bytes)) = read_bounded(&path) else {
-            continue;
-        };
-        #[derive(Deserialize)]
-        struct Head {
-            version: u32,
-            refname: String,
-        }
-        let Ok(head) = serde_json::from_slice::<Head>(&bytes) else {
-            continue;
-        };
-        // Only the file this branch would be kept in: a copy under another name is not it.
-        if head.version > FORMAT || file_of(folder, &head.refname) != path {
-            continue;
-        }
-        if let Ok(saved) = parse(&bytes, &head.refname) {
-            found.insert(saved.refname, saved.task.next_step);
+        match read_any(folder, &path) {
+            Some(saved) => found.push(saved),
+            None => unreadable += 1,
         }
     }
-    found
+    Ok((found, unreadable))
+}
+
+/// The context in the file `path` of `folder`, whichever branch it is of.
+fn read_any(folder: &Path, path: &Path) -> Option<Saved> {
+    #[derive(Deserialize)]
+    struct Head {
+        refname: String,
+    }
+    let bytes = read_bounded(path).ok()??;
+    let head = serde_json::from_slice::<Head>(&bytes).ok()?;
+    // Only the file this branch would be kept in: a copy under another name is not it.
+    if file_of(folder, &head.refname) != path {
+        return None;
+    }
+    parse(&bytes, &head.refname).ok()
+}
+
+/// Makes `saved` the context of `to` instead, which is known by that name since `at`, otherwise as it
+/// was saved. None, with nothing changed, when `to` has a context of its own (even one that
+/// can't be read). The contexts are to be held.
+pub(super) fn rename(
+    folder: &Path,
+    saved: &Saved,
+    to: &str,
+    at: i64,
+) -> Result<Option<Saved>, String> {
+    let moved = Saved {
+        refname: to.to_owned(),
+        renamed: Some(at),
+        ..saved.clone()
+    };
+    match load(folder, to) {
+        Ok(None) => {
+            let bytes = serde_json::to_vec_pretty(&moved).map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > MAX_FILE {
+                return Ok(None);
+            }
+            write_whole(&file_of(folder, to), &bytes)?;
+        }
+        // Written by a move that was interrupted before it removed the old file.
+        Ok(Some(there)) if there == moved => {}
+        _ => return Ok(None),
+    }
+    delete(folder, &saved.refname)?;
+    Ok(Some(moved))
 }
 
 /// The contents of `file`, none when it isn't there; too large a file, or one that isn't a
