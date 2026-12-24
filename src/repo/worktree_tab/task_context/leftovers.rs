@@ -72,8 +72,10 @@ pub(super) fn notes(window: &Window) -> Vec<(String, Tone)> {
         let text = crate::i18n::message("task-context-blocked-here", &args);
         notes.push((text, Tone::Warning));
     }
-    if followed.unreadable > 0 && read.saved.is_ok() {
-        let args = [("count", followed.unreadable.into())];
+    // This branch's own is reported as such.
+    let unreadable = (followed.unreadable).saturating_sub(usize::from(read.saved.is_err()));
+    if unreadable > 0 {
+        let args = [("count", unreadable.into())];
         let text = crate::i18n::message("task-context-unreadable", &args);
         notes.push((text, Tone::Warning));
     }

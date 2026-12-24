@@ -207,3 +207,32 @@ fn the_switchers_list_follows_a_rename_and_then_rests() -> Result<(), String> {
     f.repo.git(&["worktree", "remove", "--force", &path])?;
     Ok(())
 }
+
+#[test]
+fn a_deleted_branch_takes_nothing_over() -> Result<(), String> {
+    let mut f = Fixture::new("task left dead")?;
+    f.elsewhere("b", "left over")?;
+    f.repo.git(&["branch", "-D", "b"])?;
+    f.open("a")?;
+    f.repo.git(&["branch", "-D", "a"])?;
+    f.act(TaskAct::Adopt(refname("b")))?;
+    assert!(f.window()?.3);
+    assert_eq!(f.step("a")?, None);
+    assert_eq!(f.step("b")?.as_deref(), Some("left over"));
+    Ok(())
+}
+
+#[test]
+fn every_unreadable_context_is_counted() -> Result<(), String> {
+    let mut f = Fixture::new("task left unreadable")?;
+    let folder = store::folder(f.repo.path())?;
+    for branch in ["a", "b"] {
+        f.elsewhere(branch, "soon damaged")?;
+        let file = store::file_of(&folder, &refname(branch));
+        std::fs::write(file, "{").map_err(|e| e.to_string())?;
+    }
+    f.open("a")?;
+    let notes = f.notes()?;
+    assert!(notes[0].starts_with("1 saved context "), "{notes:?}");
+    Ok(())
+}

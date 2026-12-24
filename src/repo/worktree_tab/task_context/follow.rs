@@ -72,7 +72,7 @@ pub(super) fn follow(
         unreadable,
         ..Followed::default()
     };
-    if let Some((to, at)) = logs.name_now(name, since, branches.contains(name)) {
+    if let Some((to, at)) = logs.name_now(name, since, branches.contains(name))? {
         (followed.name, followed.since) = (to, at);
     }
     // The latest saved first, should two be of the same branch.
@@ -84,7 +84,7 @@ pub(super) fn follow(
         for saved in &mut contexts {
             let since = saved.renamed.unwrap_or(saved.saved);
             let there = branches.contains(&saved.refname);
-            let Some((to, at)) = logs.name_now(&saved.refname, since, there) else {
+            let Some((to, at)) = logs.name_now(&saved.refname, since, there)? else {
                 continue;
             };
             let from = saved.refname.clone();
@@ -99,7 +99,17 @@ pub(super) fn follow(
             break;
         }
     }
-    contexts.retain(|saved| !branches.contains(&saved.refname) && saved.refname != followed.name);
+    // What a move that was cut short left behind: the same save, at a branch that is there.
+    let (there, mut contexts): (Vec<Saved>, Vec<Saved>) =
+        (contexts.into_iter()).partition(|saved| branches.contains(&saved.refname));
+    for saved in &contexts {
+        if there.iter().any(|other| other.is_same_save(saved)) {
+            store::delete(folder, &saved.refname)?;
+        }
+    }
+    contexts.retain(|saved| {
+        saved.refname != followed.name && !there.iter().any(|other| other.is_same_save(saved))
+    });
     followed.leftovers = contexts;
     followed.gone = !branches.contains(&followed.name);
     Ok(followed)
@@ -141,30 +151,58 @@ impl Logs<'_> {
     /// second after the rename, as another rename in that very second may precede it. None
     /// when it wasn't renamed, or the reflogs don't say for certain which branch it became.
     /// `there`: a branch of that name exists (perhaps a new one, made after the rename).
-    fn name_now(&self, name: &str, since: i64, there: bool) -> Option<(String, i64)> {
-        let mut found = (self.entries.iter())
-            .filter(|(_, entries)| was_called(entries, name, since, there))
-            .filter(|(branch, _)| oldest(self.repo, branch).is_some_and(|at| at <= since));
-        let (to, entries) = found.next()?;
-        let renamed = entries.first()?.at + 1;
-        (found.next().is_none() && to != name).then(|| (to.clone(), renamed))
+    fn name_now(
+        &self,
+        name: &str,
+        since: i64,
+        there: bool,
+    ) -> Result<Option<(String, i64)>, String> {
+        let mut found = Vec::new();
+        for (branch, entries) in &self.entries {
+            if was_called(entries, name, since, there) && self.reaches(branch, entries, since)? {
+                found.push((branch, entries));
+            }
+        }
+        let [(to, entries)] = found[..] else {
+            return Ok(None);
+        };
+        let renamed = entries.first().map(|e| e.at + 1);
+        Ok(renamed.filter(|_| to != name).map(|at| (to.clone(), at)))
+    }
+
+    /// Whether the reflog of `branch` still holds `entries` and begins no later than `since`,
+    /// both by one read: another branch may have been renamed over it meanwhile.
+    fn reaches(&self, branch: &str, entries: &[Entry], since: i64) -> Result<bool, String> {
+        let reflog = reflog(self.repo, branch)?;
+        let now = reflog.lines().filter_map(entry).map(|(_, entry)| entry);
+        Ok(now.eq(entries.iter().cloned()) && began(&reflog).is_some_and(|at| at <= since))
     }
 }
 
-/// When the oldest entry in the reflog of `branch` is of. A branch without one from before a
-/// context was saved may have been made after, however that was done (or its reflog has expired).
+/// When the reflog of `branch` begins, if it has one. A branch without an entry from before a
+/// context was saved may have been made after, however that was done (or its reflog expired).
 pub(super) fn oldest(repo: &Path, branch: &str) -> Option<i64> {
+    began(&reflog(repo, branch).ok()?)
+}
+
+/// The whole reflog of `branch`, newest first, a line for each entry (see [`entry`]).
+fn reflog(repo: &Path, branch: &str) -> Result<String, String> {
     let args = [
         "log",
         "--walk-reflogs",
         "--no-show-signature",
         "--date=unix",
-        "--format=%gD",
+        "--format=%gD%x00%gs",
         branch,
         "--",
     ];
-    let out = git::run(Some(repo), &args).ok()?;
-    out.lines().last().and_then(selector).map(|(_, at)| at)
+    git::run(Some(repo), &args)
+}
+
+/// When the last of a reflog's lines is of.
+fn began(reflog: &str) -> Option<i64> {
+    let (name, _) = reflog.lines().last()?.split_once('\0')?;
+    selector(name).map(|(_, at)| at)
 }
 
 /// Whether the branch with these entries was called `name` at the time `since`, and renamed
@@ -207,14 +245,17 @@ fn checked_out(repo: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// One line of the reflogs' listing: the selector, NUL, the message.
+/// One line of a reflog's listing (the selector, NUL, the message), if it is of a rename or copy.
 fn entry(line: &str) -> Option<(String, Entry)> {
     let (name, message) = line.split_once('\0')?;
     let (branch, at) = selector(name)?;
-    let what = match message.strip_prefix("Branch: renamed ") {
+    let what = if let Some(names) = message.strip_prefix("Branch: renamed ") {
         // A ref name has no spaces.
-        Some(names) => What::RenamedFrom(names.split_once(" to ")?.0.to_owned()),
-        None => What::Copied,
+        What::RenamedFrom(names.split_once(" to ")?.0.to_owned())
+    } else if message.starts_with("Branch: copied ") {
+        What::Copied
+    } else {
+        return None;
     };
     Some((branch.to_owned(), Entry { at, what }))
 }

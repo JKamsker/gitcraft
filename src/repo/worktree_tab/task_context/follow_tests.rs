@@ -184,6 +184,22 @@ fn a_move_cut_short_is_finished() -> Result<(), String> {
 }
 
 #[test]
+fn the_rest_of_a_takeover_cut_short_is_not_offered_again() -> Result<(), String> {
+    let f = Fixture::new("task follow takeover")?;
+    f.save("gone", "inspect", 60)?;
+    let gone = store::file_of(&f.folder, &refname("gone"));
+    let bytes = std::fs::read(&gone).map_err(|e| e.to_string())?;
+    let saved = f.follow("main")?.leftovers.remove(0);
+    store::rename(&f.folder, &saved, &refname("main"), now())?.ok_or("occupied")?;
+    // As if the old file had not been removed yet.
+    std::fs::write(&gone, bytes).map_err(|e| e.to_string())?;
+    assert_eq!(f.follow("main")?.leftovers, []);
+    assert!(!gone.exists());
+    assert_eq!(f.step("main")?.as_deref(), Some("inspect"));
+    Ok(())
+}
+
+#[test]
 fn contexts_of_deleted_branches_and_unrecorded_renames_are_left_over() -> Result<(), String> {
     let f = Fixture::new("task follow gone")?;
     f.branch("deleted")?;

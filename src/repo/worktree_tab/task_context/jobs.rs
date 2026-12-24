@@ -138,9 +138,14 @@ impl RepoTab {
                 if settled.as_ref() == Some(&now) {
                     return Ok((index, settled));
                 }
-                // The names can be read without this; the window says why it failed.
-                let _ = hold(&folder).and_then(|held| follow::follow(&repo, &folder, "", 0, &held));
+                let followed =
+                    hold(&folder).and_then(|held| follow::follow(&repo, &folder, "", 0, &held));
                 let index = store::list(&folder);
+                // The names can be read without it; it is tried again, and the window says why
+                // it failed.
+                if followed.is_err() {
+                    return Ok((index, None));
+                }
                 let settled = (now.0, index.keys().cloned().collect());
                 Ok((index, Some(settled)))
             },

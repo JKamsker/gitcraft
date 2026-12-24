@@ -76,6 +76,9 @@ impl RepoTab {
         let done = crate::i18n::text("task-context-adopted").to_owned();
         self.write_task_context(ctx, done, Kind::Adopt, move |place| {
             place.still_left_over(&saved)?;
+            if place.followed.gone {
+                return Err(crate::i18n::text("task-context-gone-none").to_owned());
+            }
             let occupied = || crate::i18n::text("task-context-adopt-occupied").to_owned();
             store::rename(place.folder, &saved, &place.followed.name, now())?
                 .ok_or_else(occupied)
