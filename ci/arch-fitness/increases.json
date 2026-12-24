@@ -255,7 +255,7 @@
     "changes": [
       "budget/git/exported=1025"
     ],
-    "reason": "Combine #238\u2019s corrected re-export visibility measurement (1019) with the six independently declared #233 tracking API items (+6) during a plain dev merge. Existing declarations are preserved unchanged.",
+    "reason": "Combine #238’s corrected re-export visibility measurement (1019) with the six independently declared #233 tracking API items (+6) during a plain dev merge. Existing declarations are preserved unchanged.",
     "owner": "@JKamsker",
     "remediation": "Consolidate tracking operation dispatch and narrow existing Git re-exports before ratcheting the budget."
   },
@@ -263,7 +263,7 @@
     "changes": [
       "budget/doctor/exported=41"
     ],
-    "reason": "Combine #238\u2019s corrected re-export visibility measurement (40) with the independently declared #233 picker Form (+1) during a plain dev merge. Existing declarations are preserved unchanged.",
+    "reason": "Combine #238’s corrected re-export visibility measurement (40) with the independently declared #233 picker Form (+1) during a plain dev merge. Existing declarations are preserved unchanged.",
     "owner": "@JKamsker",
     "remediation": "Keep picker state private and reduce the Form boundary when dialogs become feature-owned."
   },
@@ -524,7 +524,7 @@
       "budget/review/exported=116",
       "budget/rewrite/exported=123"
     ],
-    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 \u00a74). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
+    "reason": "The command palette's entries moved out of the core's additional_palette_items into palette.rs contributors of the features that own them (#178 §4). Each contributor is one pub(in crate::repo) function: one exported item of its feature's domain, and one foreign symbol the core names at the position it composes it, in place of the entry it used to build inline. 21 contributors; the composed palette is unchanged (palette_snapshot.txt).",
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
@@ -554,5 +554,15 @@
     "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
+  },
+  "194-feature-owned-state": {
+    "changes": [
+      "budget/changes/exported=108",
+      "budget/diff/exported=153",
+      "budget/review/exported=119"
+    ],
+    "reason": "Issue #194 moves RepoTab state into the features it belongs to, and RepoTab names each owner's type for its field. changes (+2): detail::CommitEditor and detail::Reword. diff (+3): DiffView (moved from the coordinator's state.rs), Reading and StructuralSlot. review (+3): PrList, PrDrafts and PrFocus. In exchange 100 cross-feature RepoTab mutation pairs go, and repo-core exports fewer items. No new domain edge or RepoTab mutation pair.",
+    "owner": "@JKamsker",
+    "remediation": "The types are visible only so RepoTab can hold them; when a feature groups its state in one struct, export that alone and ratchet the budget."
   }
 }
