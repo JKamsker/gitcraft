@@ -74,7 +74,7 @@ struct Window {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Draft {
     next_step: String,
-    /// One command per line.
+    /// One command per line (see `run::commands`).
     commands: String,
     pins: Vec<String>,
     ranges: Vec<ranges::Range>,
@@ -93,12 +93,8 @@ impl Draft {
     }
 
     fn task(&self) -> Task {
-        let commands = (self.commands.lines())
-            .map(str::trim)
-            .filter(|c| !c.is_empty())
-            .map(str::to_owned)
-            .take(store::MAX_ITEMS)
-            .collect();
+        let mut commands = run::commands(&self.commands);
+        commands.truncate(store::MAX_ITEMS);
         let mut pins: Vec<String> = Vec::new();
         for pin in self.pins.iter().filter_map(|p| store::pin(p)) {
             if !pins.contains(&pin) && pins.len() < store::MAX_ITEMS {

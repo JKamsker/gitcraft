@@ -71,9 +71,9 @@ highlighted text and colours are the same.
   the median of all repeats is between 7.0% less and 2.7% more CPU time.
 - `mcp/status-json-response` takes either 1.7 or 3.0 ms in both versions, and which one
   changes from run to run, so it says nothing about the change.
-- `text/cap-50000-source-lines` is slower in all four runs, 9% in the median: 0.04 ms over 50,000 calls of
-  `highlight::cap_line`, under 1 ns each. That function and its caller did not change; the
-  likely reason, not verified, is where the compiler placed the code.
+- `text/cap-50000-source-lines` is slower in all four runs, 9% in the median: 0.04 ms over
+  50,000 calls of `highlight::cap_line`, under 1 ns each. That function and its caller did
+  not change; the likely reason, not verified, is where the compiler placed the code.
 
 This finds a large regression in the work measured, not one of a few percent, and it doesn't
 measure frames, startup or memory.

@@ -245,6 +245,13 @@ fn ends_that_are_no_hashes_are_not_given_to_git() -> Result<(), String> {
 fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
     let ran = |commands: &str| -> Result<(String, Option<i32>), String> {
         let script = run::script(commands).ok_or("nothing to run")?;
+        // The same once saved and opened again.
+        let draft = super::Draft {
+            commands: commands.to_owned(),
+            ..super::Draft::default()
+        };
+        let again = super::Draft::of(&draft.task()).commands;
+        assert_eq!(run::script(&again).as_ref(), Some(&script), "{commands:?}");
         let out = std::process::Command::new("/bin/sh")
             .args(["-c", &script])
             .output()
@@ -267,6 +274,10 @@ fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
     assert_eq!(
         ran("echo src/\\\nmain.rs")?,
         ("src/main.rs\n".into(), Some(0))
+    );
+    assert_eq!(
+        ran("printf '<%s>' one\\\n --all \\ \n\nprintf '<%s>' two")?,
+        ("<one><--all><two>".into(), Some(0))
     );
     // Nothing goes on after these, so what follows is a command of its own.
     assert_eq!(
