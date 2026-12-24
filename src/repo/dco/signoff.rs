@@ -67,7 +67,7 @@ pub(crate) fn choice_command(choice: Option<bool>) -> Vec<String> {
 }
 
 /// Whether a check of a pull request is the DCO check (the DCO app's is named `DCO`).
-pub(crate) fn is_dco_check(name: &str) -> bool {
+pub(super) fn is_dco_check(name: &str) -> bool {
     name.split(|c: char| !c.is_alphanumeric())
         .any(|word| word.eq_ignore_ascii_case("dco"))
 }

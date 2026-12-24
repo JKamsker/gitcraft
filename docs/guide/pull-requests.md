@@ -75,6 +75,20 @@ A GitHub pull request of a repository you have no clone of opens from its link, 
   request, on GitLab) on that branch starts with the issue's title and `Closes #42`, into the
   branch it started from.
 
+## Review packets
+
+- Review packets: the download button in the title bar of a pull request's page saves it as one
+  HTML file, for someone without gitcraft, a clone or a connection. It holds the description,
+  the commits and revisions in full, the checks with their times, the discussions you pick, and
+  every changed file with 3 to 100 lines around each change; discussions show on their lines,
+  and a list links to each file. The file is a snapshot: it says at its top when it was read
+  and saved, and never updates or loads anything (it has no script, and images are links).
+  Comments of your pending review are never in it, and once you leave a discussion out, those
+  that come later stay out too until you pick them. Before saving, the window lists the places
+  that may hold a secret and asks you to look at them. Only common patterns are known, so look
+  yourself too: whoever gets the file can read all of it. Binary files, files with more than
+  10,000 changed lines, and whatever comes after 100,000 lines in all are named, not shown.
+
 ## What changed since you last looked
 
 - What changed since you last looked: gitcraft remembers which version of each pull request you

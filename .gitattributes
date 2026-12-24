@@ -2,3 +2,6 @@
 *.sh text eol=lf
 # Persisted-record fixtures are compared byte for byte with what gitcraft writes (#193).
 src/repo/operation_plan/fixtures/** text eol=lf
+# The review packet's page is compared byte for byte, and lets its style in by its hash (#173).
+src/repo/pr_view/packet/*.css text eol=lf
+src/repo/pr_view/packet/*.html text eol=lf
