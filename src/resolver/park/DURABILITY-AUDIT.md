@@ -384,7 +384,8 @@ linked worktree)]**
   `GITCRAFT_TEST_UNFLUSHABLE_DIR` to repeat this.
 - **ReFS, FAT32, exFAT:** `ci/windows_volumes.py` puts a merge aside on a virtual disk of each
   (CI: job `recovery recording (windows-latest)`), and runs the real kill/restart tests there
-  when parking works. @@VOLUMES@@
+  when parking works. The step's log says for each
+  whether parking works and whether folders can be flushed.
 - **Cloud-filter folders:** **untested.** If such a filesystem answers one of the
   "not implemented" codes (1, 50, 87, 120), the flush is skipped with a note, as on SMB.
   Any other error fails the operation and keeps the archive. FAT and exFAT do not journal
