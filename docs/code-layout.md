@@ -41,6 +41,7 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/repo/release/` | the release dialog: choices, what it will do, the steps as they run, resume and undo |
 | `src/repo/hotfix/` | the hotfix flow: starting one from a tag, finishing it (tag, merges, push) and its undo |
 | `src/avatars.rs` | avatars from GitHub, Forgejo / Gitea, GitLab or Gravatar, cached on disk |
+| `src/analysis/` | code-analysis providers (SonarQube): client, verdicts, findings and their places in a diff, and the last results cached on disk |
 | `src/update/` | new-release check |
 | `src/desktop_entry.rs` | applications menu entry for the AppImage |
 | `src/shell_path.rs` | on macOS, the login shell's PATH for the commands gitcraft starts |

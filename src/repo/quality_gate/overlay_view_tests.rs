@@ -74,7 +74,7 @@ fn answer(connection: &Context, head: &str) -> Answer {
             failing: Vec::new(),
             dashboard: String::new(),
         }),
-        report: Some(Ok(report)),
+        report: Some(Ok(report.into())),
         at: Instant::now(),
     }
 }

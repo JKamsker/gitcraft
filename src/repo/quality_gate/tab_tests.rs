@@ -5,7 +5,7 @@ use std::time::Instant;
 use super::binding::Binding;
 use super::*;
 use crate::analysis::Target;
-use crate::analysis::gate::{Analysis, ServerGate, Stale};
+use crate::analysis::gate::{Analysis, Observation, ServerGate, Stale};
 use crate::analysis::sonar::Account;
 use crate::connections::{Choices, Context};
 
@@ -227,10 +227,13 @@ fn findings_show_only_while_the_gate_is_verified_for_the_open_commit() {
             badge.map_or_else(String::new, |b| format!("{:?}", shown(&b, answer)))
         };
         tab.quality_gate.answer = Some(Answer {
-            report: Some(Ok(report.clone())),
+            report: Some(Ok(report.clone().into())),
             ..passed_answer(&connection)
         });
-        assert_eq!(view(&tab), format!("{:?}", Shown::Verified(&report)));
+        assert_eq!(
+            view(&tab),
+            format!("{:?}", Shown::Verified(&report.clone().into()))
+        );
         // A new commit: the same results are stale at once and hidden.
         tab.refs.head = NEXT.into();
         assert_eq!(view(&tab), format!("{:?}", Shown::Stale));
@@ -247,7 +250,8 @@ fn findings_show_only_while_the_gate_is_verified_for_the_open_commit() {
             report: Some(Ok(Report {
                 consistent: false,
                 ..report.clone()
-            })),
+            }
+            .into())),
             ..passed_answer(&connection)
         });
         assert_eq!(view(&tab), format!("{:?}", Shown::Changed));

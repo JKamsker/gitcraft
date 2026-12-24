@@ -1,10 +1,10 @@
 use std::time::Instant;
 
 use super::binding::Binding;
-use super::schedule::{BACKOFF_BASE, BACKOFF_CAP, REFRESH};
+use super::schedule::{BACKOFF_BASE, BACKOFF_CAP, REFRESH, Schedule};
 use super::*;
 use crate::analysis::Target;
-use crate::analysis::gate::ServerGate;
+use crate::analysis::gate::{Observation, ServerGate};
 use crate::forge::PullRequest;
 
 fn pr(number: u64, branch: &str, from_fork: bool) -> PullRequest {
@@ -136,10 +136,7 @@ fn observation(pending: bool) -> Observation {
 
 #[test]
 fn only_the_awaited_answer_lands_and_only_for_its_own_query_and_connection() {
-    let mut state = State {
-        loading: Some((2, Instant::now())),
-        ..State::default()
-    };
+    let mut state = loading(2);
     state.arrived(1, answer("main", Ok(observation(false))));
     assert!(state.answer.is_none() && state.loading.is_some());
     state.arrived(2, answer("main", Ok(observation(false))));
@@ -151,6 +148,19 @@ fn only_the_awaited_answer_lands_and_only_for_its_own_query_and_connection() {
             .current(&query("main"), "another connection")
             .is_none()
     );
+}
+
+/// A tab's state with read `number` on its way.
+fn loading(number: u64) -> State {
+    let mut state = State::default();
+    state.requests = number - 1;
+    let wanted = Wanted {
+        query: query("main"),
+        connection: "c".into(),
+        head: String::new(),
+    };
+    state.start(wanted, crate::tasks::Cancellation::default());
+    state
 }
 
 /// The waits a sequence of answers schedules, in seconds.
@@ -220,10 +230,7 @@ fn after_a_failure_nothing_but_an_explicit_refresh_reads_before_the_backoff_ends
 
 #[test]
 fn an_answer_schedules_its_state() {
-    let mut state = State {
-        loading: Some((1, Instant::now())),
-        ..State::default()
-    };
+    let mut state = loading(1);
     let a = answer("main", Err(Failure::Http(503)));
     let at = a.at;
     state.arrived(1, a);
@@ -233,10 +240,7 @@ fn an_answer_schedules_its_state() {
 #[test]
 fn a_rate_limit_while_reading_findings_holds_off_the_next_read() {
     let now = Instant::now();
-    let mut state = State {
-        loading: Some((1, now)),
-        ..State::default()
-    };
+    let mut state = loading(1);
     let mut limited = answer("main", Ok(observation(false)));
     limited.report = Some(Err(Failure::RateLimited(Some(600))));
     limited.at = now;
@@ -249,10 +253,7 @@ fn a_rate_limit_while_reading_findings_holds_off_the_next_read() {
     );
     assert!(!state.schedule.due(now, false, true));
     // Any other failure of the findings leaves the gate's schedule alone.
-    let mut state = State {
-        loading: Some((1, now)),
-        ..State::default()
-    };
+    let mut state = loading(1);
     let mut forbidden = answer("main", Ok(observation(false)));
     forbidden.report = Some(Err(Failure::Forbidden));
     state.arrived(1, forbidden);

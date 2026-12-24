@@ -554,5 +554,13 @@
     "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
+  },
+  "203-sonar-result-cache": {
+    "changes": [
+      "budget/forge/exported=256"
+    ],
+    "reason": "Issue #203 slice 4 keeps the last SonarQube results on this computer (gitcraft::analysis::cache). forge (+2): the quality gate (review) reads and shows cache::Saved and hands cache::Store to its background jobs. File names, bounds, atomic writes and cleanup stay private to the module. No new domain edge, RepoTab field or mutation pair. 254 -> 256.",
+    "owner": "@JKamsker",
+    "remediation": "As in 203-sonar-findings-overlay: put one facade in front of analysis gate/findings/positions/cache, then ratchet the budget."
   }
 }
