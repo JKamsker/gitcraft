@@ -47,13 +47,18 @@ graph-deployments-reached-yes = Ja: { $deployed }, der für { $environment } ver
 graph-deployments-reached-no = Nein: { $deployed }, der für { $environment } verzeichnete Commit, enthält { $commit } nicht.
 graph-deployments-reached-unknown = Ob { $commit } { $environment } erreicht hat, lässt sich nicht sagen: { $deployed } oder { $commit } ist nicht in diesem Repository (es wird nichts abgerufen).
 graph-deployments-rollback = Rollback: { $from }, davor bereitgestellt, enthielt diesen Commit bereits.
-graph-deployments-rollback-unknown = Ob dies ein Rollback von { $from } war, das davor verzeichnet ist, lässt sich nicht sagen: einer der beiden Commits oder die Historie dazwischen ist nicht in diesem Repository (es wird nichts abgerufen), oder die beiden Deployments wurden in einer anderen Reihenfolge fertig, als sie angelegt wurden.
+graph-deployments-rollback-unknown = Ob dies ein Rollback von { $from } war, lässt sich nicht sagen: einer der beiden Commits oder die Historie dazwischen ist nicht in diesem Repository (es wird nichts abgerufen), oder Deployments dort haben sich überschnitten, sodass nicht sicher ist, was davor lief.
 graph-deployments-history = Frühere erfolgreiche Deployments:
 graph-deployments-history-none = Unter den gelesenen war kein früheres erfolgreiches Deployment eines anderen Commits.
 graph-deployments-history-entry = { $sha } aus { $reference }, { $age }
 graph-deployments-history-rollback = { $entry } (Rollback von { $from })
 graph-deployments-history-undated = keine Zeit verzeichnet
-graph-deployments-history-more = und { $count } weitere im Rechtsklick-Menü
+graph-deployments-history-more = { $count ->
+    [one] und 1 weiteres im Rechtsklick-Menü
+   *[other] und { $count } weitere im Rechtsklick-Menü
+}
 graph-deployments-menu-history = Frühere Deployments
 graph-deployments-menu-history-tip = Den Commit auswählen, den dieses Deployment dorthin gebracht hat
 graph-deployments-history-rollback-unknown = { $entry } (ob es ein Rollback von { $from } war, lässt sich nicht sagen)
+graph-deployments-history-oldest = { $entry } (was davor lief, wurde nicht gelesen)
+graph-deployments-history-not-read = Frühere Deployments wurden noch nicht gelesen.

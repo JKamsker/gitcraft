@@ -198,41 +198,45 @@ pub fn environments(
 /// `None` when either isn't in the repository (nothing is fetched, not even lazily), when the
 /// history can't be read, or when it is shallow and so cannot tell "no" from "cut off here".
 pub fn contains(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
-    let hex = |s: &str| (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit());
-    if !hex(commit) || !hex(deployed) {
+    if !here(repo, commit) || !here(repo, deployed) {
         return None;
     }
+    let contained = descends(repo, commit, deployed)?;
+    (contained || !shallow(repo)).then_some(contained)
+}
+
+/// Whether commit `sha` is in the repository, without fetching anything.
+pub(crate) fn here(repo: &Path, sha: &str) -> bool {
+    let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
+    let commit = format!("{sha}^{{commit}}");
+    hex && crate::git::run_env(
+        Some(repo),
+        &["rev-parse", "--verify", "--quiet", &commit],
+        &[("GIT_NO_LAZY_FETCH", "1")],
+    )
+    .is_ok()
+}
+
+/// [`contains`] for two commits known to be here, whose "no" a [`shallow`] history doesn't
+/// prove; `None` when the history between them can't be read.
+pub(crate) fn descends(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
+    let args = ["merge-base", "--is-ancestor", commit, deployed];
+    let out = crate::git::offline(|| crate::git::run_captured(repo, &args, None)).ok()?;
+    // Before Git 2.46 a missing object between the two is told on stderr alone, and the exit
+    // code is that of a "no".
+    let failed = |line: &str| line.starts_with("error:") || line.starts_with("fatal:");
+    match out.code {
+        Some(0) => Some(true),
+        Some(1) if !out.stderr.lines().any(failed) => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether the repository's history is cut short.
+pub(crate) fn shallow(repo: &Path) -> bool {
     let env = [("GIT_NO_LAZY_FETCH", "1")];
-    let here = |sha: &str| {
-        crate::git::run_env(
-            Some(repo),
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("{sha}^{{commit}}"),
-            ],
-            &env,
-        )
-        .is_ok()
-    };
-    if !here(commit) || !here(deployed) {
-        return None;
-    }
-    let ask = |answers: &[i32]| {
-        let args = ["merge-base", "--is-ancestor", commit, deployed];
-        crate::git::run_env_codes(Some(repo), &args, &env, answers).is_ok()
-    };
-    let contained = ask(&[0]);
-    // Its "no" is exit code 1; any other says that the history couldn't be read.
-    if !contained && !ask(&[1]) {
-        return None;
-    }
-    let shallow = || {
-        crate::git::run_env(Some(repo), &["rev-parse", "--is-shallow-repository"], &env)
-            .is_ok_and(|out| out.trim() == "true")
-    };
-    (contained || !shallow()).then_some(contained)
+    crate::git::run_env(Some(repo), &["rev-parse", "--is-shallow-repository"], &env)
+        .is_ok_and(|out| out.trim() == "true")
 }
 
 /// Whether deployments of `forge` can be read, and if not, what is needed.

@@ -13,16 +13,20 @@ mod tooltip;
 #[cfg(test)]
 mod ui_tests;
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::ci::Project;
+use crate::ci::deployments::Deployments;
 use crate::forge::Forge;
 use crate::repo::{Action, RepoTab};
+use history::History;
 use model::{Marker, Read};
 
 /// Markers older than this are read again with the next reload. Longer than the CI statuses'
-/// two minutes: one read asks the forge up to some 55 times.
+/// two minutes: one read asks the forge up to some 55 times (some 35 once the earlier
+/// deployments are known).
 const STALE: Duration = Duration::from_secs(300);
 /// How soon they are read again while a deployment is queued or under way.
 const IN_FLIGHT_POLL: Duration = Duration::from_secs(60);
@@ -56,6 +60,8 @@ pub(in crate::repo) struct State {
     visible: bool,
     markers: Vec<Marker>,
     partial: Vec<String>,
+    /// What reads found of earlier deployments that holds for the next ones.
+    memory: history::Memory,
     /// Why the last read failed: what an earlier one found is still shown, as stale.
     error: Option<String>,
     forge: Option<Forge>,
@@ -84,6 +90,13 @@ impl State {
     /// The markers shown came from an old read, or the latest failed.
     fn read_stale(&self, now: i64) -> bool {
         self.error.is_some() || self.observed.is_none_or(|at| now - at > SHOWN_FRESH)
+    }
+
+    /// Starts a read: its number.
+    fn start(&mut self, now: Instant) -> u64 {
+        self.requests += 1;
+        self.pending = Some((self.requests, now));
+        self.requests
     }
 
     fn reading(&self, now: Instant) -> bool {
@@ -171,48 +184,114 @@ impl RepoTab {
             state.error = available.err();
             return;
         };
-        state.requests += 1;
-        let request = state.requests;
-        state.pending = Some((request, now));
+        let request = state.start(now);
         state.forge = Some(project.forge);
         let (clock, _) = super::super::forge_selection::lifetime(ctx, self.repo_key());
         let path = self.path.clone();
-        // A deployment that succeeded once has succeeded: its statuses aren't asked for again.
-        let known = history::known(&self.deploy_markers.markers);
         self.forge_then(
             ctx,
-            move || crate::git::offline(|| model::read(&path, &project, &known)),
-            move |tab, result, _| {
-                if clock.load(Ordering::SeqCst) == epoch {
-                    tab.deploy_markers_arrived(request, result);
+            move || crate::git::offline(|| model::read(&path, &project)),
+            move |tab, result, ctx| {
+                if clock.load(Ordering::SeqCst) != epoch {
+                    return;
+                }
+                if let Some(recorded) = tab.deploy_markers_arrived(request, result) {
+                    tab.load_deploy_history(recorded, ctx);
                 }
             },
         );
     }
 
-    fn deploy_markers_arrived(&mut self, request: u64, result: Result<Read, String>) {
-        let current = self
-            .deploy_markers
-            .key
-            .as_ref()
-            .is_some_and(|key| key.holds(self));
+    /// Reads what ran before the markers' deployments, which are drawn meanwhile: that asks
+    /// the forge again, and Git about each.
+    fn load_deploy_history(&mut self, recorded: Deployments, ctx: &egui::Context) {
         let state = &mut self.deploy_markers;
-        if !current || state.pending.map(|(r, _)| r) != Some(request) {
+        let current = history::subjects(&state.markers);
+        let key = state.key.as_ref();
+        let Some((project, epoch)) = key.and_then(|k| Some((k.project.clone()?, k.epoch))) else {
+            return;
+        };
+        if current.is_empty() || !crate::network::background_may_run() {
             return;
         }
+        let request = state.start(Instant::now());
+        let mut memory = state.memory.clone();
+        let (clock, _) = super::super::forge_selection::lifetime(ctx, self.repo_key());
+        let path = self.path.clone();
+        self.forge_then(
+            ctx,
+            move || {
+                let found = crate::git::offline(|| {
+                    history::read(&path, &project, &recorded, &current, &mut memory)
+                });
+                (found, memory)
+            },
+            move |tab, (found, memory), _| {
+                if clock.load(Ordering::SeqCst) == epoch {
+                    tab.deploy_history_arrived(request, found, memory);
+                }
+            },
+        );
+    }
+
+    fn deploy_history_arrived(
+        &mut self,
+        request: u64,
+        mut found: HashMap<u64, History>,
+        memory: history::Memory,
+    ) {
+        if !self.takes_deploy_answer(request) {
+            return;
+        }
+        let state = &mut self.deploy_markers;
+        state.pending = None;
+        state.memory = memory;
+        for marker in state.markers.iter_mut().filter(|m| m.succeeded) {
+            if let Some(history) = found.remove(&marker.deployment.id) {
+                marker.history = Some(history);
+            }
+        }
+    }
+
+    /// Whether the answer to read `request` is the one waited for, in the same repository and
+    /// account.
+    fn takes_deploy_answer(&self, request: u64) -> bool {
+        let state = &self.deploy_markers;
+        let current = state.key.as_ref().is_some_and(|key| key.holds(self));
+        current && state.pending.map(|(r, _)| r) == Some(request)
+    }
+
+    /// Shows the markers read; returns the records that tell what ran before them.
+    fn deploy_markers_arrived(
+        &mut self,
+        request: u64,
+        result: Result<Read, String>,
+    ) -> Option<Deployments> {
+        if !self.takes_deploy_answer(request) {
+            return None;
+        }
+        let state = &mut self.deploy_markers;
         state.pending = None;
         match result {
-            Ok(read) => {
+            Ok(mut read) => {
+                // What ran before a deployment is still shown while it is read again.
+                for marker in &mut read.markers {
+                    let id = marker.deployment.id;
+                    let before = state.markers.iter_mut().find(|m| m.deployment.id == id);
+                    marker.history = before.and_then(|m| m.history.take());
+                }
                 state.next = read.in_flight.then(|| Instant::now() + IN_FLIGHT_POLL);
                 state.markers = read.markers;
                 state.partial = read.partial;
                 state.error = None;
                 state.observed = Some(crate::git::now());
+                Some(read.recorded)
             }
             // What was read before is kept, drawn as stale, and asked for again in a while.
             Err(error) => {
                 state.error = Some(error);
                 state.next = Some(Instant::now() + STALE);
+                None
             }
         }
     }

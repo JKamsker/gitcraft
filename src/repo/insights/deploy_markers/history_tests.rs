@@ -5,6 +5,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::super::model::tests::fixture_markers;
+use super::history::Past;
 use super::*;
 use crate::git::fixture::Repo;
 
@@ -37,7 +38,7 @@ fn alphabetical(a: &str, b: &str) -> Option<bool> {
 
 fn rollbacks(shas: &[&str]) -> Vec<Option<(String, Option<bool>)>> {
     let list: Vec<Deployment> = shas.iter().map(|sha| deployed(1, "qa", sha)).collect();
-    changes(&list.iter().collect::<Vec<_>>(), alphabetical)
+    changes(&list.iter().collect::<Vec<_>>(), &[], alphabetical)
         .into_iter()
         .map(|c| c.map(|c| (c.from, c.rollback)))
         .collect()
@@ -69,7 +70,7 @@ fn deployments_that_finished_out_of_order_are_never_called_a_rollback() {
     };
     let told = |now, before| {
         let (now, before) = (at("aaa", now), at("bbb", before));
-        let found = changes(&[&now, &before], alphabetical);
+        let found = changes(&[&now, &before], &[], alphabetical);
         found[0].as_ref().map(|c| c.rollback)
     };
     assert_eq!(told(Some(20), Some(10)), Some(Some(true)));
@@ -78,7 +79,7 @@ fn deployments_that_finished_out_of_order_are_never_called_a_rollback() {
     // Another commit's, created before or after both, finished between the two.
     let told = |list: [(&str, i64); 3], i: usize| {
         let list = list.map(|(sha, reported)| at(sha, Some(reported)));
-        let found = changes(&list.iter().collect::<Vec<_>>(), alphabetical);
+        let found = changes(&list.iter().collect::<Vec<_>>(), &[], alphabetical);
         found[i].as_ref().map(|c| c.rollback)
     };
     assert_eq!(told([("aaa", 30), ("bbb", 10), ("ccc", 20)], 0), Some(None));
@@ -88,6 +89,47 @@ fn deployments_that_finished_out_of_order_are_never_called_a_rollback() {
     // The same commit's in between changes nothing.
     let again = [("aaa", 30), ("aaa", 20), ("bbb", 10)];
     assert_eq!(told(again, 0), Some(Some(true)));
+    // Ended in the same second as it: which came last can't be told.
+    let tied = [("aaa", 30), ("bbb", 10), ("ccc", 30)];
+    assert_eq!(told(tied, 0), Some(None));
+}
+
+/// b replaced a, which a job run late had put there again after c.
+#[test]
+fn a_repeat_left_out_of_the_list_still_tells_what_ran_in_between() {
+    let at = |sha: &str, reported| Deployment {
+        reported: Some(reported),
+        ..deployed(1, "qa", sha)
+    };
+    let (now, before, first) = (at("bbb", 100), at("ccc", 50), at("aaa", 30));
+    let list = [&now, &before, &first];
+    let told = |late: i64| {
+        let found = changes(&list, &[at("aaa", late)], alphabetical);
+        found[0].as_ref().map(|c| c.rollback)
+    };
+    assert_eq!(told(70), Some(None));
+    assert_eq!(told(20), Some(Some(true)));
+}
+
+#[test]
+fn a_newer_deployment_that_was_replaced_leaves_the_rollback_unknown() {
+    let past = Past {
+        earlier: vec![deployed(3, "qa", "ccc")],
+        replaced: Some(deployed(9, "qa", "ddd")),
+        ..Past::default()
+    };
+    let found = placed(&deployed(5, "qa", "bbb"), past, |_| true, alphabetical);
+    let change = found.change.map(|c| (c.from, c.rollback));
+    assert_eq!(change, Some(("ddd".to_owned(), None)));
+}
+
+/// GitLab's records say how each ended: nothing is asked of the forge.
+fn gitlab() -> Project {
+    Project {
+        forge: crate::forge::Forge::GitLab,
+        host: "gitlab.example.invalid".to_owned(),
+        path: "o/r".to_owned(),
+    }
 }
 
 #[test]
@@ -98,34 +140,34 @@ fn a_real_history_tells_a_rollback_from_a_release_and_a_side_branch() -> Result<
     repo.git(&["checkout", "-q", "-b", "side", &first])?;
     let side = repo.commit("side", &[("b.txt", Some("x"))])?;
     let gone = "f".repeat(40);
-    let mut markers = vec![
-        marker("production", &first),
-        marker("staging", &second),
-        marker("hotfix", &side),
-        marker("qa", &first),
-        Marker {
-            succeeded: false,
-            ..marker("unknown", &first)
-        },
-    ];
-    let earlier = vec![
-        deployed(3, "production", &second),
-        deployed(2, "production", &first),
-        deployed(3, "staging", &first),
-        deployed(3, "hotfix", &second),
-        deployed(3, "qa", &gone),
-        deployed(3, "unknown", &second),
-        deployed(3, "elsewhere", &second),
-    ];
-    place(
-        &mut markers,
-        earlier,
-        |sha| present(repo.path(), sha),
-        |a, b| crate::insights::deploy::contains(repo.path(), a, b),
-    );
-    let told = |m: &Marker| m.change.as_ref().map(|c| c.rollback);
+    let success = |id, environment: &str, sha: &str| Deployment {
+        state: Some(crate::ci::deployments::DeployState::Success),
+        ..deployed(id, environment, sha)
+    };
+    let recorded = Deployments {
+        deployments: vec![
+            success(24, "production", &first),
+            success(23, "staging", &second),
+            success(22, "hotfix", &side),
+            success(21, "qa", &first),
+            success(13, "production", &second),
+            success(12, "production", &first),
+            success(11, "staging", &first),
+            success(10, "hotfix", &second),
+            success(9, "qa", &gone),
+            success(8, "elsewhere", &second),
+        ],
+        ..Deployments::default()
+    };
+    let current = &recorded.deployments[..4];
+    let mut memory = Memory::default();
+    let found = read(repo.path(), &gitlab(), &recorded, current, &mut memory);
+    let told = |id| {
+        let change = found.get(&id).and_then(|h: &History| h.change.as_ref());
+        change.map(|c| c.rollback)
+    };
     assert_eq!(
-        markers.iter().map(told).collect::<Vec<_>>(),
+        [24, 23, 22, 21, 8].map(told),
         [
             Some(Some(true)),
             Some(Some(false)),
@@ -134,7 +176,7 @@ fn a_real_history_tells_a_rollback_from_a_release_and_a_side_branch() -> Result<
             None
         ]
     );
-    let production = &markers[0].earlier;
+    let production = &found[&24].earlier;
     assert_eq!(production.len(), 2);
     assert_eq!(
         production[0].change.as_ref().map(|c| c.rollback),
@@ -142,34 +184,55 @@ fn a_real_history_tells_a_rollback_from_a_release_and_a_side_branch() -> Result<
         "the deployment rolled back was a release"
     );
     assert!(production.iter().all(|e| e.present));
-    assert!(!markers[3].earlier[0].present, "never fetched");
-    assert!(
-        markers[4].earlier.is_empty(),
-        "nothing is known to run there"
-    );
-    // The next read asks for none of them again.
-    let ids: Vec<u64> = known(&markers[..2]).iter().map(|d| d.id).collect();
-    assert_eq!(ids, [99, 3, 2, 99, 3]);
-    assert!(known(&markers[4..]).is_empty());
+    assert!(!found[&21].earlier[0].present, "never fetched");
+    // What is decided is remembered; what can't be told may be fetched by the next read.
+    assert_eq!((memory.here.len(), memory.contained.len()), (3, 3));
+    memory
+        .contained
+        .values_mut()
+        .for_each(|known| *known = true);
+    let again = read(repo.path(), &gitlab(), &recorded, current, &mut memory);
+    let staging = again[&23].change.as_ref().map(|c| c.rollback);
+    assert_eq!(staging, Some(Some(true)), "as remembered, not asked again");
     Ok(())
 }
 
-/// production went bbb, back to aaa, then ccc, ddd, and back to bbb.
-fn rolled_back() -> Marker {
-    let mut markers = vec![marker("production", "bbbbbbbbbb")];
-    let earlier = ["dddddddddd", "cccccccccc", "aaaaaaaaaa", "bbbbbbbbbb"];
-    let earlier = earlier
-        .iter()
-        .zip([9, 8, 7, 6])
-        .map(|(sha, id)| deployed(id, "production", sha))
+#[test]
+fn environments_come_before_previews_and_unknown_ones_have_no_history() {
+    let of = |environment: &str, preview, succeeded| Marker {
+        preview,
+        succeeded,
+        ..marker(environment, "aaa")
+    };
+    let markers = [
+        of("pr-1", true, true),
+        of("production", false, true),
+        of("qa", false, false),
+        of("staging", false, true),
+    ];
+    let names: Vec<String> = subjects(&markers)
+        .into_iter()
+        .map(|d| d.environment)
         .collect();
-    place(
-        &mut markers,
-        earlier,
-        |sha| !sha.starts_with('c'),
-        alphabetical,
-    );
-    markers.remove(0)
+    assert_eq!(names, ["production", "staging", "pr-1"]);
+}
+
+/// production went bbb, back to aaa, then ccc, ddd, and back to bbb; older ones weren't read.
+fn rolled_back() -> Marker {
+    let mut m = marker("production", "bbbbbbbbbb");
+    let earlier = ["dddddddddd", "cccccccccc", "aaaaaaaaaa", "bbbbbbbbbb"];
+    let past = Past {
+        earlier: earlier
+            .iter()
+            .zip([9, 8, 7, 6])
+            .map(|(sha, id)| deployed(id, "production", sha))
+            .collect(),
+        cut: true,
+        ..Past::default()
+    };
+    let here = |sha: &str| !sha.starts_with('c');
+    m.history = Some(placed(&m.deployment, past, here, alphabetical));
+    m
 }
 
 #[test]
@@ -184,22 +247,32 @@ fn the_tooltip_flags_the_rollback_and_lists_the_latest_earlier_deployments() {
     assert!(!listed[1].contains("rollback"), "{listed:?}");
     assert!(listed[3].contains("(rollback from bbbbbbbb)"), "{listed:?}");
     assert!(listed[4].contains("1 more"), "{listed:?}");
-    let mut unsure = m.earlier[2].clone();
+    let earlier = m.history.map(|h| h.earlier).unwrap_or_default();
+    let mut unsure = earlier[2].clone();
     unsure.change.iter_mut().for_each(|c| c.rollback = None);
-    let says = entry(&unsure, NOW);
+    let says = entry(&unsure, true, NOW);
     assert!(says.contains("can't tell"), "{says}");
+    // The oldest one read: whether it was a rollback isn't claimed either way.
+    let says = entry(&earlier[3], true, NOW);
+    assert!(says.contains("wasn't read"), "{says}");
+    let says = entry(&earlier[3], false, NOW);
+    assert!(!says.contains("wasn't read"), "{says}");
     // A release says nothing; one that can't be told says so.
     let mut other = marker("production", "bbbbbbbbbb");
     assert_eq!(rollback_line(&other), None);
+    assert!(lines(&other, NOW)[0].contains("haven't been read yet"));
     let change = |rollback| {
-        Some(Change {
-            from: "aaaaaaaaaa".into(),
-            rollback,
+        Some(History {
+            change: Some(Change {
+                from: "aaaaaaaaaa".into(),
+                rollback,
+            }),
+            ..History::default()
         })
     };
-    other.change = change(Some(false));
+    other.history = change(Some(false));
     assert_eq!(rollback_line(&other), None);
-    other.change = change(None);
+    other.history = change(None);
     assert!(rollback_line(&other).is_some_and(|l| l.starts_with("Can't tell")));
     assert!(lines(&other, NOW)[0].contains("among those read"));
     other.preview = true;

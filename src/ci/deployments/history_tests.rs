@@ -25,8 +25,25 @@ fn recorded(deployments: Vec<Deployment>) -> Deployments {
     }
 }
 
-fn ids(found: &Earlier) -> Vec<u64> {
-    found.deployments.iter().map(|d| d.id).collect()
+fn ids(past: &Past) -> Vec<u64> {
+    past.earlier.iter().map(|d| d.id).collect()
+}
+
+/// A reading with nothing remembered.
+fn first(
+    project: &Project,
+    recorded: &Deployments,
+    current: &[u64],
+    api: impl FnMut(&str) -> Result<String, String>,
+) -> Vec<Past> {
+    collect(project, recorded, current, &mut Memory::default(), api)
+}
+
+fn remembered(deployments: &[Deployment]) -> Memory {
+    Memory {
+        succeeded: deployments.iter().map(|d| (d.id, d.clone())).collect(),
+        ..Memory::default()
+    }
 }
 
 const REPLACED: &str = r#"[
@@ -49,9 +66,11 @@ fn only_a_deployment_with_a_success_among_its_statuses_succeeded() {
         deployment(3, "production", None),
     ]);
     let mut asked = Vec::new();
-    let known = [deployment(3, "production", success)];
+    let known = deployment(3, "production", success);
+    let gone = deployment(1, "production", success);
+    let mut memory = remembered(&[known, gone]);
     let github = project(Forge::GitHub);
-    let found = collect(&github, &recorded, &[8, 404], &known, |rest| {
+    let found = collect(&github, &recorded, &[8, 404], &mut memory, |rest| {
         asked.push(rest.to_owned());
         Ok(match rest {
             r if r.contains("/6/") => REPLACED,
@@ -60,13 +79,16 @@ fn only_a_deployment_with_a_success_among_its_statuses_succeeded() {
         }
         .to_owned())
     });
-    assert_eq!(ids(&found), [6, 3]);
+    let [past] = found.as_slice() else {
+        unreachable!("one environment's: {found:?}");
+    };
+    assert_eq!((past.current, ids(past)), (8, vec![6, 3]));
     assert_eq!(
         asked,
         [6, 5, 4].map(|id| format!("repos/o/r/deployments/{id}/statuses?per_page=100")),
         "neither the known one, nor another environment's, nor newer ones"
     );
-    let replaced = &found.deployments[0];
+    let replaced = &past.earlier[0];
     assert_eq!(replaced.state(), DeployState::Success);
     assert_eq!(
         replaced.reported,
@@ -74,7 +96,58 @@ fn only_a_deployment_with_a_success_among_its_statuses_succeeded() {
         "when it succeeded, not when it was replaced"
     );
     assert_eq!(replaced.run, Some(777));
-    assert!(found.partial.is_empty());
+    assert!(past.why.is_none() && !past.cut);
+    // None of them is asked about again, but one that may still succeed.
+    let ids: Vec<u64> = memory.succeeded.keys().copied().collect();
+    assert_eq!(ids.len(), 2, "one no longer listed is forgotten: {ids:?}");
+    let mut asked = Vec::new();
+    collect(&github, &recorded, &[8], &mut memory, |rest| {
+        asked.push(rest.contains("/5/") || rest.contains("/4/"));
+        Ok("[]".to_owned())
+    });
+    assert_eq!(asked, [true, true], "neither says when it ended");
+}
+
+#[test]
+fn a_deployment_that_failed_long_ago_is_not_asked_about_again() {
+    let recorded = recorded(vec![
+        deployment(3, "production", None),
+        deployment(2, "production", None),
+        deployment(1, "production", None),
+    ]);
+    let github = project(Forge::GitHub);
+    let mut memory = Memory::default();
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        collect(&github, &recorded, &[3], &mut memory, |rest| {
+            asked.push(if rest.contains("/2/") { 2 } else { 1 });
+            // The older one failed just now: a retry may still turn it into a success.
+            let at = if rest.contains("/2/") { 2020 } else { 2999 };
+            Ok(format!(
+                r#"[{{"state":"failure","created_at":"{at}-01-01T00:00:00Z"}}]"#
+            ))
+        });
+    }
+    assert_eq!(asked, [2, 1, 1]);
+}
+
+/// Its commit may have run there just before the current one was deployed again.
+#[test]
+fn a_newer_deployment_that_was_replaced_is_told() {
+    let recorded = |state| {
+        recorded(vec![
+            deployment(4, "production", Some(state)),
+            deployment(3, "staging", Some(DeployState::Inactive)),
+            deployment(2, "production", Some(DeployState::Success)),
+        ])
+    };
+    let github = project(Forge::GitHub);
+    let read = |state| {
+        let found = first(&github, &recorded(state), &[2], |_| Ok("[]".to_owned()));
+        found[0].replaced.as_ref().map(|d| d.id)
+    };
+    assert_eq!(read(DeployState::Inactive), Some(4));
+    assert_eq!(read(DeployState::Failed), None);
 }
 
 #[test]
@@ -88,46 +161,35 @@ fn reading_is_bounded_and_says_when_it_was_cut() {
     }
     let current: Vec<u64> = (0..6).map(|n| 800 + n).collect();
     let mut asked = 0;
-    let found = collect(
-        &project(Forge::GitHub),
-        &recorded(list),
-        &current,
-        &[],
-        |_| {
-            asked += 1;
-            Ok(REPLACED.to_owned())
-        },
-    );
+    let found = first(&project(Forge::GitHub), &recorded(list), &current, |_| {
+        asked += 1;
+        Ok(REPLACED.to_owned())
+    });
     assert_eq!(asked, MAX_STATUS_READS);
-    assert_eq!(found.deployments.len(), MAX_STATUS_READS);
-    let first = found
-        .deployments
-        .iter()
-        .filter(|d| d.environment == "env-0");
-    assert_eq!(first.count(), MAX_EARLIER, "the first environments in full");
-    assert!(matches!(found.partial.as_slice(), [why] if why.contains("20")));
+    let counts: Vec<usize> = found.iter().map(|p| p.earlier.len()).collect();
+    assert_eq!(counts, [5, 5, 5, 5, 0, 0], "the first environments in full");
+    assert!(found.iter().all(|p| p.cut), "each has older ones");
+    let told = |p: &Past| p.why.as_ref().is_some_and(|why| why.contains("20"));
+    let told: Vec<bool> = found.iter().map(told).collect();
+    assert_eq!(told, [false, false, false, false, true, true]);
 }
 
 #[test]
 fn a_failed_read_keeps_what_was_found_and_asks_no_more() {
     let list = (1..=5).rev().map(|id| deployment(id, "production", None));
     let mut asked = 0;
-    let found = collect(
-        &project(Forge::GitHub),
-        &recorded(list.collect()),
-        &[5],
-        &[],
-        |_| {
-            asked += 1;
-            if asked == 1 {
-                Ok(REPLACED.to_owned())
-            } else {
-                Err("HTTP 403: rate limit".to_owned())
-            }
-        },
-    );
-    assert_eq!((asked, ids(&found)), (2, vec![4]));
-    assert!(matches!(found.partial.as_slice(), [why] if why.contains("HTTP 403")));
+    let github = project(Forge::GitHub);
+    let found = first(&github, &recorded(list.collect()), &[5], |_| {
+        asked += 1;
+        if asked == 1 {
+            Ok(REPLACED.to_owned())
+        } else {
+            Err("HTTP 403: rate limit".to_owned())
+        }
+    });
+    assert_eq!((asked, ids(&found[0])), (2, vec![4]));
+    let why = found[0].why.clone().unwrap_or_default();
+    assert!(found[0].cut && why.contains("HTTP 403"), "{why}");
 }
 
 #[test]
@@ -137,11 +199,11 @@ fn gitlab_already_told_which_succeeded() {
         deployment(4, "production", Some(DeployState::Failed)),
         deployment(3, "production", Some(DeployState::Success)),
     ]);
-    let found = collect(&project(Forge::GitLab), &recorded, &[5], &[], |_| {
+    let found = first(&project(Forge::GitLab), &recorded, &[5], |_| {
         Err("nothing is asked".to_owned())
     });
-    assert_eq!(ids(&found), [3]);
-    assert!(found.partial.is_empty());
+    assert_eq!(ids(&found[0]), [3]);
+    assert!(found[0].why.is_none() && !found[0].cut);
 }
 
 /// Else a failed read of one environment would take the others' history (and rollbacks) away.
@@ -154,15 +216,20 @@ fn a_failed_read_keeps_what_is_known_of_the_other_environments() {
         deployment(6, "staging", None),
         deployment(5, "staging", None),
     ]);
-    let known = [deployment(6, "staging", Some(DeployState::Success))];
+    let mut memory = remembered(&[deployment(6, "staging", Some(DeployState::Success))]);
     let mut asked = 0;
     let github = project(Forge::GitHub);
-    let found = collect(&github, &recorded, &[9, 8], &known, |_| {
+    let found = collect(&github, &recorded, &[9, 8], &mut memory, |_| {
         asked += 1;
         Err("HTTP 502".to_owned())
     });
-    assert_eq!((asked, ids(&found)), (1, vec![6]));
-    assert!(matches!(found.partial.as_slice(), [why] if why.contains("HTTP 502")));
+    assert_eq!(
+        (asked, ids(&found[0]), ids(&found[1])),
+        (1, vec![], vec![6])
+    );
+    let told = |p: &Past| p.why.as_ref().is_some_and(|why| why.contains("HTTP 502"));
+    assert!(found.iter().all(told), "{found:?}");
+    assert!(memory.succeeded.contains_key(&6), "still known");
 }
 
 /// A matrix of jobs records the same commit once each: the different one before it still shows.
@@ -179,12 +246,15 @@ fn a_commit_deployed_several_times_in_a_row_is_listed_and_asked_about_once() {
         list.extend((10..20).rev().map(|id| same(id, "ccc", state)));
         list.push(same(1, "bbb", state));
         let mut asked = 0;
-        let found = collect(&project(forge), &recorded(list), &[29], &[], |_| {
+        let found = first(&project(forge), &recorded(list), &[29], |_| {
             asked += 1;
             Ok(REPLACED.to_owned())
         });
-        assert_eq!((ids(&found), asked), (vec![19, 1], reads));
-        assert!(found.partial.is_empty());
+        assert_eq!((ids(&found[0]), asked), (vec![19, 1], reads));
+        assert!(found[0].why.is_none() && !found[0].cut);
+        // GitLab said when each of the others finished.
+        let repeats = if reads == 0 { 9 + 9 } else { 0 };
+        assert_eq!(found[0].repeats.len(), repeats);
     }
 }
 
@@ -195,15 +265,14 @@ fn failures_that_may_hide_an_earlier_success_are_told_for_each_environment() {
         .rev()
         .map(|id| deployment(id, names[id as usize % 2], None));
     let github = project(Forge::GitHub);
-    let found = collect(&github, &recorded(list.collect()), &[16, 15], &[], |_| {
+    let found = first(&github, &recorded(list.collect()), &[16, 15], |_| {
         Ok(r#"[{"state":"failure"}]"#.to_owned())
     });
-    assert!(found.deployments.is_empty());
-    let [production, staging] = found.partial.as_slice() else {
-        unreachable!("one reason each: {:?}", found.partial);
-    };
-    assert!(production.contains("to production"), "{production}");
-    assert!(staging.contains("to staging"), "{staging}");
+    assert_eq!(found.len(), 2);
+    for past in found {
+        assert!(past.earlier.is_empty() && past.cut);
+        assert!(past.why.is_some_and(|why| why.contains("only 5")));
+    }
 }
 
 #[test]
@@ -213,10 +282,10 @@ fn deployments_of_only_the_current_commit_leave_nothing_earlier() {
         ..deployment(id, "production", Some(DeployState::Success))
     });
     let gitlab = project(Forge::GitLab);
-    let found = collect(&gitlab, &recorded(list.collect()), &[3], &[], |_| {
+    let found = first(&gitlab, &recorded(list.collect()), &[3], |_| {
         Err("nothing is asked".to_owned())
     });
-    assert_eq!(found, Earlier::default());
+    assert!(found[0].earlier.is_empty() && !found[0].cut);
 }
 
 /// Else the list would look complete though a success may lie past the ones looked at.
@@ -229,31 +298,25 @@ fn a_cut_after_fewer_successes_than_are_listed_is_told() {
     };
     let github = project(Forge::GitHub);
     let read = |count: u64, failed: &str| {
-        collect(
-            &github,
-            &recorded(list(count).collect()),
-            &[count],
-            &[],
-            |rest| {
-                let state = if rest.contains(failed) {
-                    "failure"
-                } else {
-                    "success"
-                };
-                Ok(format!(r#"[{{"state":"{state}"}}]"#))
-            },
-        )
+        let recorded = recorded(list(count).collect());
+        let mut found = first(&github, &recorded, &[count], |rest| {
+            let failed = rest.contains(failed);
+            let state = if failed { "failure" } else { "success" };
+            Ok(format!(r#"[{{"state":"{state}"}}]"#))
+        });
+        found.remove(0)
     };
     let cut = read(9, "deployments/6/");
     assert_eq!(ids(&cut), [8, 7, 5, 4]);
-    assert!(matches!(cut.partial.as_slice(), [why] if why.contains("to production")));
+    assert!(cut.cut && cut.why.is_some());
     let full = read(9, "deployments/none/");
     assert_eq!(ids(&full), [8, 7, 6, 5, 4]);
-    assert!(full.partial.is_empty(), "as many as are listed");
     assert!(
-        read(6, "deployments/3/").partial.is_empty(),
-        "all looked at"
+        full.cut && full.why.is_none(),
+        "as many as are listed: older ones aren't missed"
     );
+    let all = read(6, "deployments/3/");
+    assert!(!all.cut && all.why.is_none(), "all looked at");
 }
 
 /// Skipped, it would leave an older deployment to be taken for the one before the current.
@@ -268,13 +331,19 @@ fn a_full_page_of_statuses_without_a_success_ends_the_environments_history() {
     ]);
     let page = vec![r#"{"state":"in_progress"}"#; MAX_STATUSES].join(",");
     let github = project(Forge::GitHub);
-    let found = collect(&github, &recorded, &[9, 8], &[], |rest| {
+    let found = first(&github, &recorded, &[9, 8], |rest| {
         Ok(if rest.contains("/7/") {
             format!("[{page}]")
         } else {
             REPLACED.to_owned()
         })
     });
-    assert_eq!(ids(&found), [5], "the other environment is still read");
-    assert!(matches!(found.partial.as_slice(), [why] if why.contains("100 statuses")));
+    let [production, staging] = found.as_slice() else {
+        unreachable!("two environments: {found:?}");
+    };
+    assert!(production.earlier.is_empty() && production.cut);
+    let why = production.why.clone().unwrap_or_default();
+    assert!(why.contains("100 statuses"), "{why}");
+    assert_eq!(ids(staging), [5], "the other environment is still read");
+    assert!(staging.why.is_none());
 }

@@ -13,6 +13,7 @@ fn read() -> Read {
         markers: fixture_markers(),
         partial: Vec::new(),
         in_flight: false,
+        recorded: Deployments::default(),
     }
 }
 
@@ -142,6 +143,69 @@ fn showing_them_again_after_a_while_reads_them_again() {
             1,
             "shown again later: read again"
         );
+    })
+}
+
+/// Drawing the markers doesn't wait for what ran before them.
+#[test]
+fn what_ran_before_is_read_once_the_markers_show_and_kept_while_read_again() {
+    pinned(|| {
+        let _run = crate::network::test_pause::set(None);
+        let ctx = egui::Context::default();
+        let mut tab = tab(&ctx, Kind::Deploy);
+        // GitLab's records say how each deployment ended: its history asks the forge nothing.
+        for (_, hosting) in &mut tab.forge_remotes {
+            hosting.forge = Forge::GitLab;
+        }
+        tab.take_forge_selection(false, &ctx);
+        let success = |id, sha: &str| crate::ci::deployments::Deployment {
+            id,
+            environment: "production".into(),
+            sha: sha.repeat(40),
+            state: Some(crate::ci::deployments::DeployState::Success),
+            ..Default::default()
+        };
+        let answer = || {
+            let mut read = read();
+            read.markers.truncate(1);
+            read.markers[0].deployment = success(8, "a");
+            read.recorded.deployments = vec![success(8, "a"), success(2, "b")];
+            read
+        };
+        let earlier = |tab: &RepoTab| {
+            let history = tab.deploy_markers.markers[0].history.as_ref();
+            history.map(|h| h.earlier.len())
+        };
+        let arrive = |tab: &mut RepoTab| {
+            tab.deploy_markers.loaded = None;
+            assert_eq!(frame(tab, &ctx, true), 1);
+            let request = required(tab.deploy_markers.pending).0;
+            let recorded = required(tab.deploy_markers_arrived(request, Ok(answer())));
+            messages::record_jobs(|| tab.load_deploy_history(recorded, &ctx)).1
+        };
+        let jobs = arrive(&mut tab);
+        assert_eq!((jobs.len(), earlier(&tab)), (1, None), "drawn meanwhile");
+        tab.deploy_markers.loaded = None;
+        assert_eq!(frame(&mut tab, &ctx, true), 0, "one read at a time");
+        jobs.into_iter().for_each(|job| tab.handle(job(), &ctx));
+        assert_eq!(earlier(&tab), Some(1));
+        assert!(tab.deploy_markers.pending.is_none());
+        let late = arrive(&mut tab);
+        assert_eq!(earlier(&tab), Some(1), "still shown while read again");
+        tab.deploy_markers.markers[0].history = None;
+        tab.deploy_markers.pending = None;
+        late.into_iter().for_each(|job| tab.handle(job(), &ctx));
+        assert_eq!(earlier(&tab), None, "an answer no longer waited for");
+        // Nothing is asked while offline, nor of markers that no success stands behind.
+        let recorded = || answer().recorded;
+        {
+            let _paused = crate::network::test_pause::set(Some(crate::network::Pause::Switch));
+            let (_, jobs) = messages::record_jobs(|| tab.load_deploy_history(recorded(), &ctx));
+            assert!(jobs.is_empty());
+        }
+        tab.deploy_markers.markers[0].succeeded = false;
+        let (_, jobs) = messages::record_jobs(|| tab.load_deploy_history(recorded(), &ctx));
+        assert!(jobs.is_empty() && tab.deploy_markers.pending.is_none());
     })
 }
 
