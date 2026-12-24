@@ -16,6 +16,7 @@ impl RepoTab {
         items.extend(crate::repo::diff::palette::dvc());
         items.extend(crate::repo::file_comparison::palette::items());
         items.extend(crate::repo::diff::palette::coverage());
+        items.extend(crate::repo::diff::palette::findings());
         items.extend(crate::repo::push::palette::items(
             ctx,
             self.gerrit.is_some(),

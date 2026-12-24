@@ -88,8 +88,9 @@ open commit), the popup also shows that analysis's **New code** block:
   says *not available*; it is never shown as zero.
 - **Findings**: the unresolved issues of the new code (for a pull request: all of its
   issues), most severe first, then by file and line. Filter by a minimum severity and by
-  software quality. Hover a finding for its rule and status; click it to open it in
-  SonarQube. At most 1,000 findings are listed (ten pages of 100); the count says how many
+  software quality. Hover a finding for its rule and status; click it to open its file at
+  its line in gitcraft (see [Findings in a diff](#findings-in-a-diff)), right-click it to
+  open it in SonarQube. At most 1,000 findings are listed (ten pages of 100); the count says how many
   the server has.
 
 The block is **hidden** whenever the gate is not of the open commit: a **Stale** badge says
@@ -165,10 +166,48 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 - SonarQube Cloud Web API: <https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/web-api/>
   (per-endpoint reference at <https://sonarcloud.io/web_api>).
 
-## Findings in a diff (in progress)
+## Findings in a diff
 
-Slice 3 shows findings in the diff. Its first part, `analysis::positions::place`, decides
-where each finding goes; the gutter that shows them is still to come. Nothing is shown yet.
+Turn on **SonarQube findings in diffs** (Settings › Git › Diffs, or *SonarQube findings in
+diffs: show or hide* in the command palette; off by default) to see the findings of the
+**New code** block in the diff gutter:
+
+- **Marks.** A diamond between the `+`/`−` column and the text of each line a finding is on,
+  coloured by the most severe finding there: red for Blocker and High, orange for Medium,
+  grey for Low, Info and unknown. Hover it for every finding on the line (severity and type,
+  message, rule and link); click it to open the most severe in SonarQube.
+- **The line over the diff** names the analysis (`SonarQube findings of <commit>: n marked`).
+  Under it, *n findings of this file have no mark* unfolds the file's findings that have no
+  line shown, each with why (about the whole file, its line isn't shown in this diff, the
+  change deletes its file, its file is binary, …). Click one to open its file at its line.
+- **Stale guard.** Marks are shown only when the gate's analysis is verified to be of the
+  commit checked out (the rule that allows *Passed*, and the reads were consistent) **and**
+  that commit is one of the two the diff compares. Otherwise the line over the diff says why
+  in orange and the diff shows no marks: *the analysis is not of the commit checked out* (a
+  moved HEAD hides them at once), *a newer analysis landed while they were read*, *this diff
+  doesn't compare that commit*, or *this diff compares no commit* (unstaged changes compare
+  the index with the working tree).
+- **Which diffs.** A commit's diff (against its first parent), a range or pull request diff
+  (`base..head`, or a commit against the working tree) and staged changes (HEAD against the
+  index). Not a conflict, nor what a merge resolved.
+- **Lines.** Findings are placed on any line of the changed file and marked where the diff
+  shows that line: an added or removed line, or an unchanged line shown as context. A line
+  folded away, or a changed line the diff doesn't show as changed (whitespace changes
+  hidden), is listed instead.
+- **Copies.** The changes are read with rename detection (`git diff -M`), like the diff
+  itself, and **without** copy detection (`-C`). Without it a copy reads as an added file,
+  so its findings are placed exactly as with `-C` (every line of an added file is changed),
+  and a finding of the source is never moved onto the copy either way; `-C` would only make
+  git compare every changed file with the others for nothing.
+
+**From the popup.** Click a finding in the New code list to open its file at its line, as it
+is at the analyzed commit (the file's blame, scrolled to the line and marking it); a finding
+without a line opens the whole file. Right-click a finding to open it in SonarQube; a
+finding about the project opens there on a click too.
+
+### How findings are placed
+
+`analysis::positions::place` decides where each finding goes:
 
 - **Which side.** The analysis must be of one of the two commits the diff compares. Both
   must be full object ids, compared ignoring letter case. If the analysis is of neither, or
@@ -182,10 +221,10 @@ where each finding goes; the gutter that shows them is still to come. Nothing is
   source file.
 - **Paths.** The path SonarQube reports is matched exactly first. If that fails, gitcraft
   removes a leftover `project:` prefix of the bound project, turns `\` into `/`, and drops
-  a leading `./` or `/`, then matches again.
-- **Lines.** By default only lines the change added or removed get findings. A whole-file
-  mode also places unchanged lines of changed files. A finding without a line goes on its
-  file.
+  a leading `./` or `/`, then matches again. Opening a finding's file uses the same
+  normalization.
+- **Lines.** Only lines the change added or removed get findings, or, as the diff gutter
+  asks, any line of a changed file. A finding without a line goes on its file.
 - **Unplaced findings.** Every finding that cannot be shown is listed with its reason:
   - the analysis's commit is unknown, or is neither side of the diff;
   - the finding belongs to the project, not to a file;
@@ -194,10 +233,14 @@ where each finding goes; the gutter that shows them is still to come. Nothing is
   - its file is binary;
   - its line is not a changed line.
 
+Not handled: a SonarQube project whose base directory is a subfolder of the repository
+(`sonar.projectBaseDir`), and legacy multi-module component keys (`project:module:path`).
+Their findings are listed as not in the diff, and opening one may not find its file.
+
 ## Not yet
 
-Later parts of #203: the findings overlay in the diff gutter with the unplaced list, caching
-across restarts and other polish. The new-code
+Later parts of #203: caching across restarts, refresh and cancellation polish, and
+performance on large pull requests. The new-code
 requests were checked against the published Web API documentation and tested against a
 mocked server only; they still need verification against a real SonarQube Server and a
 SonarQube Cloud project.

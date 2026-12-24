@@ -235,6 +235,15 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   `cargo llvm-cov --lcov --output-path /path/to/repo/lcov.info && printf 'tree %s\n' "$(git rev-parse 'HEAD^{tree}')" > /path/to/repo/lcov.info.sha`.
   In the snapshot, `HEAD^{tree}` is the staged tree, the one the panel shows.
 
+## SonarQube findings
+
+- With _SonarQube findings in diffs_ on (Settings › Git › Diffs, or the palette), the
+  findings of the quality gate's analysis get a diamond beside their line, coloured by
+  severity; hover it for the rule, message, type and link. The file's findings without a line
+  shown are listed over the diff with why; click one to open its file at its line. Marks are
+  shown only when the analysis is of the commit checked out and of a commit the diff compares;
+  otherwise the diff says why and shows none. See [SonarQube](../sonarqube.md#findings-in-a-diff).
+
 ## Weakened checks and code colours
 
 - _weakens checks_: a file of a commit, a comparison or the changes (staged, unstaged and untracked

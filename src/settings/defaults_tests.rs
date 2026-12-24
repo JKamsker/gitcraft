@@ -65,6 +65,7 @@ fn the_defaults_stay_what_they_are() {
         diff_wrap: false,
         diff_whole_file: false,
         diff_coverage: false,
+        diff_findings: false,
         diff_beside_graph: false,
         diff_algorithms: BTreeMap::new(),
         fold_generated: true,

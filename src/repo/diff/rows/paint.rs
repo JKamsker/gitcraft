@@ -98,6 +98,13 @@ impl Rows<'_> {
             let right = rect.left() + gutter_width(side);
             super::super::coverage::paint_mark(ui, rect, right, mark, i);
         }
+        // An unchanged line's findings are of its new side: shown once, side by side too.
+        if kind.is_some_and(|k| side.shows(k) && (k != Kind::Context || side != Side::Old))
+            && let Some(notes) = self.findings.and_then(|o| o.notes(data, i))
+        {
+            let left = rect.left() + gutter_width(side);
+            super::super::findings_view::paint_mark(ui, rect, left, notes, i);
+        }
         if self.view.keyboard_hunk == Some(i) && self.data.lines[i].kind == Kind::Hunk {
             ui.painter().with_clip_rect(ui.clip_rect()).rect_stroke(
                 rect.shrink(1.0),
