@@ -21,6 +21,8 @@ fn title_menu(code: char, area: Area, pick: Option<&str>) -> (Vec<&'static str>,
     h.state_mut().1.clear();
     h.get_by_label(PATH).click_secondary();
     h.run_steps(3);
+    // The menu is open, whatever it offers.
+    h.get_by_label(crate::i18n::text("repo-core-3749"));
     let offered = labels
         .into_iter()
         .filter(|label| h.query_by_label(label).is_some())

@@ -143,3 +143,62 @@ fn gitlab_already_told_which_succeeded() {
     assert_eq!(ids(&found), [3]);
     assert!(found.partial.is_none());
 }
+
+/// Else a failed read of one environment would take the others' history (and rollbacks) away.
+#[test]
+fn a_failed_read_keeps_what_is_known_of_the_other_environments() {
+    let recorded = recorded(vec![
+        deployment(9, "production", None),
+        deployment(8, "staging", None),
+        deployment(7, "production", None),
+        deployment(6, "staging", None),
+        deployment(5, "staging", None),
+    ]);
+    let known = [deployment(6, "staging", Some(DeployState::Success))];
+    let mut asked = 0;
+    let github = project(Forge::GitHub);
+    let found = collect(&github, &recorded, &[9, 8], &known, |_| {
+        asked += 1;
+        Err("HTTP 502".to_owned())
+    });
+    assert_eq!((asked, ids(&found)), (1, vec![6]));
+    assert!(found.partial.is_some_and(|why| why.contains("HTTP 502")));
+}
+
+/// A matrix of jobs records the same commit once each: the different one before it still shows.
+#[test]
+fn a_commit_deployed_several_times_in_a_row_is_listed_and_asked_about_once() {
+    let same = |id, sha: &str, state| Deployment {
+        sha: sha.to_owned(),
+        ..deployment(id, "production", state)
+    };
+    for (forge, reads) in [(Forge::GitHub, 2), (Forge::GitLab, 0)] {
+        let state = (forge == Forge::GitLab).then_some(DeployState::Success);
+        let mut list: Vec<Deployment> = Vec::new();
+        list.extend((20..30).rev().map(|id| same(id, "bbb", state)));
+        list.extend((10..20).rev().map(|id| same(id, "ccc", state)));
+        list.push(same(1, "bbb", state));
+        let mut asked = 0;
+        let found = collect(&project(forge), &recorded(list), &[29], &[], |_| {
+            asked += 1;
+            Ok(REPLACED.to_owned())
+        });
+        assert_eq!((ids(&found), asked), (vec![19, 1], reads));
+        assert!(found.partial.is_none());
+    }
+}
+
+#[test]
+fn failures_that_may_hide_an_earlier_success_are_told() {
+    let list = (1..=9).rev().map(|id| deployment(id, "production", None));
+    let github = project(Forge::GitHub);
+    let found = collect(&github, &recorded(list.collect()), &[9], &[], |_| {
+        Ok(r#"[{"state":"failure"}]"#.to_owned())
+    });
+    assert!(found.deployments.is_empty());
+    assert!(
+        found
+            .partial
+            .is_some_and(|why| why.contains("to production"))
+    );
+}

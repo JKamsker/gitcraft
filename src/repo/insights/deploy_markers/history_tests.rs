@@ -36,7 +36,8 @@ fn alphabetical(a: &str, b: &str) -> Option<bool> {
 }
 
 fn rollbacks(shas: &[&str]) -> Vec<Option<(String, Option<bool>)>> {
-    changes(shas, alphabetical)
+    let list: Vec<Deployment> = shas.iter().map(|sha| deployed(1, "qa", sha)).collect();
+    changes(&list.iter().collect::<Vec<_>>(), alphabetical)
         .into_iter()
         .map(|c| c.map(|c| (c.from, c.rollback)))
         .collect()
@@ -57,6 +58,23 @@ fn a_rollback_is_an_ancestor_of_the_different_commit_deployed_before() {
     assert_eq!(rollbacks(&["bbb", "bbb"]), [None, None]);
     assert_eq!(rollbacks(&["bbb", "xxx"]), [step("xxx", None), None]);
     assert!(rollbacks(&[]).is_empty());
+}
+
+/// GitLab records a manual job's deployment before it is run, GitHub one waiting for approval.
+#[test]
+fn deployments_that_finished_out_of_order_are_never_called_a_rollback() {
+    let at = |sha: &str, reported| Deployment {
+        reported,
+        ..deployed(1, "qa", sha)
+    };
+    let told = |now, before| {
+        let (now, before) = (at("aaa", now), at("bbb", before));
+        let found = changes(&[&now, &before], alphabetical);
+        found[0].as_ref().map(|c| c.rollback)
+    };
+    assert_eq!(told(Some(20), Some(10)), Some(Some(true)));
+    assert_eq!(told(Some(10), Some(20)), Some(None));
+    assert_eq!(told(Some(10), None), Some(Some(true)));
 }
 
 #[test]
@@ -153,6 +171,10 @@ fn the_tooltip_flags_the_rollback_and_lists_the_latest_earlier_deployments() {
     assert!(!listed[1].contains("rollback"), "{listed:?}");
     assert!(listed[3].contains("(rollback from bbbbbbbb)"), "{listed:?}");
     assert!(listed[4].contains("1 more"), "{listed:?}");
+    let mut unsure = m.earlier[2].clone();
+    unsure.change.iter_mut().for_each(|c| c.rollback = None);
+    let says = entry(&unsure, NOW);
+    assert!(says.contains("can't tell"), "{says}");
     // A release says nothing; one that can't be told says so.
     let mut other = marker("production", "bbbbbbbbbb");
     assert_eq!(rollback_line(&other), None);

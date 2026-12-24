@@ -2,8 +2,9 @@
 //! the earlier successful deployments, and which deployments were rollbacks.
 //!
 //! A deployment is a rollback when its commit is an ancestor of the different commit deployed
-//! before it, as the repository's own history says. A commit that isn't here, or a history cut
-//! short, leaves it unknown; nothing is fetched to find out.
+//! before it, as the repository's own history says. A commit that isn't here, a history cut
+//! short, or deployments that finished in another order than they were created (a manual job run
+//! late) leave it unknown; nothing is fetched to find out.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -41,20 +42,23 @@ pub(crate) struct Change {
     pub(crate) rollback: Option<bool>,
 }
 
-/// How each of `shas`, deployed one after the other (newest first), relates to the nearest
-/// different one before it; `None` where there is none. `ancestor(a, b)`: whether `a` is an
-/// ancestor of `b`.
-pub(super) fn changes(
-    shas: &[&str],
+/// How the commit of each of `list`, an environment's deployments (newest first), relates to
+/// the nearest different one before it; `None` where there is none. `ancestor(a, b)`: whether
+/// `a` is an ancestor of `b`.
+fn changes(
+    list: &[&Deployment],
     mut ancestor: impl FnMut(&str, &str) -> Option<bool>,
 ) -> Vec<Option<Change>> {
-    shas.iter()
+    list.iter()
         .enumerate()
-        .map(|(i, sha)| {
-            let from = shas[i + 1..].iter().find(|s| !same(s, sha))?;
+        .map(|(i, d)| {
+            let from = list[i + 1..].iter().find(|b| !same(&b.sha, &d.sha))?;
+            // Records come in the order they were created: one that finished later than this
+            // one wasn't deployed before it.
+            let later = matches!((from.reported, d.reported), (Some(from), Some(at)) if from > at);
             Some(Change {
-                from: (*from).to_owned(),
-                rollback: ancestor(sha, from),
+                from: from.sha.clone(),
+                rollback: (!later).then(|| ancestor(&d.sha, &from.sha)).flatten(),
             })
         })
         .collect()
@@ -117,10 +121,10 @@ pub(super) fn place(
         });
     }
     for marker in markers {
-        let shas: Vec<&str> = std::iter::once(marker.deployment.sha.as_str())
-            .chain(marker.earlier.iter().map(|e| e.deployment.sha.as_str()))
+        let list: Vec<&Deployment> = std::iter::once(&marker.deployment)
+            .chain(marker.earlier.iter().map(|e| &e.deployment))
             .collect();
-        let mut found = changes(&shas, &ancestor).into_iter();
+        let mut found = changes(&list, &ancestor).into_iter();
         marker.change = found.next().flatten();
         for (e, change) in marker.earlier.iter_mut().zip(found) {
             e.change = change;
@@ -174,7 +178,7 @@ pub(super) fn lines(m: &Marker, now: i64) -> Vec<String> {
     lines
 }
 
-/// "abc1234 from main, 3 days ago", and whether it was a rollback itself.
+/// "abc1234 from main, 3 days ago", and that it was a rollback itself or may have been one.
 fn entry(e: &Earlier, now: i64) -> String {
     let d = &e.deployment;
     let age = match d.created.or(d.reported) {
@@ -189,19 +193,16 @@ fn entry(e: &Earlier, now: i64) -> String {
             ("age", age.into()),
         ],
     );
-    match &e.change {
-        Some(Change {
-            from,
-            rollback: Some(true),
-        }) => message(
-            "graph-deployments-history-rollback",
-            &[
-                ("entry", label.into()),
-                ("from", crate::repo::short(from).to_owned().into()),
-            ],
-        ),
-        _ => label,
-    }
+    let Some(change) = &e.change else {
+        return label;
+    };
+    let id = match change.rollback {
+        Some(true) => "graph-deployments-history-rollback",
+        Some(false) => return label,
+        None => "graph-deployments-history-rollback-unknown",
+    };
+    let from = crate::repo::short(&change.from).to_owned();
+    message(id, &[("entry", label.into()), ("from", from.into())])
 }
 
 /// The marker's menu of earlier deployments: each selects its commit.
