@@ -13,11 +13,11 @@ use std::path::Path;
 
 use egui::Ui;
 
-use super::model::{Marker, same};
+use super::model::{Marker, present as here, same};
 use crate::ci::Project;
 use crate::ci::deployments::{Deployment, Deployments, history};
 use crate::i18n::{message, text};
-use crate::insights::deploy::{descends, here, shallow};
+use crate::insights::deploy::descends;
 use crate::menu_item::{MenuItem, group_named};
 use crate::repo::Action;
 
@@ -147,17 +147,13 @@ pub(super) fn read(
         if known.is_some() {
             return known;
         }
-        let contained = descends(repo, commit, deployed)?;
-        // A history cut short can't tell "no" from "cut off".
-        if !contained && *cut_short.get_or_init(|| shallow(repo)) {
-            return None;
-        }
+        let contained = descends(repo, commit, deployed, &cut_short)?;
         decided.borrow_mut().insert(pair, contained);
         Some(contained)
     };
     let place = |past: history::Past| {
         let d = current.iter().find(|d| d.id == past.current)?;
-        Some((d.id, placed(d, past, &present, &ancestor)))
+        Some((d.id, placed(d, past, present, ancestor)))
     };
     past.into_iter().filter_map(place).collect()
 }

@@ -8,6 +8,7 @@
 //! (`merge-base --is-ancestor`). A deployed commit the repository doesn't have is unknown:
 //! nothing is fetched to find out. A successful run or a tag is never taken for a deployment.
 
+use std::cell::OnceCell;
 use std::path::Path;
 
 use super::{Evidence, Provenance};
@@ -16,7 +17,7 @@ use crate::ci::{Project, Run};
 use crate::forge::Forge;
 
 /// So many of the commit's runs have their artifacts read.
-pub const MAX_RUNS: usize = 5;
+const MAX_RUNS: usize = 5;
 
 /// Whether an environment is known to run the commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,12 +202,11 @@ pub fn contains(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
     if !here(repo, commit) || !here(repo, deployed) {
         return None;
     }
-    let contained = descends(repo, commit, deployed)?;
-    (contained || !shallow(repo)).then_some(contained)
+    descends(repo, commit, deployed, &OnceCell::new())
 }
 
 /// Whether commit `sha` is in the repository, without fetching anything.
-pub(crate) fn here(repo: &Path, sha: &str) -> bool {
+fn here(repo: &Path, sha: &str) -> bool {
     let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
     let commit = format!("{sha}^{{commit}}");
     hex && crate::git::run_env(
@@ -217,9 +217,14 @@ pub(crate) fn here(repo: &Path, sha: &str) -> bool {
     .is_ok()
 }
 
-/// [`contains`] for two commits known to be here, whose "no" a [`shallow`] history doesn't
-/// prove; `None` when the history between them can't be read.
-pub(crate) fn descends(repo: &Path, commit: &str, deployed: &str) -> Option<bool> {
+/// [`contains`] for two commits known to be here. `cut`: whether the history is cut short,
+/// looked up once for all that are asked with it.
+pub(crate) fn descends(
+    repo: &Path,
+    commit: &str,
+    deployed: &str,
+    cut: &OnceCell<bool>,
+) -> Option<bool> {
     let args = ["merge-base", "--is-ancestor", commit, deployed];
     let out = crate::git::offline(|| crate::git::run_captured(repo, &args, None)).ok()?;
     // Before Git 2.46 a missing object between the two is told on stderr alone, and the exit
@@ -227,13 +232,14 @@ pub(crate) fn descends(repo: &Path, commit: &str, deployed: &str) -> Option<bool
     let failed = |line: &str| line.starts_with("error:") || line.starts_with("fatal:");
     match out.code {
         Some(0) => Some(true),
-        Some(1) if !out.stderr.lines().any(failed) => Some(false),
+        Some(1) if out.stderr.lines().any(failed) => None,
+        Some(1) => (!cut.get_or_init(|| shallow(repo))).then_some(false),
         _ => None,
     }
 }
 
 /// Whether the repository's history is cut short.
-pub(crate) fn shallow(repo: &Path) -> bool {
+fn shallow(repo: &Path) -> bool {
     let env = [("GIT_NO_LAZY_FETCH", "1")];
     crate::git::run_env(Some(repo), &["rev-parse", "--is-shallow-repository"], &env)
         .is_ok_and(|out| out.trim() == "true")

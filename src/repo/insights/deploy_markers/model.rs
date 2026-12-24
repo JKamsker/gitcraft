@@ -12,7 +12,7 @@ use std::path::Path;
 use super::history::History;
 use crate::ci::Project;
 use crate::ci::deployments::{self, DeployState, Deployment, Deployments};
-use crate::insights::deploy::{Freshness, environments, freshness, here};
+use crate::insights::deploy::{Freshness, environments, freshness};
 
 /// Whether two commit ids name the same commit (either may be abbreviated).
 pub(super) fn same(a: &str, b: &str) -> bool {
@@ -142,6 +142,22 @@ pub(crate) struct Read {
     pub(crate) recorded: Deployments,
 }
 
+/// Whether commit `sha` is in the repository, without fetching anything.
+pub(super) fn present(repo: &Path, sha: &str) -> bool {
+    let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
+    hex && crate::git::run_env(
+        Some(repo),
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{sha}^{{commit}}"),
+        ],
+        &[("GIT_NO_LAZY_FETCH", "1")],
+    )
+    .is_ok()
+}
+
 /// Reads the deployments of `project` and makes the markers, with whether each deployed
 /// commit is here and the digests of the first [`MAX_DIGEST_READS`] runs that did them.
 pub(crate) fn read(repo: &Path, project: &Project) -> Result<Read, String> {
@@ -155,7 +171,7 @@ pub(crate) fn read(repo: &Path, project: &Project) -> Result<Read, String> {
     let mut digests: HashMap<u64, Vec<(String, String)>> = HashMap::new();
     let mut cut = false;
     for marker in &mut out.markers {
-        marker.present = Some(here(repo, marker.sha()));
+        marker.present = Some(present(repo, marker.sha()));
         let Some(run) = marker.deployment.run.filter(|_| marker.succeeded) else {
             continue;
         };
