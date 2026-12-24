@@ -29,7 +29,7 @@ impl RepoTab {
             crate::i18n::text("repo-workflows-ai-ai-message-button-9553c66f").to_owned()
         } else if busy {
             crate::i18n::text("repo-workflows-ai-ai-message-button-04254124").to_owned()
-        } else if settings.enabled() && self.amend {
+        } else if settings.enabled() && self.commit_editor.amending() {
             crate::i18n::message(
                 "repo-workflows-ai-ai-message-button-05060623",
                 &[("settings-tool-short-1", (settings.tool.short()).into())],
@@ -183,7 +183,9 @@ impl RepoTab {
         self.ai.note = None;
         self.ai.suggestion = None;
         let repo = self.path.clone();
-        let question = Question::CommitMessage { amend: self.amend };
+        let question = Question::CommitMessage {
+            amend: self.commit_editor.amending(),
+        };
         self.then(
             ctx,
             move || ai::ask(&repo, &settings, &question, ai::TIMEOUT, &cancel),
@@ -235,9 +237,8 @@ impl RepoTab {
                 false,
             );
         }
-        if self.commit_summary.trim().is_empty() && self.commit_body.trim().is_empty() {
-            self.commit_summary = summary;
-            self.commit_body = body;
+        if !self.commit_editor.has_text() {
+            self.write_commit_message(summary, body);
         } else {
             self.ai.suggestion = Some((summary, body));
         }
@@ -257,8 +258,7 @@ impl RepoTab {
             .and_then(|(summary, body)| suggestion_card(ui, summary, body));
         match (choice, self.ai.suggestion.take()) {
             (Some(true), Some((summary, body))) => {
-                self.commit_summary = summary;
-                self.commit_body = body;
+                self.write_commit_message(summary, body);
             }
             (None, waiting) => self.ai.suggestion = waiting,
             _ => {}

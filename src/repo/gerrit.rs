@@ -328,9 +328,9 @@ mod integration_tests {
             tab.remotes
         );
         tab.dco_act(crate::repo::dco::DcoAct::SetSignOff(true), &ctx);
-        tab.amend = true;
-        tab.commit_summary = "Amended".to_owned();
-        tab.commit_body = "Keep this paragraph.".to_owned();
+        tab.commit_editor.tick_amend();
+        tab.commit_editor.type_summary("Amended");
+        tab.commit_editor.type_description("Keep this paragraph.");
         tab.skip_hooks.commit = true;
         let before = git::head(&path);
         tab.commit(&ctx);
@@ -349,8 +349,8 @@ mod integration_tests {
             crate::gerrit::change_id(&message)?,
             "I0123456789abcdef0123456789abcdef01234567"
         );
-        tab.amend = true;
-        tab.commit_summary = "This one must run its hook".to_owned();
+        tab.commit_editor.tick_amend();
+        tab.commit_editor.type_summary("This one must run its hook");
         tab.commit(&ctx);
         settle(&mut tab, &ctx);
         assert_eq!(git::head(&path), amended);
@@ -385,8 +385,8 @@ mod integration_tests {
         assert_eq!(git::head(&path), reworded);
         assert!(tab.status.as_deref().is_some_and(|(_, failed)| *failed));
         run(&["checkout", "-qb", "external"])?;
-        tab.amend = true;
-        tab.commit_summary = "Must not move external".to_owned();
+        tab.commit_editor.tick_amend();
+        tab.commit_editor.type_summary("Must not move external");
         tab.commit(&ctx);
         settle(&mut tab, &ctx);
         assert_eq!(git::head(&path), reworded);

@@ -123,7 +123,7 @@ fn open(dir: &Path, ctx: &egui::Context) -> RepoTab {
 
 fn commit_in_tab(tab: &mut RepoTab, ctx: &egui::Context, dir: &Path, file: &str) -> String {
     let _ = std::fs::write(dir.join(file), "x\n");
-    tab.commit_summary = format!("feat: {file}");
+    tab.commit_editor.type_summary(&format!("feat: {file}"));
     tab.reload_status(ctx);
     settle(tab, ctx);
     tab.commit(ctx);

@@ -227,7 +227,7 @@ impl RepoTab {
             self.run_ops(&label, steps, Refresh::All, OpKind::plain(), ctx);
             return;
         }
-        let summary = self.commit_summary.trim();
+        let summary = self.commit_editor.summary().trim();
         if summary.is_empty() {
             self.status = Some(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0355").to_owned(),
@@ -236,32 +236,33 @@ impl RepoTab {
             return;
         }
         let mut commit = vec!["commit".to_owned()];
-        if self.amend {
+        let amending = self.commit_editor.amending();
+        if amending {
             commit.push("--amend".to_owned());
         }
         if self.signs_off() {
             commit.push("--signoff".to_owned());
         }
         commit.extend(["-m".to_owned(), summary.to_owned()]);
-        let body = self.commit_body.trim();
+        let body = self.commit_editor.description().trim();
         if !body.is_empty() {
             commit.extend(["-m".to_owned(), body.to_owned()]);
         }
         let mut steps = Vec::new();
-        if self.amend && self.gerrit.is_some() {
+        if amending && self.gerrit.is_some() {
             commit.insert(0, crate::gerrit::AMEND.to_owned());
             steps.push(self.same_branch());
             steps.push(super::operations::expect_ref_at("HEAD", &self.refs.head));
         }
         // Nothing staged: commit everything, like "Stage all and commit" (an amend with
         // nothing staged only rewrites the message).
-        if self.work.staged.is_empty() && !self.amend {
+        if self.work.staged.is_empty() && !amending {
             steps.push(vec!["add".to_owned(), "-A".to_owned()]);
         }
         steps.push(commit);
         // Ticked to skip its hooks: this commit only.
         let steps = self.skip_hooks.commit_steps(steps);
-        let label = if self.amend { "Amend" } else { "Commit" };
+        let label = if amending { "Amend" } else { "Commit" };
         self.run_undoable(
             label,
             steps,

@@ -188,7 +188,7 @@ pub use dialogs::Dialog;
 pub(crate) use drafts::DraftShape;
 use messages::{Msg, spawn};
 pub(crate) use palette::{PaletteGeneration, PaletteItem, PaletteRun, Pick};
-pub(crate) use state::{Compare, CompareData, DiffKey, DiffView, Refresh, Reword, Undo, UndoEntry};
+pub(crate) use state::{Compare, CompareData, DiffKey, DiffView, Refresh, Undo, UndoEntry};
 use state::{OpKind, PendingOp, Search};
 pub(crate) use test_lane::TEST_LANE_TIP;
 pub(crate) use toolbar::reveal_label;

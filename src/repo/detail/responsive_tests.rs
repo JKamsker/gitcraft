@@ -8,8 +8,10 @@ fn tab() -> RepoTab {
     let mut tab = RepoTab::new_deferred("/nonexistent/responsive-detail".into(), &ctx);
     tab.refs.head = "a".repeat(40);
     tab.refs.current = Some("main".into());
-    tab.commit_summary = "feat: message stays when the panel folds".into();
-    tab.commit_body = "A description that stays editable.".into();
+    tab.commit_editor
+        .type_summary("feat: message stays when the panel folds");
+    tab.commit_editor
+        .type_description("A description that stays editable.");
     tab.identity.name = "An author with an exceptionally long name".into();
     tab.identity.email = "an-exceptionally-long-email-address@example.invalid".into();
     let file = crate::git::StatusFile {
@@ -119,7 +121,7 @@ fn responsive_composer_matrix_reserves_identity_and_keeps_one_toolbar() {
                 .get(
                     egui_kittest::kittest::By::new()
                         .role(egui::accesskit::Role::TextInput)
-                        .value(&h.state().0.commit_summary),
+                        .value(&h.state().0.commit_editor.summary()),
                 )
                 .rect();
             assert!(
@@ -157,7 +159,7 @@ fn responsive_composer_toggles_keep_keyboard_and_continuation_guards() {
     h.get_by_label("Amend last commit").focus();
     h.key_press(egui::Key::Space);
     h.step();
-    assert!(h.state().0.amend);
+    assert!(h.state().0.commit_editor.amending());
     h.get_by_label("Sign off").click();
     h.step();
     assert!(
@@ -174,7 +176,7 @@ fn responsive_composer_toggles_keep_keyboard_and_continuation_guards() {
     h.get_by_label("Amend last commit").click();
     h.get_by_label("Skip hooks").click();
     h.step();
-    assert!(h.state().0.amend);
+    assert!(h.state().0.commit_editor.amending());
     assert!(!h.state().0.skip_hooks.commit);
     h.state_mut().1.clear();
     h.get_by_label("Distribute staged fixes…").click();

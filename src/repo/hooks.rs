@@ -277,7 +277,7 @@ mod tests {
             let ctx = egui::Context::default();
             let mut tab = opened(&dir, &ctx);
             let before = git::head(&dir);
-            tab.commit_summary = "Add a file ✓".to_owned();
+            tab.commit_editor.type_summary("Add a file ✓");
             let failed = run(&mut tab, &ctx, Action::Commit);
             let still = git::head(&dir);
             tab.skip_hooks.commit = true;
@@ -287,7 +287,7 @@ mod tests {
             let ticked = tab.skip_hooks.commit;
             // The next commit runs the hook again.
             let _ = std::fs::write(dir.join("a file.txt"), "y\n");
-            tab.commit_summary = "Again".to_owned();
+            tab.commit_editor.type_summary("Again");
             let again = run(&mut tab, &ctx, Action::Commit);
             let _ = std::fs::remove_dir_all(&dir);
             assert!(

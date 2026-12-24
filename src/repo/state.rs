@@ -298,17 +298,6 @@ impl DiffView {
     }
 }
 
-/// A commit's message being edited in the right pane (double-click on it).
-pub(crate) struct Reword {
-    pub hash: String,
-    pub subject: String,
-    pub body: String,
-    /// Put the cursor in the summary on the next frame.
-    pub focus: bool,
-    /// Opened from the commit's menu: the message goes in once the commit's detail is read.
-    pub fill: bool,
-}
-
 /// Transient provenance for fixed comparison captions emitted by the review UI.
 /// Raw labels remain the operation/data identity; unmarked user labels stay opaque.
 #[derive(Clone, Debug, PartialEq, Eq)]

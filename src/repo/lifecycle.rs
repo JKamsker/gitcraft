@@ -112,7 +112,7 @@ impl super::RepoTab {
                 self.opened = Instant::now();
                 self.resuming = step == Step::Resume;
                 if step == Step::Start {
-                    if !self.drafts_loaded {
+                    if !self.commit_editor.drafts_restored() {
                         self.restore_drafts();
                     }
                     self.load_timeline(ctx);

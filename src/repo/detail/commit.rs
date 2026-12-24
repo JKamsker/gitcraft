@@ -1,6 +1,7 @@
 //! The selected commit or stash: its message (edited in place), author, hashes and files.
 
 mod reword;
+pub(in crate::repo) use reword::Reword;
 use reword::*;
 
 mod message;
@@ -14,7 +15,7 @@ use crate::ci::Status;
 use crate::git::{CommitDetail, Stash};
 use crate::icons;
 use crate::repo::remerge::Mode;
-use crate::repo::{Action, DiffKey, Refresh, RepoTab, Reword, ci_status, sidebar, widgets};
+use crate::repo::{Action, DiffKey, Refresh, RepoTab, ci_status, sidebar, widgets};
 use crate::theme::{self, Tokens};
 
 impl RepoTab {
@@ -40,19 +41,7 @@ impl RepoTab {
             // Commit file presentation has its own preference in Settings.
         });
         if stash.is_none() && self.detail_hash.is_some() {
-            ui.horizontal(|ui| {
-                ui.selectable_value(
-                    &mut self.prompt_session.open,
-                    false,
-                    crate::i18n::text("repo-core-0056"),
-                );
-                ui.selectable_value(
-                    &mut self.prompt_session.open,
-                    true,
-                    crate::i18n::text("repo-core-0864"),
-                );
-            });
-            if self.prompt_session.open {
+            if self.prompt_session_tabs(ui) {
                 self.prompt_session_panel(ui, acts);
                 return;
             }

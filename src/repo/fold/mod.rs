@@ -284,9 +284,7 @@ impl RepoTab {
         if ok && self.fold.stopped.as_ref().is_some_and(over) {
             self.fold.stopped = None;
             // As after any rebase continued: what the box held was the rebase's.
-            self.commit_summary.clear();
-            self.commit_body.clear();
-            self.amend = false;
+            self.clear_commit_message();
         }
     }
 

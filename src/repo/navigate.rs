@@ -92,7 +92,7 @@ impl RepoTab {
             return;
         }
         self.detail = None;
-        self.reword = None;
+        self.close_message_editor();
         self.detail_error = None;
         self.detail_hash = Some(hash.clone());
         self.load_extras(&hash, ctx);
@@ -144,7 +144,7 @@ impl RepoTab {
     /// The selected commit's detail, read or from the cache.
     pub(super) fn show_detail(&mut self, detail: git::CommitDetail) {
         self.detail = Some(detail);
-        self.fill_reword();
+        self.fill_message_editor();
     }
 
     /// Reads ahead the files of the commits on screen (`rows`, and as many again around them),

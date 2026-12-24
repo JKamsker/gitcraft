@@ -224,7 +224,7 @@ pub struct RepoTab {
     /// The panel of what a package will publish, while open.
     pub(in crate::repo) package: Option<package::PackageView>,
     /// The selected commit's message, being edited in the right pane.
-    pub(in crate::repo) reword: Option<Reword>,
+    pub(in crate::repo) reword: Option<detail::Reword>,
     /// Push and Sync: the push running, Sync's push waiting for its pull, the banner after a
     /// refused push.
     pub(in crate::repo) push_flow: push::PushFlow,
@@ -290,13 +290,10 @@ pub struct RepoTab {
     /// The search for the commits of two branches that fail together.
     pub(in crate::repo) interactions: interaction::Interactions,
 
-    /// Saved drafts have been restored; an unopened lazy tab must not overwrite them.
-    pub(in crate::repo) drafts_loaded: bool,
-    pub(in crate::repo) commit_summary: String,
-    pub(in crate::repo) commit_body: String,
+    /// The message typed in the commit box, and whether it amends.
+    pub(in crate::repo) commit_editor: detail::CommitEditor,
     /// The commit box's helpers: templates, prefix picker, co-authors, completion.
     pub(in crate::repo) compose: detail::compose::Compose,
-    pub(in crate::repo) amend: bool,
     /// The AI tool's commit message and branch review (see `ai`).
     pub(in crate::repo) ai: ai::AiState,
     /// The next commit, or push, runs without its hooks (`--no-verify`).
@@ -362,9 +359,6 @@ pub struct RepoTab {
     pub(in crate::repo) focus_branch_filter: bool,
     /// Jump to the changes row on the next rebuild (after an operation left conflicts).
     pub(in crate::repo) focus_wip: bool,
-    /// Put the cursor in the commit summary on the next frame (the commit key, with no
-    /// summary written yet).
-    pub(in crate::repo) focus_commit_summary: bool,
     pub(in crate::repo) last_fetch: Instant,
     /// When the repository was last fetched, for the offline chip (see `offline`).
     pub(in crate::repo) fetched_at: std::sync::Arc<std::sync::Mutex<Option<std::time::SystemTime>>>,

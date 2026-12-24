@@ -46,9 +46,7 @@ impl RepoTab {
             Ok(_) => {
                 self.note_reused(None);
                 if label == "Commit" || label == "Amend" || label.starts_with("Continue ") {
-                    self.commit_summary.clear();
-                    self.commit_body.clear();
-                    self.amend = false;
+                    self.clear_commit_message();
                     self.compose.committed();
                     self.ai_committed();
                 }

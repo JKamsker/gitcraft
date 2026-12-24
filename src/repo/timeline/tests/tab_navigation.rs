@@ -104,7 +104,7 @@ fn back_to_back_operations_are_both_kept() {
     let mut tab = open(&dir, &ctx);
     let _ = std::fs::write(dir.join("a.txt"), "a");
     git_ok(&dir, &["add", "a.txt"]);
-    tab.commit_summary = "first".to_owned();
+    tab.commit_editor.type_summary("first");
     tab.apply(Action::Commit, &ctx);
     assert!(wait(&mut tab, &ctx, |t| t.busy_op.is_none()));
     // Its read may still be on the way.
@@ -124,7 +124,7 @@ fn back_to_back_operations_are_both_kept() {
     // The cached status may still show the first commit's staged file. Give
     // this operation its input without waiting for that status refresh.
     git_ok(&dir, &["add", "b.txt"]);
-    tab.commit_summary = "second".to_owned();
+    tab.commit_editor.type_summary("second");
     tab.apply(Action::Commit, &ctx);
     let second_ran = tab.busy_op.is_some();
     assert!(wait(&mut tab, &ctx, settled));

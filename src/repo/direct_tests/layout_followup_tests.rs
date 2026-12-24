@@ -11,8 +11,9 @@ fn harness(width: f32, height: f32, scale: f32) -> Harness<'static, (RepoTab, Ve
         ..Default::default()
     }));
     tab.selected = Some(0);
-    tab.commit_summary = "keep this short-height draft".into();
-    tab.commit_body = "and its description".into();
+    tab.commit_editor
+        .type_summary("keep this short-height draft");
+    tab.commit_editor.type_description("and its description");
     tab.identity.name = "Test author".into();
     tab.identity.email = "author@example.invalid".into();
     tab.work.staged.push(crate::git::StatusFile {
@@ -21,7 +22,7 @@ fn harness(width: f32, height: f32, scale: f32) -> Harness<'static, (RepoTab, Ve
         area: crate::git::Area::Staged,
         code: 'M',
     });
-    tab.focus_commit_summary = true;
+    tab.focus_commit_summary();
     let mut styled = false;
     Harness::builder()
         .with_size([width / scale, height / scale])
@@ -181,8 +182,14 @@ fn responsive_followup_short_reopen_scrolls_composer_actions_into_view() {
                 &format!("followup-short-toolbar-{height}-{scale}"),
             );
             assert!(h.state().0.skip_hooks.commit);
-            assert_eq!(h.state().0.commit_summary, "keep this short-height draft");
-            assert_eq!(h.state().0.commit_body, "and its description");
+            assert_eq!(
+                h.state().0.commit_editor.summary(),
+                "keep this short-height draft"
+            );
+            assert_eq!(
+                h.state().0.commit_editor.description(),
+                "and its description"
+            );
         }
     }
 }
@@ -205,8 +212,8 @@ fn responsive_followup_forced_reopen_divider_collapses_and_restores_state()
         .ok_or("detail state")?
         .size()
         .x;
-    h.state_mut().0.amend = true;
-    h.state_mut().0.focus_commit_summary = true;
+    h.state_mut().0.commit_editor.tick_amend();
+    h.state_mut().0.focus_commit_summary();
     h.step();
     h.set_size(egui::vec2(800.0 / 1.5, 650.0 / 1.5));
     for _ in 0..6 {
@@ -226,7 +233,7 @@ fn responsive_followup_forced_reopen_divider_collapses_and_restores_state()
         h.step();
     }
     assert!(h.query_by_label("Hide the detail panel").is_some());
-    h.state_mut().0.focus_commit_summary = true;
+    h.state_mut().0.focus_commit_summary();
     h.step();
     assert!(
         h.query_all_by_role(egui::accesskit::Role::TextInput)
@@ -267,8 +274,11 @@ fn responsive_followup_forced_reopen_divider_collapses_and_restores_state()
         "narrowing a forced-open panel left it expanded and blank"
     );
     assert!(!Settings::get(&h.ctx).show_detail);
-    assert_eq!(h.state().0.commit_summary, "keep this short-height draft");
-    assert!(h.state().0.amend);
+    assert_eq!(
+        h.state().0.commit_editor.summary(),
+        "keep this short-height draft"
+    );
+    assert!(h.state().0.commit_editor.amending());
     h.set_size(egui::vec2(1100.0, 700.0));
     for _ in 0..6 {
         h.step();

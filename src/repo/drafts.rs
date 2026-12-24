@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use crate::drafts::{CommitDraft, LineDraft, PrText, RebaseDraft, RebaseStep, RepoDrafts};
+use crate::drafts::{LineDraft, PrText, RebaseDraft, RebaseStep, RepoDrafts};
 use crate::git::RebaseCommit;
 use crate::pull_request::DiffSide;
 
@@ -45,7 +45,7 @@ impl RepoTab {
     pub(crate) fn all_drafts(&self) -> Vec<(PathBuf, RepoDrafts)> {
         std::iter::once(self)
             .chain(self.parked.iter().map(|p| &**p))
-            .filter(|tab| tab.drafts_loaded)
+            .filter(|tab| tab.commit_editor.drafts_restored())
             .map(|tab| (tab.path.clone(), tab.drafts()))
             .collect()
     }
@@ -54,14 +54,14 @@ impl RepoTab {
     pub(crate) fn draft_shapes(&self) -> Vec<(PathBuf, DraftShape)> {
         std::iter::once(self)
             .chain(self.parked.iter().map(|p| &**p))
-            .filter(|tab| tab.drafts_loaded)
+            .filter(|tab| tab.commit_editor.drafts_restored())
             .map(|tab| (tab.path.clone(), tab.draft_shape()))
             .collect()
     }
 
     fn draft_shape(&self) -> DraftShape {
         DraftShape {
-            commit: !self.commit_summary.trim().is_empty() || !self.commit_body.trim().is_empty(),
+            commit: self.commit_editor.has_text(),
             rebase: self.rebase.is_some(),
             pull_requests: self.pr_drafts.values().map(boxes_with_text).sum(),
         }
@@ -69,11 +69,6 @@ impl RepoTab {
 
     /// What this view has typed and not used.
     pub(crate) fn drafts(&self) -> RepoDrafts {
-        let commit = CommitDraft {
-            summary: self.commit_summary.clone(),
-            body: self.commit_body.clone(),
-            amend: self.amend,
-        };
         let shown = self.pr_view.as_ref().map(|view| view.number);
         let shown_head = self.pr_view.as_ref().and_then(|view| view.head());
         let pull_requests = self
@@ -88,11 +83,7 @@ impl RepoTab {
             })
             .collect();
         RepoDrafts {
-            commit: if commit.is_empty() {
-                CommitDraft::default()
-            } else {
-                commit
-            },
+            commit: self.commit_editor.draft(),
             pull_requests,
             rebase: self.rebase.as_ref().map(rebase_draft),
         }
@@ -113,13 +104,7 @@ impl RepoTab {
 
     /// Puts `drafts` back into this view.
     pub(super) fn put_back(&mut self, drafts: RepoDrafts) {
-        self.drafts_loaded = true;
-        // "Amend" isn't ticked again: the last commit may be another one by now (one made in
-        // a terminal), which a click would then rewrite.
-        if !drafts.commit.is_empty() {
-            self.commit_summary = drafts.commit.summary;
-            self.commit_body = drafts.commit.body;
-        }
+        self.restore_commit_message(drafts.commit);
         for (number, text) in drafts.pull_requests {
             let draft = self.pr_drafts.entry(number).or_default();
             draft.comment = text.comment;

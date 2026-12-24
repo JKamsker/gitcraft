@@ -17,7 +17,7 @@ impl RepoTab {
         if self.busy_op.is_some() {
             return;
         }
-        self.reword = None;
+        self.close_message_editor();
         if hash == self.refs.head {
             let (subject, body) = message.split_once("\n\n").unwrap_or((&message, ""));
             let mut amend = vec![
