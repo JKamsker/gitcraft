@@ -11,35 +11,24 @@ use super::RepoTab;
 use super::messages::{Msg, spawn_or};
 use crate::tasks::Cancellation;
 
-/// The setups of a tab's watching: only the latest counts, and starting it cancels the one
-/// before (still queued, it never walks the tree; walking it, it ends once that is done). Suspending the tab cancels it with the tab's other jobs.
-#[derive(Default)]
-pub(super) struct Watches {
-    current: u64,
-    cancel: Cancellation,
-}
-
-impl Watches {
-    pub(super) fn current(&self) -> u64 {
-        self.current
-    }
-
-    /// A new setup, in the lifetime `tab`: its number, and what cancels it.
-    pub(super) fn next(&mut self, tab: &Cancellation) -> (u64, Cancellation) {
-        self.cancel.cancel();
-        self.cancel = tab.child();
-        self.current += 1;
-        (self.current, self.cancel.clone())
-    }
-}
-
 impl RepoTab {
+    /// A new setup of the watching, in `lifetime`: its number, and what cancels it. Only the
+    /// latest counts, and it cancels the one before: still queued, that one never walks the
+    /// tree; walking it, it ends once that is done. Suspending the tab cancels it with the
+    /// tab's other jobs.
+    pub(super) fn next_watch(&mut self, lifetime: &Cancellation) -> (u64, Cancellation) {
+        self.watch_cancel.cancel();
+        self.watch_cancel = lifetime.child();
+        self.watches += 1;
+        (self.watches, self.watch_cancel.clone())
+    }
+
     /// Watches the folder so changes made elsewhere (editor, terminal) show up by themselves.
     /// Setting that up walks every folder of the worktree (a big `node_modules` is tens of
     /// thousands), so it is done in the background; the watcher comes back as a message.
     pub(super) fn watch(&mut self, ctx: &egui::Context) {
         self.staged_watching(true, ctx);
-        let (watch, cancel) = self.watches.next(&self.tx.cancel);
+        let (watch, cancel) = self.next_watch(&self.tx.cancel.clone());
         let (tx, rx) = channel();
         self.fs_rx = Some(rx);
         let path = self.path.clone();

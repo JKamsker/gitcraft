@@ -205,7 +205,7 @@ impl RepoTab {
             // One asked for before the tab was suspended (or watched again) sends to a channel
             // no longer read: dropped, not kept.
             Msg::Watcher(watch, watcher) => {
-                if watch == self.watches.current() && !self.sleeping() {
+                if watch == self.watches && !self.sleeping() {
                     self.watcher = watcher.map(|w| *w);
                     self.staged_watching(false, ctx);
                     self.watcher_arrived(ctx);

@@ -388,7 +388,7 @@ fn a_reload_wakes_a_restored_tab_once() {
     assert!(!tab.sleeping());
     assert_eq!(tab.reads, reads);
     assert!(!tab.reload_again);
-    assert_eq!(tab.watches.current(), 1);
+    assert_eq!(tab.watches, 1);
 }
 
 /// Whether the tab has taken in what every job it started answered.
@@ -405,7 +405,7 @@ fn a_watcher_from_before_is_dropped() {
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred("/nonexistent/lazy-watcher".into(), &ctx);
     tab.start_deferred(&ctx);
-    let first = tab.watches.current();
+    let first = tab.watches;
     let until = Instant::now() + Duration::from_secs(30);
     while !answered(&tab) {
         assert!(Instant::now() < until, "the reads never ended");
@@ -419,7 +419,7 @@ fn a_watcher_from_before_is_dropped() {
     tab.handle(Msg::Watcher(first, None), &ctx);
     assert!(tab.watcher.is_none());
     tab.start_deferred(&ctx);
-    assert_eq!(tab.watches.current(), first + 1);
+    assert_eq!(tab.watches, first + 1);
     // The old one's arrival does not count as the new one's (no recheck asked for).
     tab.recheck_after_load = false;
     tab.handle(Msg::Watcher(first, None), &ctx);

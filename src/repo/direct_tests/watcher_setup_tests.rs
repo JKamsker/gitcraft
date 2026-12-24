@@ -12,11 +12,11 @@ fn a_newer_setup_of_the_watching_cancels_the_one_before() -> Result<(), String> 
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred(dir.path().to_path_buf(), &ctx);
-    let (first, old) = tab.watches.next(&tab.tx.cancel);
+    let (first, old) = tab.next_watch(&tab.tx.cancel.clone());
     assert!(!old.is_cancelled());
-    let (second, new) = tab.watches.next(&tab.tx.cancel);
+    let (second, new) = tab.next_watch(&tab.tx.cancel.clone());
     assert!(old.is_cancelled() && !new.is_cancelled());
-    assert!(first < second && tab.watches.current() == second);
+    assert!(first < second && tab.watches == second);
     let watcher = |cancel: &crate::tasks::Cancellation| {
         let (tx, _rx) = std::sync::mpsc::channel();
         with_cancellation(cancel.clone(), || {

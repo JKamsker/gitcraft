@@ -101,13 +101,13 @@ fn a_look_outliving_its_poller_is_cancelled_and_dropped() -> Result<(), String> 
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred("ssh://nowhere.invalid/r".into(), &ctx);
     tab.life.shown(Instant::now());
-    let (old, _) = tab.watches.next(&tab.tx.cancel);
+    let (old, _) = tab.next_watch(&tab.tx.cancel.clone());
     let (mut poller, changes, held) = poller(&tab, old)?;
     due(&mut poller, &ctx);
     held.started.recv_timeout(SOON).map_err(text)?;
     let running = Arc::clone(&poller.running);
     drop((poller, changes));
-    let (new, _) = tab.watches.next(&tab.tx.cancel);
+    let (new, _) = tab.next_watch(&tab.tx.cancel.clone());
     held.let_go.send(look("late")).map_err(text)?;
     assert!(held.cancelled.recv_timeout(SOON).map_err(text)?);
     let arrived = tab.rx.recv_timeout(SOON).map_err(text)?;

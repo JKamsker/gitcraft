@@ -380,7 +380,9 @@ pub struct RepoTab {
     pub(in crate::repo) watcher: Option<notify::RecommendedWatcher>,
     /// Which setup of its watching the tab waits for: a watcher arriving for an earlier one is
     /// not this one's (see `Msg::Watcher`).
-    pub(in crate::repo) watches: watch::Watches,
+    pub(in crate::repo) watches: u64,
+    /// Cancels that setup, when a newer one starts.
+    pub(in crate::repo) watch_cancel: crate::tasks::Cancellation,
     /// Suspended and shown again, not read again yet: the opening screen shows meanwhile, and
     /// nothing is laid out from the empty history (see `lifecycle`).
     pub(in crate::repo) resuming: bool,

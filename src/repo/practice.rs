@@ -126,7 +126,7 @@ mod tests {
         }));
         let _watcher = diag::stage(format_args!("disable practice fixture watcher"));
         let lifetime = tab.tx.cancel.clone();
-        tab.watches.next(&lifetime);
+        tab.next_watch(&lifetime);
         tab.watcher = None;
         tab.fs_rx = None;
         tab.fs_pending = None;
