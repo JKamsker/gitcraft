@@ -66,8 +66,9 @@ pub(crate) fn actions(then: Then) -> Vec<Action> {
         )],
         Then::Commit(hash) => vec![Action::SelectHash(hash)],
         Then::PullRequest { number, remote } => vec![Action::OpenLinkedPr { number, remote }],
-        // Cloned first, by the window (see `app::launch`).
-        Then::Clone(_) => Vec::new(),
+        Then::ClonedPullRequest(number) => vec![Action::OpenPr(number)],
+        // Cloned first, or shown without a clone, by the window (see `app::launch`).
+        Then::Clone(_) | Then::Review { .. } | Then::CloneToReview { .. } => Vec::new(),
         Then::Compare {
             base,
             base_label,
@@ -100,5 +101,10 @@ mod tests {
                 matches!(actions.as_slice(), [Action::OpenLinkedPr { number: 42, remote: name }] if name == remote)
             );
         }
+        // In a clone just made, on the forge it finds by itself.
+        assert!(matches!(
+            actions(Then::ClonedPullRequest(42)).as_slice(),
+            [Action::OpenPr(42)]
+        ));
     }
 }

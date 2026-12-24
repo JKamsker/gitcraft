@@ -29,6 +29,10 @@ fn github() {
         ok("github.com", "o/r", Target::PullRequest(12))
     );
     assert_eq!(
+        web("https://www.GitHub.com/o/r/pull/12"),
+        ok("github.com", "o/r", Target::PullRequest(12))
+    );
+    assert_eq!(
         web("https://GitHub.com/o/r/commit/ABCDEF1234"),
         ok("github.com", "o/r", Target::Commit("abcdef1234".into()))
     );

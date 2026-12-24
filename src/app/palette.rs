@@ -72,6 +72,8 @@ enum Outcome {
     /// Run (or step into) the entry at this index of the list in use.
     Choose(usize),
     OpenLink(crate::launch::link::ForgeLink),
+    /// A linked pull request, without a clone.
+    ReviewLink(crate::launch::link::ForgeLink),
 }
 
 impl App {
@@ -168,6 +170,10 @@ impl App {
                 }
             }
             Outcome::Choose(i) => self.choose(i, ctx),
+            Outcome::ReviewLink(link) => {
+                self.palette = None;
+                self.review_link(link, ctx);
+            }
             Outcome::OpenLink(link) => {
                 self.palette = None;
                 self.open_link(link, ctx);
@@ -296,7 +302,9 @@ impl Palette {
             self.selected = self.selected.saturating_sub(1);
         }
         let link = super::links::palette_link(&self.query);
-        let mut open_link = false;
+        let (mut open_link, mut review) = (false, false);
+        let review_keys = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Enter);
+        let to_review = enter && ctx.input(|i| i.modifiers.command);
         let moved = up || down;
         let mut outcome = if esc { Outcome::Close } else { Outcome::Stay };
         let frame = egui::Frame::new()
@@ -324,6 +332,15 @@ impl Palette {
                             .clicked()
                         {
                             open_link = true;
+                        }
+                        if super::clone_free::reviewable(link) {
+                            let label = crate::i18n::text("clone-free-review");
+                            let keys = ctx.format_shortcut(&review_keys);
+                            review = ui
+                                .add(egui::Button::new(label).shortcut_text(keys))
+                                .on_hover_text(crate::i18n::text("clone-free-review-why"))
+                                .clicked()
+                                || to_review;
                         }
                     }
                     Some(Err(why)) => {
@@ -354,10 +371,11 @@ impl Palette {
         {
             outcome = Outcome::Close;
         }
-        if open_link && let Some(Ok(link)) = link {
-            return Outcome::OpenLink(link);
+        match link {
+            Some(Ok(link)) if review => Outcome::ReviewLink(link),
+            Some(Ok(link)) if open_link => Outcome::OpenLink(link),
+            _ => outcome,
         }
-        outcome
     }
 
     /// The verb chosen, if any, and the field typed in.

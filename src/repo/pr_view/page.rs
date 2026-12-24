@@ -1,6 +1,6 @@
 //! The page of the pull request in the big area, and the files it changes in the right pane.
 
-mod sections;
+pub(super) mod sections;
 pub(super) use sections::reviews_text;
 use sections::{checks, commits, header, section};
 

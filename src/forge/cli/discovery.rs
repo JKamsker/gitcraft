@@ -37,9 +37,11 @@ fn run(command: std::process::Command) -> Result<Response, DiscoveryError> {
     )
     .and_then(|output| output.complete())
     .map_err(|_| DiscoveryError::Transport)?;
-    parse(&output.stdout)
+    parse(&output.stdout, BODY_LIMIT)
 }
-fn parse(bytes: &[u8]) -> Result<Response, DiscoveryError> {
+
+/// The status, headers and body `gh api --include` printed, a body over `limit` refused.
+pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Response, DiscoveryError> {
     let boundary = bytes
         .windows(4)
         .position(|part| part == b"\r\n\r\n")
@@ -51,7 +53,7 @@ fn parse(bytes: &[u8]) -> Result<Response, DiscoveryError> {
                 .map(|at| (at, 2))
         })
         .ok_or(DiscoveryError::Malformed)?;
-    if boundary.0 > 32768 || bytes.len() - boundary.0 - boundary.1 > BODY_LIMIT {
+    if boundary.0 > 32768 || bytes.len() - boundary.0 - boundary.1 > limit {
         return Err(DiscoveryError::Malformed);
     }
     let head = std::str::from_utf8(&bytes[..boundary.0]).map_err(|_| DiscoveryError::Malformed)?;
@@ -80,10 +82,13 @@ mod tests {
     use super::*;
     #[test]
     fn discovery_retains_error_headers() -> Result<(), DiscoveryError> {
-        let response = parse(b"HTTP/2.0 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\n\r\n{}")?;
+        let response = parse(
+            b"HTTP/2.0 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\n\r\n{}",
+            BODY_LIMIT,
+        )?;
         assert_eq!(response.status, 403);
         assert_eq!(response.header("x-ratelimit-remaining"), Some("0"));
-        assert!(parse(b"not HTTP").is_err());
+        assert!(parse(b"not HTTP", BODY_LIMIT).is_err());
         Ok(())
     }
 }
@@ -132,7 +137,7 @@ fn discovery_user_verification_preserves_nonzero_rate_limit_headers()
     assert!(
         matches!(result, Err(DiscoveryError::RateLimited { retry_at: Some(time) }) if (before + 60..=after + 60).contains(&time))
     );
-    let raw = parse(b"HTTP/2.0 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 2000000000\r\n\r\n{}");
+    let raw = parse(b"HTTP/2.0 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 2000000000\r\n\r\n{}", BODY_LIMIT);
     assert!(matches!(
         raw.and_then(|raw| super::super::github::discovery::verify_identity(raw, "selected-user")),
         Err(DiscoveryError::RateLimited {
