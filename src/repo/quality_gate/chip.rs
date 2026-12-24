@@ -7,9 +7,9 @@ use super::binding::Binding;
 use super::new_code::ago;
 use super::read::Answer;
 use super::{Badge, RepoTab};
-use crate::analysis::Target;
 use crate::analysis::cache::Saved;
 use crate::analysis::gate::{ServerGate, Stale, Unavailable, Verdict};
+use crate::analysis::{Failure, Target};
 use crate::repo::Action;
 use crate::theme::Tokens;
 
@@ -198,13 +198,26 @@ impl RepoTab {
             ) {
                 return;
             }
-            if self.quality_gate.reading() {
+            // Refresh keeps its place while a read runs, so that a double click doesn't cancel.
+            let reading = self.quality_gate.reading();
+            let refused = if matches!(badge, Badge::Failed(Failure::BindingMismatch)) {
+                Some(Failure::BindingMismatch)
+            } else {
+                crate::network::refused().map(|_| Failure::Offline)
+            };
+            let refresh = egui::Button::new(t("analysis-gate-refresh"));
+            let mut refresh = ui.add_enabled(!reading && refused.is_none(), refresh);
+            if let Some(refused) = refused {
+                refresh = refresh.on_disabled_hover_text(refused.text());
+            }
+            if refresh.clicked() {
+                asked = Asked::Refresh;
+            }
+            if reading {
                 if ui.button(t("analysis-gate-cancel")).clicked() {
                     asked = Asked::Cancel;
                 }
                 ui.label(RichText::new(t("analysis-gate-reading")).small());
-            } else if ui.button(t("analysis-gate-refresh")).clicked() {
-                asked = Asked::Refresh;
             }
         });
         self.new_code_details(ui, badge, answer, acts);
@@ -261,13 +274,15 @@ impl RepoTab {
                 )],
             ),
         );
-        line(
-            ui,
-            crate::i18n::message(
-                "analysis-gate-refreshed",
-                &[("minutes", (answer.at.elapsed().as_secs() / 60).into())],
-            ),
-        );
+        if answer.result.is_ok() {
+            line(
+                ui,
+                crate::i18n::message(
+                    "analysis-gate-refreshed",
+                    &[("minutes", (answer.at.elapsed().as_secs() / 60).into())],
+                ),
+            );
+        }
     }
 
     /// Edits the repository's binding; saved only when valid.

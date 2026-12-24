@@ -7,6 +7,8 @@
 
 mod binding;
 mod chip;
+#[cfg(test)]
+mod fake_server;
 mod new_code;
 mod overlay;
 #[cfg(test)]
@@ -14,6 +16,8 @@ mod performance_tests;
 #[cfg(test)]
 mod popup_tests;
 mod read;
+#[cfg(test)]
+mod refresh_tests;
 mod schedule;
 mod state;
 #[cfg(test)]
@@ -23,13 +27,14 @@ mod tests;
 
 use std::time::{Duration, Instant};
 
-use super::RepoTab;
+use super::messages::spawn_selection;
+use super::{Msg, RepoTab};
 use crate::analysis::cache::Store;
 use crate::analysis::gate::Verdict;
 use crate::analysis::sonar::Account;
 use crate::analysis::{Failure, Query};
 use binding::Binding;
-use read::{Answer, Request, Wanted, read};
+use read::{Answer, Request, Wanted, read, server};
 
 pub(super) use state::State;
 
@@ -90,15 +95,20 @@ impl RepoTab {
         let wanted = self.gate_wanted(query, connection);
         let gate = &self.quality_gate;
         Some(match gate.current(&wanted.query, &wanted.connection) {
+            None if gate.reading() => Badge::Checking,
             None if gate.held(&wanted, Instant::now()).is_some() => {
                 Badge::Failed(Failure::Cancelled)
             }
             None if gate.loading.is_none() && !crate::network::background_may_run() => {
                 Badge::Failed(Failure::Offline)
             }
-            // Nothing is read before the server's `Retry-After`, not for this branch either.
-            None if gate.limited(Instant::now()) => Badge::Failed(Failure::RateLimited(None)),
-            None => Badge::Checking,
+            // Nothing is read before the backoff or the server's `Retry-After` ends, not for
+            // this branch either.
+            None => match gate.waiting(Instant::now()) {
+                Some(Failure::RateLimited(_)) => Badge::Failed(Failure::RateLimited(None)),
+                Some(failure) => Badge::Failed(failure.clone()),
+                None => Badge::Checking,
+            },
             Some(Answer { result: Err(f), .. }) => Badge::Failed(f.clone()),
             Some(Answer { result: Ok(o), .. }) => {
                 Badge::Verdict(crate::analysis::gate::evaluate(o, head))
@@ -124,6 +134,12 @@ impl RepoTab {
             }
             _ => None,
         };
+        let tokens = Store::tokens();
+        if std::mem::replace(&mut self.quality_gate.tokens, tokens) != tokens {
+            // Another token may not see what the one before saw.
+            self.quality_gate.reset();
+            self.gate_target_changed();
+        }
         let target = wanted.as_ref().map(|w| (&w.query, w.connection.as_str()));
         if self.quality_gate.follow(target) {
             // Marks of another branch's analysis must not stay, not even of the same commit.
@@ -151,7 +167,7 @@ impl RepoTab {
         } else {
             crate::network::background_may_run()
         };
-        self.quality_gate.asked = asked && allowed;
+        self.quality_gate.ask(asked && allowed);
         if !free {
             return;
         }
@@ -186,11 +202,14 @@ impl RepoTab {
             return;
         };
         let (query, connection) = (query.clone(), connection.clone());
+        let tokens = Store::tokens();
         self.then(
             ctx,
             move || store.load(&connection, &query),
-            |tab, saved, _| {
-                if let Some(saved) = saved {
+            move |tab, saved, _| {
+                if let Some(saved) = saved
+                    && tokens == Store::tokens()
+                {
                     tab.quality_gate.restore(saved);
                 }
             },
@@ -220,8 +239,7 @@ impl RepoTab {
             failed,
             move || {
                 crate::tasks::with_cancellation(cancel, || {
-                    let client = crate::analysis::sonar::live();
-                    read(client, request, crate::git::now())
+                    read(server(), request, crate::git::now())
                 })
             },
             move |tab, answer, _| {
@@ -252,11 +270,12 @@ impl RepoTab {
             &crate::connections::current().choices.sonar,
         );
         if store.keeps() {
-            self.then(
-                ctx,
-                move || store.forget_project(&connection, &old.project),
-                |_, (), _| {},
-            );
+            // Also when the tab is closed before a worker gets to it.
+            let cancel = crate::tasks::Cancellation::default();
+            spawn_selection(&self.tx, ctx, cancel, false, Msg::JobPanicked, move || {
+                store.forget_project(&connection, &old.project);
+                Msg::Then(Box::new(|_, _| {}))
+            });
         }
     }
 }

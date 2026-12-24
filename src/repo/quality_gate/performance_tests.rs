@@ -178,7 +178,7 @@ fn the_popup_lays_out_only_the_findings_in_view() {
             &[("shown", FINDINGS.into()), ("total", FINDINGS.into())],
         );
         assert!(h.query_by_label(&count).is_some(), "{count}");
-        // The report is shared, not copied, by the answer, what is kept and each frame.
+        // The report is shared, not copied, by the answer and what is kept.
         let gate = &h.state().tab.quality_gate;
         let shared = gate.answer.as_ref().and_then(|a| match &a.report {
             Some(Ok(report)) => Some(Arc::strong_count(report)),

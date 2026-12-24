@@ -21,7 +21,10 @@ impl Folder {
     }
 
     fn store(&self) -> Store {
-        Store(Some(self.0.clone()))
+        Store {
+            folder: Some(self.0.clone()),
+            tokens: Store::tokens(),
+        }
     }
 
     fn files(&self) -> usize {

@@ -79,14 +79,15 @@ best-effort extra; the commit match above is what keeps an old result from passi
 
 ## Refresh, cancel and cached results
 
-**Refresh and Cancel.** While a read runs, the popup shows **Cancel** instead of **Refresh**.
+**Refresh and Cancel.** While a read runs, **Refresh** is disabled and the popup adds **Cancel**.
 Cancelling keeps the last answer, and nothing is read for the same branch and commit until the
 next regular refresh (5 minutes) or a **Refresh**. A read is also stopped as soon as it is for
 something else than what is checked out (another branch, pull request, commit or binding). A
 request already sent can't be interrupted: it ends by its answer or its 15-second timeout, and
 none follows it. The next read starts only then, so a tab never has two running. A rate limit
-met by a stopped read still holds off the next one, and one that holds off reads of a branch
-without a result shows as **Unavailable**.
+met by a stopped read still holds off the next one, also a **Refresh** clicked before it was
+known. While a failure's wait holds off reads of a branch without a result, its badge says
+**Unavailable** and why.
 
 **Switching branches.** A tab keeps the last good results of 8 branches or pull requests, and
 shows them at once when you switch back, compared with HEAD as always. They are read again
@@ -96,8 +97,9 @@ when they are older than 5 minutes. After any failed read they are only the *las
 **Findings are reused.** Every read asks for the quality gate and which analysis is the newest.
 If that is the same analysis (key, date and commit) whose findings were read less than 30
 minutes ago, the metrics and findings are not read again, which saves up to 15 of the about 23
-requests. The list then says when they were read. An issue resolved in SonarQube without a new
-analysis can therefore stay listed for up to 30 minutes: **Refresh** always reads everything.
+requests. The popup then says when they were read. An issue resolved in SonarQube without a new
+analysis can therefore stay listed until the first read after those 30 minutes, about 35
+minutes while reads run regularly: **Refresh** always reads everything.
 
 **Across restarts.** The last results are saved on this computer, in the folder `analysis` of
 gitcraft's data folder (the portable one in portable mode), one file per profile's connection,
@@ -110,10 +112,14 @@ project and branch or pull request.
 - At most 64 results are kept, each for 30 days after it was last read and at most 4 MB;
   older ones are deleted when a repository is opened. Damaged files and files of another version are ignored.
 - They hold what the popup shows: gate, metrics, and the findings' messages, rules, paths and
-  links. Never the token, and no source files. On Linux and macOS only your user can read them.
+  links. Never the token, and no source files. On Linux and macOS only your user can read them
+  (where the disk keeps permissions: a FAT stick doesn't). On Windows the folder decides, so
+  others can read them if they can read the folder a portable gitcraft runs from.
 - All results of a project are deleted when the server refuses access (no or a refused token, no
   Browse permission, project not found, another organization). Those of the profile in use are
   also deleted when you remove the binding or bind another project.
+- Saving or forgetting a token, and deleting a profile, deletes **all** saved results, and open
+  tabs read again: the next token may be another account's.
 
 ## New code: metrics and findings
 

@@ -146,6 +146,11 @@ fn results_of_an_earlier_run_are_never_the_answer() {
     arrive(&mut state, "main", Err(Failure::Unauthorized));
     state.restore(saved(1));
     assert!(state.known(&query("main"), "c").is_none());
+    // A server that only failed first doesn't hide it.
+    let mut state = State::default();
+    arrive(&mut state, "main", Err(Failure::Unreachable));
+    state.restore(saved(1));
+    assert!(state.known(&query("main"), "c").is_some());
 }
 
 #[test]
@@ -259,9 +264,10 @@ fn a_failing_server_confirms_no_other_branch_either() {
     );
     assert!(!shown(&state) && known(&state), "nor the latest answer");
     let now = Instant::now();
-    assert!(state.limited(now) && !state.limited(now + Duration::from_secs(3_601)));
+    let limited = |state: &State, at| matches!(state.waiting(at), Some(Failure::RateLimited(_)));
+    assert!(limited(&state, now) && !limited(&state, now + Duration::from_secs(3_601)));
     good(&mut state, "other");
-    assert!(!shown(&state) && known(&state) && !state.limited(now));
+    assert!(!shown(&state) && known(&state) && !limited(&state, now));
     good(&mut state, "main");
     // Refused access is to the whole project, whichever part of the read met it.
     let forbidden = Answer {
@@ -321,4 +327,62 @@ fn a_lost_read_is_a_timeout_and_a_suspended_tabs_frees_its_slot_at_once() {
     assert!(!state.give_up_lost());
     assert!(state.slot(Some(&wanted("main"))));
     assert!(state.schedule.not_before.is_none() && state.answer.is_none());
+}
+
+#[test]
+fn a_rate_limit_drops_a_refresh_asked_for_before_it_and_outlasts_other_failures() {
+    let limit = || Err(Failure::RateLimited(Some(3_600)));
+    let mut state = State::default();
+    let number = state.start(
+        wanted("main"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
+    state.cancel(wanted("main"));
+    state.ask(true);
+    let now = Instant::now();
+    assert!(state.reading() && state.held(&wanted("main"), now).is_none());
+    state.arrived(number, answer("main", limit()));
+    assert!(!state.asked, "asked before the server said to wait");
+    let until = state.schedule.not_before;
+    arrive(&mut state, "main", Err(Failure::Timeout));
+    assert_eq!(state.schedule.not_before, until);
+    assert_eq!(
+        state.waiting(now),
+        Some(&Failure::RateLimited(Some(3_600))),
+        "not the refresh's timeout"
+    );
+}
+
+#[test]
+fn what_the_connection_before_answers_is_not_about_the_one_used_now() {
+    let mut state = State::default();
+    state.follow(Some((&query("main"), "c")));
+    let number = state.start(
+        wanted("main"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
+    state.reset();
+    state.follow(Some((&query("main"), "another")));
+    let limit = Failure::RateLimited(Some(600));
+    assert!(!state.arrived(number, answer("main", Err(limit))));
+    assert!(state.schedule.not_before.is_none() && state.loading.is_none());
+}
+
+#[test]
+fn a_token_refused_while_reading_findings_leaves_no_last_result() {
+    let mut state = State::default();
+    good(&mut state, "main");
+    let number = state.start(
+        wanted("main"),
+        Cancellation::default(),
+        Cancellation::default(),
+    );
+    let refused = Answer {
+        report: Some(Err(Failure::Unauthorized)),
+        ..answer("main", Ok(observation("main")))
+    };
+    state.arrived(number, refused);
+    assert!(state.known(&query("main"), "c").is_none());
 }

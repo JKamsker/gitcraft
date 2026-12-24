@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::read::{Answer, Wanted, revoked};
+use super::read::{Answer, Wanted, revoked, unreadable};
 use super::schedule::{REFRESH, Schedule};
 use crate::analysis::cache::Saved;
 use crate::analysis::{Failure, Query};
@@ -54,6 +54,8 @@ pub(in crate::repo) struct State {
     pub(super) tidied: bool,
     /// The query and connection last followed.
     followed: Option<(Query, String)>,
+    /// `Store::tokens` when these results were read.
+    pub(super) tokens: u64,
 }
 
 impl State {
@@ -68,6 +70,14 @@ impl State {
     /// Whether the user waits for a read (which can be cancelled).
     pub(super) fn reading(&self) -> bool {
         self.asked || (self.loading.is_some() && !self.stopping())
+    }
+
+    /// Notes whether a refresh is asked for: that also ends the hold of a cancelled read.
+    pub(super) fn ask(&mut self, asked: bool) {
+        self.asked = asked;
+        if asked {
+            self.held = None;
+        }
     }
 
     /// Follows the checkout to `target`; whether that is another query or connection than
@@ -143,9 +153,11 @@ impl State {
         self.held = Some((wanted, Instant::now() + REFRESH));
     }
 
-    /// Whether the server's rate limit holds off reads.
-    pub(super) fn limited(&self, now: Instant) -> bool {
-        self.schedule.limited && self.schedule.not_before.is_some_and(|t| now < t)
+    /// The failure whose backoff (or the server's `Retry-After`) holds off reads, of every
+    /// branch and pull request.
+    pub(super) fn waiting(&self, now: Instant) -> Option<&Failure> {
+        let waits = self.schedule.not_before.is_some_and(|t| now < t);
+        self.schedule.failure.as_ref().filter(|_| waits)
     }
 
     /// Until when the user's cancellation holds off reads of `wanted`.
@@ -166,6 +178,7 @@ impl State {
             requests: self.requests,
             loading: self.loading.take(),
             tidied: self.tidied,
+            tokens: self.tokens,
             ..Self::default()
         };
     }
@@ -175,23 +188,31 @@ impl State {
         let Some(loading) = self.loading.take_if(|l| l.number == number) else {
             return false;
         };
+        let stopped = loading.cancel.is_cancelled();
+        let elsewhere = |(_, c): &(Query, String)| *c != loading.wanted.connection;
+        if stopped && self.followed.as_ref().is_some_and(elsewhere) {
+            // What the connection used before says is not about the one used now.
+            return false;
+        }
         let limit = match (&answer.result, &answer.report) {
             (Err(f @ Failure::RateLimited(_)), _) | (_, Some(Err(f @ Failure::RateLimited(_)))) => {
                 Some(f.clone())
             }
             _ => None,
         };
-        // A rate limit holds off the next read, whichever part of the read met it.
+        // A rate limit holds off the next read, whichever part of the read met it, also a
+        // refresh that was asked for before it was known.
         if limit.is_some() {
             self.doubt_kept();
+            self.asked = false;
         }
         let limited = limit.is_some();
         match limit {
             Some(limit) => self.schedule.answered(answer.at, &Err(limit)),
-            None if loading.cancel.is_cancelled() => {}
+            None if stopped => {}
             None => self.schedule.answered(answer.at, &answer.result),
         }
-        if loading.cancel.is_cancelled() {
+        if stopped {
             // Its results are not wanted, but what it says of the connection counts: nothing
             // shown is confirmed any more.
             let told = limited || answer.refused();
@@ -219,6 +240,8 @@ impl State {
         let kept = match &answer.result {
             // The server has no analysis (any more).
             Ok(observation) if !observation.pending && observation.analysis.is_none() => None,
+            // The token was refused after the gate was read.
+            Ok(_) if matches!(&answer.report, Some(Err(f)) if unreadable(f)) => None,
             Ok(observation) if !observation.pending => {
                 let read = match &answer.report {
                     Some(Ok(report)) => Some(Arc::clone(report)).filter(|r| r.consistent),
@@ -273,11 +296,13 @@ impl State {
         self.kept.drain(..excess);
     }
 
-    /// Takes results saved by an earlier run, unless something newer is known.
+    /// Takes results saved by an earlier run, unless something newer is known or the server has
+    /// refused access. A server that failed otherwise before the disk answered changes nothing.
     pub(super) fn restore(&mut self, saved: Saved) {
-        if self.known(&saved.query, &saved.connection).is_none()
-            && self.current(&saved.query, &saved.connection).is_none()
-        {
+        let answered = self
+            .current(&saved.query, &saved.connection)
+            .is_some_and(|a| a.result.is_ok() || a.refused());
+        if !answered && self.known(&saved.query, &saved.connection).is_none() {
             self.keep(Some(Kept {
                 saved: Arc::new(saved),
                 answer: None,

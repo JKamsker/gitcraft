@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use super::super::fake_server::Fake;
 use super::super::tab_tests::{HEAD, NEXT};
 use super::*;
 use crate::analysis::Target;
@@ -12,35 +13,6 @@ use crate::analysis::gate::ServerGate;
 use crate::tasks::{Cancellation, with_cancellation};
 
 const NOW: i64 = 1_700_000_000;
-
-/// Answers with an analysis of `revision`, counting the reads of its findings.
-struct Fake {
-    gate: Result<Observation, Failure>,
-    new_code: Result<bool, Failure>,
-    reads: Rc<Cell<usize>>,
-    /// Cancelled while the findings are read.
-    cancel: Option<Cancellation>,
-}
-
-impl Provider for Fake {
-    fn quality_gate(&mut self, _: &Query) -> Result<Observation, Failure> {
-        self.gate.clone()
-    }
-
-    fn new_code(&mut self, _: &Query, _: &Analysis) -> Result<Option<Report>, Failure> {
-        self.reads.set(self.reads.get() + 1);
-        if let Some(cancel) = &self.cancel {
-            cancel.cancel();
-        }
-        self.new_code.clone().map(|consistent| {
-            Some(Report {
-                total: 7,
-                consistent,
-                ..Report::default()
-            })
-        })
-    }
-}
 
 fn observation(key: &str) -> Observation {
     Observation {
@@ -94,12 +66,7 @@ impl Setup {
     }
 
     fn fake(&self, gate: Result<Observation, Failure>) -> Fake {
-        Fake {
-            gate,
-            new_code: Ok(true),
-            reads: Rc::clone(&self.reads),
-            cancel: None,
-        }
+        Fake::new(gate, &self.reads)
     }
 
     /// A read as after a restart: nothing known but what is on this computer.
@@ -110,7 +77,7 @@ impl Setup {
             known: None,
             store: self.store(),
         };
-        read(Ok(fake), request, now)
+        read(Ok(Box::new(fake)), request, now)
     }
 
     fn saved(&self) -> Option<Saved> {
@@ -135,7 +102,9 @@ fn read_at(answer: &Answer) -> Option<i64> {
 #[test]
 fn findings_of_the_same_analysis_are_reused_for_a_while_unless_asked() {
     let setup = Setup::new("reuse");
-    let now = crate::git::now();
+    let limit = i64::try_from(REUSE_FOR.as_secs()).unwrap_or(0);
+    // In the past throughout: a saved result from the future is no result.
+    let now = crate::git::now() - limit - 1_000;
     let one = || setup.fake(Ok(observation("AX-1")));
     let first = setup.read(one(), HEAD, false, now);
     assert_eq!((setup.reads.get(), read_at(&first)), (1, Some(now)));
@@ -146,8 +115,10 @@ fn findings_of_the_same_analysis_are_reused_for_a_while_unless_asked() {
     assert_eq!(setup.reads.get(), 2, "a refresh reads them again");
     setup.read(setup.fake(Ok(observation("AX-2"))), HEAD, false, now + 302);
     assert_eq!(setup.reads.get(), 3, "another analysis of the same commit");
-    let limit = i64::try_from(REUSE_FOR.as_secs()).unwrap_or(0);
     let two = || setup.fake(Ok(observation("AX-2")));
+    let last = setup.read(two(), HEAD, false, now + 301 + limit);
+    let read = (setup.reads.get(), read_at(&last));
+    assert_eq!(read, (3, Some(now + 302)), "still recent enough");
     setup.read(two(), HEAD, false, now + 302 + limit);
     assert_eq!(setup.reads.get(), 4, "too old to reuse");
     setup.read(two(), HEAD, false, now);
@@ -176,19 +147,14 @@ fn a_tabs_own_results_are_reused_without_any_file() {
         Some(Arc::new(saved))
     };
     let run = |known| {
-        let fake = Fake {
-            gate: Ok(observation("AX-1")),
-            new_code: Ok(true),
-            reads: Rc::clone(&reads),
-            cancel: None,
-        };
+        let fake = Fake::new(Ok(observation("AX-1")), &reads);
         let request = Request {
             wanted: wanted(HEAD),
             asked: false,
             known,
             store: Store::default(),
         };
-        read(Ok(fake), request, NOW + 60)
+        read(Ok(Box::new(fake)), request, NOW + 60)
     };
     let answer = run(known(&report));
     assert!(matches!(&answer.report, Some(Ok(r)) if Arc::ptr_eq(r, &report)));
@@ -223,7 +189,7 @@ fn an_analysis_of_another_commit_reads_no_findings_but_keeps_those_known() {
         known: Some(Arc::new(bare)),
         store: setup.store(),
     };
-    read(Ok(one()), request, now);
+    read(Ok(Box::new(one())), request, now);
     assert!(setup.saved().is_some_and(|s| s.report.is_some()));
     // An unsettled analysis replaces nothing that is kept.
     let pending = Observation {
@@ -275,7 +241,7 @@ fn transient_failures_keep_what_is_known_and_revoked_access_deletes_it() {
             known: None,
             store: setup.store(),
         };
-        let answer = read(Err::<Fake, _>(failure.clone()), request, now);
+        let answer = read(Err(failure.clone()), request, now);
         assert_eq!(answer.result, Err(failure));
         assert!(setup.saved().is_none());
     }
@@ -285,7 +251,14 @@ fn transient_failures_keep_what_is_known_and_revoked_access_deletes_it() {
     refused.new_code = Err(Failure::Forbidden);
     setup.read(refused, HEAD, true, now);
     assert!(setup.saved().is_some_and(|s| s.report.is_none()));
+    // A token refused after the gate was read leaves nothing, not even the gate.
+    setup.read(setup.fake(Ok(observation("AX-1"))), HEAD, false, now);
+    let mut refused = setup.fake(Ok(observation("AX-1")));
+    refused.new_code = Err(Failure::Unauthorized);
+    setup.read(refused, HEAD, true, now);
+    assert!(setup.saved().is_none());
     // The server has no analysis of the branch any more.
+    setup.read(setup.fake(Ok(observation("AX-1"))), HEAD, false, now);
     let gone = Observation {
         analysis: None,
         ..observation("AX-1")

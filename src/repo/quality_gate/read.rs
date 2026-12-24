@@ -65,6 +65,15 @@ impl Answer {
     }
 }
 
+/// The server of the profile the calling worker runs for; tests put their own in its place.
+pub(super) fn server() -> Result<Box<dyn Provider>, Failure> {
+    #[cfg(test)]
+    if let Some(fake) = super::fake_server::get() {
+        return Ok(Box::new(fake));
+    }
+    Ok(Box::new(crate::analysis::sonar::live()?))
+}
+
 /// What a read needs besides the server.
 pub(super) struct Request {
     pub wanted: Wanted,
@@ -78,7 +87,11 @@ pub(super) struct Request {
 /// Reads what `request` wants from `client`; `now` is Unix seconds. A read whose task was
 /// cancelled answers [`Failure::Cancelled`] and keeps nothing, except that a rate limit and
 /// refused access are always reported: they are about more than this read.
-pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, now: i64) -> Answer {
+pub(super) fn read(
+    client: Result<Box<dyn Provider>, Failure>,
+    request: Request,
+    now: i64,
+) -> Answer {
     let Request {
         wanted,
         asked,
@@ -191,6 +204,10 @@ fn keep(
         store.forget(&wanted.connection, &wanted.query);
         return;
     };
+    if matches!(report, Some(Err(failure)) if unreadable(failure)) {
+        // Not even the gate may be read any more: `read` has deleted all there was.
+        return;
+    }
     let report = match report {
         Some(Ok(report)) => Some(Arc::clone(report)).filter(|r| r.consistent),
         Some(Err(failure)) if revoked(failure) => None,
@@ -216,6 +233,12 @@ pub(super) fn revoked(failure: &Failure) -> bool {
             | Failure::ProjectNotFound
             | Failure::WrongOrganization
     )
+}
+
+/// Whether a failure to read the findings says that the gate may not be read either (any more):
+/// only Browse permission can be missing for the one and not the other.
+pub(super) fn unreadable(failure: &Failure) -> bool {
+    revoked(failure) && *failure != Failure::Forbidden
 }
 
 #[cfg(test)]

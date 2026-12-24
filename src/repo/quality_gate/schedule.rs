@@ -19,14 +19,14 @@ pub(super) const BACKOFF_CAP: Duration = Duration::from_secs(600);
 const RETRY_AFTER_MIN: u64 = 60;
 const RETRY_AFTER_MAX: u64 = 3600;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Schedule {
     /// When the current answer is read again; `None` = as soon as possible.
     pub next: Option<Instant>,
     /// After a failure: no read before this, whatever changed, unless asked for.
     pub not_before: Option<Instant>,
-    /// Whether that failure was a rate limit.
-    pub limited: bool,
+    /// The failure `not_before` is the wait of.
+    pub failure: Option<Failure>,
     failures: u32,
     pending: u32,
 }
@@ -44,7 +44,7 @@ impl Schedule {
     pub(super) fn answered(&mut self, at: Instant, result: &Result<Observation, Failure>) {
         match result {
             Ok(observation) => {
-                self.limited = false;
+                self.failure = None;
                 self.failures = 0;
                 self.not_before = None;
                 self.pending = if observation.pending {
@@ -60,15 +60,26 @@ impl Schedule {
                 self.next = Some(at + wait);
             }
             Err(failure) => {
-                self.limited = matches!(failure, Failure::RateLimited(_));
                 self.failures = self.failures.saturating_add(1);
                 let mut wait = backoff(self.failures);
                 if let Failure::RateLimited(Some(seconds)) = failure {
                     let asked = (*seconds).clamp(RETRY_AFTER_MIN, RETRY_AFTER_MAX);
                     wait = wait.max(Duration::from_secs(asked));
                 }
-                self.next = Some(at + wait);
+                let next = at + wait;
+                // Another failure (of a refresh asked for meanwhile) doesn't end the wait a
+                // rate limit asked for.
+                let limited = |f: &Failure| matches!(f, Failure::RateLimited(_));
+                if !limited(failure)
+                    && self.failure.as_ref().is_some_and(limited)
+                    && self.not_before.is_some_and(|held| held > next)
+                {
+                    self.next = self.not_before;
+                    return;
+                }
+                self.next = Some(next);
                 self.not_before = self.next;
+                self.failure = Some(failure.clone());
             }
         }
     }

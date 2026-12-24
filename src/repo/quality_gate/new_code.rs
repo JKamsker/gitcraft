@@ -234,6 +234,15 @@ impl RepoTab {
                 ui.label(failure.text());
             }
             Shown::Verified(report) => {
+                if crate::git::now().saturating_sub(report.read) >= 60 {
+                    ui.label(
+                        RichText::new(crate::i18n::message(
+                            "analysis-findings-read",
+                            &[("when", ago(report.read).into())],
+                        ))
+                        .small(),
+                    );
+                }
                 measures(ui, report);
                 self.findings_list(ui, report, answer.map(Opener::of), acts);
             }
@@ -279,15 +288,6 @@ impl RepoTab {
                 RichText::new(crate::i18n::message(
                     "analysis-findings-capped",
                     &[("listed", report.findings.len().into())],
-                ))
-                .small(),
-            );
-        }
-        if crate::git::now().saturating_sub(report.read) >= 60 {
-            ui.label(
-                RichText::new(crate::i18n::message(
-                    "analysis-findings-read",
-                    &[("when", ago(report.read).into())],
                 ))
                 .small(),
             );

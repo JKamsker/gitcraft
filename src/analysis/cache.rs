@@ -14,8 +14,8 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -100,26 +100,62 @@ impl Saved {
 
 /// Where results are kept; without a folder nothing is kept or found.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Store(Option<PathBuf>);
+pub(crate) struct Store {
+    folder: Option<PathBuf>,
+    /// [`Store::tokens`] when this was made: results read with an earlier token are neither
+    /// kept nor found.
+    tokens: u64,
+}
+
+/// Held while results are written or deleted, so that a read that was stopped, or that began
+/// with another token, never puts back what was just deleted.
+fn changing() -> MutexGuard<'static, ()> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How often the saved results were cleared; a count per thread in tests, which share a process.
+fn cleared<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
+    #[cfg(test)]
+    {
+        thread_local!(static CLEARED: AtomicU64 = const { AtomicU64::new(0) });
+        CLEARED.with(with)
+    }
+    #[cfg(not(test))]
+    {
+        static CLEARED: AtomicU64 = AtomicU64::new(0);
+        with(&CLEARED)
+    }
+}
 
 impl Store {
     /// The folder in gitcraft's own data (the portable one when gitcraft runs portable).
     /// Tests keep nothing unless they set a folder of their own.
     pub(crate) fn user() -> Self {
         #[cfg(test)]
-        return Self(test_folder::get());
+        let folder = test_folder::get();
         #[cfg(not(test))]
-        Self(crate::portable::data_dir().map(|d| d.join("analysis")))
+        let folder = crate::portable::data_dir().map(|d| d.join("analysis"));
+        Self {
+            folder,
+            tokens: Self::tokens(),
+        }
+    }
+
+    /// Changes when a saved token was replaced or forgotten: what was read before may be what
+    /// another account could see, and must not be shown any more.
+    pub(crate) fn tokens() -> u64 {
+        cleared(|count| count.load(Ordering::Relaxed))
     }
 
     /// Whether anything can be kept at all.
     pub(crate) fn keeps(&self) -> bool {
-        self.0.is_some()
+        self.folder.is_some()
     }
 
     /// The result saved for `query` over `connection`.
     pub(crate) fn load(&self, connection: &str, query: &Query) -> Option<Saved> {
-        let file = self.0.as_ref()?.join(name(connection, query));
+        let file = self.folder.as_ref()?.join(name(connection, query));
         let mut bytes = Vec::new();
         fs::File::open(file)
             .ok()?
@@ -137,13 +173,14 @@ impl Store {
             && saved.observation.target == query.target;
         let age = crate::git::now().saturating_sub(saved.read);
         let fresh = u64::try_from(age).is_ok_and(|age| age <= KEEP_FOR.as_secs());
-        (ours && fresh).then_some(saved)
+        (ours && fresh && self.tokens == Self::tokens()).then_some(saved)
     }
 
     /// Keeps `saved` in place of what was kept for its query, and lets go of the oldest
-    /// results past the bounds.
+    /// results past the bounds. Keeps nothing for a task that was cancelled, or when a token
+    /// changed since this store was made.
     pub(crate) fn save(&self, saved: &Saved) {
-        let Some(folder) = &self.0 else {
+        let Some(folder) = &self.folder else {
             return;
         };
         let Ok(bytes) = serde_json::to_vec(saved) else {
@@ -153,6 +190,10 @@ impl Store {
             return;
         }
         let file = folder.join(name(&saved.connection, &saved.query));
+        let _changing = changing();
+        if self.tokens != Self::tokens() || crate::tasks::cancellation().is_cancelled() {
+            return;
+        }
         if write_whole(folder, &file, &bytes).is_ok() {
             tidy(folder, SystemTime::now());
         }
@@ -161,14 +202,14 @@ impl Store {
     /// Lets go of results past the bounds; done with every save, and when a tab opens, so that
     /// they also expire when nothing is saved any more.
     pub(crate) fn tidy(&self) {
-        if let Some(folder) = &self.0 {
+        if let Some(folder) = &self.folder {
             tidy(folder, SystemTime::now());
         }
     }
 
     /// Lets go of the result of `query`, which the server has no analysis of (any more).
     pub(crate) fn forget(&self, connection: &str, query: &Query) {
-        if let Some(folder) = &self.0 {
+        if let Some(folder) = &self.folder {
             let _ = fs::remove_file(folder.join(name(connection, query)));
         }
     }
@@ -176,12 +217,40 @@ impl Store {
     /// Lets go of every result of `project` over `connection`: it may not be read (any more),
     /// or its binding was removed.
     pub(crate) fn forget_project(&self, connection: &str, project: &str) {
-        let Some(folder) = &self.0 else {
-            return;
-        };
         let prefix = project_part(connection, project);
-        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+        let _changing = changing();
+        self.remove(|name| name.starts_with(&prefix));
+    }
+
+    /// Lets go of every result, here and in every tab: a saved token was replaced or forgotten,
+    /// or a profile deleted, and the next reader may be another account.
+    pub(crate) fn clear(&self) {
+        let _changing = changing();
+        cleared(|count| count.fetch_add(1, Ordering::Relaxed));
+        self.remove(|name| name.ends_with(".json") || name.ends_with(TEMP));
+    }
+
+    /// [`Self::clear`] in the background, for callers on the UI thread.
+    pub(crate) fn clear_soon(self) {
+        if !self.keeps() {
+            return;
+        }
+        // Without a worker the results expire by age.
+        let _ = crate::tasks::pool().and_then(|pool| {
+            pool.submit(
+                crate::tasks::Cancellation::default(),
+                crate::tasks::Priority::Interactive,
+                None,
+                Box::new(move || self.clear()),
+            )
+            .map_err(str::to_owned)
+        });
+    }
+
+    fn remove(&self, which: impl Fn(&str) -> bool) {
+        let files = self.folder.iter().filter_map(|f| fs::read_dir(f).ok());
+        for entry in files.flatten().flatten() {
+            if which(&entry.file_name().to_string_lossy()) {
                 let _ = fs::remove_file(entry.path());
             }
         }
@@ -226,7 +295,7 @@ fn write_whole(folder: &Path, file: &Path, bytes: &[u8]) -> std::io::Result<()> 
 }
 
 /// A new file only its owner can read: findings of a private project quote its code's flaws.
-/// (On Windows the user's data folder is already private.)
+/// (On Windows the folder decides: the user's data folder is private, a portable one may not be.)
 fn create_private(path: &Path) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
