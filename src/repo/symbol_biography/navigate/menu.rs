@@ -1,6 +1,6 @@
 //! "Go to definition" and "Find references" in the right-click menu of lines of code.
 use super::{SymbolAct, Tab};
-use crate::git::investigations::symbols::navigate::{Ask, LANGUAGES, supported, word_at};
+use crate::git::investigations::symbols::navigate::{Ask, LANGUAGES, language, word_at};
 use crate::menu_item::MenuItem;
 use crate::repo::Action;
 use egui::Ui;
@@ -106,7 +106,7 @@ pub(in crate::repo) fn items(
     let unsupported;
     let refused = if !cfg!(feature = "symbol-history") {
         Some(crate::i18n::text("symbol-nav-disabled"))
-    } else if !supported(place.path) {
+    } else if language(place.path).is_none() {
         unsupported = crate::i18n::message(
             "symbol-nav-unsupported",
             &[

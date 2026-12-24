@@ -161,12 +161,8 @@ pub(crate) struct Answer {
 /// The languages names can be followed in.
 pub(crate) const LANGUAGES: &str = "Rust, Python, JavaScript, TypeScript, Go, C, C++";
 
-/// Whether names of the file at `path` can be followed in this build.
-pub(crate) fn supported(path: &str) -> bool {
-    syntax::family(path).is_some()
-}
-
-/// The language names of the file at `path` are followed in, with those that share them.
+/// The language names of the file at `path` are followed in, with those that share them;
+/// `None` when they can't be in this build.
 pub(crate) fn language(path: &str) -> Option<&'static str> {
     syntax::family(path)
 }
@@ -217,7 +213,7 @@ pub(crate) fn find(repo: &Path, ask: &Ask, active: &dyn Fn() -> bool) -> Result<
     if !is_name(&ask.name) {
         return Err(crate::i18n::text("symbol-nav-not-a-word").into());
     }
-    if let Some(path) = ask.path.as_deref().filter(|p| !supported(p)) {
+    if let Some(path) = ask.path.as_deref().filter(|p| language(p).is_none()) {
         return Err(crate::i18n::message(
             "symbol-nav-unsupported",
             &[
