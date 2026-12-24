@@ -226,7 +226,10 @@ pub(crate) fn descends(
     cut: &OnceCell<bool>,
 ) -> Option<bool> {
     let args = ["merge-base", "--is-ancestor", commit, deployed];
-    let out = crate::git::offline(|| crate::git::run_captured(repo, &args, None)).ok()?;
+    // The in-process answer to this read takes a gap in the history for a "no". A call with an
+    // input, here an empty one, is always git's own.
+    let ask = || crate::git::run_captured(repo, &args, Some(b""));
+    let out = crate::git::offline(ask).ok()?;
     // Before Git 2.46 a missing object between the two is told on stderr alone, and the exit
     // code is that of a "no".
     let failed = |line: &str| line.starts_with("error:") || line.starts_with("fatal:");
