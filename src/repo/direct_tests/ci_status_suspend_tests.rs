@@ -11,7 +11,7 @@ use crate::repo::messages::record_jobs;
 
 /// A GitHub tab whose only commits worth asking about are no commit ids, so a read of their
 /// statuses answers at once without going on the network (`ci::statuses` asks nothing).
-fn tab(ctx: &egui::Context) -> RepoTab {
+pub(super) fn tab(ctx: &egui::Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred("/nonexistent/ci-suspend-tests".into(), ctx);
     tab.remotes = vec![Remote {
         name: "origin".into(),

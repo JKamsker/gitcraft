@@ -21,6 +21,9 @@ const URGENT_EXTRA: usize = 6;
 /// How many processes may read ahead at once, and only while nothing else waits for a slot.
 const SPECULATIVE: usize = 2;
 const QUEUED: usize = 256;
+/// The most processes at once, whatever asks for them.
+#[cfg(test)]
+pub(crate) const MOST_ACTIVE: usize = ACTIVE + URGENT_EXTRA;
 const OUTPUT_LIMIT: usize = 64 << 20;
 const POLL: Duration = Duration::from_millis(20);
 

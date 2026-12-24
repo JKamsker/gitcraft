@@ -46,7 +46,6 @@ with tempfile.TemporaryDirectory(prefix="repository-tools-pure-") as temporary:
     enum Dialog { RepositoryTools(Box<Owner>) }
     mod effects { pub(super) struct Read { pub tool: super::Tool, pub query: String } }
     '''+pure_fixture.source(p)+'''
-    #[path = "'''+str(p/'lifetime_checks.rs')+'''"] mod lifetime_checks;
     #[path = "'''+str(p/'context.rs')+'''"] mod context;
     #[path = "'''+str(p/'lifecycle.rs')+'''"] mod lifecycle;
     #[path = "'''+str(p/'owner.rs')+'''"] mod owner;
@@ -68,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="repository-tools-pure-") as temporary:
     modules = {
         'borrowing': ('Plan', [('independent', '&()')]),
         'subconflict': ('Conflict', [('resolve', '&(), &str')]),
-        'routing': ('Browser,Force', [('save', '&(), &str')]),
+        'routing': ('Browser,Force,PreparedPush', [('save', '&(), &str')]),
         'publishing': ('Manager', [('save_group', '&()')]),
         'remote_config': ('Editor', [('save', '&()')]),
         'reftable': ('Storage', [('migrate', '&(), &str')]),
