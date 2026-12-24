@@ -101,7 +101,7 @@ impl RepoTab {
         {
             return;
         }
-        self.let_go_busy();
+        self.end_op();
         let current = self.diff.as_ref().is_some_and(|view| {
             !view.encrypted.enabled
                 && view.key == prepared.key

@@ -1,7 +1,7 @@
 //! How the tab reads diffs (#194): as the changes, the whole file, rendered Markdown or a
-//! rich view, and whether whitespace counts. One reading at a time: the transitions here turn
-//! the others off, so a feature that needs the plain changes asks for them instead of
-//! resetting each switch. The syntax comparison's one worker slot is here too.
+//! rich view, and whether whitespace counts. A feature that needs the plain changes asks for
+//! them (`show_changes`, `show_lines`) instead of resetting each switch. The syntax
+//! comparison's one worker slot is here too.
 
 use super::rich::RichKind;
 

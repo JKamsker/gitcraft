@@ -281,7 +281,7 @@ impl RepoTab {
     fn next_release_step(&mut self, ctx: &Context) {
         let Some(run) = self.release.as_mut().and_then(|v| v.run.as_mut()) else {
             // The release was closed meanwhile, nothing to report: what waited runs.
-            self.let_go_busy();
+            self.end_op();
             self.busy_op_released(true, ctx);
             return;
         };
@@ -329,7 +329,7 @@ impl RepoTab {
             },
             move |tab, (result, done), ctx| {
                 let Some(run) = tab.release.as_mut().and_then(|v| v.run.as_mut()) else {
-                    tab.let_go_busy();
+                    tab.end_op();
                     tab.busy_op_released(true, ctx);
                     return;
                 };

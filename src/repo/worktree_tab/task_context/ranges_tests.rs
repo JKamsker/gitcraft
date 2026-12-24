@@ -139,6 +139,40 @@ fn a_range_of_other_branches_is_not_said_to_have_left() -> Result<(), String> {
     Ok(())
 }
 
+/// Every way Git has to say "the branch checked out" means the context's branch here, its
+/// upstream included.
+#[test]
+fn each_name_of_head_is_the_contexts_branch() -> Result<(), String> {
+    let repo = TestRepo::new("task range head")?;
+    let base = repo.tip("main")?;
+    repo.branch("topic", "main")?;
+    repo.commit("a.txt", "a\n", "a")?;
+    let pushed = repo.tip("topic")?;
+    repo.git(&["branch", "-q", "pushed", "topic"])?;
+    repo.git(&["branch", "-q", "--set-upstream-to=pushed", "topic"])?;
+    repo.commit("b.txt", "b\n", "b")?;
+    let tip = repo.tip("topic")?;
+    repo.checkout("main")?;
+    for (spec, from) in [
+        ("main..HEAD", &base),
+        ("main..@", &base),
+        ("@~2..HEAD", &base),
+        ("HEAD~1..@", &pushed),
+        ("@^..@", &pushed),
+        ("@{u}..HEAD", &pushed),
+        ("HEAD@{upstream}..HEAD", &pushed),
+        ("@{1}..HEAD", &pushed),
+        ("topic@{U}..topic", &pushed),
+    ] {
+        let mut ranges = [range(spec)?];
+        ranges::resolve(repo.path(), &refname("topic"), Some(&tip), &mut ranges)?;
+        let [found] = ranges;
+        assert_eq!((&found.from, &found.to), (from, &tip), "{spec}");
+        assert!(found.on_branch, "{spec}");
+    }
+    Ok(())
+}
+
 /// A name that is no commit here is refused by name, and what was saved before stays.
 #[test]
 fn a_range_of_unknown_names_is_not_saved() -> Result<(), String> {
@@ -227,6 +261,7 @@ fn commands_run_one_after_the_other_until_one_fails() -> Result<(), String> {
         ("a\n".into(), Some(1))
     );
     assert_eq!(ran("(exit 3)\necho c")?, (String::new(), Some(3)));
+    assert_eq!(ran("echo a \\\n  b\necho c")?, ("a b\nc\n".into(), Some(0)));
     assert_eq!(run::script(" \n "), None);
     Ok(())
 }

@@ -43,8 +43,9 @@ impl RepoTab {
         self.busy_op = Some(label.into());
     }
 
-    /// Lets go of the busy slot alone. The clock stays as it was: another operation's end
-    /// reads it, or the next one sets it.
+    /// Lets go of the busy slot alone, of a step [`Self::hold_busy`] took it for, or before
+    /// the end that reads the clock. An operation given up ends with [`Self::end_op`]: a clock
+    /// left behind would be read as the start of the next step that has none.
     pub(in crate::repo) fn let_go_busy(&mut self) {
         self.busy_op = None;
     }

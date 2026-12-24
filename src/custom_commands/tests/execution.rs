@@ -223,6 +223,36 @@ fn a_failing_command_says_so_with_its_error() -> Result<(), String> {
     Ok(())
 }
 
+/// Git tells an alias run in a linked worktree which repository it is in. A command that makes
+/// a repository of its own (a test's) must not write into this one.
+#[test]
+fn a_command_in_a_linked_worktree_can_make_its_own_repository() -> Result<(), String> {
+    let dir = repo("linked");
+    let linked = dir.join("linked tree");
+    let folder = linked.display().to_string();
+    git::run(Some(&dir), &["worktree", "add", "-q", "-b", "topic", &folder])?;
+    let state = || {
+        git::run(Some(&dir), &["config", "user.email"]).and_then(|email| {
+            git::run(Some(&dir), &["rev-parse", "topic"]).map(|tip| (email, tip))
+        })
+    };
+    let before = state()?;
+    let line = "mkdir own && cd own && git init -q && git config user.name o && \
+        git config user.email own@fixture && git commit -q --allow-empty -m own && \
+        git rev-parse --show-toplevel";
+    let captured = run(&linked, &[], line)?;
+    let after_captured = state()?;
+    let again = line.replace("own &&", "own2 &&");
+    let (code, out) = run_with_input(&linked, &terminal_program(&[], &again, "N"), "\n")?;
+    let after_terminal = state()?;
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!((captured.code, code), (0, Some(0)));
+    assert!(String::from_utf8_lossy(&captured.stdout).trim().ends_with("/own"));
+    assert!(out.lines().next().is_some_and(|l| l.ends_with("/own2")), "{out}");
+    assert_eq!((&after_captured, &after_terminal), (&before, &before));
+    Ok(())
+}
+
 #[test]
 fn an_exit_in_the_command_ends_only_the_command() -> Result<(), String> {
     let dir = repo("exit");

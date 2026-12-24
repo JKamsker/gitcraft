@@ -479,8 +479,10 @@ fitness baseline (251 to 208). Selecting a reflog entry, the forge selection's
 invalidation, the review document and a storyboard card's code followed later, each with
 its row pinned on the old code first, and then the editors that split a commit, move
 changes or distribute fixes. Still written by hand, by the coordinator: what opening a
-comparison closes (`RepoTab::compare`), and the lenses that `prepare_repo_action` closes
-before some actions.
+comparison closes (`RepoTab::compare`), what selecting a commit or a stash closes
+(`navigate.rs`), and the lenses that `prepare_repo_action` closes before some actions; and
+the fixups before a push (`push_preflight.rs`), which open the rebase editor over the diff
+alone.
 
 The same issue then gave these their owners. Their fields are private to their feature,
 except `DiffView`'s, which the rest of `repo` can still name to read them. The fitness gate

@@ -89,14 +89,22 @@ pub(super) fn tidy(ranges: &[Range]) -> Vec<Range> {
     kept
 }
 
-/// `name` as Git is asked for it: `HEAD` is the context's branch, whichever is checked out
-/// where the window is open.
+/// `name` as Git is asked for it: `HEAD`, `@` and a lone `@{…}` are the context's branch,
+/// whichever is checked out where the window is open.
 fn on_branch_of(name: &str, refname: &str) -> String {
-    match name.strip_prefix("HEAD") {
-        Some(rest) if rest.is_empty() || rest.starts_with(['~', '^', '@']) => {
-            format!("{refname}{rest}")
-        }
-        _ => name.to_owned(),
+    let rest = match (name.strip_prefix("HEAD"), name.strip_prefix('@')) {
+        (Some(rest), _) if rest.is_empty() || rest.starts_with(['~', '^', '@']) => rest,
+        (_, Some(rest)) if rest.is_empty() || rest.starts_with(['~', '^']) => rest,
+        (_, Some(rest)) if rest.starts_with('{') => name,
+        _ => return name.to_owned(),
+    };
+    // Only a branch's short name has an upstream to Git (`topic@{u}`), only the full one is
+    // no tag of that name.
+    let lower = rest.to_ascii_lowercase();
+    let tracked = ["@{u}", "@{upstream}", "@{push}"];
+    match refname.strip_prefix("refs/heads/") {
+        Some(short) if tracked.iter().any(|t| lower.starts_with(t)) => format!("{short}{rest}"),
+        _ => format!("{refname}{rest}"),
     }
 }
 

@@ -5,8 +5,10 @@
 use crate::repo::RepoTab;
 
 /// The command line for the commands typed (one per line): the next one runs only when the
-/// one before it worked. None when there is nothing to run.
+/// one before it worked. One that ends in `\` goes on in the line below. None when there is
+/// nothing to run.
 pub(super) fn script(commands: &str) -> Option<String> {
+    let commands = commands.replace("\r\n", "\n").replace("\\\n", " ");
     // Each line's own status decides: `set -e` would go on after a failure left of `&&`.
     let lines: Vec<String> = (commands.lines().map(str::trim))
         .filter(|c| !c.is_empty())
