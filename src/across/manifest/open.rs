@@ -134,21 +134,24 @@ pub(crate) fn create(
             &[("path", folder.display().to_string().into())],
         ));
     }
-    if let Some(Lacks::Commit) = look(repo, wanted)? {
-        return Err(crate::i18n::text("workspace-manifest-no-commit").into());
+    match look(repo, wanted)? {
+        None => {}
+        Some(Lacks::Commit) => {
+            return Err(crate::i18n::text("workspace-manifest-no-commit").into());
+        }
+        Some(Lacks::Submodule(path)) => {
+            return Err(crate::i18n::message(
+                "workspace-manifest-other-submodule",
+                &[
+                    ("path", repo.display().to_string().into()),
+                    ("submodule", path.into()),
+                ],
+            ));
+        }
     }
     let spelled = folder.to_string_lossy();
     git::prepare_worktree_folder(repo, &spelled)?;
-    let args = [
-        "worktree",
-        "add",
-        "--quiet",
-        "--detach",
-        "--",
-        &spelled,
-        &wanted.commit,
-    ];
-    let complaint = git::run(Some(repo), &args).err();
+    let complaint = git::add_detached_worktree(repo, &spelled, &wanted.commit).err();
     // Git takes back a worktree it can't check out. One that is still there is whole: only the
     // `post-checkout` hook, which comes last, failed.
     if let Some(complaint) = &complaint

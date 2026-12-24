@@ -182,6 +182,20 @@ fn looking_holds_no_lock_that_a_build_would_wait_for() -> Result<(), String> {
 }
 
 #[test]
+fn a_bare_repository_of_a_build_script_is_left_alone() -> Result<(), String> {
+    let f = Fixture::new("build bare")?;
+    let wt = built(&f)?;
+    let made = format!("target/debug/build/dep-{HASH}");
+    let bare = format!("{made}/out/cache.git");
+    f.git(&wt, &["init", "-q", "--bare", &bare])?;
+    let plan = look(&f, &wt)?;
+    assert!(!planned(&wt, &plan)?.contains(&made));
+    delete(f.repo.path(), &wt, None, &plan)?;
+    assert!(wt.join(bare).join("HEAD").is_file());
+    Ok(())
+}
+
+#[test]
 fn a_repository_cloned_by_a_build_script_is_left_alone() -> Result<(), String> {
     let f = Fixture::new("build clone")?;
     let wt = built(&f)?;

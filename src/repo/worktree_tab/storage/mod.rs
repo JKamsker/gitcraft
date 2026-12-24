@@ -78,6 +78,12 @@ impl RepoTab {
         (self.worktree_storage.window.as_ref()).is_some_and(|w| w.running)
     }
 
+    /// Whether something is being read for it: a tab that sleeps meanwhile would lose the answer.
+    pub(in crate::repo) fn worktree_storage_reads(&self) -> bool {
+        (self.worktree_storage.window.as_ref())
+            .is_some_and(|w| w.listing.is_some() || w.seen.values().any(|s| s.pending.is_some()))
+    }
+
     /// The palette's entry.
     pub(in crate::repo) fn worktree_storage_palette_item(&self) -> (String, String, Action) {
         (

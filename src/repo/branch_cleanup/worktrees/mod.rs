@@ -120,6 +120,7 @@ impl RepoTab {
                     branch: branch.clone(),
                     evidence: evidence(how, tip, &bases)?,
                     in_use: self.in_use(&w.path),
+                    hibernated: None,
                 })
             })
             .collect()

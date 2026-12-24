@@ -95,7 +95,11 @@ fn build_output_goes_then_the_worktree_and_it_comes_back() -> Result<(), String>
     let (repo, _) = fixture("storage tab")?;
     let ctx = egui::Context::default();
     let (mut tab, linked) = opened(&repo, &ctx)?;
-    act(&mut tab, StorageAct::Open(Some(linked.clone())), &ctx)?;
+    let open = StorageAct::Open(Some(linked.clone()));
+    tab.apply(Action::WorktreeStorage(open.clone()), &ctx);
+    assert!(tab.worktree_storage_reads(), "the tab doesn't sleep now");
+    act(&mut tab, open, &ctx)?;
+    assert!(!tab.worktree_storage_reads());
     act(&mut tab, StorageAct::DeleteBuild(linked.clone()), &ctx)?;
     let (text, failed) = said(&tab).ok_or("said nothing")?;
     assert!(!failed && text.contains("6 B"), "{text}");

@@ -63,4 +63,5 @@ worktree-storage-back-new = Restored: checked out again.
 
 worktree-hibernate-unknown = That hibernated worktree isn't recorded any more, or a newer gitcraft wrote its record
 worktree-hibernate-still-kept = Its folder is still kept. Restore it, or delete the kept folder first.
+worktree-hibernate-too-big = Its record would be too large to be read again: the paths in it are too long.
 worktree-hibernate-occupied = There is something at { $path } already

@@ -6,7 +6,7 @@ workspace-manifest-link-tip = Open the exact commits of a workspace that was sav
 workspace-manifest-filter = Workspace manifest
 
 workspace-manifest-pin-title = Pin “{ $name }”
-workspace-manifest-pin-intro = Saves the commit each repository has checked out, where it can be had, and the submodule commits it records. No files, credentials or folder paths go in.
+workspace-manifest-pin-intro = Saves the commit each repository has checked out, where it can be had, and the submodule commits it records. No files or folder paths go in, and web addresses lose their user, password and query.
 workspace-manifest-unborn = It has no commits yet, so there is nothing to pin.
 workspace-manifest-uncommitted = { $count ->
         [one] { $count } uncommitted change is not in the commit: whoever opens it won't have it.
@@ -60,6 +60,7 @@ workspace-manifest-submodules-empty = { $count ->
 workspace-manifest-kept = They are in the workspace “{ $name }”.
 workspace-manifest-occupied = There is something at { $path } already
 workspace-manifest-no-commit = The commit isn't there any more
+workspace-manifest-wait = Worktrees of a manifest are still being made: wait for them before switching profiles
 workspace-manifest-moved = The worktree at { $path } was made, but is not at the commit: a hook may have checked out something else. Remove it before you try again.
 workspace-manifest-hook = It is complete, but git reported a problem afterwards, most likely from a hook: { $detail }
 

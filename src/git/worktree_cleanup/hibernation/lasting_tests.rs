@@ -6,18 +6,18 @@ use std::path::{Path, PathBuf};
 use super::super::tests::{Fixture, write};
 use super::{Listed, Outcome, forget, hibernate, list, look, purge, restore};
 
-fn text(e: std::io::Error) -> String {
+pub(super) fn text(e: std::io::Error) -> String {
     e.to_string()
 }
 
-fn put_away(f: &Fixture, wt: &Path) -> Result<Listed, String> {
+pub(super) fn put_away(f: &Fixture, wt: &Path) -> Result<Listed, String> {
     let found = look(f.repo.path(), wt, None)?;
     let outcome = hibernate(f.repo.path(), &found, None, 1_700_000_000)?;
     assert_eq!(outcome, Outcome::Hibernated);
     list(f.repo.path())?.pop().ok_or("not listed".into())
 }
 
-fn is_clean_on(f: &Fixture, wt: &Path, branch: &str) -> Result<(), String> {
+pub(super) fn is_clean_on(f: &Fixture, wt: &Path, branch: &str) -> Result<(), String> {
     assert_eq!(f.git(wt, &["branch", "--show-current"])?.trim(), branch);
     assert_eq!(f.git(wt, &["status", "--porcelain"])?, "");
     Ok(())
@@ -36,7 +36,7 @@ fn it_comes_back_after_git_removed_the_folder_of_registrations() -> Result<(), S
 }
 
 /// The repository's folder, called back by its first name at the end for the fixture.
-struct Renamed(PathBuf, PathBuf);
+pub(super) struct Renamed(pub PathBuf, pub PathBuf);
 
 impl Drop for Renamed {
     fn drop(&mut self) {
@@ -68,6 +68,18 @@ fn a_worktree_with_relative_links_goes_away_and_comes_back() -> Result<(), Strin
         .git(&["-c", relative, "worktree", "add", "-q", &folder, "topic"])?;
     let listed = put_away(&f, &wt)?;
     assert!(restore(f.repo.path(), &listed.record.id)?.whole);
+    is_clean_on(&f, &wt, "topic")?;
+
+    // Also with the repository somewhere deeper meanwhile, where the way back is another one.
+    f.git(&wt, &["-c", relative, "worktree", "repair"])?;
+    let listed = put_away(&f, &wt)?;
+    let deeper = f.scratch.join("some/where/else");
+    std::fs::create_dir_all(&deeper).map_err(text)?;
+    let moved = deeper.join("repository");
+    std::fs::rename(f.repo.path(), &moved).map_err(text)?;
+    let _back = Renamed(f.repo.path().to_owned(), moved.clone());
+    assert!(restore(&moved, &listed.record.id)?.whole);
+    f.git(&moved, &["worktree", "prune", "--expire", "now"])?;
     is_clean_on(&f, &wt, "topic")
 }
 
@@ -98,6 +110,44 @@ fn commits_only_the_worktree_knew_outlast_gits_cleaning() -> Result<(), String> 
     Ok(())
 }
 
+/// The commits of an entry are its own: they stay when another entry with them goes, and one
+/// that only the oldest line of the reflog names, as where it came from, is among them.
+#[test]
+fn commits_two_worktrees_knew_stay_with_the_one_that_is_left() -> Result<(), String> {
+    let f = Fixture::new("hibernate shared commits")?;
+    let (first, second) = (f.open_worktree("topic")?, f.open_worktree("other")?);
+    f.git(&first, &["checkout", "-q", "--detach", "topic"])?;
+    write(&first, "own.txt", b"own")?;
+    f.git(&first, &["add", "own.txt"])?;
+    f.git(&first, &["commit", "-qm", "own"])?;
+    let own = f.git(&first, &["rev-parse", "HEAD"])?.trim().to_owned();
+    for (wt, branch) in [(&first, "topic"), (&second, "other")] {
+        f.git(wt, &["checkout", "-q", "--detach", &own])?;
+        let expire = [
+            "reflog",
+            "expire",
+            "--expire=now",
+            "--expire-unreachable=now",
+        ];
+        f.git(wt, &[&expire[..], &["HEAD"]].concat())?;
+        f.git(wt, &["checkout", "-q", branch])?;
+        assert!(!f.git(wt, &["reflog", "--format=%H"])?.contains(&own));
+    }
+    let one = put_away(&f, &first)?.record.id;
+    let other = put_away(&f, &second)?.record.id;
+    let both = [one, other];
+    let first = list(f.repo.path())?;
+    let first = first.iter().find(|l| l.record.branch == "topic");
+    let first = first.ok_or("not listed")?.record.id.clone();
+    assert!(both.contains(&first));
+    purge(f.repo.path(), &first, |_| Ok(None))?;
+    forget(f.repo.path(), &first)?;
+    f.repo
+        .git(&["-c", "gc.pruneExpire=now", "gc", "-q", "--prune=now"])?;
+    f.repo.git(&["cat-file", "-e", &own])?;
+    Ok(())
+}
+
 #[test]
 fn repositories_in_ignored_folders_are_named() -> Result<(), String> {
     let f = Fixture::new("hibernate ignored repository")?;
@@ -108,8 +158,10 @@ fn repositories_in_ignored_folders_are_named() -> Result<(), String> {
     let inner = wt.join("vendor/deep/lib");
     std::fs::create_dir_all(&inner).map_err(text)?;
     f.git(&inner, &["init", "-q"])?;
+    f.git(&wt, &["init", "-q", "--bare", "vendor/cache.git"])?;
     let listed = put_away(&f, &wt)?;
-    assert_eq!(listed.record.repositories, ["vendor/deep/lib"]);
+    let named = ["vendor/cache.git", "vendor/deep/lib"];
+    assert_eq!(listed.record.repositories, named);
     Ok(())
 }
 

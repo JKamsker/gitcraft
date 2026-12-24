@@ -108,20 +108,9 @@ pub fn submodules(repo: &Path) -> Result<Vec<Submodule>, String> {
 pub(crate) fn recorded_submodules(repo: &Path, commit: &str) -> Result<Vec<Submodule>, String> {
     let read =
         |args: &[&str]| super::run_env_codes(Some(repo), args, &[("GIT_NO_LAZY_FETCH", "1")], &[0]);
-    let listed = [
-        "ls-tree",
-        "--full-tree",
-        "--name-only",
-        commit,
-        "--",
-        ".gitmodules",
-    ];
-    if read(&listed)?.trim().is_empty() {
-        return Ok(Vec::new());
-    }
     let tree = read(&["ls-tree", "--full-tree", "-r", "-z", commit])?;
     let blob = format!("{commit}:.gitmodules");
-    // One without a submodule entry fails here; the URLs are only extra.
+    // A commit without that file, or without an entry in it, fails here; the URLs are only extra.
     let urls = read(&[
         "config",
         "--blob",

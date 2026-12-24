@@ -90,7 +90,7 @@ fn remotes(repo: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
             let (key, url) = entry.split_once('\n')?;
             Some((key.strip_prefix("remote.")?.strip_suffix(".url")?, url))
         })
-        .filter(|(_, url)| url.contains("://"))
+        .filter(|(_, url)| address::whole(url))
         .collect();
     let both = |remote: git::Remote| {
         let own = configured.iter().find(|(name, _)| *name == remote.name);

@@ -78,6 +78,7 @@ pub(crate) fn look(repo: &Path, path: &Path, in_use: Option<String>) -> Result<L
             describe: String::new(),
         },
         in_use,
+        hibernated: None,
     };
     let found = inspect(repo, &target)?;
     let mut blockers = found.blockers_with(false);
@@ -116,18 +117,25 @@ pub(crate) fn hibernate(
         in_use,
         ..look.target.clone()
     };
-    to_its_end(|| put_away(repo, &target, &look.found, now))
+    to_its_end(|| put_away(repo, target, &look.found, now))
 }
 
 fn to_its_end<T>(work: impl FnOnce() -> T) -> T {
     crate::tasks::with_cancellation(crate::tasks::Cancellation::default(), work)
 }
 
-fn put_away(repo: &Path, target: &Target, found: &Inspection, now: i64) -> Result<Outcome, String> {
-    let mut record = Record::new(target, found, now);
+fn put_away(
+    repo: &Path,
+    mut target: Target,
+    found: &Inspection,
+    now: i64,
+) -> Result<Outcome, String> {
+    let mut record = Record::new(&target, found, now);
+    target.hibernated = Some(record.id.clone());
+    let target = &target;
     record.repositories = super::unseen::repositories(&target.path, &found.ignored);
     // First the refs and the record: from here on no commit can be lost, whatever happens to the
-    // branch, and should this be cut short the worktree is still listed.
+    // branch, and should this be cut short the worktree is still listed, with its folder.
     let noted = store::pin(repo, &record)
         .and_then(|()| store::pin_own(repo, target, &record))
         .and_then(|()| store::write(repo, &record));
@@ -176,21 +184,25 @@ fn stand(repo: &Path, record: Record, recovery: &Path, worktrees: &[git::Worktre
     let retained = (record.retained.as_ref())
         .map(|name| recovery.join(name))
         .filter(|directory| plain_dir(&directory.join("tree")));
+    Listed {
+        occupied: !vacant(&record.path),
+        retained,
+        detached: off_branch(repo, &record, worktrees),
+        record,
+    }
+}
+
+/// Why the branch of `record` can't be checked out as it was, `worktrees` being the others.
+fn off_branch(repo: &Path, record: &Record, worktrees: &[git::Worktree]) -> Option<Detached> {
     // Git keeps the branch for a worktree whose folder is missing, too.
     let there = worktrees
         .iter()
         .find(|w| w.branch.as_deref() == Some(record.branch.as_str()));
-    let detached = match (super::inspect::branch_tip(repo, &record.branch), there) {
+    match (super::inspect::branch_tip(repo, &record.branch), there) {
         (None, _) => Some(Detached::Gone),
         (Some(tip), _) if tip != record.head => Some(Detached::Moved(tip)),
         (_, Some(there)) => Some(Detached::Elsewhere(there.path.clone())),
         _ => None,
-    };
-    Listed {
-        occupied: !vacant(&record.path),
-        retained,
-        detached,
-        record,
     }
 }
 
@@ -212,6 +224,7 @@ pub(crate) fn purge(
     let mut record = store::read(repo, id)?;
     let directory = (record.retained.take()).map(|name| root(repo).map(|root| root.join(name)));
     let directory = directory.ok_or_else(|| crate::i18n::text("worktree-hibernate-unknown"))??;
+    record.purged = true;
     to_its_end(|| {
         Store::purge_recovery(repo, &directory, |path| {
             let in_use = check_use(path)?;
@@ -234,13 +247,18 @@ pub(crate) fn forget(repo: &Path, id: &str) -> Result<(), String> {
     drop_record(repo, id)
 }
 
+/// The refs first: while one is left the record is too, and this can be asked for again.
 fn drop_record(repo: &Path, id: &str) -> Result<(), String> {
-    store::remove(repo, id)?;
-    store::unpin(repo, id)
+    store::unpin(repo, id)?;
+    store::remove(repo, id)
 }
 
 #[cfg(test)]
+mod cut_short_tests;
+#[cfg(test)]
 mod lasting_tests;
+#[cfg(test)]
+mod settle_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

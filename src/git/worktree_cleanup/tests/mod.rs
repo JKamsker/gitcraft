@@ -91,6 +91,7 @@ impl Fixture {
                 describe: "merged into main".to_owned(),
             },
             in_use: None,
+            hibernated: None,
         })
     }
 }

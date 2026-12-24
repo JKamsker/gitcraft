@@ -165,6 +165,7 @@ impl super::RepoTab {
     fn idle(&mut self) -> bool {
         !self.local_ci.busy()
             && !self.task_context.busy()
+            && !self.worktree_storage_reads()
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees

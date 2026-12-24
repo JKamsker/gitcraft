@@ -6,7 +6,7 @@ workspace-manifest-link-tip = Öffnet genau die Commits eines gespeicherten Arbe
 workspace-manifest-filter = Arbeitsbereich-Manifest
 
 workspace-manifest-pin-title = „{ $name }“ festhalten
-workspace-manifest-pin-intro = Speichert den ausgecheckten Commit jedes Repositorys, woher er zu bekommen ist und die darin festgehaltenen Submodul-Commits. Dateien, Zugangsdaten und Ordnerpfade kommen nicht hinein.
+workspace-manifest-pin-intro = Speichert den ausgecheckten Commit jedes Repositorys, woher er zu bekommen ist und die darin festgehaltenen Submodul-Commits. Dateien und Ordnerpfade kommen nicht hinein, und Webadressen verlieren Benutzer, Passwort und Abfrage.
 workspace-manifest-unborn = Es hat noch keine Commits, also gibt es nichts festzuhalten.
 workspace-manifest-uncommitted = { $count ->
         [one] { $count } nicht committete Änderung ist nicht im Commit: Wer ihn öffnet, bekommt sie nicht.
@@ -60,6 +60,7 @@ workspace-manifest-submodules-empty = { $count ->
 workspace-manifest-kept = Sie sind im Arbeitsbereich „{ $name }“.
 workspace-manifest-occupied = Unter { $path } gibt es schon etwas
 workspace-manifest-no-commit = Der Commit ist nicht mehr da
+workspace-manifest-wait = Worktrees eines Manifests werden noch angelegt: Warte, bis das abgeschlossen ist, bevor du das Profil wechselst
 workspace-manifest-moved = Der Worktree unter { $path } wurde angelegt, steht aber nicht auf dem Commit: Ein Hook hat vielleicht etwas anderes ausgecheckt. Entferne ihn, bevor du es noch einmal versuchst.
 workspace-manifest-hook = Er ist vollständig, aber git hat danach ein Problem gemeldet, vermutlich aus einem Hook: { $detail }
 

@@ -63,4 +63,5 @@ worktree-storage-back-new = Wiederhergestellt: neu ausgecheckt.
 
 worktree-hibernate-unknown = Dieses Arbeitsverzeichnis im Ruhezustand ist nicht mehr verzeichnet, oder ein neueres gitcraft hat seinen Eintrag geschrieben
 worktree-hibernate-still-kept = Sein Ordner ist noch aufbewahrt. Stelle ihn wieder her oder lösche zuerst den aufbewahrten Ordner.
+worktree-hibernate-too-big = Sein Eintrag wäre zu groß, um wieder gelesen zu werden: Die Pfade darin sind zu lang.
 worktree-hibernate-occupied = An { $path } liegt schon etwas

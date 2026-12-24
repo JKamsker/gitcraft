@@ -13,6 +13,9 @@ const MAX_BYTES: u64 = 1 << 20;
 /// The most remotes of one repository taken from a file.
 const MAX_REMOTES: usize = 200;
 
+/// The longest a file's name may be on the common file systems, in bytes.
+pub(super) const MAX_NAME_BYTES: usize = 255;
+
 /// The most characters of what is wrong with a file that are shown.
 const MAX_DETAIL: usize = 200;
 
@@ -140,6 +143,7 @@ pub(super) fn folder_name(name: &str) -> bool {
             .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
     });
     short(name)
+        && name.len() <= MAX_NAME_BYTES
         && !device
         && !name.starts_with([' ', '-'])
         && !name.ends_with([' ', '.'])

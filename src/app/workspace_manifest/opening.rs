@@ -15,6 +15,8 @@ pub(super) struct Row {
     pub made: Option<Result<PathBuf, String>>,
     /// What git complained of although it was made: a hook that failed.
     pub complaint: Option<String>,
+    /// Its worktree was put in the workspace.
+    kept: bool,
 }
 
 enum News {
@@ -220,43 +222,40 @@ impl Opening {
         }
     }
 
-    /// Puts the worktrees made in a workspace of their own, once all of them ended.
+    /// Puts the worktrees made in a workspace of their own, once all of them ended. Those made
+    /// later go where the first ones are, whatever that is called by then; is it gone, in a new
+    /// one.
     pub(super) fn keep(&mut self, workspaces: &mut Workspaces) {
         let Ok(manifest) = &self.manifest else {
             return;
         };
-        let made: Vec<&PathBuf> = (self.rows.iter())
-            .filter_map(|row| row.made.as_ref()?.as_ref().ok())
-            .collect();
+        let folders = |kept: bool| -> Vec<PathBuf> {
+            (self.rows.iter().filter(|row| row.kept == kept))
+                .filter_map(|row| row.made.as_ref()?.as_ref().ok().cloned())
+                .collect()
+        };
+        let made = folders(false);
         if self.job.is_some() || made.is_empty() {
             return;
         }
-        let name = match &self.workspace {
-            Some(name) => name.clone(),
-            None => {
-                let first: String = manifest.name.chars().take(MAX_NAME - 4).collect();
-                let numbered = (2..1000).map(|n| format!("{first} {n}"));
-                let name = std::iter::once(first.clone())
-                    .chain(numbered)
-                    .find(|name| workspaces.create(name).is_ok());
-                let Some(name) = name else {
-                    return;
-                };
-                name.trim().to_owned()
-            }
+        let there = folders(true);
+        let same = (workspaces.list.iter()).position(|w| there.iter().any(|f| w.repos.contains(f)));
+        let first: String = manifest.name.chars().take(MAX_NAME - 4).collect();
+        let new = || {
+            let numbered = (2..1000).map(|n| format!("{first} {n}"));
+            (std::iter::once(first.clone()).chain(numbered))
+                .find_map(|name| workspaces.create(&name).ok())
         };
-        if let Some(i) = workspaces.list.iter().position(|w| w.name == name) {
-            for folder in made {
-                let listed = workspaces
-                    .list
-                    .get(i)
-                    .is_some_and(|w| w.repos.contains(folder));
-                if !listed {
-                    workspaces.add_repo(i, folder);
-                }
-            }
+        let Some(i) = same.or_else(new) else {
+            return;
+        };
+        for folder in &made {
+            workspaces.add_repo(i, folder);
         }
-        self.workspace = Some(name);
+        for row in &mut self.rows {
+            row.kept |= matches!(row.made, Some(Ok(_)));
+        }
+        self.workspace = workspaces.list.get(i).map(|w| w.name.clone());
     }
 }
 

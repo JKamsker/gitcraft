@@ -1,9 +1,11 @@
 //! The records of the hibernated worktrees: a file each in `<git-common-dir>/gitcraft/
 //! hibernated`, written whole or not at all, and a ref each that keeps the commit.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -39,11 +41,23 @@ pub(crate) struct Record {
     /// The name of its folder in recovery.
     #[serde(default)]
     pub retained: Option<String>,
+    /// That folder was deleted, or begun to be: what is left of it is no longer the worktree.
+    #[serde(default)]
+    pub purged: bool,
 }
 
 impl Record {
     pub(super) fn new(target: &Target, found: &Inspection, now: i64) -> Self {
-        let key = format!("{}\0{}\0{now}", target.path.display(), found.head);
+        // Another of the same worktree, begun in another window, is a record of its own.
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        let key = format!(
+            "{}\0{}\0{now}\0{}\0{}\0{:?}",
+            target.path.display(),
+            found.head,
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed),
+            SystemTime::now()
+        );
         Self {
             version: FORMAT,
             id: format!("{:x}", md5::compute(key)),
@@ -55,6 +69,7 @@ impl Record {
             ignored_bytes: found.ignored_size.bytes,
             repositories: Vec::new(),
             retained: None,
+            purged: false,
         }
     }
 }
@@ -87,7 +102,8 @@ pub(super) fn pin(repo: &Path, record: &Record) -> Result<(), String> {
 
 /// Keeps the commits that only the worktree's own reflog and refs lead to (made on a detached
 /// HEAD, or before an amend): put away, git doesn't look there when it deletes what nothing
-/// needs. One commit with all of them as its parents does.
+/// needs. One commit with all of them as its parents does. Those another branch or hibernated
+/// worktree has are kept too: these can go first.
 pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(), String> {
     let here = Some(target.path.as_path());
     let format = "--format=%(objecttype) %(objectname)";
@@ -95,15 +111,23 @@ pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(
     let quiet = "log.showSignature=false";
     let log = ["-c", quiet, "reflog", "show", "--format=commit %H", "HEAD"];
     let log = git::run(here, &log)?;
-    let ids: Vec<&str> = (refs.lines().chain(log.lines()))
+    // That shows only where each entry led to; the oldest one also says where it came from.
+    let file = super::super::unseen::git_dir(&target.path)?.join("logs/HEAD");
+    let entries = std::fs::read(file).unwrap_or_default();
+    let entries = String::from_utf8_lossy(&entries);
+    let left = (entries.lines()).filter_map(|line| line.split(' ').next());
+    let ids: BTreeSet<&str> = (refs.lines().chain(log.lines()))
         .filter_map(|line| line.strip_prefix("commit "))
+        .chain(left)
+        .filter(|id| id.bytes().any(|b| b != b'0') && id.bytes().all(|b| b.is_ascii_hexdigit()))
         .collect();
+    let ids: Vec<&str> = ids.into_iter().collect();
     let args = [
         "rev-list",
         "--ignore-missing",
         "--parents",
         "--not",
-        "--all",
+        &record.head,
         "--not",
         "--stdin",
     ];
@@ -151,6 +175,9 @@ pub(super) fn write(repo: &Path, record: &Record) -> Result<(), String> {
     let folder = folder(repo)?;
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     let bytes = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(crate::i18n::text("worktree-hibernate-too-big").into());
+    }
     std::fs::create_dir_all(&folder).map_err(failed)?;
     let mut temp = tempfile::NamedTempFile::new_in(&folder).map_err(failed)?;
     temp.write_all(&bytes).map_err(failed)?;
@@ -165,7 +192,17 @@ pub(super) fn write(repo: &Path, record: &Record) -> Result<(), String> {
 pub(super) fn read(repo: &Path, id: &str) -> Result<Record, String> {
     let unknown = || crate::i18n::text("worktree-hibernate-unknown").to_owned();
     let name = format!("{}.json", checked(id)?);
-    parse(&folder(repo)?, &name).ok_or_else(unknown)
+    let record = parse(&folder(repo)?, &name).ok_or_else(unknown)?;
+    Ok(with_folder(repo, record))
+}
+
+/// `record` with the folder that was put away for it, though that was cut short before it could
+/// be noted.
+fn with_folder(repo: &Path, mut record: Record) -> Record {
+    if record.retained.is_none() && !record.purged {
+        record.retained = super::super::recovery::of_hibernated(repo, &record.id);
+    }
+    record
 }
 
 /// The record in `folder`'s file `name`, if it is one this version understands.
@@ -196,6 +233,7 @@ pub(super) fn read_all(repo: &Path) -> Result<Vec<Record>, String> {
     let mut records: Vec<Record> = entries
         .flatten()
         .filter_map(|e| parse(&folder, e.file_name().to_str()?))
+        .map(|record| with_folder(repo, record))
         .collect();
     records.sort_by(|a, b| (b.saved, &a.path).cmp(&(a.saved, &b.path)));
     Ok(records)

@@ -128,19 +128,26 @@ fn a_pinned_workspace_opens_in_a_workspace_of_its_own() -> Result<(), String> {
     assert_eq!(kept, [2, 1]);
     assert!(matches!(opening.rows[1].made, Some(Err(_))));
     std::fs::remove_dir(&taken).map_err(|e| e.to_string())?;
+    // Its workspace is renamed meanwhile, and another has its name now.
+    workspaces.rename(1, "Mine")?;
+    workspaces.create("Shop ü 2")?;
     opening.create(&ctx);
     settle(&mut opening)?;
     opening.keep(&mut workspaces);
     opening.keep(&mut workspaces);
-    assert_eq!(workspaces.list.len(), 2);
+    let kept: Vec<usize> = workspaces.list.iter().map(|w| w.repos.len()).collect();
+    assert_eq!(kept, [2, 2, 0]);
     let kept = workspaces.list.get(1).ok_or("not kept")?;
-    assert_eq!(kept.name, "Shop ü 2");
+    assert_eq!(kept.name, "Mine");
     assert_eq!(opening.workspace.as_ref(), Some(&kept.name));
     for (repo, wanted) in kept.repos.iter().zip(&made.repositories) {
         let head = crate::git::run(Some(repo), &["rev-parse", "HEAD"])?;
         assert_eq!(head.trim(), wanted.commit);
     }
-    assert_eq!(kept.repos.len(), 2);
+    // Deleted by the user, it stays deleted.
+    workspaces.remove(1);
+    opening.keep(&mut workspaces);
+    assert_eq!(workspaces.list.len(), 2);
     Ok(())
 }
 

@@ -118,7 +118,7 @@ impl App {
 
     /// Whether the profile can be switched now. Not while a tab has work that closing it would
     /// lose, nor while a repository is being cloned or connected to (it would open in the other
-    /// profile): a toast says why.
+    /// profile), or a manifest's worktrees are being made: a toast says why.
     fn can_switch_profile(&mut self) -> bool {
         if self.setup.busy()
             || self.practicing.is_some()
@@ -129,6 +129,11 @@ impl App {
                 crate::i18n::text("interaction-tabs-wait").to_owned(),
                 true,
             ));
+            return false;
+        }
+        if self.any_manifest_being_made() {
+            let text = crate::i18n::text("workspace-manifest-wait").to_owned();
+            self.toasts.push(Toast::new(text, true));
             return false;
         }
         for tab in self

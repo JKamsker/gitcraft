@@ -46,6 +46,44 @@ fn a_submodules_commit_that_was_not_pushed_is_said() -> Result<(), String> {
     Ok(())
 }
 
+/// `URL`'s neighbour, as a submodule of the repository there.
+#[test]
+fn only_the_place_a_submodule_is_said_to_come_from_counts() -> Result<(), String> {
+    let here = Scratch::new("reach submodule source")?;
+    let repo = here.repo("backend", URL)?;
+    let sdk = here.repo("backend/sdk", "git@example.invalid:shop/sdk.git")?;
+    let modules = "[submodule \"sdk\"]\n\tpath = sdk\n\turl = ../sdk.git\n";
+    std::fs::write(repo.join(".gitmodules"), modules).map_err(text)?;
+    git(&repo, &["add", ".gitmodules", "sdk"])?;
+    git(&repo, &["commit", "-qm", "submodule"])?;
+    git(&sdk, &["remote", "add", "usb", "/mnt/usb/sdk.git"])?;
+    git(&sdk, &["update-ref", "refs/remotes/usb/main", "HEAD"])?;
+    assert_eq!(pin(&repo)?.unpublished_submodules, ["sdk"]);
+    git(&sdk, &["update-ref", "refs/remotes/origin/main", "HEAD"])?;
+    assert_eq!(pin(&repo)?.unpublished_submodules, [""; 0]);
+    Ok(())
+}
+
+#[test]
+fn a_submodule_commit_without_an_address_is_recorded_all_the_same() -> Result<(), String> {
+    let here = Scratch::new("reach gitlink")?;
+    let repo = here.repo("backend", URL)?;
+    let entry = format!("160000,{},sdk", "1".repeat(40));
+    git(&repo, &["update-index", "--add", "--cacheinfo", &entry])?;
+    git(&repo, &["commit", "-qm", "submodule"])?;
+    let mut made = manifest(&[&repo])?;
+    let wanted = &mut made.repositories[0];
+    assert_eq!(wanted.submodules.len(), 1);
+    assert_eq!(check(&repo, wanted), Found::Ready { repo: repo.clone() });
+    // One that says otherwise isn't opened, whatever was found before.
+    wanted.submodules[0].commit = "2".repeat(40);
+    let folder = here.0.join("opened");
+    let refused = create(&repo, wanted, &folder);
+    assert!(refused.as_ref().is_err_and(|e| e.contains("sdk")));
+    assert!(!folder.exists());
+    Ok(())
+}
+
 #[test]
 fn a_mirror_only_this_computer_uses_stays_out_and_is_no_obstacle() -> Result<(), String> {
     let here = Scratch::new("reach mirror")?;
@@ -60,6 +98,12 @@ fn a_mirror_only_this_computer_uses_stays_out_and_is_no_obstacle() -> Result<(),
     assert_eq!(made.repositories[0].remotes[0].url, URL);
     let found = resolve(&made, vec![theirs.clone()]);
     assert_eq!(found, [Found::Ready { repo: theirs }]);
+    // As ssh takes it, too.
+    let ssh = "git@example.invalid:shop/sdk.git";
+    let theirs = here.repo("ssh", ssh)?;
+    let key = "url.file:///cache/.insteadOf";
+    git(&theirs, &["config", key, "git@example.invalid:"])?;
+    assert_eq!(pin(&theirs)?.repository.remotes[0].url, ssh);
     // A shorthand means nothing elsewhere: there the URL git makes of it is given.
     let short = here.repo("short", "shop:backend.git")?;
     let shorthand = [
@@ -131,8 +175,15 @@ fn a_clone_without_its_trees_is_ready() -> Result<(), String> {
     git(&here.0, &["clone", "-q", "--filter=tree:0", &from, &to])?;
     assert_eq!(
         check(&clone, &made.repositories[0]),
-        Found::Ready { repo: clone }
+        Found::Ready {
+            repo: clone.clone()
+        }
     );
+    // What it lacks is had from there when it is opened, not when it is looked at.
+    let folder = here.0.join("opened");
+    assert_eq!(create(&clone, &made.repositories[0], &folder)?, None);
+    let content = std::fs::read(folder.join("file.txt")).map_err(text)?;
+    assert_eq!(content, b"one");
     Ok(())
 }
 
@@ -151,6 +202,12 @@ fn what_is_saved_can_be_opened_and_what_is_wrong_is_said_shortly() -> Result<(),
     let alike = assemble("Shop", None, [one(&long), one(&long)]);
     write(&file, &alike)?;
     assert_eq!(read(&file)?, alike);
+    // Of 255 bytes, the most a file system takes, in fewer characters than are allowed.
+    let wide = format!("{}abc", "😀".repeat(63));
+    let alike = assemble("Shop", None, [one(&wide), one(&wide)]);
+    let names: Vec<usize> = alike.repositories.iter().map(|r| r.name.len()).collect();
+    assert!(names.iter().all(|len| *len <= 255), "{names:?}");
+    write(&file, &alike)?;
     let before = std::fs::read(&file).map_err(text)?;
     let many = (0..=MAX_REPOSITORIES).map(|n| one(&format!("r{n}")));
     assert!(write(&file, &assemble("Shop", None, many)).is_err());

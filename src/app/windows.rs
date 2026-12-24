@@ -37,7 +37,7 @@ pub(super) struct Window {
     repo_scan: Option<super::repo_scan::RepoScan>,
     library_open: bool,
     my_work: super::my_work::MyWork,
-    manifest: Option<super::workspace_manifest::ManifestDialog>,
+    pub(super) manifest: Option<super::workspace_manifest::ManifestDialog>,
     pick_on_start: bool,
     error: Option<super::AppError>,
     error_card: Option<crate::error_card::ErrorCard>,

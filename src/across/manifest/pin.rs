@@ -54,10 +54,8 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
     let named: Vec<&str> = named.iter().map(String::as_str).collect();
     let published = !named.is_empty() && held(repo, &commit, &named)?;
     let submodules = git::recorded_submodules(repo, &commit)?;
-    // In one that isn't checked out git answers for this repository, which hasn't the commit:
-    // nothing is known then, and nothing said.
     let unpublished_submodules = (submodules.iter())
-        .filter(|s| held(&repo.join(&s.path), &s.hash, &["refs/remotes"]) == Ok(false))
+        .filter(|s| submodule_held(&repo.join(&s.path), s, &remotes) == Ok(false))
         .map(|s| s.path.clone())
         .collect();
     Ok(Pinned {
@@ -79,6 +77,34 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
         unpublished: !published,
         unpublished_submodules,
     })
+}
+
+/// Whether the place `submodule` is said to come from had its commit, asked of its checkout at
+/// `inside`; `remotes` are those of the repository it is in. In one that isn't checked out git
+/// answers for that repository, which hasn't the commit: nothing is known then, an error.
+fn submodule_held(
+    inside: &Path,
+    submodule: &git::Submodule,
+    remotes: &[Address],
+) -> Result<bool, String> {
+    let sources: HashSet<String> = (remotes.iter())
+        .filter_map(|remote| address::joined(&remote.url, &submodule.url))
+        .chain([submodule.url.clone()])
+        .filter_map(|url| address::key(&url))
+        .collect();
+    let from_there = |urls: &[String]| {
+        (urls.iter()).any(|url| address::key(url).is_some_and(|key| sources.contains(&key)))
+    };
+    let mut refs: Vec<String> = (super::remotes(inside)?.into_iter())
+        .filter(|(_, urls)| from_there(urls))
+        .map(|(name, _)| format!("refs/remotes/{name}"))
+        .collect();
+    // Its remotes go by other addresses: any of them can be that place.
+    if refs.is_empty() {
+        refs.push("refs/remotes".to_owned());
+    }
+    let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
+    held(inside, &submodule.hash, &refs)
 }
 
 /// Whether a ref under one of `refs` has `commit`.
@@ -122,7 +148,10 @@ pub(crate) fn assemble(
     let repositories = (pinned.into_iter())
         .map(|mut repository| {
             // Room for the number, so that the name stays one a manifest may have.
-            let first: String = repository.name.chars().take(MAX_NAME - 6).collect();
+            let mut first: String = repository.name.chars().take(MAX_NAME - 6).collect();
+            while first.len() > file::MAX_NAME_BYTES - 6 {
+                first.pop();
+            }
             let mut n = 2;
             while !taken.insert(repository.name.to_lowercase()) {
                 repository.name = format!("{first}-{n}");

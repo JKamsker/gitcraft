@@ -35,9 +35,12 @@ pub(super) fn blockers(path: &Path, out: &mut Vec<Blocker>) -> Result<(), String
         let tag = about.first().copied().unwrap_or_default();
         if about.get(1..).is_some_and(|a| a.starts_with(b" 160000 ")) {
             submodules |= exists(path, name, Some(".git"));
-        } else if tag == b'S' || tag.is_ascii_lowercase() {
-            // `skip-worktree` or `assume-unchanged`; one a sparse checkout left out isn't there.
+        } else if tag.eq_ignore_ascii_case(&b'S') {
+            // `skip-worktree`: one a sparse checkout left out isn't there.
             unwatched += usize::from(exists(path, name, None));
+        } else if tag.is_ascii_lowercase() {
+            // `assume-unchanged`: that it was deleted isn't said either.
+            unwatched += 1;
         }
     }
     if submodules {
@@ -68,6 +71,11 @@ pub(super) fn nested(path: &Path, listed: &[Worktree]) -> Option<PathBuf> {
         .find(|at| *at != root && at.starts_with(&root))
 }
 
+/// Whether a folder is a repository without a worktree, by whether it `has` an entry.
+pub(super) fn bare(has: impl Fn(&str) -> bool) -> bool {
+    ["HEAD", "objects", "refs"].into_iter().all(has)
+}
+
 /// The folders among the `ignored` entries of the worktree at `root` that are repositories of
 /// their own, the first [`REPOSITORIES`] of them. Git lists only the ignored folder they are in.
 pub(super) fn repositories(root: &Path, ignored: &[String]) -> Vec<String> {
@@ -80,7 +88,8 @@ pub(super) fn repositories(root: &Path, ignored: &[String]) -> Vec<String> {
         if found.len() == REPOSITORIES || Instant::now() > deadline {
             break;
         }
-        if folder.join(".git").symlink_metadata().is_ok() {
+        if folder.join(".git").symlink_metadata().is_ok() || bare(|name| folder.join(name).exists())
+        {
             let name = folder.strip_prefix(root).unwrap_or(&folder);
             found.push(name.to_string_lossy().replace('\\', "/"));
             continue;

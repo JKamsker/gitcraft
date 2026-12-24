@@ -62,13 +62,48 @@ fn scp(url: &str) -> bool {
         && !url[..url.len() - path.len()].contains(['/', '\\', ' '])
 }
 
-/// A submodule's URL: also one relative to its repository's, which names no machine.
+/// Whether a configured URL is one as it stands: not a folder, nor a shorthand that
+/// `url.<base>.insteadOf` makes one of (`gh:org/repo`).
+pub(super) fn whole(url: &str) -> bool {
+    let host = url.split_once(':').map_or("", |(host, _)| host);
+    url.contains("://") || (scp(url) && host.contains(['@', '.']))
+}
+
+fn relative(url: &str) -> bool {
+    url.starts_with("./") || url.starts_with("../")
+}
+
+/// A submodule's URL: also one relative to its repository's, which names no machine. A query
+/// can carry a token there too: such a one is left out whole.
 pub(super) fn submodule(url: &str) -> Option<String> {
-    let relative = url.starts_with("./") || url.starts_with("../");
-    if relative && !url.chars().any(char::is_control) {
-        return Some(url.to_owned());
+    if relative(url) {
+        let plain = !url.contains(['?', '#']) && !url.chars().any(char::is_control);
+        return plain.then(|| url.to_owned());
     }
     portable(url)
+}
+
+/// The submodule URL `url` of a repository that is at `base`, as git makes one of a relative one.
+pub(super) fn joined(base: &str, url: &str) -> Option<String> {
+    if !relative(url) {
+        return Some(url.to_owned());
+    }
+    let (mut base, mut rest, mut between) = (base.trim_end_matches('/'), url, '/');
+    loop {
+        if let Some(after) = rest.strip_prefix("../") {
+            let cut = base.rfind(['/', ':'])?;
+            between = if base[cut..].starts_with(':') {
+                ':'
+            } else {
+                '/'
+            };
+            (base, rest) = (&base[..cut], after);
+        } else if let Some(after) = rest.strip_prefix("./") {
+            rest = after;
+        } else {
+            return Some(format!("{base}{between}{rest}"));
+        }
+    }
 }
 
 /// What the URLs of one repository have in common, however it is reached: its host and path,

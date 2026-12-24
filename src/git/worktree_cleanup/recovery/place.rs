@@ -20,7 +20,7 @@ pub(super) fn belongs(admin: &Path, tree: &Path) -> Result<(), String> {
 
 /// Makes `record` name a place for the metadata that is free: Git gives the name of a
 /// worktree that is gone to the next one whose folder is called alike. The tree's `.git` is
-/// made to name the same place.
+/// made to name the same place, and the metadata the tree's.
 pub(super) fn register(directory: &Path, record: &mut Record) -> Result<(), String> {
     if !vacant(&record.admin) {
         // Or of a worktree at this very path, whose folder is missing.
@@ -31,7 +31,15 @@ pub(super) fn register(directory: &Path, record: &mut Record) -> Result<(), Stri
         let json = serde_json::to_vec(record).map_err(|e| e.to_string())?;
         replace(&directory.join("record.json"), &json)?;
     }
-    link(&directory.join("tree"), &record.admin)
+    link(&directory.join("tree"), &record.admin)?;
+    // Relative to where the metadata was: that can have been another place.
+    let back = directory.join("git-state/gitdir");
+    let named = std::fs::read_to_string(&back).map_err(|e| e.to_string())?;
+    if Path::new(named.trim_end_matches(['\r', '\n'])).is_absolute() {
+        return Ok(());
+    }
+    let named = crate::git::bundle_git_path(&record.original.join(".git"))?;
+    replace(&back, format!("{named}\n").as_bytes())
 }
 
 /// Makes the `.git` file of `tree` name `admin` by its whole path, unless it does already.

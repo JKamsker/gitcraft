@@ -17,6 +17,9 @@ struct Record {
     original: PathBuf,
     admin: PathBuf,
     branch: String,
+    /// The hibernated worktree it is of, by its record's id.
+    #[serde(default)]
+    hibernated: Option<String>,
 }
 
 pub(super) struct Capture {
@@ -88,6 +91,7 @@ impl Capture {
             original: target.path.clone(),
             admin,
             branch: target.branch.clone(),
+            hibernated: target.hibernated.clone(),
         };
         let json = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
         std::fs::write(directory.join("record.json"), json).map_err(|e| e.to_string())?;
@@ -168,6 +172,17 @@ fn record(repo: &Path, directory: &Path) -> Result<Record, String> {
     Ok(record)
 }
 
+/// The name of the whole folder in recovery that was put away for the hibernated worktree `id`,
+/// whose record may not say so yet: it is noted there last.
+pub(super) fn of_hibernated(repo: &Path, id: &str) -> Option<String> {
+    let entries = std::fs::read_dir(root(repo).ok()?).ok()?.flatten();
+    let mut found = entries.filter(|entry| {
+        plain_dir(&entry.path().join("tree"))
+            && record(repo, &entry.path()).is_ok_and(|r| r.hibernated.as_deref() == Some(id))
+    });
+    found.next()?.file_name().into_string().ok()
+}
+
 impl Store {
     /// Retained full trees, independent of the configurable ZIP location and quota. Those of
     /// hibernated worktrees are listed with them (see [`super::hibernation`]).
@@ -219,6 +234,13 @@ impl Store {
                 std::fs::create_dir_all(registrations).map_err(|e| e.to_string())?;
             }
             place::register(directory, &mut record)?;
+        } else {
+            // Git still has the metadata: putting it away stopped half way.
+            if !plain_dir(&record.admin) {
+                return Err("Worktree metadata is unavailable; full tree retained".into());
+            }
+            place::belongs(&record.admin, &record.original)?;
+            place::link(&tree, &record.admin)?;
         }
         if let Some(parent) = record.original.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

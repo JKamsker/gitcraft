@@ -119,6 +119,20 @@ fn download_scope<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Adds a worktree of `repo` at `folder`, detached at `commit`. It was asked for, so a partial
+/// clone may get the file contents it lacks, unless the user is offline by choice.
+pub(crate) fn add_detached_worktree(repo: &Path, folder: &str, commit: &str) -> Result<(), String> {
+    let args = [
+        "worktree", "add", "--quiet", "--detach", "--", folder, commit,
+    ];
+    let add = || run(Some(repo), &args).map(drop);
+    if crate::network::refused().is_some() {
+        add()
+    } else {
+        download_scope(add)
+    }
+}
+
 /// Modern Git must fail closed instead of silently downloading on a passive blob read.
 /// Metadata/explicit network commands keep their compatibility and credential protocols.
 pub(super) fn passive_object_read(args: &[&str]) -> bool {

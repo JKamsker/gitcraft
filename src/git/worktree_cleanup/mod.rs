@@ -53,6 +53,8 @@ pub(crate) struct Target {
     pub evidence: Evidence,
     /// Why the app knows it is in use (an agent task runs there), if it does.
     pub in_use: Option<String>,
+    /// The record of the hibernated worktree it becomes, if it is put away as one.
+    pub hibernated: Option<String>,
 }
 
 /// Files and bytes; `complete` is false when the count stopped at its limits (shown as

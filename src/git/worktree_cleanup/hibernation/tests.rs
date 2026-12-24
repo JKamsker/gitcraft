@@ -58,7 +58,8 @@ fn an_unmerged_clean_worktree_goes_away_and_comes_back_whole() -> Result<(), Str
         back,
         Back {
             whole: true,
-            detached: None
+            detached: None,
+            complaint: None
         }
     );
     assert_eq!(f.git(&wt, &["branch", "--show-current"])?.trim(), "topic");
@@ -124,7 +125,8 @@ fn once_purged_it_is_checked_out_again() -> Result<(), String> {
         back,
         Back {
             whole: false,
-            detached: None
+            detached: None,
+            complaint: None
         }
     );
     assert_eq!(f.git(&wt, &["branch", "--show-current"])?.trim(), "topic");

@@ -280,10 +280,11 @@ impl Tally {
                 self.complete = false;
                 continue;
             };
+            let has = |name: &str| found.iter().any(|(path, _)| path.ends_with(name));
+            if has(".git") || super::super::unseen::bare(has) {
+                return true;
+            }
             for (path, meta) in found {
-                if path.file_name().is_some_and(|n| n == ".git") {
-                    return true;
-                }
                 if meta.is_dir() {
                     stack.push(path);
                 }

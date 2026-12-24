@@ -260,6 +260,39 @@ fn a_file_is_read_only_when_all_of_it_can_be_acted_on() -> Result<(), String> {
 }
 
 #[test]
+fn a_relative_submodule_address_carries_no_secret_and_leads_to_its_place() {
+    for (url, given) in [
+        ("../sdk.git", Some("../sdk.git")),
+        ("./libs/sdk", Some("./libs/sdk")),
+        ("../sdk.git?access_token=secret", None),
+        ("../sdk.git#secret", None),
+        (
+            "https://t:secret@example.invalid/sdk",
+            Some("https://example.invalid/sdk"),
+        ),
+    ] {
+        assert_eq!(address::submodule(url).as_deref(), given, "{url}");
+    }
+    for (base, url, whole) in [
+        (
+            "https://h.invalid/a/b.git",
+            "../c.git",
+            "https://h.invalid/a/c.git",
+        ),
+        ("https://h.invalid/a/b/", "./c", "https://h.invalid/a/b/c"),
+        ("git@h.invalid:a/b", "../../d/c", "git@h.invalid:d/c"),
+        ("git@h.invalid:b", "../c", "git@h.invalid:c"),
+        (
+            "https://h.invalid/a",
+            "ssh://o.invalid/c",
+            "ssh://o.invalid/c",
+        ),
+    ] {
+        assert_eq!(address::joined(base, url).as_deref(), Some(whole), "{url}");
+    }
+}
+
+#[test]
 fn addresses_carry_no_secret_and_no_folder() {
     for (url, given) in [
         (

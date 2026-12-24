@@ -76,6 +76,7 @@ impl App {
                 app.poll_repo_scan();
                 app.poll_repo_browser();
                 app.poll_my_work(ctx);
+                app.poll_manifest(ctx);
             });
         }
     }

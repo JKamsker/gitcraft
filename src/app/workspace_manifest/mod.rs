@@ -87,7 +87,17 @@ impl App {
         self.manifest = Some(ManifestDialog::Open(opening));
     }
 
-    pub(super) fn manifest_ui(&mut self, ctx: &egui::Context) {
+    /// Whether a manifest's worktrees are being made in any window: what comes of them would be
+    /// lost with it.
+    pub(super) fn any_manifest_being_made(&self) -> bool {
+        (self.windows.parked.values().map(|window| &window.manifest))
+            .chain([&self.manifest])
+            .any(|dialog| matches!(dialog, Some(ManifestDialog::Open(o)) if o.creating()))
+    }
+
+    /// Takes in what came of the background work and puts the worktrees made in a workspace,
+    /// also while the window isn't painted.
+    pub(super) fn poll_manifest(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.manifest else {
             return;
         };
@@ -109,13 +119,19 @@ impl App {
             opening.keep(&mut self.workspaces);
             if opening.hidden && !working && opening.failed() {
                 opening.hidden = false;
-            } else if opening.hidden {
-                if !working {
-                    self.manifest = None;
-                }
-                return;
+            } else if opening.hidden && !working {
+                self.manifest = None;
             }
         }
+    }
+
+    pub(super) fn manifest_ui(&mut self, ctx: &egui::Context) {
+        if !self.manifest_shown() {
+            return;
+        }
+        let Some(dialog) = &mut self.manifest else {
+            return;
+        };
         let t = Tokens::get(ctx);
         let frame = egui::Frame::new()
             .fill(t.card)

@@ -79,6 +79,11 @@ fn edits_git_was_told_not_to_look_for_keep_it() -> Result<(), String> {
     f.git(&wt, &["update-index", "--skip-worktree", "topic.txt"])?;
     std::fs::remove_file(wt.join("topic.txt")).map_err(text)?;
     assert_eq!(blockers(&f, &wt)?, []);
+    // A file deleted that git was told not to look at is.
+    f.git(&wt, &["update-index", "--no-skip-worktree", "topic.txt"])?;
+    f.git(&wt, &["update-index", "--assume-unchanged", "topic.txt"])?;
+    assert_eq!(f.git(&wt, &["status", "--porcelain"])?, "");
+    assert_eq!(blockers(&f, &wt)?, [Blocker::Unwatched(1)]);
     Ok(())
 }
 

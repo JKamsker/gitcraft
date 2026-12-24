@@ -398,6 +398,13 @@ pub(super) fn came_back(back: &Back) -> String {
         said.push(' ');
         said.push_str(&would_be_detached(why));
     }
+    if let Some(detail) = &back.complaint {
+        said.push(' ');
+        said.push_str(&crate::i18n::message(
+            "workspace-manifest-hook",
+            &[("detail", detail.clone().into())],
+        ));
+    }
     said
 }
 
