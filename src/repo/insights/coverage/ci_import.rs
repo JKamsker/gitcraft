@@ -1,11 +1,11 @@
 //! The diff's coverage report got from CI when the user asks (#173 item 8): the artifact is
-//! looked for and kept by [`core`], then the gutter is read again, which judges it as it does
+//! looked for and kept by [`import`], then the gutter is read again, which judges it as it does
 //! any report.
 
 use crate::forge::Forge;
 use crate::i18n::{message, text};
 use crate::insights::coverage::Side;
-use crate::insights::coverage::ci_import::{self as core, Refusal};
+use crate::insights::coverage::ci_import::{Refusal, import};
 use crate::repo::diff::coverage::Import;
 use crate::repo::{DiffKey, RepoTab};
 
@@ -69,14 +69,7 @@ impl RepoTab {
         self.forge_then_or(
             ctx,
             |e| Err(Refusal::Failed(e)),
-            move || {
-                let sha = crate::git::resolve(&repo, &of).map_err(Refusal::Failed)?;
-                if let Some(name) = &artifact {
-                    core::configure(&repo, name).map_err(Refusal::Failed)?;
-                }
-                let wanted = core::configured(&repo).map_err(Refusal::Failed)?;
-                core::fetch(&core::Live(&repo), &projects, &sha, wanted.as_deref())
-            },
+            move || import(&repo, &projects, &of, artifact.as_deref()),
             move |tab, result, _| tab.coverage_import(&rev, result.err().map(said)),
         );
     }

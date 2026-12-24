@@ -23,7 +23,7 @@ use crate::forge::Forge;
 use crate::git;
 
 /// The repository's git config key naming the artifact that holds the coverage report.
-pub const ARTIFACT_KEY: &str = "gitcraft.coverageArtifact";
+const ARTIFACT_KEY: &str = "gitcraft.coverageArtifact";
 /// Bigger archives aren't downloaded.
 const MAX_ARCHIVE: usize = 64 << 20;
 /// At most so many runs of a commit are looked through.
@@ -33,7 +33,7 @@ const MAX_DOWNLOADS: usize = 4;
 
 /// Where an imported report came from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Import {
+pub(super) struct Import {
     /// The commit the forge lists the run under.
     pub sha: String,
     pub run: u64,
@@ -120,14 +120,14 @@ pub enum Refusal {
 }
 
 /// The forge's side of an import.
-pub(crate) trait Builds {
+trait Builds {
     fn runs(&self, project: &Project, sha: &str) -> Result<Vec<Run>, String>;
     fn artifacts(&self, project: &Project, run: u64) -> Result<Vec<Artifact>, String>;
     fn archive(&self, project: &Project, artifact: &Artifact) -> Result<Vec<u8>, String>;
 }
 
 /// The forge asked through its own tool, for the repository at this path.
-pub(crate) struct Live<'a>(pub &'a Path);
+struct Live<'a>(&'a Path);
 
 impl Builds for Live<'_> {
     fn runs(&self, project: &Project, sha: &str) -> Result<Vec<Run>, String> {
@@ -141,14 +141,31 @@ impl Builds for Live<'_> {
     }
 }
 
+/// Gets the coverage report CI made for the commit `rev` of `repo` in the runs of `projects`,
+/// from the artifact configured (first configuring `artifact`, when one was chosen), and keeps
+/// it, for the readings of the commit's coverage to come.
+pub fn import(
+    repo: &Path,
+    projects: &[Project],
+    rev: &str,
+    artifact: Option<&str>,
+) -> Result<(), Refusal> {
+    let sha = git::resolve(repo, rev).map_err(Refusal::Failed)?;
+    if let Some(name) = artifact {
+        configure(repo, name).map_err(Refusal::Failed)?;
+    }
+    let wanted = configured(repo).map_err(Refusal::Failed)?;
+    fetch(&Live(repo), projects, &sha, wanted.as_deref()).map(|_| ())
+}
+
 /// The artifact configured for the repository, if one is.
-pub fn configured(repo: &Path) -> Result<Option<String>, String> {
+fn configured(repo: &Path) -> Result<Option<String>, String> {
     let out = git::run_ok_codes(Some(repo), &["config", "--get", ARTIFACT_KEY], &[0, 1])?;
     Ok(Some(out.trim().to_owned()).filter(|n| !n.is_empty()))
 }
 
 /// Configures the artifact named `name`, in the repository's own config.
-pub fn configure(repo: &Path, name: &str) -> Result<(), String> {
+fn configure(repo: &Path, name: &str) -> Result<(), String> {
     git::run(Some(repo), &["config", "--local", ARTIFACT_KEY, name]).map(|_| ())
 }
 
@@ -178,7 +195,7 @@ fn is_direct(project: &Project, run: &Run) -> bool {
 
 /// Finds the coverage report CI made for commit `sha` in the runs of `projects`, and keeps it.
 /// A report that is shown to be of the commit is taken before one that isn't.
-pub(crate) fn fetch(
+fn fetch(
     builds: &dyn Builds,
     projects: &[Project],
     sha: &str,

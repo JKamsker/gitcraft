@@ -14,7 +14,7 @@
 
 pub(crate) mod config;
 pub(crate) mod request;
-pub(crate) mod response;
+mod response;
 pub(crate) mod run;
 #[cfg(test)]
 mod tests;
@@ -22,8 +22,8 @@ mod tests;
 use serde::Deserialize;
 
 /// What requests and responses call the protocol.
-pub(crate) const PROTOCOL: &str = "gitcraft-analyzer";
-pub(crate) const VERSION: u32 = 1;
+const PROTOCOL: &str = "gitcraft-analyzer";
+const VERSION: u32 = 1;
 
 /// The two commits compared, as full ids.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

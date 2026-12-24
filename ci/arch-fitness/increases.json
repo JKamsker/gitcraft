@@ -554,5 +554,24 @@
     "reason": "Plain merge combines #178's palette contributor in the conflicts domain (108 -> 109) with #205's resolver::park::create_reachable for the agent run record (108 -> 109): 110 combined. Both published declarations stay unchanged.",
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
+  },
+  "173-coverage-ci-import": {
+    "changes": [
+      "budget/insights/exported=343"
+    ],
+    "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the two items the tab uses (coverage::ci_import::import and its Refusal) need crate visibility; the cache, the archive reader and the forge trait stay private.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain one module root, narrow both items to it, then ratchet the budget."
+  },
+  "173-analyzer-protocol": {
+    "changes": [
+      "budget/diff/exported=160",
+      "budget/forge/exported=273",
+      "budget/git/exported=1011",
+      "budget/repo-core/symbols=644"
+    ],
+    "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+2): DiffAct::Annotations carries AnnotationsAct and DiffView holds diff::annotations::Overlay. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "When the diff gains a generic gutter-annotation interface, express coverage, findings and analyzer marks through it, put one facade in front of the analysis modules, and ratchet the budgets."
   }
 }

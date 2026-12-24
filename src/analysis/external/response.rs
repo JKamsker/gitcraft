@@ -146,7 +146,7 @@ fn annotation(raw: RawAnnotation, i: usize) -> Result<Annotation, Failure> {
 }
 
 /// The report in `out`, an analyzer's whole output, when it is an answer about `revisions`.
-pub(crate) fn read(out: &[u8], revisions: &Revisions) -> Result<Report, Failure> {
+pub(super) fn read(out: &[u8], revisions: &Revisions) -> Result<Report, Failure> {
     let json = |e: serde_json::Error| malformed(e.to_string());
     if out.iter().all(u8::is_ascii_whitespace) {
         return Err(malformed("nothing was written to the output"));

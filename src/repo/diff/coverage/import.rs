@@ -66,7 +66,7 @@ pub(super) fn offer(ui: &mut Ui, overlay: &Overlay, acts: &mut Vec<Action>) {
     match &overlay.import {
         None => import(ui, "diff-coverage-import", None, acts),
         Some(Import::Fetching) => {
-            ui.add(egui::Spinner::new().size(10.0));
+            ui.add(crate::spinner::Spinner::new().size(10.0));
             ui.label(RichText::new(crate::i18n::text("diff-coverage-importing")).small());
         }
         Some(Import::Failed { said, artifacts }) => {

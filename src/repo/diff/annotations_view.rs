@@ -181,7 +181,7 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
                 .iter()
                 .filter(|(_, p)| !matches!(p, Progress::Waiting | Progress::Running))
                 .count();
-            ui.add(egui::Spinner::new().size(10.0));
+            ui.add(crate::spinner::Spinner::new().size(10.0));
             ui.label(small(message(
                 "diff-annotations-running",
                 &[

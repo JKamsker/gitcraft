@@ -27,10 +27,13 @@ const KEPT: usize = 8;
 /// So many analyzers run at once; the others wait.
 const AT_ONCE: usize = 2;
 
+/// The analyzers' file as read; none, or why not.
+type Read = Result<Option<Arc<File>>, String>;
+
 #[derive(Default)]
 pub(super) struct State {
     /// The analyzers' file as last read, by the read of this number.
-    file: Option<(u64, Result<Option<Arc<File>>, String>)>,
+    file: Option<(u64, Read)>,
     /// Newest last.
     runs: VecDeque<Run>,
     /// Numbers reads and runs.
@@ -204,8 +207,8 @@ impl RepoTab {
             return;
         };
         let status = match (file, view.annotations.compared()) {
-            (Err(why), _) | (_, Compared::Failed(why)) => Status::Failed(why.clone()),
             (Ok(None), _) => Status::NoAnalyzers,
+            (Err(why), _) | (_, Compared::Failed(why)) => Status::Failed(why.clone()),
             (_, Compared::Unknown) => return,
             (Ok(Some(file)), compared) => {
                 match (&file.analyzers, file.trusted(trusted.as_deref()), compared) {
