@@ -242,6 +242,7 @@ pub(super) fn dispatch<T>(
             }
             Err(error) => match error.as_str() {
                 "history-overlays" => "history-overlays",
+                "ref storage" => "ref-storage",
                 "legacy or rewritten remote" => "remote-url-config",
                 "remote has no fetch URL" => "remote-without-fetch-url",
                 "remote display requires Git" => "remote-display-format",

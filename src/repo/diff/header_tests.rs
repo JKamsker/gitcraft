@@ -3,9 +3,13 @@ use super::*;
 use crate::repo::diff::DiffAct;
 use egui_kittest::{Harness, kittest::Queryable};
 
-const PATH: &str = "src/repo/a-very-long-folder/another-long-folder/graph_view/readability-with-a-very-long-file-name.rs";
+pub(super) const PATH: &str = "src/repo/a-very-long-folder/another-long-folder/graph_view/readability-with-a-very-long-file-name.rs";
 
-fn harness(width: f32, scale: f32, split: bool) -> Harness<'static, (RepoTab, Vec<Action>)> {
+pub(super) fn harness(
+    width: f32,
+    scale: f32,
+    split: bool,
+) -> Harness<'static, (RepoTab, Vec<Action>)> {
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred("/nonexistent/responsive-diff".into(), &ctx);
     let mut view = DiffView::new(DiffKey::Commit {

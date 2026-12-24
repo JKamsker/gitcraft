@@ -58,7 +58,7 @@ pub(super) fn forget_locked(repo: &Path, id: &str) -> Result<(), String> {
 fn finish(repo: &Path, id: &str, tomb: &Path) -> Result<(), String> {
     // A reservation made again under this id owns the ref now: it is left alone.
     if !folder(repo, id)?.exists() {
-        run(repo, &["update-ref", "-d", &format!("{REF_PREFIX}{id}")])?;
+        pins::unpin(repo, &format!("{REF_PREFIX}{id}"), None)?;
     }
     // The journal first: the state a recursive delete of the folder itself could have left.
     // As a tombstone it is never read, so a stop here is a stop like any other.
