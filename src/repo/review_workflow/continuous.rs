@@ -66,7 +66,7 @@ impl RepoTab {
                     return;
                 }
                 self.file_comparison = None;
-                self.symbols.open = false;
+                self.symbols.close();
                 self.dossier.open = false;
                 self.review_document.source = Some(source);
                 self.review_document.open = true;

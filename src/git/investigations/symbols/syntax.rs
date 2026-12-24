@@ -4,6 +4,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tree_sitter::{Language, Node, ParseOptions, Parser};
+mod around;
+pub(super) mod names;
+mod roles;
 fn language(path: &str) -> Option<Language> {
     Some(match Path::new(path).extension()?.to_str()? {
         "rs" => tree_sitter_rust::LANGUAGE.into(),
@@ -19,6 +22,31 @@ fn language(path: &str) -> Option<Language> {
 }
 pub(super) fn supported(path: &str) -> bool {
     language(path).is_some()
+}
+/// The family of JavaScript and TypeScript, whose files use each other's names.
+pub(super) const SCRIPT: &str = "JavaScript/TypeScript";
+/// The languages whose files can use each other's names, as one.
+pub(super) fn family(path: &str) -> Option<&'static str> {
+    Some(match language_name(path) {
+        "" => return None,
+        "TypeScript" | "TSX" | "JavaScript" => SCRIPT,
+        "C" | "C++" => "C/C++",
+        name => name,
+    })
+}
+/// The grammar a file is parsed with; empty when there is none.
+pub(super) fn language_name(path: &str) -> &'static str {
+    match Path::new(path).extension().and_then(|e| e.to_str()) {
+        Some("rs") => "Rust",
+        Some("py") => "Python",
+        Some("js" | "jsx" | "mjs" | "cjs") => "JavaScript",
+        Some("ts") => "TypeScript",
+        Some("tsx") => "TSX",
+        Some("go") => "Go",
+        Some("c" | "h") => "C",
+        Some("cc" | "cpp" | "cxx" | "hpp" | "hxx") => "C++",
+        _ => "",
+    }
 }
 fn source<'a>(node: Node, text: &'a str) -> &'a str {
     text.get(node.byte_range()).unwrap_or("")

@@ -3,6 +3,7 @@ use super::*;
 use crate::repo::diff::DiffAct;
 use crate::repo::diff::encrypted;
 use crate::repo::file_view::FileViewAct;
+use crate::repo::symbol_biography::navigate;
 
 impl RepoTab {
     /// Structural errors explain the fallback, then allow ordinary diff rows below.
@@ -98,9 +99,24 @@ impl RepoTab {
             _ => None,
         };
         let rev = sides(&view.key).map(|(new, old)| if before { old } else { new });
+        // Names are followed at the side shown, and compared with the other one.
+        let names = sides(&view.key).map(|(new, old)| {
+            let earlier = old_path.clone().unwrap_or_else(|| path.to_owned());
+            let (new, old) = ((new, path.to_owned()), (old, earlier));
+            if before { (old, new) } else { (new, old) }
+        });
         let link_menu = self.link_menu(None);
         let menu = || link_menu.clone();
-        let mut link = |ui: &mut Ui, lines| {
+        let mut link = |ui: &mut Ui, lines: crate::forge::links::Lines| {
+            let place = navigate::Place {
+                rev: names.as_ref().map(|((rev, _), _)| rev.as_str()),
+                path: names.as_ref().map_or(path, |((_, path), _)| path),
+                other: names.as_ref().map(|(_, (rev, path))| (&**rev, &**path)),
+                old: before,
+            };
+            let picked = lines.first as usize..=lines.last as usize;
+            let picked = navigate::pointed(ui, picked, place.path);
+            navigate::items(ui, &place, picked, acts);
             if let (Some(rev), Some(menu)) = (&rev, menu()) {
                 let target = Target::File {
                     rev: rev.clone(),
@@ -110,9 +126,7 @@ impl RepoTab {
                 menu.items(ui, &lines.label(), &target, acts);
             }
         };
-        // Lines are picked only when there's something to link them to.
-        let links = (rev.is_some() && self.link_menu(None).is_some())
-            .then_some(&mut link as file_text::LineMenu<'_>);
+        let links = Some(&mut link as file_text::LineMenu<'_>);
         let pick = |range| picked_in_file(&view.key, old_path.as_deref(), before, range);
         let history = pick((1, 1))
             .map(|_| ())

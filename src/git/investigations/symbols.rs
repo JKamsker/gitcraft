@@ -1,5 +1,6 @@
 //! Structural function history. Pinned trees and rename/copy edges narrow similarity matches;
 //! ambiguous lineage and inferred splits are exposed instead of silently picking a new symbol.
+pub(crate) mod navigate;
 #[cfg(feature = "symbol-history")]
 mod syntax;
 #[cfg(not(feature = "symbol-history"))]

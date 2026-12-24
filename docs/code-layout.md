@@ -112,6 +112,8 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/git/stack/` | stacked branches: the parents recorded in git's config, each layer's state, the parent suggested from history |
 | `src/repo/stack/` | stacks in the tab: the sidebar's STACKS, _This branch is based on…_, the graph's tooltips |
 | `src/repo/file_text.rs` | a whole file at a commit, coloured, for the file view and diffs |
+| `src/git/investigations/symbols/navigate.rs` | a name's definitions and references in one commit's files (`git grep`, tree-sitter), and its definition at another |
+| `src/repo/symbol_biography/navigate/` | the page for those, and _Go to definition_ / _Find references_ in the menu of code lines |
 | `src/repo/find/` | find in the diff, file or blame shown: the bar, matching, marks, keys |
 | `src/custom_commands/` | custom commands: what they are, the script each runs (its variables quoted), a repository's `.gitcraft/commands.json` and its trust |
 | `src/repo/custom_commands/` | custom commands in a tab: menu and palette entries, the repository's file, running one (toast or terminal) |

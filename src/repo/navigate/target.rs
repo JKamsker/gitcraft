@@ -72,6 +72,7 @@ impl RepoTab {
                     | Action::OpenPinnedFileLine(_)
                     | Action::OpenLineDossier(_)
                     | Action::OpenSymbolBiography(_)
+                    | Action::Symbols(_)
                     | Action::OpenPr(_)
                     | Action::OpenCi { .. }
                     | Action::Insights(InsightsAct::Open(_))

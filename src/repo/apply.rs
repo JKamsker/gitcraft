@@ -114,6 +114,7 @@ impl RepoTab {
             }
             Action::OpenSymbolBiography(seed) => self.open_symbol_biography(seed, ctx),
             Action::CloseSymbolBiography => self.symbols.close(),
+            Action::Symbols(act) => self.symbol_act(act, ctx),
             Action::CloseLineDossier => self.dossier.close(),
             Action::OpenPinnedFileLine(seed) => {
                 if !self.open_pinned_file_line(seed, ctx) {

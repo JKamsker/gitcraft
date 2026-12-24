@@ -330,6 +330,7 @@ pub(crate) fn show(
             let x = gutter.right() + 10.0;
             let spans = data.spans.as_ref().and_then(|s| s.get(i));
             let galley = line_galley(ui, spans, line, &font, t.text);
+            note_right_click(ui, &resp, i + 1, x, &galley, line);
             find::paint_line(&p, (x, mid, LINE_H), galley, found.marks(i), &t);
         }
     });
@@ -420,6 +421,24 @@ fn lines_menu(
                 }
             }
         });
+}
+
+/// Notes the character of `line` (the `number`th, its text from `x`) that was right-clicked,
+/// for the menu's entries about the name there.
+pub(crate) fn note_right_click(
+    ui: &Ui,
+    resp: &egui::Response,
+    number: usize,
+    x: f32,
+    galley: &egui::Galley,
+    line: &str,
+) {
+    if resp.secondary_clicked()
+        && let Some(at) = resp.interact_pointer_pos()
+    {
+        let column = galley.cursor_from_pos(vec2(at.x - x, 0.0)).index.0;
+        super::symbol_biography::navigate::point(ui, number, column, line);
+    }
 }
 
 /// A line laid out in its syntax colours (`spans`), or all in `color` when there are none.
