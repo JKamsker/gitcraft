@@ -146,7 +146,8 @@ pub(super) fn resolve(
         let typed = Range::typed(&range.spec);
         let ends = (typed.as_ref().and_then(|r| r.spec.split_once(".."))).and_then(|(from, to)| {
             let commit = |name| super::check::tip(repo, &named(repo, name, refname));
-            commit(from).zip(commit(to))
+            // The contexts are held meanwhile: nothing is fetched for a name that isn't here.
+            git::offline(|| commit(from).zip(commit(to)))
         });
         let Some((from, to)) = ends else {
             return Err(crate::i18n::message(
@@ -195,6 +196,23 @@ pub(super) fn pin(ranges: &mut Vec<Range>, range: Range) -> bool {
         return false;
     }
     true
+}
+
+/// Pins what is `typed` in the field among `ranges`; nothing typed is fine. The error says why
+/// it can't be: it is no range, or there is no room.
+pub(super) fn pin_typed(ranges: &mut Vec<Range>, typed: &str) -> Result<(), String> {
+    if typed.trim().is_empty() {
+        return Ok(());
+    }
+    let Some(range) = Range::typed(typed) else {
+        return Err(crate::i18n::text("task-context-range-help").to_owned());
+    };
+    pin(ranges, range).then_some(()).ok_or_else(full)
+}
+
+/// Why no more can be pinned.
+fn full() -> String {
+    crate::i18n::message("task-context-range-full", &[("max", MAX_RANGES.into())])
 }
 
 impl Window {
@@ -321,7 +339,7 @@ pub(super) fn show(
         let known = |r: &Range| window.draft.ranges.iter().any(|k| k.spec == r.spec);
         let room = window.draft.ranges.len() < MAX_RANGES;
         let why_not = if typed.is_some() {
-            crate::i18n::message("task-context-range-full", &[("max", MAX_RANGES.into())])
+            full()
         } else {
             crate::i18n::text("task-context-range-help").to_owned()
         };

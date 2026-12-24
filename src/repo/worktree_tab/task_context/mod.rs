@@ -91,6 +91,8 @@ struct Window {
     /// Since when the branch is known by that name (seconds since the epoch): a later rename
     /// is followed.
     since: i64,
+    /// The branch checked out when it was last read. Another since may be this one, renamed.
+    checked_out: Option<String>,
     /// What it was called before it was renamed with the window open.
     was: Option<String>,
     /// What is typed: saved with _Save_.

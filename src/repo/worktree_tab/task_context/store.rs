@@ -37,7 +37,7 @@ pub(super) struct Task {
     #[serde(default)]
     pub pins: Vec<String>,
     /// Commit ranges to come back to. A gitcraft from before them reads the rest, and drops
-    /// them when it saves.
+    /// them when it writes the context.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ranges: Vec<super::ranges::Range>,
     /// A link to the issue or discussion, if any.

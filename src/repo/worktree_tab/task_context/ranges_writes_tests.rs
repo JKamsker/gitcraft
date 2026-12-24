@@ -102,9 +102,68 @@ fn removing_a_context_empties_the_ranges_field_too() -> Result<(), String> {
     f.elsewhere("a", "saved")?;
     f.open("a")?;
     f.at()?.new_range = "main..".to_owned();
+    // Not when it is refused: something else is there than was shown.
+    f.elsewhere("a", "later")?;
+    f.act(TaskAct::Delete)?;
+    assert_eq!((f.window()?.3, &*f.at()?.new_range), (true, "main.."));
     f.act(TaskAct::Delete)?;
     assert_eq!(f.window()?.2, "Removed.");
     assert_eq!(f.at()?.new_range, "");
     assert_eq!(f.step("a")?, None);
+    Ok(())
+}
+
+/// Nothing is saved without what is in the range's field: "Saved." would hide that it wasn't,
+/// and a window closed meanwhile would lose it.
+#[test]
+fn a_range_that_cannot_be_pinned_holds_the_save_back() -> Result<(), String> {
+    let mut f = Fixture::new("task range refused")?;
+    f.open("a")?;
+    f.type_step("typed")?;
+    f.at()?.new_range = "main...b".to_owned();
+    f.act(TaskAct::Save)?;
+    let (_, _, said, failed) = f.window()?;
+    assert!(failed && said.contains("two dots"), "{said}");
+    assert_eq!(f.step("a")?, None);
+
+    let numbered = |n| Range::typed(&format!("main~{n}..b")).ok_or("not taken");
+    f.at()?.draft.ranges = (0..20).map(numbered).collect::<Result<_, _>>()?;
+    f.at()?.new_range = "main..b".to_owned();
+    f.act(TaskAct::Save)?;
+    let (_, _, said, failed) = f.window()?;
+    assert!(failed && said.contains("At most 20"), "{said}");
+    assert_eq!((f.step("a")?, &*f.at()?.new_range), (None, "main..b"));
+
+    // One already pinned needs no room, and nothing typed holds nothing back.
+    f.at()?.draft.ranges.clear();
+    f.at()?.new_range = "  ".to_owned();
+    f.act(TaskAct::Save)?;
+    assert_eq!(f.step("a")?.as_deref(), Some("typed"));
+    Ok(())
+}
+
+/// The window learns by itself that the branch checked out was renamed: its commands run there.
+#[test]
+fn the_window_follows_a_rename_of_the_branch_checked_out() -> Result<(), String> {
+    let mut f = Fixture::new("task range checked out")?;
+    f.repo.branch("topic", "main")?;
+    f.repo.commit("t.txt", "t\n", "t")?;
+    let ctx = f.ctx.clone();
+    f.tab = super::tab_tests::opened(&f.repo, &ctx)?;
+    f.open("topic")?;
+    f.at()?.new_range = "main..HEAD".to_owned();
+    f.repo.git(&["branch", "-m", "topic", "renamed"])?;
+    f.tab.refresh(&ctx);
+    super::tab_tests::settle(&mut f.tab, &ctx, |tab| {
+        tab.refs.current.as_deref() == Some("renamed")
+    })?;
+    let requests = f.tab.task_context.requests;
+    f.tab.recheck_task_branch(&ctx);
+    super::tab_tests::settle(&mut f.tab, &ctx, super::tab_tests::read_in)?;
+    assert_eq!(f.window()?.0, "renamed");
+    assert_eq!(f.at()?.new_range, "main..HEAD", "what is typed stays");
+    // Once: the branch checked out is the one of that read now.
+    f.tab.recheck_task_branch(&ctx);
+    assert_eq!(f.tab.task_context.requests, requests + 1);
     Ok(())
 }

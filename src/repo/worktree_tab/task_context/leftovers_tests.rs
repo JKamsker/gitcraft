@@ -96,6 +96,7 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
     let window = Window {
         branch: "topic".to_owned(),
         since: 0,
+        checked_out: None,
         was: None,
         draft: Draft::default(),
         base: Ok(None),

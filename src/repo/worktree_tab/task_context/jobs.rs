@@ -38,6 +38,7 @@ impl RepoTab {
         self.task_context.window = Some(Window {
             branch,
             since: now(),
+            checked_out: None,
             was: None,
             draft: Draft::default(),
             base: Ok(None),
@@ -66,6 +67,7 @@ impl RepoTab {
         self.task_context.requests += 1;
         let request = self.task_context.requests;
         (window.pending, window.saving) = (Some(request), false);
+        window.checked_out.clone_from(&self.refs.current);
         let (branch, since) = (window.branch.clone(), window.since);
         let worktree = self.task_worktree(&branch);
         let repo = self.path.clone();
@@ -109,6 +111,15 @@ impl RepoTab {
                 }
             },
         );
+    }
+
+    /// Reads the window's context again once another branch is checked out than at the last
+    /// read: that may be this one, renamed, and its commands run where it is checked out.
+    pub(super) fn recheck_task_branch(&mut self, ctx: &egui::Context) {
+        let window = self.task_context.window.as_ref();
+        if window.is_some_and(|w| w.pending.is_none() && w.checked_out != self.refs.current) {
+            self.read_task_context(ctx);
+        }
     }
 
     /// Reads the next steps the switcher shows when they are due: while the repository has

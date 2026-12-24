@@ -7,7 +7,7 @@ use egui::{RichText, Ui};
 
 use super::check::{Branch, Freshness};
 use super::store::{Problem, Saved};
-use super::{Read, TaskAct, Window};
+use super::{Draft, Read, TaskAct, Window};
 use crate::repo::{Action, RepoTab};
 use crate::theme::Tokens;
 
@@ -127,6 +127,7 @@ impl RepoTab {
         acts: &mut Vec<Action>,
     ) {
         self.refresh_task_index(ctx);
+        self.recheck_task_branch(ctx);
         let checked_out_here = self.refs.current.clone();
         let Some(window) = &mut self.task_context.window else {
             return;
@@ -278,13 +279,10 @@ fn fields(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) 
 fn buttons(ui: &mut Ui, window: &Window, acts: &mut Vec<Action>) {
     let busy = window.pending.is_some();
     let saved = match &window.read {
-        Some(Ok(Read {
-            saved: Ok(saved), ..
-        })) => saved.as_ref().map(|s| s.task.clone()),
-        _ => None,
+        Some(Ok(read)) => Draft::of_stored(&read.saved),
+        _ => Draft::default(),
     };
-    let changed =
-        saved.unwrap_or_default() != window.draft.task() || !window.new_range.trim().is_empty();
+    let changed = saved.task() != window.draft.task() || !window.new_range.trim().is_empty();
     ui.horizontal(|ui| {
         let label = crate::i18n::text("task-context-save");
         if crate::repo::widgets::primary_button(ui, label, !busy, 80.0).clicked() {

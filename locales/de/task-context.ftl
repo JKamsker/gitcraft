@@ -52,6 +52,7 @@ task-context-range-left = { $count ->
        *[other] { $count } Commits, nicht mehr in der Historie des Branches
     }
 task-context-range-missing = die Commits sind nicht mehr in diesem Repository
+task-context-range-refused = Noch nicht gespeichert: Der eingegebene Bereich lässt sich nicht anheften. { $why }
 task-context-range-unknown = Nicht gespeichert: { $range } nennt etwas, das in diesem Repository kein Commit ist.
 task-context-save = Speichern
 task-context-open-issue = Link öffnen

@@ -45,14 +45,19 @@ enum Outcome {
 impl RepoTab {
     /// Saves what the window holds (removes the context when it holds nothing).
     pub(super) fn save_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
+        let Some(window) = &mut self.task_context.window else {
             return;
         };
+        if window.pending.is_some() || window.unavailable {
+            return;
+        }
         let mut task = window.draft.task();
         // A range typed and not pinned yet is meant too. It stays in its field, and what is
         // pinned as it is, until it is saved: its names may be wrong.
-        if let Some(range) = ranges::Range::typed(&window.new_range) {
-            ranges::pin(&mut task.ranges, range);
+        if let Err(why) = ranges::pin_typed(&mut task.ranges, &window.new_range) {
+            let text = crate::i18n::message("task-context-range-refused", &[("why", why.into())]);
+            window.said = Some((text, true));
+            return;
         }
         let here = self.path.clone();
         let done = crate::i18n::text("task-context-saved").to_owned();

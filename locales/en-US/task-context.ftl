@@ -52,6 +52,7 @@ task-context-range-left = { $count ->
        *[other] { $count } commits, no longer in the branch's history
     }
 task-context-range-missing = its commits are no longer in this repository
+task-context-range-refused = Not saved yet: what is typed as a range can't be pinned. { $why }
 task-context-range-unknown = Not saved: { $range } names something that isn't a commit in this repository.
 task-context-save = Save
 task-context-open-issue = Open link
