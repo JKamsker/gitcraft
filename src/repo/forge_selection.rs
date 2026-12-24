@@ -255,7 +255,7 @@ impl RepoTab {
             self.compare = None;
         }
         if was_pr_comparison || had_pr_view {
-            self.diff = None;
+            self.close_diff();
         }
         self.forget_merged_prs();
         self.branch_health = Default::default();

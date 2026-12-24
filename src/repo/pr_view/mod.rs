@@ -282,7 +282,7 @@ impl RepoTab {
             .and_then(|diff| followed(&diff.key, &before, now));
         match next {
             Some(Some(key)) => self.open_diff(key, ctx),
-            Some(None) => self.diff = None,
+            Some(None) => self.close_diff(),
             None => {}
         }
     }

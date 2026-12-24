@@ -88,32 +88,32 @@ impl RepoTab {
 
     /// Reads, in the background, what the report says of the lines the open diff adds.
     fn load_diff_coverage(&mut self, ctx: &egui::Context) {
-        let Some(view) = self.diff.as_mut() else {
+        // The revision the answer will be of, as the tab knows it now.
+        let head = self.refs.head.clone();
+        let Some(marks) = self.diff_marks() else {
             return;
         };
-        let Some(Ok(data)) = &view.data else {
-            return;
-        };
-        let source = data.source;
-        let lines: Vec<u32> = data
+        let source = marks.data.source;
+        let lines: Vec<u32> = marks
+            .data
             .lines
             .iter()
             .filter(|l| l.kind == Kind::Add)
             .filter_map(|l| l.new)
             .collect();
-        let key = view.key.clone();
+        let key = marks.key.clone();
         let Some(side) = side_of(&key) else {
-            let ticket = view.coverage.begin(view.data_request, source, "");
-            view.coverage.accept(ticket, Ok(None));
+            let ticket = marks.coverage.begin(marks.reading, source, "");
+            marks.coverage.accept(ticket, Ok(None));
             return;
         };
-        // The revision the answer will be of, as the tab knows it now: a gutter of another
-        // (HEAD moved, a commit was made) isn't kept while it is read again.
+        // A gutter of another revision (HEAD moved, a commit was made) isn't kept while it is
+        // read again.
         let revision = match &side {
             Side::Commit(rev) => rev.as_str(),
-            Side::WorkTree | Side::Index => self.refs.head.as_str(),
+            Side::WorkTree | Side::Index => head.as_str(),
         };
-        let ticket = view.coverage.begin(view.data_request, source, revision);
+        let ticket = marks.coverage.begin(marks.reading, source, revision);
         let (repo, path) = (self.path.clone(), key.path().to_owned());
         self.then(
             ctx,
@@ -121,13 +121,7 @@ impl RepoTab {
                 crate::git::offline(|| core::of_lines(&repo, &side, &path, &lines))
                     .map(|cov| gutter_of(&cov).map(Arc::new))
             },
-            move |tab, result, _| {
-                if let Some(view) = tab.diff.as_mut()
-                    && view.key == key
-                {
-                    view.coverage.accept(ticket, result);
-                }
-            },
+            move |tab, result, _| tab.coverage_arrived(&key, ticket, result),
         );
     }
 }

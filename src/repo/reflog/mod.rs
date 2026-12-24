@@ -397,7 +397,7 @@ impl RepoTab {
             }
             None => {
                 self.selected = None;
-                self.diff = None;
+                self.close_diff();
                 if self.detail_hash.as_deref() != Some(pick.hash.as_str()) {
                     self.load_detail(pick.hash, ctx);
                 }

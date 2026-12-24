@@ -156,16 +156,7 @@ impl RepoTab {
                 state.notice = None;
                 self.purpose_keep(None, ctx);
             }
-            Act::Jump { key, at } => {
-                let Some(view) = self.diff.as_mut().filter(|d| d.key == key) else {
-                    return;
-                };
-                match &view.data {
-                    Some(Ok(data)) => view.jump_line = crate::repo::state::line_at(&data.lines, at),
-                    Some(Err(_)) => {}
-                    None => view.pending_line = Some(at),
-                }
-            }
+            Act::Jump { key, at } => self.jump_in_diff(&key, at),
         }
     }
 

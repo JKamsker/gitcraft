@@ -27,13 +27,13 @@ impl RepoTab {
         if self.refused_while_busy(crate::i18n::text("repo-core-3310")) {
             return;
         }
-        let Some(view) = &mut self.diff else { return };
+        let Some(view) = &self.diff else { return };
         let DiffView {
             key: DiffKey::Commit { hash, path },
             data: Some(Ok(data)),
             lines: None,
             ..
-        } = &*view
+        } = view
         else {
             return;
         };
@@ -63,8 +63,7 @@ impl RepoTab {
                 short(hash)
             )
         };
-        view.chosen.clear();
-        view.anchor = None;
+        self.unpick_diff_lines();
         let repo = self.path.clone();
         self.start_revert(label, ctx, move || git::save_patch_for(&repo, &patch));
     }

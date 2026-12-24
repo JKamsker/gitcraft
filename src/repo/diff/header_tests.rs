@@ -46,7 +46,7 @@ fn harness(width: f32, scale: f32, split: bool) -> Harness<'static, (RepoTab, Ve
                             "Commit aaaaaaaaaaaa · origin/feature/a-long-branch-name",
                         ),
                         false,
-                        (split, false, false, tab.diff_as_file, false),
+                        (split, false, false, tab.reading.as_file(), false),
                         (Some(false), &[], None, false),
                         acts,
                     );
@@ -80,7 +80,7 @@ fn responsive_diff_header_matrix_keeps_title_and_fixed_switch_separate()
                 assert!(diff.right() <= file.left());
                 assert!(file.right() <= width / scale);
                 let fixed = (file, diff);
-                h.state_mut().0.diff_as_file = true;
+                h.state_mut().0.reading.show_file(true);
                 h.state_mut()
                     .0
                     .diff
@@ -100,7 +100,7 @@ fn responsive_diff_header_matrix_keeps_title_and_fixed_switch_separate()
                         if split { "split" } else { "unified" }
                     ),
                 );
-                h.state_mut().0.diff_as_file = false;
+                h.state_mut().0.reading.show_file(false);
                 h.step();
                 evidence(
                     &mut h,
@@ -326,7 +326,7 @@ fn responsive_diff_body_matrix_preserves_horizontal_scroll_and_line_selection()
                     "diff did not scroll horizontally at {width}/{scale}/{split}: {before:?} → {after:?}"
                 );
                 evidence(&mut h, &format!("{name}-scrolled"));
-                h.state_mut().0.diff_as_file = true;
+                h.state_mut().0.reading.show_file(true);
                 h.step();
                 evidence(&mut h, &format!("{name}-file"));
                 assert!(h.get_by_label("File").rect().right() <= width / scale);

@@ -162,7 +162,7 @@ impl RepoTab {
         let path = self.path.clone();
         let settings = Settings::get(ctx);
         let opts = git::DiffOptions {
-            ignore_ws: self.diff_ignore_ws,
+            ignore_ws: self.reading.ignores_whitespace(),
             whole_file: settings.diff_whole_file,
             algorithm: diff::algorithm_for(&settings, key.path()),
             no_textconv: false,
@@ -186,7 +186,7 @@ impl RepoTab {
 
     /// Renders the Markdown file of the open diff, when diffs show Markdown rendered.
     pub(in crate::repo) fn load_diff_rendered(&mut self, ctx: &egui::Context) {
-        let rendered = self.diff_rendered;
+        let rendered = self.reading.rendered();
         let Some(view) = self.diff.as_mut().filter(|v| rendered && v.key.renders()) else {
             return;
         };
@@ -202,12 +202,9 @@ impl RepoTab {
     /// Shows Markdown files rendered in diffs, or as text.
     pub(in crate::repo) fn show_diff_rendered(&mut self, on: bool, ctx: &egui::Context) {
         self.discard_decrypted();
-        self.diff_rendered = on;
-        if on {
-            self.diff_rich = None;
-            if let Some(view) = &mut self.diff {
-                view.structural.enabled = false;
-            }
+        self.reading.show_rendered(on);
+        if on && let Some(view) = &mut self.diff {
+            view.structural.enabled = false;
         }
         // Read again each time it's turned on: the file may have changed since.
         if on {
@@ -217,7 +214,7 @@ impl RepoTab {
 
     /// Reads the whole file of the open diff, when diffs show the file.
     pub(in crate::repo) fn load_diff_file(&mut self, ctx: &egui::Context) {
-        let Some(view) = self.diff.as_ref().filter(|_| self.diff_as_file) else {
+        let Some(view) = self.diff.as_ref().filter(|_| self.reading.as_file()) else {
             return;
         };
         let (request, key, path) = (view.request, view.key.clone(), self.path.clone());
@@ -231,7 +228,7 @@ impl RepoTab {
     /// Shows diffs as the whole file, or as the changes.
     pub(in crate::repo) fn show_diff_as_file(&mut self, on: bool, ctx: &egui::Context) {
         self.discard_decrypted();
-        self.diff_as_file = on;
+        self.reading.show_file(on);
         if on && let Some(view) = &mut self.diff {
             view.structural.enabled = false;
         }

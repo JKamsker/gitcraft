@@ -85,7 +85,7 @@ fn actual_markdown_diff_opens_find_and_marks_rendered_content() {
         images: Vec::new(),
     }));
     tab.diff = Some(view);
-    tab.diff_rendered = true;
+    tab.reading.show_rendered(true);
     assert!(tab.find_in().is_some());
     tab.find.show();
     tab.find.query.text = "Visible words".into();

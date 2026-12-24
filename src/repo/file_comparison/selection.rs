@@ -186,8 +186,7 @@ impl RepoTab {
             })
             .cloned();
         self.file_comparison = None;
-        self.diff_as_file = false;
-        self.diff_rendered = false;
+        self.reading.show_changes();
         if let Some(file) = file {
             self.open_diff(DiffKey::Work(file), ctx);
         }

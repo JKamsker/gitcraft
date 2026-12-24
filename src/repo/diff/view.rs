@@ -79,12 +79,12 @@ impl RepoTab {
             && !view.encrypted.enabled;
         let (split, ignore_ws, whole_file) = (
             settings.diff_split,
-            self.diff_ignore_ws,
+            self.reading.ignores_whitespace(),
             settings.diff_whole_file,
         );
-        let as_file = self.diff_as_file;
+        let as_file = self.reading.as_file();
         // A Markdown file can show rendered: `Some(whether it does)`.
-        let markdown = view.key.renders().then_some(self.diff_rendered);
+        let markdown = view.key.renders().then_some(self.reading.rendered());
         let folded = if as_file || markdown == Some(true) || view.encrypted.enabled {
             None
         } else {

@@ -154,9 +154,7 @@ pub struct RepoTab {
     /// The selected commit's signature, containment, notes and backlinks.
     pub(in crate::repo) extras: detail::Extras,
     pub(in crate::repo) diff: Option<DiffView>,
-    /// One active syntax comparison and at most one latest replacement across diff views.
-    pub(in crate::repo) structural_running: Option<(u64, u64)>,
-    pub(in crate::repo) structural_pending: bool,
+    pub(in crate::repo) structural_slot: diff::StructuralSlot,
     pub(in crate::repo) file_comparison: Option<file_comparison::State>,
     pub(in crate::repo) compare: Option<Compare>,
     /// The pull request the big area shows.
@@ -240,18 +238,10 @@ pub struct RepoTab {
     pub(in crate::repo) error_card: Option<crate::error_card::ErrorCard>,
     /// The forge has been asked for avatars.
     pub(in crate::repo) avatars_hinted: bool,
-    pub(in crate::repo) diff_ignore_ws: bool,
-    /// Diffs show the whole file instead of the changes.
-    pub(in crate::repo) diff_as_file: bool,
-    /// Markdown files show rendered in diffs (their changes, or the file).
-    pub(in crate::repo) diff_rendered: bool,
+    /// How diffs show: the changes, the file, rendered or a rich view.
+    pub(in crate::repo) reading: diff::Reading,
     /// What is known of which files start folded (generated, lockfiles).
     pub(in crate::repo) folding: folding::Folding,
-    /// Diffs show as this rich view, for the files it reads.
-    pub(in crate::repo) diff_rich: Option<diff::rich::RichKind>,
-    /// The file a rich view was turned on for that only its contents offer (an API document
-    /// not named like one): the view applies to it, and its button shows on it.
-    pub(in crate::repo) diff_rich_for: Option<String>,
     /// Whether the commit pane lists every file of the commit, and those read.
     pub(in crate::repo) all_files: detail::AllFiles,
     /// What merges resolved: the commit pane's view of one, the graph's badges.

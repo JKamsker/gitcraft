@@ -18,7 +18,7 @@ impl RepoTab {
                 matches!(&view.key, DiffKey::Commit { hash, .. } | DiffKey::Remerge { hash, .. } if hash != &selected_hash)
             })
         {
-            self.diff = None;
+            self.close_diff();
         }
         self.select(row, ctx);
         reveal_details(ctx);

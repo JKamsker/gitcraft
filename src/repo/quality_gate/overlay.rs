@@ -270,22 +270,20 @@ impl RepoTab {
         let input = self.findings_input(ctx);
         let head = self.refs.head.clone();
         let repo = self.path.clone();
-        let Some(view) = self.diff.as_mut() else {
+        let Some(marks) = self.diff_marks() else {
             return;
         };
-        let Some(Ok(data)) = &view.data else {
-            return;
-        };
-        let (reading, source, changed) = (view.data_request, data.source, Changed::of(data));
+        let (reading, source) = (marks.reading, marks.data.source);
+        let changed = Changed::of(marks.data);
         let (findings, project, analysis) = match input {
             Ok(found) => found,
             Err(status) => {
-                view.findings.settle(reading, source, &head, status);
+                marks.findings.settle(reading, source, &head, status);
                 return;
             }
         };
-        let ticket = view.findings.begin(reading, source, &head);
-        let key = view.key.clone();
+        let ticket = marks.findings.begin(reading, source, &head);
+        let key = marks.key.clone();
         self.then(
             ctx,
             {
@@ -295,21 +293,13 @@ impl RepoTab {
                     crate::git::offline(|| read(&repo, &key, input, &changed))
                 }
             },
-            move |tab, result, _| {
-                if let Some(view) = tab.diff.as_mut()
-                    && view.key == key
-                {
-                    view.findings.accept(ticket, result);
-                }
-            },
+            move |tab, result, _| tab.findings_arrived(&key, ticket, result),
         );
     }
 
     /// The quality gate's answer changed: the diff's marks are worked out again.
     pub(super) fn gate_answer_changed(&mut self) {
-        if let Some(view) = self.diff.as_mut() {
-            view.findings.forget();
-        }
+        self.forget_diff_findings();
     }
 }
 

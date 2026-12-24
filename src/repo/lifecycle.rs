@@ -198,8 +198,7 @@ impl super::RepoTab {
         // (one read at a time) is let go of, and asks again when it is next wanted.
         self.ci.answer_lost();
         self.issue_work.answers_lost();
-        self.structural_running = None;
-        self.structural_pending = false;
+        self.structural_slot.answers_lost();
         self.pr_focus.stop_resolving();
         self.watcher = None;
         self.poller = None;
