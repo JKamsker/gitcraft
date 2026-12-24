@@ -311,6 +311,7 @@ fn status(state: CheckState, check: &str) -> Status {
             state,
             detail: String::new(),
             url: String::new(),
+            at: None,
         }],
     }
 }

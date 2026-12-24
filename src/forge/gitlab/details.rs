@@ -3,8 +3,8 @@ use super::api::Api;
 use crate::forge::Forge;
 use crate::pr_threads::{PrExtras, ReviewFeatures, Thread, ThreadComment};
 use crate::pull_request::{
-    Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, at, items, line_entries,
-    parse_time,
+    Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, PrDetails, at, first_time, items,
+    line_entries, parse_time,
 };
 use serde_json::Value;
 
@@ -317,6 +317,7 @@ pub(super) fn assemble(
                 },
                 detail: at(p, "/status").into(),
                 url: at(p, "/web_url").into(),
+                at: first_time(p, &["/finished_at", "/updated_at", "/created_at"]),
             }]
         })
         .unwrap_or_default();

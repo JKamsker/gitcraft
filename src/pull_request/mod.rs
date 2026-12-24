@@ -15,7 +15,7 @@ use crate::pr_threads::PrExtras;
 
 pub(crate) use markdown::markdown_options;
 pub use markdown::{images_to_links_except, safe_blocks, safe_local_markdown, safe_markdown};
-pub(crate) use parse::{at, check, items, parse_time};
+pub(crate) use parse::{at, check, first_time, items, parse_time};
 pub use tables::Block;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,6 +35,9 @@ pub struct Check {
     /// The workflow it belongs to or the status's description; may be empty.
     pub detail: String,
     pub url: String,
+    /// When it ended or was last reported on, else when it started; `None` when the forge
+    /// doesn't say.
+    pub at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

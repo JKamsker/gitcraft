@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-vc2yLcIbHoFdkT1Y4N4bbEZRB9TpF2o5C7Lcc/fTwiU='; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Read &lt;headers&gt; &amp; trailers #12</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --fg: #1f2328; --dim: #59636e; --line: #d1d9e0; --card: #f6f8fa; --link: #0969da;
+  --add: #dafbe1; --del: #ffebe9; --good: #1a7f37; --bad: #cf222e; --warn: #fff8c5; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0d1117; --fg: #e6edf3; --dim: #9198a1; --line: #3d444d; --card: #151b23; --link: #4493f8;
+  --add: #12361f; --del: #4a1d20; --good: #3fb950; --bad: #f85149; --warn: #3a2f0b; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 24px 48px; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+a { color: var(--link); }
+code, .diff { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 12px; }
+h1 { font-size: 24px; overflow-wrap: anywhere; }
+h2 { font-size: 18px; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 32px; }
+h3 { font-size: 14px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0; }
+dt { color: var(--dim); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.snapshot { margin: 16px 0; padding: 12px 16px; background: var(--warn); border: 1px solid var(--line); border-radius: 6px; }
+.number, .dim, .none, .asof { color: var(--dim); }
+.chip { display: inline-block; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.warn { padding: 8px 12px; background: var(--warn); }
+.added, .passed { color: var(--good); }
+.removed, .failed { color: var(--bad); }
+.columns { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
+nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 16px 0; font-size: 12px; overflow-wrap: anywhere; }
+nav ul, nav ol { padding-left: 20px; }
+.checks { border-collapse: collapse; }
+.checks th, .checks td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.commits { list-style: none; padding: 0; }
+.said, div.thread { margin: 8px 0; padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+div.thread .said { background: var(--bg); }
+.said pre { overflow: auto; }
+.said table { border-collapse: collapse; }
+.said th, .said td { padding: 2px 8px; border: 1px solid var(--line); }
+.by { margin: 0; }
+.file { margin: 16px 0; border: 1px solid var(--line); border-radius: 6px; }
+.file > summary { padding: 8px 12px; background: var(--card); cursor: pointer; overflow-wrap: anywhere; }
+.file > summary h3 { display: inline; }
+.file > p { margin: 8px 12px; }
+.file > div.thread { margin: 8px 12px; }
+.diff { width: 100%; border-collapse: collapse; }
+.diff td { padding: 0 8px; vertical-align: top; }
+.diff .n { width: 1%; color: var(--dim); text-align: right; user-select: none; }
+.diff .m { width: 1%; padding: 0; user-select: none; }
+.diff .c { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.diff .add { background: var(--add); }
+.diff .del { background: var(--del); }
+.diff .hunk { background: var(--card); color: var(--dim); }
+.diff .thread { font: 14px/1.5 system-ui, sans-serif; }
+@media (max-width: 900px) { .columns { display: block; } nav { position: static; max-height: none; } }
+@media print { nav { display: none; } .columns { display: block; } }
+</style>
+</head>
+<body>
+<div class="snapshot" role="note"><strong>Offline snapshot, not a live review.</strong> The pull request may have changed since it was read: commits, checks and discussions are as they were then. <a href="https://github.com/o/r/pull/12">Open the pull request</a><dl><dt>Read</dt><dd><time datetime="2023-11-14T22:25Z">2023-11-14 22:25 UTC</time></dd><dt>Saved</dt><dd><time datetime="2023-11-14T22:26Z">2023-11-14 22:26 UTC</time></dd></dl></div>
+<header>
+<h1>Read &lt;headers&gt; &amp; trailers <span class="number">#12</span></h1>
+<p><span class="chip">Open</span> <span class="chip">Reviewed</span> <span class="chip">bug</span></p>
+<dl><dt>Repository</dt><dd>github.com/o/r</dd><dt>Author</dt><dd>ana</dd><dt>Proposed</dt><dd>feat/trailers <code>cccccccccccccccccccccccccccccccccccccccc</code></dd><dt>Into</dt><dd>main <code>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></dd><dt>Compared with (merge base)</dt><dd> <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code></dd><dt>Opened</dt><dd><time datetime="2023-11-14T22:13Z">2023-11-14 22:13 UTC</time></dd><dt>Updated</dt><dd><time datetime="2023-11-14T22:23Z">2023-11-14 22:23 UTC</time></dd></dl>
+</header>
+<div class="columns">
+<nav aria-label="Contents">
+<ul>
+<li><a href="#description">Description</a></li>
+<li><a href="#checks">Checks</a></li>
+<li><a href="#conversation">Conversation</a></li>
+<li><a href="#commits">Commits</a></li>
+<li><a href="#changes">Changes</a></li>
+</ul>
+<ol>
+<li><a href="#file-1">src/new.rs</a> <span class="added">+1</span> <span class="removed">−1</span></li>
+<li><a href="#file-2">logo.png</a> </li>
+</ol>
+</nav>
+<main>
+<section id="description">
+<h2>Description</h2>
+<div class="said"><p>Adds <strong>trailers</strong>.</p>
+<ul>
+<li><input disabled="" type="checkbox" checked=""/>
+tests</li>
+</ul></div>
+</section>
+<section id="checks">
+<h2>Checks</h2>
+<p class="asof">For commit cccccccccccc, as read <time datetime="2023-11-14T22:25Z">2023-11-14 22:25 UTC</time></p>
+<table class="checks">
+<thead><tr><th scope="col">State</th><th scope="col">Check</th><th scope="col">Details</th><th scope="col">Ended or last reported</th></tr></thead>
+<tbody>
+<tr><td class="failed">failed</td><td><a href="https://ci.example/lint">lint</a></td><td>CI</td><td>not given</td></tr>
+<tr><td class="passed">passed</td><td><a href="https://ci.example/test">test</a></td><td>CI</td><td><time datetime="2023-11-14T22:20Z">2023-11-14 22:20 UTC</time></td></tr>
+</tbody>
+</table>
+</section>
+<section id="conversation">
+<h2>Conversation</h2>
+<article class="said"><p class="by"><strong>cy</strong> approved <time datetime="2023-11-14T22:21Z">2023-11-14 22:21 UTC</time></p><p>Nice</p>
+</article>
+<h3>On lines of the changes</h3>
+<ul class="threads">
+<li><a href="#thread-2">bo · src/new.rs:2</a></li>
+<li><a href="#thread-3">bo · src/new.rs:2</a> <span class="chip">on the old version</span></li>
+</ul>
+</section>
+<section id="commits">
+<h2>Commits</h2>
+<ul class="commits">
+<li><code>cccccccccccccccccccccccccccccccccccccccc</code> feat: trailers <span class="dim">ana</span></li>
+</ul>
+</section>
+<section id="changes">
+<h2>Changes in 2 files</h2>
+<details class="file" id="file-1" open>
+<summary><h3>src/new.rs</h3> <span class="dim">renamed</span> <span class="added">+1</span> <span class="removed">−1</span></summary>
+<p class="none">Was src/old.rs</p>
+<table class="diff">
+<tbody>
+<tr class="hunk"><td colspan="4">@@ -1,3 +1,3 @@ fn read()</td></tr>
+<tr class="same"><td class="n">1</td><td class="n">1</td><td class="m"></td><td class="c">let a = 1;</td></tr>
+<tr class="del"><td class="n">2</td><td class="n"></td><td class="m">−</td><td class="c">	let b = &quot;&lt;old&gt;&quot;;</td></tr>
+<tr class="thread"><td colspan="4"><div class="thread" id="thread-3">
+<p class="by"><code>src/new.rs:2</code> <span class="chip">on the old version</span></p>
+<article class="said"><p class="by"><strong>bo</strong> commented <time datetime="2023-11-14T22:18Z">2023-11-14 22:18 UTC</time></p><p>About removed</p>
+</article>
+</div>
+</td></tr>
+<tr class="add"><td class="n"></td><td class="n">2</td><td class="m">+</td><td class="c">	let b = &quot;&lt;new&gt;&quot;;</td></tr>
+<tr class="thread"><td colspan="4"><div class="thread" id="thread-2">
+<p class="by"><code>src/new.rs:2</code></p>
+<article class="said"><p class="by"><strong>bo</strong> commented <time datetime="2023-11-14T22:18Z">2023-11-14 22:18 UTC</time></p><p>About added</p>
+</article>
+</div>
+</td></tr>
+<tr class="same"><td class="n">3</td><td class="n">3</td><td class="m"></td><td class="c">done();</td></tr>
+</tbody>
+</table>
+</details>
+<details class="file" id="file-2" open>
+<summary><h3>logo.png</h3> <span class="dim">added</span> </summary>
+<p class="none">A binary file: its contents aren&#39;t shown.</p>
+</details>
+</section>
+</main>
+</div>
+</body>
+</html>
