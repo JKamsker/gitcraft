@@ -347,7 +347,7 @@ fn read(
             .map(|r| {
                 parse(&r.name, &r.text).map_or_else(
                     |_| BTreeMap::new(),
-                    |report| located::located(&report, files),
+                    |report| located::located(&report, &r.name, files),
                 )
             })
             .collect(),

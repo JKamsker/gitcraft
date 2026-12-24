@@ -215,7 +215,7 @@ fn a_sha_vouches_for_its_own_report_only_and_an_unusable_one_for_none() -> Resul
 #[test]
 fn a_file_whose_end_fits_another_has_no_coverage_of_it() -> Result<(), String> {
     let _kept = Kept::new()?;
-    let lcov = "SF:/ci/app/app/crates/a/src/lib.rs\nDA:1,3\nend_of_record\n";
+    let lcov = "SF:/home/runner/work/app/app/crates/a/src/lib.rs\nDA:1,3\nend_of_record\n";
     let builds = Recorded::default().run(7, "push", &[(1, "coverage", &[("lcov.info", lcov)])])?;
     let files = ["crates/a/src/lib.rs".to_owned(), "src/lib.rs".to_owned()];
     of(fetch(&builds, &project(Forge::GitHub), (SHA, &files), None))?;

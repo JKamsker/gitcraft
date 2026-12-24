@@ -76,7 +76,7 @@ only after the user has read the file and trusted it:
 | --- | --- |
 | `base` | the full id of the commit compared against; `null` for a root commit, where everything is new |
 | `head` | the full id of the commit to analyze |
-| `head_checked_out` | whether HEAD is `head`. The working tree can still have uncommitted edits |
+| `head_checked_out` | whether HEAD is `head` when the analyzer is started. The working tree can still have uncommitted edits |
 | `files` | the files that differ, renames followed: `status` is `added`, `modified`, `deleted`, `renamed` or `copied`; `path` is the name in `head` (in `base` for a deleted file); `old_path` is the name in `base` of a renamed or copied one |
 
 An answer must be about `head`, not about whatever is checked out. Read the files with

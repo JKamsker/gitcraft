@@ -97,9 +97,9 @@ pub(super) fn keep(import: &Import, reports: &[Entry]) -> Result<(), String> {
     }
     let source = serde_json::to_string_pretty(import).map_err(|e| e.to_string())?;
     std::fs::write(part.path().join(SOURCE), source).map_err(said)?;
-    if to.exists() {
-        std::fs::remove_dir_all(&to).map_err(said)?;
-    }
+    // Gone already when another import of the same commit does this too; anything else that
+    // keeps it there fails the move.
+    let _ = std::fs::remove_dir_all(&to);
     if let Err(e) = std::fs::rename(part.path(), &to)
         // Another import of the same commit was moved there meanwhile: as good.
         && stored(&import.sha).is_none()

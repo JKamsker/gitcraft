@@ -66,7 +66,7 @@ fn answer(repo: &Repo, request: &Prepared, script: &str) -> Result<Report, Failu
 fn the_request_names_both_revisions_and_every_file() -> Result<(), String> {
     let (repo, request) = two_commits("analyzer-request")?;
     let json: serde_json::Value =
-        serde_json::from_slice(&request.json).map_err(|e| e.to_string())?;
+        serde_json::from_slice(&request.json(repo.path())).map_err(|e| e.to_string())?;
     assert_eq!(json["protocol"], "gitcraft-analyzer");
     assert_eq!(json["version"], 1);
     assert_eq!(json["head"], request.revisions.head.as_str());
@@ -93,14 +93,18 @@ fn the_request_names_both_revisions_and_every_file() -> Result<(), String> {
     };
     let back = prepare(repo.path(), &resolve(repo.path(), &back)?)?;
     assert_eq!(back.revisions.head, base);
-    let text = String::from_utf8_lossy(&back.json).into_owned();
+    let text = String::from_utf8_lossy(&back.json(repo.path())).into_owned();
     assert!(text.contains("\"head_checked_out\":false"), "{text}");
     let root = prepare(
         repo.path(),
         &resolve(repo.path(), &Comparison::Commit(base))?,
     )?;
     assert_eq!(root.revisions.base, None);
-    assert!(String::from_utf8_lossy(&root.json).contains("\"base\":null"));
+    assert!(String::from_utf8_lossy(&root.json(repo.path())).contains("\"base\":null"));
+    // Asked again after another commit is checked out, it says so.
+    repo.commit("three", &[("new", Some("z\n"))])?;
+    let text = String::from_utf8_lossy(&request.json(repo.path())).into_owned();
+    assert!(text.contains("\"head_checked_out\":false"), "{text}");
     Ok(())
 }
 

@@ -245,8 +245,9 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
     run tests the merge with the base branch, so without a `.sha` its report isn't applied.
     Nor is any with a `.sha` that names no commit.
   - The names in the report, which are of the CI machine, are matched with the commit's files as
-    a whole: the folder under which most of them are its files is taken to be the checkout. A
-    file that isn't found so shows unknown, never another file's coverage.
+    a whole: the folder under which most of them are its files is taken to be the checkout. When
+    several fit as well, GitHub's usual checkout path or the report's own folder in the artifact
+    decides. A file that isn't found so, or could be another as well, shows unknown.
   - Reports are kept in gitcraft's data folder (the 20 newest), never in the repository.
 - To measure exactly what is staged, let the command of
   [Test staged changes](committing.md#test-staged-changes) write the report and the tree it

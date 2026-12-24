@@ -2,7 +2,8 @@
 //! (`/home/runner/work/app/app/src/lib.rs`), and a name's end can fit several files
 //! (`src/lib.rs` is also the end of `crates/a/src/lib.rs`), so the names are settled together:
 //! the folder the report was made in is the one under which most of them are files of the
-//! commit. A name that is none under it is left out, so its lines are unknown.
+//! commit. When several are, it takes the runner's usual checkout or the report's own folder to
+//! tell; without, none is taken. A name that is none under it is left out, so its lines are unknown.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -73,32 +74,49 @@ fn places(name: &str, tracked: &Tracked<'_>) -> Vec<Place> {
     .collect()
 }
 
-/// The place most names fit. Between absolute ones that fit as many, the shortest: the longer
-/// end of the names matches there. Between relative ones, the top, or none when that isn't one.
-fn best(votes: &HashMap<Place, usize>, absolute: bool) -> Option<&Place> {
+/// The checkout GitHub's runners make, when `name` is in one: `…/work/<repo>/<repo>`
+/// (`__w` in a container, `D:/a` on Windows).
+fn checkout(name: &str) -> Option<&str> {
+    let mut end = 0;
+    let mut before = ["", "", ""];
+    for part in name.split('/') {
+        end += part.len();
+        let [root, first, second] = before;
+        if matches!(root, "work" | "_work" | "__w" | "a") && !first.is_empty() && first == second {
+            return name.get(..end - part.len() - 1);
+        }
+        before = [first, second, part];
+        end += 1;
+    }
+    None
+}
+
+/// The place most names fit. Between ones that fit as many, only one that something else speaks
+/// for: `known`. Any other could give a file the coverage of another.
+fn best(votes: &HashMap<Place, usize>, absolute: bool, known: &[Place]) -> Option<Place> {
     let of_kind = || {
         votes
             .iter()
             .filter(|(p, _)| matches!(p, Place::Top(_)) == absolute)
     };
     let most = of_kind().map(|(_, n)| *n).max()?;
-    let mut tied = of_kind().filter(|(_, n)| **n == most).map(|(p, _)| p);
-    if absolute {
-        return tied.min_by_key(|p| match p {
-            Place::Top(top) => top.len(),
-            Place::Folder(_) => usize::MAX,
-        });
-    }
-    let tied: Vec<&Place> = tied.by_ref().collect();
-    let top = Place::Folder(String::new());
+    let tied: Vec<&Place> = of_kind()
+        .filter(|(_, n)| **n == most)
+        .map(|(p, _)| p)
+        .collect();
     match tied.as_slice() {
-        [one] => Some(one),
-        many => many.iter().find(|p| ***p == top).copied(),
+        [one] => Some((*one).clone()),
+        many => known.iter().find(|p| many.contains(p)).cloned(),
     }
 }
 
-/// The file of the commit each name in `report` is; those not here are none.
-pub(super) fn located(report: &Report, tracked: &Tracked<'_>) -> BTreeMap<String, String> {
+/// The file of the commit each name in `report` is; those not here are none. `at` is the
+/// report's own name in the archive, which can tell the package it is of.
+pub(super) fn located(
+    report: &Report,
+    at: &str,
+    tracked: &Tracked<'_>,
+) -> BTreeMap<String, String> {
     let names: Vec<(&str, Vec<String>)> = report
         .files
         .iter()
@@ -110,17 +128,28 @@ pub(super) fn located(report: &Report, tracked: &Tracked<'_>) -> BTreeMap<String
             *votes.entry(place).or_default() += 1;
         }
     }
-    let (top, folder) = (best(&votes, true), best(&votes, false));
+    let all = || names.iter().flat_map(|(_, names)| names);
+    let tops: Vec<Place> = all()
+        .find_map(|n| checkout(n))
+        .map(|top| Place::Top(top.to_owned()))
+        .into_iter()
+        .collect();
+    // The folders the report was in, the deepest first. That it is in the top one says nothing.
+    let folders: Vec<Place> = at
+        .rmatch_indices('/')
+        .filter_map(|(end, _)| Some(Place::Folder(at.get(..=end)?.to_owned())))
+        .collect();
+    let (top, folder) = (best(&votes, true, &tops), best(&votes, false, &folders));
     let path_of = |name: &String| {
         let path = if is_absolute(name) {
-            let Some(Place::Top(top)) = top else {
+            let Some(Place::Top(top)) = &top else {
                 return None;
             };
             name.strip_prefix(top.as_str())?
                 .strip_prefix('/')?
                 .to_owned()
         } else {
-            let Some(Place::Folder(folder)) = folder else {
+            let Some(Place::Folder(folder)) = &folder else {
                 return None;
             };
             format!("{folder}{name}")
@@ -146,6 +175,10 @@ mod tests {
     use super::*;
 
     fn of(report: &str, tracked: &[&str]) -> Result<Vec<(String, String)>, String> {
+        at("coverage/lcov.info", report, tracked)
+    }
+
+    fn at(name: &str, report: &str, tracked: &[&str]) -> Result<Vec<(String, String)>, String> {
         let tracked: Vec<String> = tracked.iter().map(|&t| t.to_owned()).collect();
         let report = parse(
             if report.starts_with('<') {
@@ -155,7 +188,7 @@ mod tests {
             },
             report,
         )?;
-        Ok(located(&report, &Tracked::new(&tracked))
+        Ok(located(&report, name, &Tracked::new(&tracked))
             .into_iter()
             .collect())
     }
@@ -178,11 +211,19 @@ mod tests {
             of(&lcov(&[inner, root]), &files)?,
             pairs(&[(inner, "crates/a/src/lib.rs"), (root, "src/lib.rs")])
         );
-        // Alone, it is still the file it names in full; `src/lib.rs` has no coverage.
-        assert_eq!(
-            of(&lcov(&[inner]), &files)?,
-            pairs(&[(inner, "crates/a/src/lib.rs")])
-        );
+        // Alone, it could be either, unless the runner's checkout is known.
+        assert_eq!(of(&lcov(&[inner]), &files)?, pairs(&[]));
+        for top in ["/home/runner/work/r/r", "/__w/r/r", r"D:\a\r\r"] {
+            let name = format!("{top}/crates/a/src/lib.rs");
+            assert_eq!(
+                of(&lcov(&[&name]), &files)?,
+                pairs(&[(&name, "crates/a/src/lib.rs")])
+            );
+        }
+        // A folder named like the repository.
+        let name = "/home/runner/work/app/app/src/m.py";
+        let twins = ["src/m.py", "app/src/m.py"];
+        assert_eq!(of(&lcov(&[name]), &twins)?, pairs(&[(name, "src/m.py")]));
         // Files that aren't the commit's (a dependency, a generated one) are left out.
         let windows = r"D:\a\r\r\src\main.rs";
         let other = "/cargo/registry/src/lib.rs";
@@ -206,16 +247,24 @@ mod tests {
             "b/src/i.ts",
             "b/src/y.ts",
         ];
+        // Every package's fits: none is taken, unless the report was in one's folder.
+        let one = lcov(&["src/i.ts"]);
+        assert_eq!(of(&one, &files)?, pairs(&[]));
         assert_eq!(
-            of(&lcov(&["src/i.ts"]), &files)?,
-            pairs(&[("src/i.ts", "src/i.ts")])
+            at("b/coverage/lcov.info", &one, &files)?,
+            pairs(&[("src/i.ts", "b/src/i.ts")])
+        );
+        let root = lcov(&["src/i.ts", "src/r.ts"]);
+        let mut more = files.to_vec();
+        more.push("src/r.ts");
+        assert_eq!(
+            of(&root, &more)?,
+            pairs(&[("src/i.ts", "src/i.ts"), ("src/r.ts", "src/r.ts")])
         );
         assert_eq!(
             of(&lcov(&["src/i.ts", "src/x.ts"]), &files)?,
             pairs(&[("src/i.ts", "a/src/i.ts"), ("src/x.ts", "a/src/x.ts")])
         );
-        // Two packages fit as well: neither is taken.
-        assert_eq!(of(&lcov(&["src/i.ts"]), &files[1..])?, pairs(&[]));
         Ok(())
     }
 

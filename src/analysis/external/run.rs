@@ -30,19 +30,22 @@ pub(crate) fn run(
     request: &Prepared,
     cancel: &Cancellation,
 ) -> Result<Report, Failure> {
-    if !tasks::with_cancellation(cancel.clone(), || analyzer.current(repo)) {
+    let asked = tasks::with_cancellation(cancel.clone(), || {
+        analyzer.current(repo).then(|| request.json(repo))
+    });
+    let Some(asked) = asked else {
         return Err(if cancel.is_cancelled() {
             Failure::Cancelled
         } else {
             Failure::Changed
         });
-    }
+    };
     let analyzer = analyzer.analyzer();
     let timeout = Duration::from_secs(analyzer.timeout);
     let script = format!("{UNSET}\n{}", analyzer.command);
     let began = Instant::now();
     let ran = tasks::with_cancellation(cancel.clone(), || {
-        git::run_shell_with(repo, &script, request.json.clone(), timeout, MAX_OUTPUT)
+        git::run_shell_with(repo, &script, asked, timeout, MAX_OUTPUT)
     });
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);

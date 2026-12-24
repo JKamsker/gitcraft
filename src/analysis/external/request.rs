@@ -23,9 +23,6 @@ struct Request<'a> {
     version: u32,
     base: Option<&'a str>,
     head: &'a str,
-    /// The working tree is of `head` (though it may have edits): its files can be read as they
-    /// are instead of from git.
-    head_checked_out: bool,
     files: Vec<File<'a>>,
 }
 
@@ -42,7 +39,8 @@ struct File<'a> {
 #[derive(Clone, Debug)]
 pub(crate) struct Prepared {
     pub revisions: Revisions,
-    pub json: Vec<u8>,
+    /// All that is asked but whether `head` is checked out, which can change until it is.
+    request: serde_json::Value,
     /// Where each renamed file was in `base`, by its path in `head`.
     pub renamed: HashMap<String, String>,
 }
@@ -67,6 +65,16 @@ fn file(f: &FileHunks) -> File<'_> {
             .filter(|_| matches!(status, "copied" | "renamed")),
         status,
         binary: f.binary,
+    }
+}
+
+impl Prepared {
+    /// What an analyzer that starts now in `repo` is asked.
+    pub(super) fn json(&self, repo: &Path) -> Vec<u8> {
+        let mut request = self.request.clone();
+        let at = git::resolve(repo, "HEAD");
+        request["head_checked_out"] = at.is_ok_and(|at| at == self.revisions.head).into();
+        request.to_string().into_bytes()
     }
 }
 
@@ -100,16 +108,15 @@ pub(crate) fn prepare(repo: &Path, revisions: &Revisions) -> Result<Prepared, St
         version: VERSION,
         base: revisions.base.as_deref(),
         head: &revisions.head,
-        head_checked_out: git::resolve(repo, "HEAD").is_ok_and(|at| at == revisions.head),
         files: files.iter().map(file).collect(),
     };
-    let json = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
+    let json = serde_json::to_value(&request).map_err(|e| e.to_string())?;
     let renamed = request.files.iter().filter(|f| f.status == "renamed");
     Ok(Prepared {
         revisions: revisions.clone(),
         renamed: renamed
             .filter_map(|f| Some((f.path.to_owned(), f.old_path?.to_owned())))
             .collect(),
-        json,
+        request: json,
     })
 }
