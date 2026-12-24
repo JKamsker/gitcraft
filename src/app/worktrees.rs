@@ -105,7 +105,7 @@ impl App {
             .chain(self.windows.parked.values_mut().flat_map(|w| &mut w.tabs))
             .find_map(|tab| match tab {
                 Tab::Repo(r) => r.take_parked(path),
-                Tab::Home | Tab::Settings => None,
+                Tab::Home | Tab::Settings | Tab::Review(_) => None,
             })
     }
 }

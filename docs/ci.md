@@ -13,7 +13,7 @@ pull requests (the merge commit), merge-queue candidates (`merge_group`), pushes
 | Stage | Jobs |
 | --- | --- |
 | Fast preflight | `rust-file-size / check` (tooling tests, file-size, complexity-policy, and architecture fitness gates), `lint` (rustfmt, strict Clippy for every package), `windows-clippy` (strict Windows Clippy for every package, parallel with the test build) |
-| Correctness matrix | `test (ubuntu-22.04)`, `test (ubuntu-latest)`, the Windows build plus ten complete, disjoint shards (`windows-tests.yml`) aggregated as `test (windows-latest)`, and `recovery recording (ubuntu-latest | windows-latest)`: the parking recovery harness (`src/resolver/park/checks/`, built with `--cfg recovery_recording`, own cache) with real kill-and-restart of an owned child (#205) |
+| Correctness matrix | `test (ubuntu-22.04)`, `test (ubuntu-latest)`, the Windows build plus ten complete, disjoint shards (`windows-tests.yml`) aggregated as `test (windows-latest)`, and `recovery recording (ubuntu-latest | windows-latest)`: the parking recovery harness (`src/resolver/park/checks/`, built with `--cfg recovery_recording`, own cache) with real kill-and-restart of an owned child (#205). The Ubuntu `test` jobs also run `ci/power_cut.py`: parked merges on an ext4 image that loses power at each kind of step. The Windows `recovery recording` job also runs `ci/windows_volumes.py`: parked merges on ReFS, FAT32 and exFAT virtual disks |
 | Release smoke | `package-version` computes a dev prerelease version the way Release does. `package-smoke` builds the Windows zip and installer, the tarball, AppImage, `.deb` and `.rpm` through `package.yml`, the workflow Release builds with. |
 | Live services | `forges`: real Forgejo and Gitea, run for changes to `src/forge/`, `ci/forge-server.sh`, `Cargo.lock` or `ci.yml` (`ci/changed_paths.py`), nightly, and by hand |
 | Required check | `CI result`: fails unless every job succeeded. Only `forges` may be skipped. |
@@ -149,6 +149,44 @@ repository) but was not reproduced. The test now closes its first tab before it 
 repository, as the app would, and traces its stages (`[hang-stage …]`), so a
 repeat names the step it stopped in.
 
+### Isolated and serial Windows tests
+
+Every test runs in its shard's parallel libtest process, except those listed below, and
+the Linux suite runs as one `cargo test` with no `--skip`: one process per test target.
+`ci/test-shards.py` can run a test alone (`ISOLATED`) or a group one test at a time (`SERIAL_GROUPS`), each in its own
+process of the shard, under the same watchdog. An entry needs a documented cause
+that still holds, written next to it. It is never a substitute for a fix: once
+the cause is fixed, the test goes back. `ci/test_shard_inventory.py` pins the
+lists and checks that the partition stays complete and disjoint.
+
+What remains (#211, unit 211-2):
+
+- Serial on `repo-g-m`: `standalone::windows_metadata::native_equivalence_tests::`
+  and `standalone::windows_metadata::native_refusal_tests::`. They compare the
+  native policy protocol with the test-only PowerShell reference reader
+  (`windows_metadata/script.rs`). Each reader run compiles its policy type with
+  Add-Type under a 20-second child bound. The production helper that did the same until
+  #266 exceeded that bound on loaded runners (run 44774004162), and in serial runs too
+  (runs 48804612371 and 48828381395, [docs/ci-speed.md](ci-speed.md)). No file policy
+  is read or written through PowerShell in production since #266.
+- Nothing is isolated.
+
+These went back into the parallel processes:
+
+| Test (shard) | Added because | Cause and fix |
+| --- | --- | --- |
+| `repo::drag_drop::tests::a_commit_dropped_on_another_of_the_branch_is_squashed_into_it` (repo-d-f) | raced with concurrent fixtures (#159) | The test went on when the earlier rewrite's late receipt changed the status. Since af2f4f09 it waits for the operation, and it delivers such a late receipt itself. |
+| `repo::file_comparison::tests::actual_lens_boundary_buttons_stage_and_unstage_the_displayed_snapshot` (repo-d-f) | its index transaction preserves Windows ACLs | One PowerShell process per policy snapshot; in-process since #266. |
+| `standalone::` (serial) and `standalone::model::tests::binary_whole_side_choices_preserve_bytes_and_stale_inputs_refuse_save` | PowerShell helper deadlines | #266, as above. Only the reference-reader tests stay serial. |
+| `repo::reflog::tests::closing_the_view_stops_its_scan`, `repo::reflog::tests::a_commit_lost_in_the_terminal_comes_back_as_a_branch` (repo-q-r), `repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back` (repo-s) | hung among parallel fixtures | The notify watcher deadlock in `remove_dir_all` (above). notify 8.2.2, and the tests drain their tabs (#296). |
+| `repo::rehearse::tests::applying_does_it_for_real_and_it_can_be_undone` (repo-q-r), `repo::tests::the_command_line_opens_a_file_s_blame_at_a_line` (repo-rest) | hung among parallel fixtures, with no trace of where | The same steps as the hangs #296 fixed: drop a live tab, then remove the repository. notify 8.2.2, and both tests now drain their tab (`hang_diagnostics::live_tab`) before the removal. |
+| `parallel_bisect::tests::finds_the_first_bad_commit_with_any_parallelism` | slow (42s alone) | No failure was recorded. A slow test needs no process of its own; Linux always ran it in the main suite. |
+| `app::palette::tests::thousands_of_branches_open_and_filter_quickly` (also a Linux step) | a 20-second wall-clock budget | Replaced by counts of catalog builds and ranking passes (28c36923). The counts are taken again when a background read changes what the catalog is made from. |
+| `parallel_bisect::tests::a_test_past_its_limit_is_stopped_and_skipped` (a Linux step) | quick steps could also pass the 3-second limit on a busy runner | Only the blocking step runs; every other answer comes from the cache (#282). Its limit is 12 seconds, so that it starts first on a busy runner too. |
+
+If a returned test fails again, read its report and find the cause; do not
+isolate it again on a guess.
+
 ### Windows stress lane
 
 `.github/workflows/windows-stress.yml` repeats exact tests on a native Windows
@@ -202,11 +240,12 @@ key avoids reusing the previous immutable cache which reported a hit yet rebuilt
 dependencies. Incremental compilation remains disabled, as rust-toolchain already
 configured it. A first run with the new key is a cold build.
 
-The ten shards remain complete and disjoint. `repo-g-m` now runs the serial
-`standalone::` group and the three previously isolated core tests, in the same
-separate processes and with the same watchdog budgets. This shifts about 136s
-from the longest baseline core shard to the lightest available shard without
-adding runners or running formerly isolated tests concurrently.
+The ten shards remain complete and disjoint. `repo-g-m` also runs the
+`standalone::` tests and two slow core tests (`CORE_ON_REPO_G_M` in
+`ci/test-shards.py`), which shifted about 136s from the longest core shard to
+the lightest one without adding runners ([docs/ci-speed.md](ci-speed.md)). They
+run in its parallel process, apart from the serial group described in
+[Isolated and serial Windows tests](#isolated-and-serial-windows-tests).
 
 No verification is deferred to nightly: both Ubuntu runners, the full Windows
 suite, both packaging smoke platforms and the conditional forge matrix still run

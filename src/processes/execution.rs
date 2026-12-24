@@ -2,7 +2,9 @@
 use super::*;
 
 mod completion;
+mod drain_window;
 mod pipe_io;
+use drain_window::DrainWindow;
 
 // The eighth argument only exists in opt-in libtest diagnostics.
 #[cfg_attr(test, allow(clippy::too_many_arguments))]
@@ -67,9 +69,11 @@ pub(super) async fn execute(
     let mut pipes = pipe_io::Pipes::open(&mut child, options.stdout_ready.is_none())?;
     let mut status = None;
     let mut stopped = None;
-    let mut drain_deadline = None;
+    let mut drain: Option<DrainWindow> = None;
     let mut stop_requested: Option<(String, Instant)> = None;
     let mut tick = tokio::time::interval(POLL);
+    // Never a burst of ticks after the loop was held up: reads get their turn between two.
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         #[cfg(test)]
         if let Some(trace) = trace {
@@ -105,7 +109,7 @@ pub(super) async fn execute(
             _ = tick.tick() => {
                 if status.is_none() {
                     match child.observe() {
-                        Ok(Some(s)) => { status = Some(s); exited = Some(Instant::now()); pipes.input = None; drain_deadline = Some(Instant::now() + options.drain_for); }
+                        Ok(Some(s)) => { status = Some(s); exited = Some(Instant::now()); pipes.input = None; drain = Some(DrainWindow::new(options.drain_for, Instant::now(), pipes.reads)); }
                         Ok(None) => {},
                         Err(e) => stopped = Some(format!("could not observe process: {e}")),
                     }
@@ -113,7 +117,7 @@ pub(super) async fn execute(
                 if cancelled() && status.is_none() { stop_requested.get_or_insert_with(|| ("cancelled".into(), Instant::now())); }
                 else if status.is_none() && deadline.is_some_and(|at| Instant::now() >= at) {
                     stop_requested.get_or_insert_with(|| ("process timed out and was stopped".into(), Instant::now()));
-                } else if drain_deadline.is_some_and(|until| Instant::now() >= until) {
+                } else if drain.as_mut().is_some_and(|window| window.over(Instant::now(), pipes.reads)) {
                     stopped = Some("process ended, but something it started kept its output open".into());
                 }
             }

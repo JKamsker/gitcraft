@@ -73,6 +73,7 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/repo/timeline/` | the timeline and undo tree: entries kept on disk, changes seen made elsewhere, jumps, the refs that keep old tips |
 | `src/repo/sidebar/` | branches, remotes, worktrees, stashes, pull requests, tags |
 | `src/repo/pr_view/` | a pull request in the big area, its changed files on the right |
+| `src/repo/pr_view/clone_free/` | a pull request in a tab of its own, reviewed without a clone (read by `src/forge/clone_free.rs`, opened by `src/app/clone_free.rs`) |
 | `src/repo/pr_review/` | comments and reviews being written, and the threads on lines of a diff |
 | `src/repo/pr_merge.rs` | the box that merges a pull request |
 | `src/repo/push/` | Push and Sync; a refused push read from `--porcelain`, the remote checked, the banner and the force push with lease |

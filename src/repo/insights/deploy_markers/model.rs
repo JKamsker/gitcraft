@@ -9,12 +9,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use super::history::History;
 use crate::ci::Project;
 use crate::ci::deployments::{self, DeployState, Deployment, Deployments};
 use crate::insights::deploy::{Freshness, environments, freshness};
 
 /// Whether two commit ids name the same commit (either may be abbreviated).
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.starts_with(b) || b.starts_with(a))
 }
 
@@ -49,6 +50,8 @@ pub(crate) struct Marker {
     pub(crate) digests: Vec<(String, String)>,
     /// Whether the deployed commit is in this repository (`None`: not checked).
     pub(crate) present: Option<bool>,
+    /// What ran there before (`None`: not read yet).
+    pub(crate) history: Option<History>,
 }
 
 impl Marker {
@@ -121,6 +124,7 @@ fn markers(read: &Deployments) -> Vec<Marker> {
                 succeeded,
                 digests: Vec::new(),
                 present: None,
+                history: None,
             })
         })
         .collect()
@@ -134,10 +138,12 @@ pub(crate) struct Read {
     pub(crate) partial: Vec<String>,
     /// A deployment is queued or under way: worth reading again soon.
     pub(crate) in_flight: bool,
+    /// What the markers were made of: what ran before them is looked up there next.
+    pub(crate) recorded: Deployments,
 }
 
 /// Whether commit `sha` is in the repository, without fetching anything.
-fn present(repo: &Path, sha: &str) -> bool {
+pub(super) fn present(repo: &Path, sha: &str) -> bool {
     let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
     hex && crate::git::run_env(
         Some(repo),
@@ -159,7 +165,8 @@ pub(crate) fn read(repo: &Path, project: &Project) -> Result<Read, String> {
     let mut out = Read {
         markers: markers(&recorded),
         in_flight: recorded.deployments.iter().any(|d| d.state().in_flight()),
-        partial: recorded.partial,
+        partial: recorded.partial.clone(),
+        recorded,
     };
     let mut digests: HashMap<u64, Vec<(String, String)>> = HashMap::new();
     let mut cut = false;

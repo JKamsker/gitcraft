@@ -10,7 +10,7 @@ use super::Palette;
 use crate::app::{App, Saved, Tab};
 use crate::git;
 use crate::remote::askpass::asking;
-use crate::repo::{Action, DiffKey};
+use crate::repo::{Action, DiffKey, PaletteGeneration};
 
 type H<'a> = egui_kittest::Harness<'a, App>;
 
@@ -340,8 +340,7 @@ fn thousands_of_branches_open_and_filter_quickly() -> Result<(), String> {
     );
     let _asking = asking();
     let mut harness = window(&dir);
-    open_and_type(&mut harness, "");
-    assert_cached_palette_work(&mut harness)?;
+    assert_cached_palette_work(&mut harness, |h| open_and_type(h, ""))?;
     let first_step = listed(&harness).len();
     // Feature commands and themes are bounded; branches belong in the second step.
     assert!(first_step < 200, "{first_step} entries with nothing typed");
@@ -358,15 +357,16 @@ fn thousands_of_branches_open_and_filter_quickly() -> Result<(), String> {
         harness.state().palette.is_none(),
         "Esc left the palette open"
     );
-    open_and_type(&mut harness, "merge into");
-    enter(&mut harness);
-    assert_eq!(listed(&harness).len(), 3001);
-    type_text(&mut harness, "2999");
-    assert_eq!(
-        listed(&harness).first().map(String::as_str),
-        Some("team/feature-2999")
-    );
-    assert_cached_palette_work(&mut harness)?;
+    assert_cached_palette_work(&mut harness, |h| {
+        open_and_type(h, "merge into");
+        enter(h);
+        assert_eq!(listed(h).len(), 3001);
+        type_text(h, "2999");
+        assert_eq!(
+            listed(h).first().map(String::as_str),
+            Some("team/feature-2999")
+        );
+    })?;
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
@@ -385,24 +385,110 @@ fn what_was_run_lately_survives_a_restart() -> Result<(), serde_json::Error> {
     Ok(())
 }
 
-/// Bound catalog construction and ranking work independently of runner load.
-fn assert_cached_palette_work(harness: &mut H<'_>) -> Result<(), String> {
-    let p = palette(harness).ok_or("palette open")?;
-    assert_eq!(p.entry_builds, 1, "typing must not rebuild the catalog");
-    assert!(p.rank_passes <= 4, "at most one rank per query/step change");
-    assert!(
-        p.ranked_entries <= 4 * 3200,
-        "ranking visits each entry once per query"
-    );
-    let before = (p.entry_builds, p.rank_passes, p.ranked_entries);
+/// What the tab's palette entries are made from now.
+fn generation(harness: &H<'_>) -> Option<PaletteGeneration> {
+    let state = harness.state();
+    match state.tabs.get(state.active) {
+        Some(Tab::Repo(repo)) => Some(repo.palette_generation()),
+        _ => None,
+    }
+}
+
+/// Bound catalog construction and ranking work independently of runner load, once `open` has
+/// opened the palette and typed. A background read that lands meanwhile rebuilds the entries
+/// rightly (the tab reads the submodules again once its watcher is there), so it starts over.
+fn assert_cached_palette_work(harness: &mut H<'_>, open: fn(&mut H<'_>)) -> Result<(), String> {
+    for _ in 0..20 {
+        let made_from = generation(harness);
+        open(harness);
+        let done = cached_palette_work(harness);
+        if generation(harness) == made_from {
+            return done;
+        }
+        harness.state_mut().palette = None;
+        harness.step();
+    }
+    Err("what the entries are made from never stayed the same".to_owned())
+}
+
+fn cached_palette_work(harness: &mut H<'_>) -> Result<(), String> {
+    let work = |harness: &H<'_>| {
+        palette(harness)
+            .map(|p| (p.entry_builds, p.rank_passes, p.ranked_entries))
+            .ok_or("palette open")
+    };
+    let before = work(harness)?;
+    let (builds, passes, ranked) = before;
+    if builds != 1 {
+        return Err(format!("typing must not rebuild the catalog: {builds}"));
+    }
+    if passes > 4 {
+        return Err(format!("at most one rank per query/step change: {passes}"));
+    }
+    if ranked > 4 * 3200 {
+        return Err(format!(
+            "ranking visits each entry once per query: {ranked}"
+        ));
+    }
     for _ in 0..10 {
         harness.step();
     }
-    let p = palette(harness).ok_or("palette still open")?;
-    assert_eq!(
-        (p.entry_builds, p.rank_passes, p.ranked_entries),
-        before,
-        "unchanged frames must reuse entries and ranked results"
-    );
+    if work(harness)? != before {
+        return Err("unchanged frames must reuse entries and ranked results".to_owned());
+    }
     Ok(())
+}
+
+#[test]
+fn a_linked_pull_request_is_reviewed_without_a_clone_by_keyboard() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut app = App::launched_using(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        None,
+        || Ok("git version recorded".into()),
+    );
+    app.open_palette();
+    let key = app.entries_key();
+    let Some(palette) = &mut app.palette else {
+        return assert!(app.palette.is_some());
+    };
+    let mut after = |query: &str, modifiers| {
+        palette.query = query.to_owned();
+        let mut outcome = super::Outcome::Stay;
+        // The area is measured in the first frame.
+        for key_down in [false, true] {
+            let events = key_down.then_some(Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+            let held = [Event::ModifiersChanged(modifiers)];
+            let input = egui::RawInput {
+                events: held.into_iter().chain(events).collect(),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                outcome = palette.show(ui.ctx(), &key, &super::recent::Recent::default());
+            })
+            .drop_without_applying_deltas();
+        }
+        outcome
+    };
+    let pull = "https://github.com/o/r/pull/7";
+    assert!(matches!(
+        after(pull, egui::Modifiers::NONE),
+        super::Outcome::OpenLink(link) if link.url == pull
+    ));
+    assert!(matches!(
+        after(pull, egui::Modifiers::COMMAND),
+        super::Outcome::ReviewLink(link) if link.url == pull
+    ));
+    // Nothing else to do for a link that is no pull request.
+    assert!(matches!(
+        after("https://github.com/o/r", egui::Modifiers::COMMAND),
+        super::Outcome::OpenLink(_)
+    ));
 }

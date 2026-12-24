@@ -5,6 +5,7 @@
 use egui::{Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::super::InsightsAct;
+use super::history;
 use super::model::{Marker, Standing};
 use super::tooltip::{details, footer, heading};
 use crate::i18n::{message, text};
@@ -102,19 +103,17 @@ impl RepoTab {
         let rect = paint(ui, &t, left_center, &label, standing);
         let id = ui.id().with(("deploy-marker", hash, n));
         let resp = ui.interact(rect, id, Sense::click());
-        // Read out with each environment's standing, which otherwise only the paint shows.
-        let headings: Vec<String> = markers
-            .iter()
-            .map(|m| heading(m, m.standing(now, stale)))
-            .collect();
-        let spoken = format!("{label}: {}", headings.join("; "));
+        let spoken = spoken(&label, markers, stale, now);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
         resp.on_hover_ui(|ui| {
             for (i, m) in markers.iter().enumerate() {
                 if i > 0 {
                     ui.separator();
                 }
-                for line in details(m, m.standing(now, stale), state, now) {
+                // One environment's earlier deployments fit a tooltip; several environments' are
+                // in their menus alone.
+                let history = matches!(pill, Pill::One(_));
+                for line in details(m, m.standing(now, stale), state, history, now) {
                     ui.label(line);
                 }
             }
@@ -125,7 +124,7 @@ impl RepoTab {
     }
 
     /// A marker's menu: select its commit, compare it with another environment's, ask whether
-    /// the selected commit reached it, open it on the forge.
+    /// the selected commit reached it, list what was deployed there before, open it on the forge.
     fn deploy_marker_menu(&self, ui: &mut Ui, m: &Marker, acts: &mut Vec<Action>) {
         if MenuItem::new(text("graph-deployments-menu-select"))
             .icon("command")
@@ -179,6 +178,7 @@ impl RepoTab {
                 )));
             }
         }
+        history::menu(ui, m, crate::git::now(), acts);
         if m.deployment.url.starts_with("https://")
             && MenuItem::new(text("graph-deployments-menu-open"))
                 .icon("command")
@@ -195,6 +195,17 @@ impl RepoTab {
         let real = commit.hash != WIP_HASH && self.stash_at(self.selected?).is_none();
         (real && !m.on(&commit.hash)).then(|| commit.hash.clone())
     }
+}
+
+/// What a pill is read out as: each environment's standing, which otherwise only the paint
+/// shows, and a rollback, which only the tooltip does.
+pub(super) fn spoken(label: &str, markers: &[&Marker], stale: bool, now: i64) -> String {
+    let said = |m: &&Marker| {
+        let heading = heading(m, m.standing(now, stale));
+        std::iter::once(heading).chain(history::rollback_line(m))
+    };
+    let said: Vec<String> = markers.iter().flat_map(said).collect();
+    format!("{label}: {}", said.join("; "))
 }
 
 /// The markers on commit `hash`: named environments, then previews.

@@ -129,7 +129,7 @@ pub(super) fn page(raw: Response, query: &Query, endpoint: &str) -> Result<Page,
     })
 }
 
-pub(super) fn status(raw: &Response) -> Result<RateLimit, DiscoveryError> {
+pub(in crate::forge::github) fn status(raw: &Response) -> Result<RateLimit, DiscoveryError> {
     let number = |name| raw.header(name).and_then(|v| v.parse::<u64>().ok());
     let rate = RateLimit {
         remaining: number("x-ratelimit-remaining"),
@@ -150,7 +150,10 @@ pub(super) fn status(raw: &Response) -> Result<RateLimit, DiscoveryError> {
                 retry_at: rate
                     .retry_after
                     .map(|delay| now.saturating_add(delay))
-                    .or(rate.reset),
+                    // That is when the hourly limit ends, not one of requests too close together.
+                    .or(rate
+                        .reset
+                        .filter(|_| rate.remaining.is_none_or(|left| left == 0))),
             });
         }
         403 => return Err(DiscoveryError::Forbidden),
