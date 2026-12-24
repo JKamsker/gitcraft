@@ -103,6 +103,8 @@ pub(super) struct Named {
 /// No longer path is looked for: a snapshot takes none of over 240 characters. It bounds what a
 /// command made of many short folders takes to read.
 const MAX_PATH: usize = 720;
+/// Commands are read inside the quotes of others this many times.
+const MAX_QUOTED: usize = 8;
 /// Stands for a variable's value in a word.
 const UNKNOWN: char = '\0';
 
@@ -175,18 +177,29 @@ fn below(path: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Named {
-    /// Takes in what `command` names: once split at every quote, as for a command inside one
-    /// (`sh -c '…'`), and once as a shell reads quotes and escapes.
+    /// Takes in what `command` names: once split at every quote, and once as a shell reads quotes
+    /// and escapes. What is a word only by those may be a command itself (`sh -c '…'`), with
+    /// quotes of its own.
     pub fn read(&mut self, command: &str) {
-        self.words_of(command, false);
-        self.words_of(command, true);
+        self.words_of(command, false, Next::Command);
+        let mut commands = vec![(command.to_owned(), Next::Command)];
+        for _ in 0..MAX_QUOTED {
+            for (command, next) in std::mem::take(&mut commands) {
+                commands.extend(self.words_of(&command, true, next));
+            }
+        }
+        self.root |= !commands.is_empty();
     }
 
-    fn words_of(&mut self, command: &str, quoting: bool) {
+    /// Takes in the words of `command`, the first of which is `next`. With `quoting` it returns
+    /// those that a shell would split again, and what each is: always shorter than `command`.
+    fn words_of(&mut self, command: &str, quoting: bool, next: Next) -> Vec<(String, Next)> {
+        let splits = |c: char| quoting && (c.is_whitespace() || "'\"\\".contains(c));
+        let mut again = Vec::new();
         self.at = None;
         self.lost = false;
         let mut word = String::new();
-        let mut next = Next::Command;
+        let mut next = next;
         let mut quote = None;
         let mut before = ' ';
         // Within the value of an assignment: what comes after it.
@@ -215,6 +228,9 @@ impl Named {
             } else if quoting && c == '\\' {
                 word.extend(chars.next());
             } else if c.is_whitespace() || "'\"`;|&()<>{}=,:%".contains(c) {
+                if word.contains(splits) {
+                    again.push((word.clone(), next));
+                }
                 if c == '=' && value.is_none() && next != Next::Argument && is_name(&word) {
                     value = Some(next);
                     next = Next::Argument;
@@ -248,6 +264,10 @@ impl Named {
         self.word(&word, next);
         // What it names then can't be told for certain.
         self.root |= self.lost;
+        if word.contains(splits) {
+            again.push((word, next));
+        }
+        again
     }
 
     /// Takes in one word: what the one after it is.

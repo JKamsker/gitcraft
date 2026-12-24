@@ -167,8 +167,15 @@ fn commands_made_to_be_slow_to_read_are_read_at_once() -> Result<(), String> {
     let repo = Repo::new("gen-hostile")?;
     stage(&repo, &FILES.map(|path| (path, "1")))?;
     let changes: String = (0..1300).map(|n| format!("cd d{n};")).collect();
+    let mut quoted = "sh 'a b'".to_owned();
+    while quoted.len() < 5_000 {
+        quoted = format!(
+            "sh -c \"{}\"",
+            quoted.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+    }
     let started = std::time::Instant::now();
-    for command in ["a/".repeat(6_000), changes, "a/b/c ".repeat(2_000)] {
+    for command in ["a/".repeat(6_000), changes, "a/b/c ".repeat(2_000), quoted] {
         named(&repo, &command)?;
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(20));
@@ -223,7 +230,10 @@ fn the_build_files_of_the_tools_run_are_covered() -> Result<(), String> {
 #[test]
 fn what_runs_after_assignments_and_with_literal_names_is_covered() -> Result<(), String> {
     let repo = Repo::new("gen-shell")?;
-    stage(&repo, &[("gen.txt", "x"), ("$gen.txt", "x")])?;
+    stage(
+        &repo,
+        &[("gen.txt", "x"), ("$gen.txt", "x"), ("my gen.txt", "x")],
+    )?;
     for (command, runs) in [
         ("MODE=dev sh gen.txt", "gen.txt"),
         ("A= B='x y' C=d:e,f sh gen.txt", "gen.txt"),
@@ -232,6 +242,12 @@ fn what_runs_after_assignments_and_with_literal_names_is_covered() -> Result<(),
         ("X=`date` sh gen.txt", "gen.txt"),
         ("sh '$gen.txt'", "$gen.txt"),
         (r#"sh "\$gen.txt""#, "$gen.txt"),
+        (r#"sh "my gen.txt""#, "my gen.txt"),
+        (r#"sh -c 'sh "my gen.txt"'"#, "my gen.txt"),
+        (r#"sh -c "sh \"my gen.txt\"""#, "my gen.txt"),
+        (r"sh -c 'sh my\ gen.txt'", "my gen.txt"),
+        (r#"x --run "$(sh 'my gen.txt')""#, "my gen.txt"),
+        (r#"sh -c "sh -c 'cd a; . \"my gen.txt\"'""#, "my gen.txt"),
     ] {
         assert_eq!(named(&repo, command)?.0, [runs], "{command}");
     }

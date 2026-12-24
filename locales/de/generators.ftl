@@ -56,6 +56,7 @@ generators-stage = { $count ->
     }
 generators-stage-tip = Übernimmt die generierten Inhalte in den Index. Die Dateien in deinem Arbeitsverzeichnis bleiben unverändert.
 generators-announced = { $path } steht ohne Inhalt im Index (git add -N). Merke die Datei vor oder nimm sie aus dem Index und führe die Generatoren erneut aus.
+generators-in-the-way = { $added } kann nicht vorgemerkt werden, solange { $path } es ist: Ein Name ist entweder eine Datei oder ein Ordner. Wähle auch das Entfernen von { $path } aus oder nimm die Datei aus dem Index und führe die Generatoren erneut aus.
 generators-pick-all = Alle auswählen
 generators-pick-none = Keine auswählen
 generators-operation-stage = { $count ->

@@ -25,7 +25,7 @@ pub(crate) use definitions::{
     Definitions, FILE as GENERATORS_FILE, Generator, read as read_generators,
 };
 pub(crate) use diff::generated_diff;
-pub(crate) use stage::tree_with_generated;
+pub(crate) use stage::patch_of_generated;
 
 /// Every generator of a check together.
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);

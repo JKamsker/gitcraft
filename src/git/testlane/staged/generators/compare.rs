@@ -118,6 +118,13 @@ impl Outputs {
             "core.safecrlf=false",
             "-c",
             "core.longpaths=true",
+            // What `check-attr` says of a file without a filter could also be the name of one.
+            "-c",
+            "filter.unspecified.clean=",
+            "-c",
+            "filter.unspecified.process=",
+            "-c",
+            "filter.unspecified.required=false",
         ];
         all.extend(args);
         let ended = git::run_captured(&self.root, &all, input)?;
@@ -176,18 +183,29 @@ impl Outputs {
         // A folder after what is in it.
         for path in paths.into_iter().rev() {
             let file = self.root.join(path);
-            // Gone, or a link to somewhere else by now.
+            // Gone, or a link to somewhere else by now, or below one.
+            if self.linked(path) {
+                continue;
+            }
             let Ok(meta) = std::fs::symlink_metadata(&file) else {
                 continue;
             };
             let modified = meta.modified().map_err(|e| format!("{path}: {e}"))?;
-            if let Some(time) = time(modified).filter(|_| !meta.is_symlink()) {
+            if let Some(time) = time(modified) {
                 open_times(&file)
                     .and_then(|opened| opened.set_modified(time))
                     .map_err(|e| format!("{path}: {e}"))?;
             }
         }
         Ok(())
+    }
+
+    /// Whether `path` or a folder it is in is a link: it leads out of the snapshot.
+    fn linked(&self, path: &str) -> bool {
+        let folders = path.match_indices('/').map(|(at, _)| &path[..at]);
+        folders.chain([path]).any(|part| {
+            std::fs::symlink_metadata(self.root.join(part)).is_ok_and(|meta| meta.is_symlink())
+        })
     }
 
     /// Puts the staged `outputs` back after a generator that wasn't compared, so that the next

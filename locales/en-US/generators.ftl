@@ -56,6 +56,7 @@ generators-stage = { $count ->
     }
 generators-stage-tip = Puts the generated contents in the index. Files in your working folder stay as they are.
 generators-announced = { $path } is in the index without its contents (git add -N). Stage it or take it out of the index, then run the generators again.
+generators-in-the-way = { $added } can't be staged while { $path } is: a name is either a file or a folder. Pick the removal of { $path } too, or take it out of the index and run the generators again.
 generators-pick-all = Pick all
 generators-pick-none = Pick none
 generators-operation-stage = Take { $count ->

@@ -118,12 +118,15 @@ build file at the root or in a folder the command names (`Makefile`, `package.js
 covered file that an earlier generator changed isn't run: stage the change first, so that you are
 asked about it. A data file that a command only names (such as `api.proto`) and the outputs are not
 covered, as they change all the time; the window lists the files and folders named but not covered,
-so check that the commands don't run any of it. Consent does not cover other code the commands
-reach, such as packages or what a build file includes; list the repository's own under `scripts`.
-Take a consent back in the window or under Settings → Custom commands; that also stops a run.
+so check that the commands don't run any of it. It shows the first 20 and how many more there are:
+look those up in the repository, or list what is run under `scripts`. Consent does not cover other
+code the commands reach, such as packages or what a build file includes; list the repository's own
+under `scripts`. Take a consent back in the window or under Settings → Custom commands; that also
+stops a run.
 
-**Result.** The generators run in order in one disposable snapshot of the index, under the limits
-of [Test staged changes](#test-staged-changes). Your index and files are not touched. Each
+**Result.** The generators run in order in one disposable snapshot of the index, under the limits of
+[Test staged changes](#test-staged-changes). gitcraft itself doesn't touch your index and files for
+it, but the snapshot is not a sandbox: a command can do whatever you can, also outside of it. Each
 generator is reported on its own, and one that fails leaves nothing behind in its outputs for the
 next. The staged outputs are made older than their sources, so `make` and similar tools generate
 them again:
@@ -135,16 +138,17 @@ them again:
 - _Not certain_: nothing differs, but it left some of its staged files alone. It may have found
   nothing to do, not have looked at what changed, or no longer generate them.
 - _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
-  files are not called stale. A missing tool is recognized by the shell's exit code 127; one that
-  is missing deeper inside a script or `make` shows as a failure.
+  files are not called stale. A missing tool is recognized by the shell's exit code 127, also when a
+  script passes it on; any other, such as the 2 of `make`, shows as a failure.
 
 Tick the files you want and stage them. This changes the index only (your working files stay as they
-are), is refused when something was staged since the run, and can be undone with Ctrl+Z. All of them
-are staged or none is. A file that is only announced with `git add -N` isn't replaced: stage it or
-take it out of the index first. gitcraft can't tell which staged files a generator reads, so don't
-stage its sources in the moment you stage its results. Staging ends the result: run again to stage
-more. On Windows and macOS a generated name that differs from the staged one only in upper and lower
-case isn't noticed.
+are), is refused when something was staged since the run, and can be undone with Ctrl+Z, unless one
+of them was staged differently since. All of them are staged or none is. Where a file became a
+folder, or the other way round, pick the removed files along with the new ones. A file that is only
+announced with `git add -N` isn't replaced: stage it or take it out of the index first. gitcraft
+can't tell which staged files a generator reads, so don't stage its sources in the moment you stage
+its results. Staging ends the result: run again to stage more. On Windows and macOS a generated name
+that differs from the staged one only in upper and lower case isn't noticed.
 
 ## Templates, trailers and issue links
 

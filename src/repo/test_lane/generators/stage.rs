@@ -4,13 +4,15 @@ use crate::git::{self, GeneratedFile};
 use crate::repo::operations::OperationPlan;
 use crate::repo::{Action, Notice, Refresh, RepoTab, Undo};
 
-/// Takes the index from the tree `from` to the tree `to`, all of it or nothing: git refuses when
-/// a file that differs between them was staged since, so neither this nor taking it back loses
-/// one. What else was staged stays, and no file is touched.
-pub(super) fn steps(from: &str, to: &str) -> Vec<Vec<String>> {
-    OperationPlan::default()
-        .git(&["read-tree", "-i", "-m", from, to])
-        .encode()
+/// Takes the patch in `file` into the index, and what takes it back: each is refused as a whole
+/// when one of its files was staged otherwise since. What else was staged stays, and no file is
+/// touched.
+pub(super) fn steps(file: &str) -> [Vec<Vec<String>>; 2] {
+    let apply = |args: &[&str]| OperationPlan::default().git(args).encode();
+    [
+        apply(&["apply", "--cached", file]),
+        apply(&["apply", "--cached", "--reverse", file]),
+    ]
 }
 
 impl RepoTab {
@@ -37,15 +39,13 @@ impl RepoTab {
             false,
             Err,
             move || {
-                let made = git::tree_with_generated(&path, &allowed, (&key, &generated), &files)?;
-                Ok(made.map(|tree| {
-                    let undo = steps(&tree, &key.tree);
-                    (steps(&key.tree, &tree), undo, files.len())
-                }))
+                let made = git::patch_of_generated(&path, &allowed, (&key, &generated), &files)?;
+                let patch = made.map(|patch| git::save_patch_for(&path, &patch));
+                Ok((patch.transpose()?).map(|patch| (steps(&patch), files.len())))
             },
             |tab, staged, ctx| {
                 tab.test_lane.generators.staging = false;
-                let (ops, undo, count) = match staged {
+                let ([ops, undo], count) = match staged {
                     Ok(Some(staged)) => staged,
                     Ok(None) => {
                         tab.test_lane.generators.stale = true;

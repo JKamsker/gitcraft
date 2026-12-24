@@ -301,6 +301,61 @@ fn a_generated_file_with_a_filter_is_refused() -> Result<(), String> {
     Ok(())
 }
 
+/// A name `check-attr` can't tell from no filter at all.
+#[test]
+fn a_filter_called_unspecified_is_not_run() -> Result<(), String> {
+    let repo = Repo::new("gen-filter-name")?;
+    let ran = repo.path().with_extension("filtered");
+    let _ = std::fs::remove_file(&ran);
+    let clean = format!("touch '{}'; cat", ran.to_string_lossy().replace('\\', "/"));
+    repo.git(&["config", "filter.unspecified.clean", &clean])?;
+    let command = "mkdir -p out; echo 1 > out/new.bin";
+    stage(
+        &repo,
+        &[
+            (GENERATORS_FILE, &definition(command)),
+            (".gitattributes", "*.bin filter=unspecified\n"),
+        ],
+    )?;
+    let _ = std::fs::remove_file(&ran);
+    assert_eq!(outcome(&repo)?, GeneratorOutcome::Stale);
+    assert!(!ran.exists());
+    Ok(())
+}
+
+/// The outputs of a generator are made older before it runs, but not through a link that an
+/// earlier one left where their folder was.
+#[cfg(unix)]
+#[test]
+fn a_file_outside_the_snapshot_keeps_its_time() -> Result<(), String> {
+    let repo = Repo::new("gen-link-time")?;
+    let outside = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = outside.path().join("a");
+    std::fs::write(&file, "1").map_err(|e| e.to_string())?;
+    let time = |file: &std::path::Path| {
+        let meta = std::fs::metadata(file).map_err(|e| e.to_string())?;
+        meta.modified().map_err(|e| e.to_string())
+    };
+    let before = time(&file)?;
+    let link = format!(
+        "rm -r out; ln -s '{}' out; echo 1 > one",
+        outside.path().display()
+    );
+    stage(
+        &repo,
+        &[
+            (
+                GENERATORS_FILE,
+                &definitions(&[(&link, "one"), ("true", "out/a")]),
+            ),
+            ("out/a", "1"),
+        ],
+    )?;
+    outcomes(&repo)?;
+    assert_eq!(time(&file)?, before);
+    Ok(())
+}
+
 /// Its files are read one by one, whose size is known.
 #[test]
 fn a_folder_has_no_diff() -> Result<(), String> {

@@ -13,8 +13,8 @@ pub(crate) use staged::StagedKey;
 pub(crate) use staged::{
     Definitions, GENERATORS_FILE, GeneratedFile, Generator, GeneratorCheck, GeneratorOutcome,
     GeneratorReport, StagedResult, allow_generators, check_generators, generated_diff,
-    generators_allowed, generators_current, read_generators, staged_fingerprint, test_staged,
-    tree_with_generated,
+    generators_allowed, generators_current, patch_of_generated, read_generators,
+    staged_fingerprint, test_staged,
 };
 #[cfg(test)]
 mod tests;
