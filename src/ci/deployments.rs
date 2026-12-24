@@ -56,7 +56,7 @@ impl DeployState {
 }
 
 /// A GitHub deployment status's `state`.
-pub fn github_state(state: &str) -> DeployState {
+fn github_state(state: &str) -> DeployState {
     match state {
         "success" => DeployState::Success,
         "in_progress" => DeployState::InProgress,

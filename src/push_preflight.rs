@@ -218,7 +218,8 @@ use parsing::{
 };
 pub(crate) use parsing::{has_push, validate_operations};
 pub(crate) use scan::scan;
-use secrets::{blob_secret_lines, secret_lines};
+use secrets::blob_secret_lines;
+pub(crate) use secrets::secret_lines;
 #[cfg(test)]
 mod internals_route_recording;
 #[cfg(test)]
