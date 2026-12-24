@@ -3,6 +3,7 @@
 
 mod focus;
 mod list;
+mod packet;
 mod page;
 mod select;
 mod text;
@@ -40,9 +41,32 @@ pub(crate) struct PrView {
     pub(super) files: Option<Result<PrFiles, String>>,
     pub(super) files_request: u64,
     pub(super) markdown: CommonMarkCache,
+    packet: packet::State,
 }
 
 impl PrView {
+    /// The page of pull request `number`, still to be read.
+    fn new(number: u64) -> Self {
+        Self {
+            number,
+            storyboard: Default::default(),
+            freshness: Default::default(),
+            relocated: Default::default(),
+            request: 0,
+            loading: true,
+            details: None,
+            seen_head: None,
+            body: Vec::new(),
+            entries: Vec::new(),
+            thread_bodies: HashMap::new(),
+            suggestions: HashMap::new(),
+            files: None,
+            files_request: 0,
+            markdown: CommonMarkCache::default(),
+            packet: Default::default(),
+        }
+    }
+
     pub(super) fn account_changed(&mut self, request: u64) {
         self.request = request;
         self.loading = false;
@@ -107,23 +131,7 @@ impl RepoTab {
             return;
         }
         self.take_central_area(CentralPage::Pr);
-        self.pr_view = Some(PrView {
-            number,
-            storyboard: Default::default(),
-            freshness: Default::default(),
-            relocated: Default::default(),
-            request: 0,
-            loading: true,
-            details: None,
-            seen_head: None,
-            body: Vec::new(),
-            entries: Vec::new(),
-            thread_bodies: HashMap::new(),
-            suggestions: HashMap::new(),
-            files: None,
-            files_request: 0,
-            markdown: CommonMarkCache::default(),
-        });
+        self.pr_view = Some(PrView::new(number));
         self.load_pr(ctx);
     }
 
@@ -138,6 +146,7 @@ impl RepoTab {
         view.relocated = Default::default();
         view.storyboard.invalidate();
         view.loading = true;
+        view.packet.asked(crate::git::now());
         let (path, number, hosting) = (self.path.clone(), view.number, self.hosting.clone());
         self.pr_read_again(number, request);
         let failed = move |e| Msg::PrDetails(request, Box::new(Err(e)));
@@ -178,6 +187,7 @@ impl RepoTab {
         };
         if let Ok(now) = &result {
             view.seen_head = Some(now.head_oid.clone());
+            view.packet.answered();
         }
         if let Some(draft) = self.pr_drafts.started(view.number) {
             // A line restored from the last run was picked at the head it was saved with.
@@ -403,23 +413,7 @@ mod tests {
             },
         )];
         tab.take_forge_selection(false, &ctx);
-        tab.pr_view = Some(PrView {
-            number: 7,
-            storyboard: Default::default(),
-            freshness: Default::default(),
-            relocated: Default::default(),
-            files_request: 0,
-            request: 1,
-            loading: false,
-            details: None,
-            seen_head: None,
-            body: Vec::new(),
-            entries: Vec::new(),
-            thread_bodies: HashMap::new(),
-            suggestions: HashMap::new(),
-            files: None,
-            markdown: CommonMarkCache::default(),
-        });
+        tab.pr_view = Some(PrView::new(7));
         tab.diff = Some(crate::repo::DiffView::new(range(
             "base",
             "old-pr-head",

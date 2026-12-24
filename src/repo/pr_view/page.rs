@@ -1,6 +1,7 @@
 //! The page of the pull request in the big area, and the files it changes in the right pane.
 
 mod sections;
+pub(super) use sections::reviews_text;
 use sections::{checks, commits, header, section};
 
 use egui::{Align2, RichText, Sense, Ui, pos2, vec2};
@@ -129,6 +130,7 @@ impl RepoTab {
                     });
             }
         }
+        self.packet_window(ui.ctx());
         only_web_links(ui.ctx());
     }
 
@@ -262,7 +264,7 @@ impl RepoTab {
 
 /// The title bar of the page: its number, and the buttons to leave, open or load it again.
 /// `popped`: the page is in its own window (see [`popout::button`]).
-fn page_header(ui: &mut Ui, view: &PrView, popped: bool, acts: &mut Vec<Action>) {
+fn page_header(ui: &mut Ui, view: &mut PrView, popped: bool, acts: &mut Vec<Action>) {
     let url = match &view.details {
         Some(Ok(details)) => Some(details.url.clone()),
         _ => None,
@@ -288,6 +290,7 @@ fn page_header(ui: &mut Ui, view: &PrView, popped: bool, acts: &mut Vec<Action>)
         {
             acts.push(Action::OpenUrl(url));
         }
+        view.packet_button(ui);
         if loading {
             ui.add(crate::spinner::Spinner::new());
         } else if icons::small_button(
