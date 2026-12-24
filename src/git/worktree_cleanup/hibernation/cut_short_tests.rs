@@ -1,6 +1,8 @@
 //! Hibernating, restoring and forgetting that is cut short, or done twice at once: nothing is
 //! lost, and it can be asked for again.
 
+use std::path::Path;
+
 use super::super::archive::Store;
 use super::super::recovery::{plain_dir, root};
 use super::super::tests::{Fixture, write};
@@ -46,8 +48,24 @@ fn a_folder_put_away_but_not_noted_yet_comes_back_whole() -> Result<(), String> 
 fn a_folder_git_still_has_registered_comes_back_too() -> Result<(), String> {
     let f = Fixture::new("hibernate registered")?;
     let wt = f.open_worktree("topic")?;
-    let listed = put_away(&f, &wt)?;
-    unnoted(&f, &listed.record)?;
+    comes_back_registered(&f, &wt)
+}
+
+/// Git knows the worktree by another path than the one it was put away by.
+#[cfg(unix)]
+#[test]
+fn a_registered_folder_reached_through_a_link_comes_back_too() -> Result<(), String> {
+    let f = Fixture::new("hibernate linked")?;
+    let wt = f.open_worktree("topic")?;
+    let folder = wt.parent().ok_or("no parent")?;
+    let alias = f.scratch.join("alias");
+    std::os::unix::fs::symlink(folder, &alias).map_err(text)?;
+    comes_back_registered(&f, &alias.join(wt.file_name().ok_or("no name")?))
+}
+
+fn comes_back_registered(f: &Fixture, wt: &Path) -> Result<(), String> {
+    let listed = put_away(f, wt)?;
+    unnoted(f, &listed.record)?;
     let kept = listed.retained.as_ref().ok_or("not retained")?;
     let link = std::fs::read_to_string(kept.join("tree/.git")).map_err(text)?;
     let admin = link.trim_end().trim_start_matches("gitdir: ");
@@ -59,7 +77,7 @@ fn a_folder_git_still_has_registered_comes_back_too() -> Result<(), String> {
     let _back = Renamed(f.repo.path().to_owned(), moved.clone());
     let back = restore(&moved, &listed.record.id)?;
     assert!(back.whole && back.detached.is_none(), "{back:?}");
-    is_clean_on(&f, &wt, "topic")
+    is_clean_on(f, wt, "topic")
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use super::super::files::real;
 use super::{Record, vacant};
 
 /// Refuses `admin` unless Git keeps it for the worktree at `tree`: a remembered answer about
@@ -11,7 +12,8 @@ pub(super) fn belongs(admin: &Path, tree: &Path) -> Result<(), String> {
     let back = std::fs::read_to_string(admin.join("gitdir")).map_err(|e| e.to_string())?;
     // Relative to `admin` with `worktree.useRelativePaths`.
     let back = admin.join(back.trim_end_matches(['\r', '\n']));
-    if crate::remote::same_dir(&back, &tree.join(".git")) {
+    // The tree is mostly elsewhere now, and its place can be spelled in more than one way.
+    if real(&back) == real(&tree.join(".git")) {
         Ok(())
     } else {
         Err("Git's metadata there belongs to another worktree".into())
