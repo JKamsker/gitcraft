@@ -33,6 +33,8 @@ mod bytes;
 mod durability;
 #[path = "park/journal.rs"]
 mod journal;
+#[path = "park/pins.rs"]
+mod pins;
 #[path = "park/publication.rs"]
 mod publication;
 #[path = "park/transaction.rs"]
@@ -364,6 +366,7 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
     let _lease = locking::acquire(repo, &parked.id)?;
     let dir = discovery::locate(repo, &parked.id)?;
     transaction::identity(&dir, parked)?;
+    pins::check(repo, parked, &dir)?;
     let name = match journal::latest(&dir)? {
         Some(journal::Phase::Dropping { branch }) => branch,
         _ => {
@@ -412,8 +415,12 @@ pub fn drop_to_branch(repo: &Path, parked: &Parked) -> Result<String, String> {
             &description,
         ],
     )?;
-    if !exists {
-        run(repo, &["update-ref", &reference, &parked.snapshot, ""])?;
+    // Git flushes neither its config nor, unasked, a branch.
+    pins::flush(repo, "config")?;
+    if exists {
+        pins::flush(repo, &reference)?;
+    } else {
+        pins::pin(repo, &reference, &parked.snapshot)?;
     }
     journal::retire(repo, &parked.id)?;
     Ok(name)
@@ -442,6 +449,10 @@ mod recording_regressions;
 #[cfg(recovery_recording)]
 #[path = "park/checks/discovery.rs"]
 mod recording_discovery;
+
+#[cfg(recovery_recording)]
+#[path = "park/checks/pins.rs"]
+mod recording_pins;
 
 #[cfg(recovery_recording)]
 #[path = "park/checks/readonly.rs"]

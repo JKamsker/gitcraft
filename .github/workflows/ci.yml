@@ -126,6 +126,11 @@ jobs:
         run: |
           sudo mkdir -p /run/sshd
           python3 ci/test-ssh-transport.py
+      # Parked merges (#205) on an ext4 image of their own that "loses power" at each kind of
+      # step: ignored in the suite above, since it needs root for its loop mounts.
+      - name: Simulated power cuts of parked merges
+        timeout-minutes: 5
+        run: python3 ci/power_cut.py
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -171,6 +171,12 @@ class CiJobTests(unittest.TestCase):
         self.assertIn("path: ci-reports/", upload)
         self.assertIn("test-report-recovery-recording-${{ matrix.os }}-attempt-${{ github.run_attempt }}", upload)
 
+    def test_parked_merges_lose_power_in_the_required_linux_jobs(self):
+        steps = self.jobs["test"]["steps"][1]
+        self.assertIn("        run: python3 ci/power_cut.py\n", steps)
+        self.assertNotIn("continue-on-error", steps)
+        self.assertIn("test", dependencies(self.jobs["ci-result"]))
+
     def test_pull_requests_run_the_release_packaging_with_a_prerelease_version(self):
         smoke, version = self.jobs["package-smoke"], self.jobs["package-version"]
         self.assertEqual(scalar(smoke, "uses"), "./.github/workflows/package.yml")

@@ -66,10 +66,8 @@ pub(super) fn keep(
         state_files: Vec::new(),
         at: crate::git::now(),
     };
-    run(
-        repo,
-        &["update-ref", &parked.ref_name(), &parked.snapshot, ""],
-    )?;
+    // Its commit is durable, with all it needs, before the worktree is cleared (gap G7).
+    pins::pin(repo, &parked.ref_name(), &parked.snapshot)?;
     // The changed files as they are on disk: a filter (line endings, LFS, one cleaning
     // notebooks) going through git both ways may not give them back byte for byte.
     for path in raw_paths(repo, &parked, files)? {

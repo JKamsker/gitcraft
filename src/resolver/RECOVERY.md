@@ -114,7 +114,7 @@ failure cleanup cannot mask the recorded stop. Rust RAII still releases handles
 (including archive locks). Real process termination is covered separately
 (`checks/kill.rs`, `checks/kill_cases.rs`): the test binary re-executes itself as an owned
 child that runs production park, bring_back or drop and calls `std::process::abort` at one
-boundary of each audited transition (32 boundaries; no unwinding, destructors or explicit
+boundary of each audited transition (37 boundaries; no unwinding, destructors or explicit
 unlock). The parent waits for that child handle only (no signals, no PID search), then
 restarts through production list, bring_back, drop_to_branch and forget. It asserts exact
 bytes of tracked, untracked and ignored files, index and merge metadata (live, or in a
@@ -153,9 +153,13 @@ written there, and its parent still is. Renames do not request write-through:
 `MOVEFILE_WRITE_THROUGH` only affects cross-volume copy moves and all renames here stay on
 one volume, so NTFS's logged rename plus the following directory flushes is what is relied
 on. Flush success is observed on NTFS; its on-disk effect, ReFS/FAT/exFAT and power loss are
-unvalidated. Git's default `core.fsync` does not harden loose objects or refs, so a snapshot
-ref can outlive its objects after power loss even though `raw/`, `index` and metadata are
-durable. Durability also depends on the device honoring flushes. See
+unvalidated. Git's default `core.fsync` does not harden loose objects or refs. So before a ref
+pins a snapshot, everything it needs that is still loose is packed (Git flushes packs), and the
+ref is written with `core.fsync=committed,reference` and flushed with its folders. Bring back
+and Drop check that Git still has the whole snapshot before they write anything. If it does
+not (an archive made by an older version, after a power cut), they refuse and name the
+archive: copy the files from its `raw/`, which needs no Git object. `ci/power_cut.py` simulates
+power cuts on ext4 with real Git. Durability also depends on the device honoring flushes. See
 [park/DURABILITY-AUDIT.md](park/DURABILITY-AUDIT.md) for each transition's crash points. Raw restore publication reserves a private temporary directory beside each live
 file, writes and syncs the raw bytes there, rechecks the target, and renames on
 that destination filesystem. Both affected directories are synced. Archive

@@ -51,10 +51,48 @@ pub fn added(repo: &Path, path: &str) {
         r.insert("fake:added".into(), path.into());
     });
 }
+/// Git lost `object` (the snapshot's commit or its file's blob), as a power cut leaves an
+/// object that was never flushed; `None` gives it back.
+pub fn lose(repo: &Path, object: Option<&str>) {
+    with_refs(repo, |r| match object {
+        Some(id) => r.insert("fake:lost".into(), id.into()),
+        None => r.remove("fake:lost"),
+    });
+}
+/// A ref a power cut took.
+pub fn forget_ref(repo: &Path, name: &str) {
+    with_refs(repo, |r| r.remove(name));
+}
+fn lost(repo: &Path, object: &str) -> bool {
+    with_refs(repo, |r| r.get("fake:lost").is_some_and(|l| l == object))
+}
+/// `args` past the settings that make Git flush refs and packs. A ref written or deleted, or
+/// a pack made, without them is the bug of gap G7.
+fn flushed<'a>(args: &'a [&'a str]) -> &'a [&'a str] {
+    let set = [
+        "-c",
+        "core.fsync=committed,reference",
+        "-c",
+        "core.fsyncMethod=fsync",
+    ];
+    let rest = args.strip_prefix(&set).unwrap_or(args);
+    let writes = matches!(rest, ["update-ref" | "pack-objects", ..]);
+    assert_eq!(writes, rest.len() != args.len(), "{args:?}");
+    rest
+}
 pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
     let repo = repo.unwrap();
     let gd = repo.join(".git");
-    let value = match args {
+    let value = match flushed(args) {
+        ["rev-parse", "--git-path", name] => gd.join(name).display().to_string(),
+        ["rev-list", "--objects", "--no-walk", .., snapshot] => {
+            // The snapshot itself, or its parents (`snapshot^@`) named after it.
+            let commit = snapshot.trim_end_matches("^@");
+            if lost(repo, commit) {
+                return Err(format!("fatal: bad object {commit}"));
+            }
+            format!("{commit}\ntree \nblob file\n")
+        }
         ["rev-parse", "--absolute-git-dir"] => gd.display().to_string(),
         ["rev-parse", "--show-toplevel"] => repo.display().to_string(),
         ["rev-parse", "--verify", "HEAD"] | ["rev-parse", "HEAD"] => "head".into(),
@@ -110,6 +148,9 @@ pub fn run(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
             String::new()
         }
         ["update-ref", name, value, ..] => {
+            if lost(repo, value) {
+                return Err(format!("fatal: {value}: not a valid object"));
+            }
             with_refs(repo, |r| r.insert(name.to_string(), value.to_string()));
             String::new()
         }
@@ -138,8 +179,26 @@ pub fn run_with_index(repo: &Path, index: &str, args: &[&str]) -> Result<String,
         _ => Err(format!("fake index {args:?}")),
     }
 }
-pub fn run_call(_: Option<&Path>, _: &[&str], _: Call) -> Result<String, String> {
-    Ok(String::new())
+pub fn run_call(repo: Option<&Path>, args: &[&str], call: Call) -> Result<Vec<u8>, String> {
+    let input = String::from_utf8(call.stdin.unwrap_or_default()).unwrap();
+    let mut out = String::new();
+    match flushed(args) {
+        ["update-index", ..] => {}
+        ["pack-objects", ..] => {
+            assert_eq!(input, "snapshot\ntree \nblob file\n");
+            if lost(repo.unwrap(), "blob") {
+                return Err("fatal: loose object blob is corrupt".into());
+            }
+        }
+        ["cat-file", "--batch-check"] => {
+            for id in input.lines() {
+                let gone = lost(repo.unwrap(), id);
+                out += &format!("{id} {}\n", if gone { "missing" } else { "blob 1" });
+            }
+        }
+        _ => return Err(format!("Unimplemented fake Git call: {args:?}")),
+    }
+    Ok(out.into_bytes())
 }
 pub fn run_env(_: Option<&Path>, _: &[&str], _: &[(&str, &str)]) -> Result<String, String> {
     Ok("snapshot".into())

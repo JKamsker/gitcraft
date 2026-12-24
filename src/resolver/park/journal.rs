@@ -99,11 +99,14 @@ pub(super) fn retire(repo: &Path, id: &str) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     let recovery_ref = format!("refs/gitcraft/parked-recovery/{id}");
     match run(repo, &["rev-parse", "-q", "--verify", &recovery_ref]) {
-        Ok(tip) if tip.trim_end_matches(['\n', '\r']) == parked.snapshot => {}
-        Ok(_) => return Err(format!("Recovery ref collision: {recovery_ref}")),
-        Err(_) => {
-            run(repo, &["update-ref", &recovery_ref, &parked.snapshot, ""])?;
+        Ok(tip) if tip.trim_end_matches(['\n', '\r']) == parked.snapshot => {
+            // Written by an attempt that stopped before the move, maybe before its flush.
+            if authoritative == source {
+                super::pins::flush(repo, &recovery_ref)?;
+            }
         }
+        Ok(_) => return Err(format!("Recovery ref collision: {recovery_ref}")),
+        Err(_) => super::pins::pin(repo, &recovery_ref, &parked.snapshot)?,
     }
     if authoritative == source {
         retire_paths(&source, &destination)?;
@@ -113,10 +116,7 @@ pub(super) fn retire(repo: &Path, id: &str) -> Result<(), String> {
     }
     match run(repo, &["rev-parse", "-q", "--verify", &parked.ref_name()]) {
         Ok(tip) if tip.trim_end_matches(['\n', '\r']) == parked.snapshot => {
-            run(
-                repo,
-                &["update-ref", "-d", &parked.ref_name(), &parked.snapshot],
-            )?;
+            super::pins::unpin(repo, &parked.ref_name(), Some(&parked.snapshot))?;
         }
         Ok(_) => return Err("Original parking ref moved; both archives retained".into()),
         Err(_) => {} // Already removed by a previous cleanup attempt.
@@ -172,21 +172,34 @@ pub(super) fn retire_paths(source: &Path, destination: &Path) -> Result<(), Stri
     Ok(())
 }
 
+/// [`retire`] for a listing: an archive whose snapshot Git lost can't be pinned, so it stays
+/// where it is, still listed. It must not hide the repository's other archives.
+fn retire_listed(repo: &Path, parked: &Parked) -> Result<(), String> {
+    match retire(repo, &parked.id) {
+        Err(e) if super::pins::intact(repo, &parked.snapshot).is_err() => {
+            super::effects::note(&format!("Snapshot of {} lost: {e}", parked.id));
+            Ok(())
+        }
+        retired => retired,
+    }
+}
+
 /// Reconcile moved archives too; never infer live restoration from a receipt alone.
 pub(super) fn recover_locked(repo: &Path, parked: &Parked) -> Result<bool, String> {
     let source = folder(repo, &parked.id)?;
     let dir = super::discovery::locate(repo, &parked.id)?;
     if dir != source {
-        retire(repo, &parked.id)?;
+        retire_listed(repo, parked)?;
         return Ok(true); // Retained archives remain discoverable and actionable.
     }
+    super::pins::repin(repo, parked);
     match latest(&dir)? {
         Some(Phase::Restored | Phase::Cleanup) => {
             let gd = git_dir(repo)?;
             if super::restore::verified(repo, &gd, &dir, parked)? {
                 super::restore::sync_live(repo, &gd, parked)?;
                 record(&dir, Phase::Restored)?;
-                retire(repo, &parked.id)?;
+                retire_listed(repo, parked)?;
             }
             Ok(true)
         }
