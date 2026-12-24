@@ -578,6 +578,9 @@
       "repo-core"
     ],
     "owners": {
+      "insights": [
+        "coverage_imports"
+      ],
       "rewrite": [
         "rebase_commits_request"
       ]
