@@ -6,7 +6,7 @@ use crate::repo::conflict::rerere::forget_ops;
 use crate::repo::ops;
 
 #[test]
-fn taking_a_side_and_marking_resolved_save_the_same_argv() {
+fn taking_a_side_saves_the_same_argv() {
     let literal = literal_path("a [b].txt");
     let add: &[&str] = &["--literal-pathspecs", "add", "--", "a [b].txt"];
     assert_eq!(

@@ -13,7 +13,7 @@ pub(in crate::repo) use saved::{
     gerrit_amend_args, is_bare_route_proof, is_expectation, is_fork_guard, is_reviewed_push,
     unbound_review,
 };
-pub(crate) use saved::{gerrit_base, is_internal};
+pub(crate) use saved::{is_gerrit_check, is_internal};
 
 /// What one saved step is. Every internal marker decodes to its own variant with its parsed
 /// operands; only a step that starts with a Git word is `Git`. The view is read-only: it never

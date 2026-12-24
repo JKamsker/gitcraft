@@ -49,7 +49,9 @@ impl RepoTab {
                     "DVC: Pull",
                     crate::i18n::text("repo-core-0143").into(),
                     crate::i18n::text("repo-core-0144"),
-                    git::dvc::pull_steps(),
+                    super::operations::OperationPlan::default()
+                        .git_all(git::dvc::pull_steps())
+                        .encode(),
                     None,
                 ));
             }

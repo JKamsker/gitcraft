@@ -307,25 +307,28 @@ run and saved. `git_op` and `git_ops` do both for plans of Git commands alone.
 There is a method for every step kind `Plan::decode` reads. The fork markers
 stay private to `forks::guard`, so `expect_fork_guard` takes the step that
 `Destination::step` or `CheckoutDestination::step` built and checks it with
-`guard_of`. The git layer cannot see `OperationPlan`: `git::stack` hands back
-plain Git commands, which go in with `git_all`, and `repository_tools::tracking`
-hands back JSON requests, which go in with `tracking_apply`. Gerrit's push is
+`guard_of`. The git layer mostly hands back plain data, which the repo side makes
+steps of: Git commands (`git::stack`, `file_metadata::executable_plan`,
+`dvc::pull_steps`) go in with `git_all`, and the JSON requests of
+`repository_tools::tracking` with `tracking_apply`. Only
+`repository_tools::routes` builds its guarded push itself. Gerrit's push is
 the same: `gerrit::review_push` builds it and `repo::gerrit::review_ops` puts
 its check before it. `encoded` is only for steps that were saved before and are
 repeated, wrapped or undone, such as the retry of a checkout that files were in
 the way of.
 
-Every production producer is converted. Code that asks what a saved step is
+Every plan of the app is built that way. Code that asks what a saved step is
 uses `Plan::decode`, or one of the questions in `model_saved.rs`
 (`is_expectation`, `is_internal`, `is_reviewed_push`, ...). That covers dispatch,
 sign-in retries, hooks, dialog previews, push preflight and echoes, the agent's
 approvals and the envelope check. `sentinel_use_tests.rs` fails when production
-code outside the model names a step marker, or looks for a NUL-prefixed first
-word, by hand.
+code outside the model names a step marker constant of another file, or asks
+with `starts_with` whether a word starts with NUL.
 
 Tests next to the producers (`plans_argv_tests.rs`, `argv_tests.rs`, ...) pin
-the exact argv each saved before it was converted, so converting changed no byte
-of a saved plan. `model_encode_tests.rs` checks that `Plan::decode` reads every
+the exact argv of the plans that guard, undo or redo something, taken before they
+were converted: converting changed no byte of a saved plan. Plain commands built
+inside a dialog or a menu, such as adding a remote, have no pin of their own. `model_encode_tests.rs` checks that `Plan::decode` reads every
 built step back as itself, at its own index, in any sequence.
 `model_encode_kinds_tests.rs` builds each kind with empty, marker-looking and
 non-ASCII operands, and `model_encode_coverage_tests.rs` fails when a kind in

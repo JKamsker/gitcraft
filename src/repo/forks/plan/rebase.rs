@@ -176,7 +176,8 @@ impl Rebase {
         format!("refs/heads/{}", self.local)
     }
 
-    /// The captured destinations rechecked, and the branch still the one checked out.
+    /// The captured destinations rechecked. Not which branch is checked out: what needs that
+    /// adds it.
     pub(in crate::repo::forks::plan) fn guards(&self) -> OperationPlan {
         self.destinations
             .iter()

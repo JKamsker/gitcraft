@@ -55,10 +55,12 @@ pub(in crate::repo) fn gerrit_amend_args(op: &[String]) -> Option<&[String]> {
     }
 }
 
-/// The commit a push for Gerrit review starts after, as its check in `ops` recorded it.
-pub(crate) fn gerrit_base(ops: &[Vec<String>]) -> Option<&str> {
-    ops.iter().find_map(|op| match decode::step(op) {
-        Step::Expectation(Precondition::GerritStack { base, .. }) => Some(base),
-        _ => None,
-    })
+/// Whether `op` checks the stack a push sends for Gerrit review, or was meant to: a malformed one
+/// stops its plan when it runs.
+pub(crate) fn is_gerrit_check(op: &[String]) -> bool {
+    match decode::step(op) {
+        Step::Expectation(Precondition::GerritStack { .. }) => true,
+        Step::Malformed(Malformed::Operands { marker, .. }) => marker == crate::gerrit::CHECK,
+        _ => false,
+    }
 }

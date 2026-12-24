@@ -1,12 +1,12 @@
 //! What the typed questions about a saved step answer, for every step a producer saves (#193).
 use super::sentinel_inventory::{INVENTORY, Role};
 use super::*;
+use crate::gerrit::CHECK;
 
 fn step(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The answers agree with the inventory, and with the first-word comparisons they replaced.
 #[test]
 fn every_saved_step_answers_as_its_inventory_row_says() {
     for sentinel in INVENTORY.iter().filter(|s| s.role == Role::Step) {
@@ -16,7 +16,7 @@ fn every_saved_step_answers_as_its_inventory_row_says() {
         assert!(is_internal(&op), "{name}");
         assert_eq!(is_reviewed_push(&op), name == "APPROVED", "{name}");
         assert_eq!(gerrit_amend_args(&op).is_some(), name == "AMEND", "{name}");
-        assert_eq!(gerrit_base(&[op]).is_some(), name == "CHECK", "{name}");
+        assert_eq!(is_gerrit_check(&op), name == "CHECK", "{name}");
     }
     for git in [
         &["push", "origin"][..],
@@ -43,6 +43,30 @@ fn a_reviewed_push_is_one_however_malformed_but_only_an_unbound_one_can_be_bound
     }
 }
 
+/// However many operands follow a marker, the answers are those of the first-word comparisons they
+/// replaced; only a sign-in route proof, which has no NUL, is internal now and was not then.
+#[test]
+fn the_answers_are_those_of_the_comparisons_they_replaced() {
+    for sentinel in INVENTORY.iter().filter(|s| s.role == Role::Step) {
+        for operands in 0..=5 {
+            let op = step(&[&[sentinel.value][..], &vec!["x"; operands]].concat());
+            let first = op.first().map_or("", String::as_str);
+            let named = (sentinel.constant, operands);
+            let route = first == EXPECT_HTTPS_ROUTE;
+            assert_eq!(
+                is_internal(&op),
+                first.starts_with('\0') || route,
+                "{named:?}"
+            );
+            let approved = first == crate::push_preflight::APPROVED;
+            assert_eq!(is_reviewed_push(&op), approved, "{named:?}");
+            assert_eq!(is_gerrit_check(&op), first == CHECK, "{named:?}");
+            let amend = (first == crate::gerrit::AMEND).then(|| &op[1..]);
+            assert_eq!(gerrit_amend_args(&op), amend, "{named:?}");
+        }
+    }
+}
+
 #[test]
 fn malformed_and_unknown_markers_are_internal_but_check_nothing() {
     for words in [
@@ -61,9 +85,4 @@ fn the_gerrit_words_are_those_after_the_marker() {
     let words = ["commit", "--amend", "-m", "x"];
     let amend = OperationPlan::default().gerrit_amend(&words).encode();
     assert_eq!(gerrit_amend_args(&amend[0]), Some(&step(&words)[..]));
-    let review = OperationPlan::default()
-        .git(&["fetch"])
-        .expect_gerrit_stack("base", "head")
-        .encode();
-    assert_eq!(gerrit_base(&review), Some("base"));
 }

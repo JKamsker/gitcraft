@@ -24,9 +24,12 @@ pub(super) fn scan(root: &Path) -> Result<Vec<Found>, String> {
     Ok(files.iter().flat_map(|(f, t)| scan_text(f, t)).collect())
 }
 
+/// Lines and their numbers.
+pub(super) type Numbered = Vec<(usize, String)>;
+
 /// Every source file with production code under `root/src`, in path order, and its lines
 /// outside test-only items, numbered.
-pub(super) fn production(root: &Path) -> Result<Vec<(String, Vec<(usize, String)>)>, String> {
+pub(super) fn production(root: &Path) -> Result<Vec<(String, Numbered)>, String> {
     let numbered = |text: &str| {
         let lines = production_lines(text).into_iter();
         lines.map(|(at, line)| (at, line.to_owned())).collect()

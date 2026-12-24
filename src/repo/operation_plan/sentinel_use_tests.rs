@@ -79,7 +79,9 @@ fn only_the_typed_model_names_a_step_marker() -> Result<(), String> {
         for (at, line) in &lines {
             let code = code_only(line);
             let marker = names(&code, &markers).filter(|name| !own.contains(*name));
-            let nul = line.contains(r"starts_with('\0')") || line.contains(r"starts_with('\u{0}')");
+            let nul = [r"('\0')", r"('\u{0}')", r#"("\0")"#, r#"("\u{0}")"#]
+                .iter()
+                .any(|nul| line.contains(&format!("starts_with{nul}")));
             if marker.is_some() || (nul && !STAND_IN_HASHES.contains(&file)) {
                 wrong.push(format!("  {file}:{at} {}", line.trim()));
             }

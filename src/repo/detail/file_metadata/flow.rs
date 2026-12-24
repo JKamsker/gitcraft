@@ -122,7 +122,13 @@ fn read(repo: &Path, path: &str, edit: Edit, confirming: Option<&str>) -> Reread
 /// no undo is recorded for a rename that didn't happen. Undo is guarded the same way.
 pub(super) fn rolled_back(plan: Plan) -> Plan {
     let Some(via) = plan.via.clone() else {
-        return plan;
+        // The git layer's plain commands.
+        let git = |steps| OperationPlan::default().git_all(steps).encode();
+        return Plan {
+            ops: git(plan.ops),
+            undo: git(plan.undo),
+            ..plan
+        };
     };
     let steps = |from: &str, to: &str| {
         let note = crate::i18n::message(

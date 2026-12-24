@@ -14,7 +14,7 @@ mod model;
 use model::is_fork_guard;
 #[cfg(test)]
 pub(in crate::repo) use model::read_back;
-pub(crate) use model::{OperationPlan, gerrit_base, git_op, git_ops, is_internal};
+pub(crate) use model::{OperationPlan, git_op, git_ops, is_gerrit_check, is_internal};
 pub(in crate::repo) use model::{
     gerrit_amend_args, is_expectation, is_reviewed_push, unbound_review,
 };
