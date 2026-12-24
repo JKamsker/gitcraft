@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::{
     Undo, checkout_fast_forward_steps, checkout_pull_undo, checkout_remote_undo, remote_start,
     trails_remote,
@@ -88,6 +90,11 @@ fn only_a_tracking_branch_behind_its_remote_is_fast_forwarded() {
         &tracking("origin/feat", "[ahead 1]"),
         remote
     ));
+    // As git spells it when a tag is called `origin/feat` too.
+    assert!(trails_remote(
+        &tracking("remotes/origin/feat", "[behind 3]"),
+        remote
+    ));
     assert!(!trails_remote(&tracking("fork/feat", "[behind 3]"), remote));
     assert!(!trails_remote(&tracking("", ""), remote));
 }
@@ -151,4 +158,74 @@ fn checking_out_a_remote_branch_brings_its_stale_local_branch_up_to_it() {
     assert_eq!(moved, tip);
     assert!(undone.is_ok(), "{undone:?}");
     assert_eq!(back, Ok(was));
+}
+
+/// A clone on `feat`, which is behind `origin/feat` by the commit that adds `new.txt`: its
+/// folder, the clone, where `feat` is and where `origin/feat` is.
+fn stale_clone(name: &str) -> Result<(PathBuf, PathBuf, String, String), String> {
+    let base = std::env::temp_dir().join(format!("gitcraft-cmd-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let (up, clone) = (base.join("up"), base.join("clone"));
+    let (up_s, clone_s) = (up.to_string_lossy(), clone.to_string_lossy());
+    git::run(None, &["init", "-q", "-b", "feat", &up_s])?;
+    git::run(Some(&up), &["config", "user.name", "t"])?;
+    git::run(Some(&up), &["config", "user.email", "t@t"])?;
+    git::run(Some(&up), &["commit", "-q", "--allow-empty", "-m", "a"])?;
+    git::run(None, &["clone", "-q", &up_s, &clone_s])?;
+    std::fs::write(up.join("new.txt"), "theirs").map_err(|e| e.to_string())?;
+    git::run(Some(&up), &["add", "new.txt"])?;
+    git::run(Some(&up), &["commit", "-q", "-m", "b"])?;
+    git::run(Some(&clone), &["fetch", "-q"])?;
+    let was = git::resolve(&clone, "refs/heads/feat")?;
+    let tip = git::resolve(&clone, "refs/remotes/origin/feat")?;
+    Ok((base, clone, was, tip))
+}
+
+/// The branch already checked out is brought up to its remote too, whatever its `mergeOptions`
+/// say, and undoing that puts it back.
+#[test]
+fn the_checked_out_stale_branch_is_fast_forwarded_and_undone() -> Result<(), String> {
+    let (base, clone, was, tip) = stale_clone("ff-current")?;
+    git::run(
+        Some(&clone),
+        &["config", "branch.feat.mergeOptions", "--squash"],
+    )?;
+    let run = checkout_fast_forward_steps("feat", &was, "refs/remotes/origin/feat");
+    let undo = checkout_pull_undo("feat", "feat", &was, &run);
+    let (result, kind) = run_steps(&clone, &run, OpKind::Normal(undo, String::new()), None);
+    let moved = git::resolve(&clone, "refs/heads/feat");
+    let OpKind::Normal(Undo::Custom { undo, .. }, _) = kind else {
+        return Err("the fast-forward left nothing to undo".to_owned());
+    };
+    let undone = run_steps(&clone, &undo, OpKind::plain(), None).0;
+    let back = git::resolve(&clone, "refs/heads/feat");
+    let head = git::run(Some(&clone), &["symbolic-ref", "--short", "HEAD"]);
+    let status = git::run(Some(&clone), &["status", "--porcelain"]);
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(moved, Ok(tip));
+    assert!(undone.is_ok(), "{undone:?}");
+    assert_eq!(back, Ok(was));
+    assert_eq!(head.map(|h| h.trim().to_owned()), Ok("feat".to_owned()));
+    assert_eq!(status.map(|s| s.trim().to_owned()), Ok(String::new()));
+    Ok(())
+}
+
+/// An ignored file that the remote's commits would overwrite stops the fast-forward instead.
+#[test]
+fn a_fast_forward_does_not_overwrite_an_ignored_file() -> Result<(), String> {
+    let (base, clone, was, _) = stale_clone("ff-ignored")?;
+    let exclude = clone.join(".git").join("info").join("exclude");
+    std::fs::write(exclude, "new.txt\n").map_err(|e| e.to_string())?;
+    std::fs::write(clone.join("new.txt"), "mine").map_err(|e| e.to_string())?;
+    let run = checkout_fast_forward_steps("feat", &was, "refs/remotes/origin/feat");
+    let (result, _) = run_steps(&clone, &run, OpKind::plain(), None);
+    let still = git::resolve(&clone, "refs/heads/feat");
+    let kept = std::fs::read_to_string(clone.join("new.txt"));
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(result.is_err());
+    assert_eq!(still, Ok(was));
+    assert_eq!(kept.ok().as_deref(), Some("mine"));
+    Ok(())
 }
