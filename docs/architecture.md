@@ -340,6 +340,17 @@ and the two-step rename with its tried move (`detail/file_metadata/flow.rs`).
 In each domain, tests next to the producers (`plans_argv_tests.rs`,
 `argv_tests.rs`) pin the argv they saved before they were converted, and check
 that every saved step reads back as the step it was built as.
+Branch, ref and worktree actions are the fourth: merging, fast-forwarding,
+cherry-picking and aborting (`src/repo/core_seams/branch_actions.rs`), the
+branch that keeps a detached HEAD's commits (`src/repo/detached`), the sidebar's
+tag, worktree and remote menus (`src/repo/sidebar/menu_plans.rs`), the reflog
+view's cherry-pick and stash apply, the tour's fixes (`src/repo/tour/plans.rs`),
+and the retries of a checkout blocked by files in the way. A retry builds its
+new steps typed and keeps the saved plan's other steps through `encoded`. In
+each domain, an argv test file (`plans_argv_tests.rs`, `argv_tests.rs`, ...)
+pins the argv its producers saved before they were converted. It also checks
+with `operations::read_back`, a test-only view of `Plan::decode`, that every
+saved step reads back as the step it was built as.
 
 Version-1 persistence fixtures live in `src/repo/operation_plan/fixtures/v1/`,
 and `legacy_fixture_tests.rs` checks them. Fixture steps copy the shape their

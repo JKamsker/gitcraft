@@ -11,6 +11,7 @@ use super::{BlockedCheckout, RepoTab};
 use crate::git;
 use crate::repo::Refresh;
 use crate::repo::diff::literal_path;
+use crate::repo::operations::OperationPlan;
 
 /// An ignored file saved before the checkout, to write back after it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,36 +123,41 @@ impl BlockedCheckout {
     /// of the index before it; the checkout let replace ignored files and merge other changes;
     /// right after it, the saved files written back.
     pub(in crate::repo) fn carry(&self, carried: &Carried) -> Vec<Vec<String>> {
-        let mut ops = self.ops.clone();
-        let Some(at) = checkout_at(&ops) else {
-            return ops;
+        let Some((before, checkout, after)) = checkout_at(&self.ops).and_then(|at| {
+            let (before, rest) = self.ops.split_at(at);
+            rest.split_first().map(|(c, after)| (before, c, after))
+        }) else {
+            return self.ops.clone();
         };
-        let step = &mut ops[at];
-        step.retain(|arg| arg != "--no-overwrite-ignore");
-        if (self.blockers.changed.iter()).any(|f| !carried.untrack.contains(f)) {
-            step.insert(1, "--merge".to_owned());
+        // The steps around the checkout are kept as they were saved: checks before it (see
+        // `retryable`), the operation's own steps after it.
+        let mut plan = OperationPlan::default().encoded(before.to_vec());
+        if !carried.untrack.is_empty() {
+            let paths = carried.untrack.iter().map(|p| literal_path(p));
+            plan = plan.git(&with_paths(&["rm", "--cached", "-q", "--"], paths));
         }
-        let mut back = Vec::new();
+        let mut checkout = checkout.clone();
+        checkout.retain(|arg| arg != "--no-overwrite-ignore");
+        if (self.blockers.changed.iter()).any(|f| !carried.untrack.contains(f)) {
+            checkout.insert(1, "--merge".to_owned());
+        }
+        plan = plan.git(&checkout);
         if !carried.saved.is_empty() {
             let mut index = vec!["update-index".to_owned(), "--add".to_owned()];
             for s in &carried.saved {
                 let info = format!("{},{},{}", s.mode, s.blob, s.path);
                 index.extend(["--cacheinfo".to_owned(), info]);
             }
-            back.push(index);
             let paths = carried.saved.iter().map(|s| s.path.clone());
-            back.push(with_paths(&["checkout-index", "-f", "--"], paths.clone()));
-            back.push(with_paths(
-                &["reset", "-q", "--"],
-                paths.map(|p| literal_path(&p)),
-            ));
+            plan = plan
+                .git(&index)
+                .git(&with_paths(&["checkout-index", "-f", "--"], paths.clone()))
+                .git(&with_paths(
+                    &["reset", "-q", "--"],
+                    paths.map(|p| literal_path(&p)),
+                ));
         }
-        ops.splice(at + 1..at + 1, back);
-        if !carried.untrack.is_empty() {
-            let paths = carried.untrack.iter().map(|p| literal_path(p));
-            ops.insert(at, with_paths(&["rm", "--cached", "-q", "--"], paths));
-        }
-        ops
+        plan.encoded(after.to_vec()).encode()
     }
 }
 

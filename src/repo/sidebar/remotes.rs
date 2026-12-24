@@ -3,7 +3,7 @@
 use crate::repo::ghost::{GhostOp, offer};
 use egui::{Align2, Rect, Response, Ui, pos2, vec2};
 
-use super::{REMOTE_INDENT, ROW_H, matches, visibility};
+use super::{REMOTE_INDENT, ROW_H, matches, menu_plans, visibility};
 use crate::a11y::labels;
 use crate::git::{Branch, Remote};
 use crate::icons;
@@ -14,8 +14,7 @@ use crate::repo::conflict_check::Op;
 use crate::repo::graph_view;
 use crate::repo::pinned_sections::{Button, Header, Sections};
 use crate::repo::{
-    Action, Dialog, Refresh, RepoTab, fast_forward_action, merge_action, ops, rebase_action,
-    widgets,
+    Action, Dialog, Refresh, RepoTab, fast_forward_action, merge_action, rebase_action, widgets,
 };
 use crate::theme::{self, Tokens};
 
