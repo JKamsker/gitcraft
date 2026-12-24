@@ -124,6 +124,10 @@ class CiJobTests(unittest.TestCase):
         matrix = nested(nested(test, "strategy", 6), "matrix", 8)
         self.assertEqual(scalar(matrix, "os"), "[ubuntu-22.04, ubuntu-latest]")
         self.assertNotIn("matrix.os ==", test["steps"][1])
+        # One process runs the whole suite: no test is skipped or moved to its own step
+        # (the palette and bisect timeout isolations' causes are fixed, #211).
+        self.assertIn("cargo test --locked -- --nocapture\n", test["steps"][1])
+        self.assertNotIn("--skip", test["steps"][1])
         package = jobs_of(read("package.yml"))["build"]
         self.assertIn("os: ubuntu-22.04", package["strategy"][1])
 
@@ -205,7 +209,7 @@ class CiJobTests(unittest.TestCase):
         linux = self.jobs["test"]["steps"][1]
         upload = linux[linux.index("- name: Upload test reports"):]
         self.assertIn("if: always()", upload)
-        self.assertEqual(linux.count("python ci/libtest_watchdog.py"), 3)
+        self.assertEqual(linux.count("python ci/libtest_watchdog.py"), 1)
         self.assertIn("attempt-${{ github.run_attempt }}", upload)
 
 
