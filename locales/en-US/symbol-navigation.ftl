@@ -47,8 +47,8 @@ symbol-nav-limits = { $read } · { $count ->
        *[other] { $count } files not fully analysed
     }
 symbol-nav-beyond = { $count ->
-        [one] { $count } more file has the name and was not read: too many do.
-       *[other] { $count } more files have the name and were not read: too many do.
+        [one] { $count } more file may have the name and was not read: there are too many.
+       *[other] { $count } more files may have the name and were not read: there are too many.
     }
 symbol-nav-cut = { $count ->
         [one] { $count } more occurrence is not listed: there are too many.

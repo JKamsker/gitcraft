@@ -1,5 +1,5 @@
 //! The files of a commit that have a name, read from its objects and parsed.
-use super::{Answer, Definition, Limits, Reference, Why, syntax};
+use super::{Answer, Definition, Limits, Reference, Why, partial, syntax};
 use crate::git::investigations::Reader;
 use std::{collections::HashMap, sync::Arc};
 use syntax::names::Found;
@@ -11,7 +11,7 @@ const MAX_FILES: usize = 4000;
 pub(super) const MAX_TEXT: usize = 1 << 20;
 /// How much source is read for one revision, and in one go.
 const MAX_BYTES: usize = 64 << 20;
-const BATCH: usize = 8 << 20;
+pub(super) const BATCH: usize = 8 << 20;
 /// At most so many references are kept.
 pub(super) const MAX_REFERENCES: usize = 2000;
 
@@ -86,18 +86,21 @@ impl<'a> Search<'a> {
         let family = near.and_then(syntax::family);
         let mut limits = Limits::default();
         let mut files = Vec::new();
-        for (path, lines) in self.grep(rev)? {
+        let named = match partial::fetched(self.reader, rev)? {
+            Some(tree) => tree.named(self.reader, self.name, family, &mut limits)?,
+            None => self.grep(rev)?,
+        };
+        for (path, lines) in named {
             match syntax::family(&path) {
                 Some(f) if family.is_none_or(|family| family == f) => files.push(path),
                 _ => limits.other_language.push((path, lines)),
             }
         }
         files.sort_by_cached_key(|path| nearness(near, path));
-        self.absent(rev, family, &mut limits)?;
         limits
             .unread
             .sort_by_cached_key(|(path, _)| nearness(near, path));
-        limits.beyond = files.len().saturating_sub(self.max_files);
+        limits.beyond += files.len().saturating_sub(self.max_files);
         files.truncate(self.max_files);
         let mut definitions = Vec::new();
         let mut references = Vec::new();
@@ -178,49 +181,6 @@ impl<'a> Search<'a> {
             }
         }
         Ok(files)
-    }
-
-    /// In a partial clone, `git grep` leaves out the files whose objects were not fetched
-    /// without naming them: whether they have the name isn't known.
-    fn absent(&self, rev: &str, family: Option<&str>, limits: &mut Limits) -> Result<(), String> {
-        let partial = self.reader.run(
-            &[
-                "config",
-                "--get-regexp",
-                r"^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$",
-            ],
-            vec![],
-            &[0, 1],
-        )?;
-        if partial.is_empty() {
-            return Ok(());
-        }
-        // `<mode> <type> <object>\t<path>\0`
-        let tree = self
-            .reader
-            .run(&["ls-tree", "-r", "-z", "--full-tree", rev], vec![], &[0])?;
-        let tree = String::from_utf8_lossy(&tree);
-        let files: Vec<(&str, &str)> = tree
-            .split('\0')
-            .filter_map(|entry| entry.split_once('\t'))
-            .filter(|(_, path)| {
-                syntax::family(path).is_some_and(|f| family.is_none_or(|family| family == f))
-            })
-            .filter_map(|(entry, path)| Some((entry.split(' ').nth(2)?, path)))
-            .collect();
-        let input: String = files.iter().map(|(id, _)| format!("{id}\n")).collect();
-        let checked = self.reader.run(
-            &["cat-file", "--batch-check=%(objecttype)"],
-            input.into_bytes(),
-            &[0],
-        )?;
-        let checked = String::from_utf8_lossy(&checked);
-        for ((_, path), line) in files.iter().zip(checked.lines()) {
-            if line.ends_with(" missing") {
-                limits.unread.push(((*path).to_owned(), Why::Missing));
-            }
-        }
-        Ok(())
     }
 
     /// The files at `rev`, parsed. Those past the bytes read for a revision are counted in
@@ -346,7 +306,7 @@ fn nearness(near: Option<&str>, path: &str) -> (std::cmp::Reverse<usize>, String
 }
 
 /// The next object of `cat-file --batch` (`<id> blob <size>\n<text>\n`), and what follows it.
-fn object(out: &[u8]) -> (Option<&[u8]>, &[u8]) {
+pub(super) fn object(out: &[u8]) -> (Option<&[u8]>, &[u8]) {
     let Some(end) = out.iter().position(|b| *b == b'\n') else {
         return (None, &[]);
     };

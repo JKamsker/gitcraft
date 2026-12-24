@@ -47,8 +47,8 @@ symbol-nav-limits = { $read } · { $count ->
        *[other] { $count } Dateien nicht vollständig analysiert
     }
 symbol-nav-beyond = { $count ->
-        [one] { $count } weitere Datei enthält den Namen und wurde nicht gelesen: Es sind zu viele.
-       *[other] { $count } weitere Dateien enthalten den Namen und wurden nicht gelesen: Es sind zu viele.
+        [one] { $count } weitere Datei kann den Namen enthalten und wurde nicht gelesen: Es sind zu viele.
+       *[other] { $count } weitere Dateien können den Namen enthalten und wurden nicht gelesen: Es sind zu viele.
     }
 symbol-nav-cut = { $count ->
         [one] { $count } weiteres Vorkommen ist nicht aufgeführt: Es sind zu viele.

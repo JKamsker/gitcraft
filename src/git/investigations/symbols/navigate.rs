@@ -7,6 +7,7 @@
 //! is *inferred*; what could not be analysed (another language, too big a file, a syntax error)
 //! is part of the answer rather than left out.
 mod pair;
+mod partial;
 mod search;
 #[cfg(all(test, feature = "symbol-history"))]
 mod tests;
