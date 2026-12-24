@@ -4,8 +4,9 @@
     python ci/windows_volumes.py       # Windows, as an administrator
 
 Makes a virtual disk of its own for each (diskpart), points the temp folder at it and runs the
-recovery harness's `volume` test there: a merge is put aside and brought back whole, or refused
-with nothing changed. Where it goes through, the real kill/restart tests run there too. A
+recovery harness's `volume` test there. On ReFS a merge is put aside and brought back whole, and
+the real kill/restart tests run there too. FAT32 and exFAT give files no lasting identity, so
+there it is refused with nothing changed. `DURABILITY-AUDIT.md` says the same: change both. A
 Windows that can't format ReFS is reported; anything else that keeps a filesystem from being
 checked fails. The disk is detached and its file removed at the end.
 """
@@ -20,6 +21,8 @@ from pathlib import Path
 MANIFEST = "src/resolver/park/checks/Cargo.toml"
 # In MiB. An expandable file: only what is written takes space.
 SIZES = {"fat32": 512, "exfat": 512, "refs": 8192}
+REFUSED = "outcome: refused, nothing changed: "
+REFUSING = ("fat32", "exfat")
 VOLUME = "resolver::park::recording_volume::a_merge_is_put_aside_whole_or_refused_untouched"
 KILL = "resolver::park::recording_kill::a_real_kill_at_each_key_boundary_restarts_byte_exact_and_idempotently"
 
@@ -74,8 +77,10 @@ def check(filesystem, folder):
         if not passed:
             return False, output
         outcome = said(output, "outcome: ", "directory flushes ")
-        if "outcome: refused" in output:
-            return True, outcome
+        if (REFUSED in output) != (filesystem in REFUSING):
+            return False, f"not what is documented: {outcome}"
+        if filesystem in REFUSING:
+            return "no lasting identity" in outcome, outcome
         passed, output = harness(KILL, temp)
         return passed, f"{outcome}; {said(output, 'real kills: ') if passed else output}"
     finally:

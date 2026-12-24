@@ -152,7 +152,7 @@ not add entries to is not flushed on Windows, because neither the restore nor Gi
 written there, and its parent still is. Renames do not request write-through:
 `MOVEFILE_WRITE_THROUGH` only affects cross-volume copy moves and all renames here stay on
 one volume, so NTFS's logged rename plus the following directory flushes is what is relied
-on. Flush success is observed on NTFS; its on-disk effect, ReFS/FAT/exFAT and power loss are
+on. Flush success is observed on NTFS; its on-disk effect and real power loss are
 unvalidated. Git's default `core.fsync` does not harden loose objects or refs. So before a ref
 pins a snapshot, everything it needs that is still loose is packed (Git flushes packs), and the
 ref is written with `core.fsync=committed,reference` and flushed with its folders. Bring back

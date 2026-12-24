@@ -382,10 +382,15 @@ linked worktree)]**
   NTFS, or the Linux side of 9P. Run the ignored test
   `dir_sync::outcome_tests::a_real_smb_or_9p_directory_reports_unsupported_flush` with
   `GITCRAFT_TEST_UNFLUSHABLE_DIR` to repeat this.
-- **ReFS, FAT32, exFAT:** `ci/windows_volumes.py` puts a merge aside on a virtual disk of each
-  (CI: job `recovery recording (windows-latest)`), and runs the real kill/restart tests there
-  when parking works. The step's log says for each
-  whether parking works and whether folders can be flushed.
+- **ReFS, FAT32, exFAT:** `ci/windows_volumes.py` tries each on a virtual disk of its own, in
+  CI's `recovery recording (windows-latest)` job. **[observed: Windows Server 2025,
+  [CI run](https://github.com/JKamsker/gitcraft/actions/runs/51597582920/job/159483290071)]**
+  - **ReFS:** a merge is put aside and brought back byte-exact, every directory flush succeeds,
+    and the kill/restart cases of all 38 boundaries pass there.
+  - **FAT32 and exFAT:** putting aside is refused before anything changes. They answer
+    `GetFileInformationByHandleEx(FileIdInfo)` with `ERROR_INVALID_PARAMETER` (87): files have
+    no lasting identity there, and the evidence for a restart is bound to one. An agent can't
+    take over a merge in such a repository.
 - **Cloud-filter folders:** **untested.** If such a filesystem answers one of the
   "not implemented" codes (1, 50, 87, 120), the flush is skipped with a note, as on SMB.
   Any other error fails the operation and keeps the archive. FAT and exFAT do not journal
@@ -496,7 +501,7 @@ sectors, and other filesystems.
   above assumes the worst case, any subset of unflushed writes, only for the items marked.
 - How Git itself behaves when interrupted (checkout, read-tree, reset, update-ref) beyond
   its documented `core.fsync` defaults.
-- ReFS, FAT, exFAT, cloud-filter folders, WSL `drvfs` (`/mnt/c`) and macOS. On SMB and
+- The on-disk effect of flushes on ReFS, cloud-filter folders, WSL `drvfs` (`/mnt/c`) and macOS. On SMB and
   `\\wsl$` the directory flush is observed to be unsupported, so directory durability there
   depends only on the server.
 
