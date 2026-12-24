@@ -118,7 +118,7 @@ impl RepoTab {
                 crate::repo::versions::VersionsAct::Close
             }));
         } else if self.pr_view.is_some() && self.main_keys(ctx, Panel::Pr) {
-            acts.push(Action::ClosePr);
+            acts.extend(self.close_pr_layer());
         } else if self.timeline_view.is_some() {
             acts.push(Action::ToggleTimeline);
         } else if self.insights.is_some() {

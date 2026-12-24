@@ -1,7 +1,9 @@
 use super::*;
 use crate::{
     pr_threads::{PrExtras, ReviewFeatures, Thread, ThreadComment},
-    pull_request::{Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, items, parse_time},
+    pull_request::{
+        Check, CheckState, DiffSide, Entry, EntryKind, PrCommit, first_time, items, parse_time,
+    },
 };
 pub(super) struct Snapshot {
     pub pr: Value,
@@ -122,6 +124,7 @@ pub(super) fn read(api: &Api, n: u64) -> Result<PrDetails, String> {
                         name: text(v, "/name"),
                         detail: text(v, "/description"),
                         url: text(v, "/url"),
+                        at: first_time(v, &["/updated_on", "/created_on"]),
                         state: match text(v, "/state").as_str() {
                             "SUCCESSFUL" => CheckState::Passed,
                             "FAILED" | "ERROR" => CheckState::Failed,
