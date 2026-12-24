@@ -87,7 +87,9 @@ impl Checked {
     /// What stands out, given where the user says that the patch stands.
     pub fn flags(&self, status: Status) -> Vec<Flag> {
         let there = matches!(self.standing, Standing::On | Standing::Rewritten(_));
-        let taken_back = self.signs.iter().any(|s| matches!(s, Sign::TakenBack(_)));
+        // Taken back and made again there, nothing is left of it to pick.
+        let taken_back = self.signs.iter().any(|s| matches!(s, Sign::TakenBack(_)))
+            && !self.signs.contains(&Sign::NothingLeft);
         let upstreamed = self.signs.contains(&Sign::Contains) && !taken_back;
         let mut flags = Vec::new();
         if status.open() {

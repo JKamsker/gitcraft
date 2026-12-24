@@ -232,6 +232,9 @@ fn files_without_lines_are_traced_as_a_whole() -> Result<(), String> {
     let repo = repo("plan-whole")?;
     // Whatever the user has `git log` do with a single file.
     repo.git(&["config", "log.follow", "true"])?;
+    repo.git(&["config", "diff.ignoreSubmodules", "all"])?;
+    repo.git(&["config", "submodule.sub.ignore", "all"])?;
+    repo.git(&["config", "submodule.sub.path", "sub"])?;
     let submodule = |to: &str, message: &str| -> Result<String, String> {
         let entry = format!("160000,{},sub", to.repeat(40));
         repo.git(&["update-index", "--add", "--cacheinfo", &entry])?;

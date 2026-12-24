@@ -128,7 +128,17 @@ fn a_choice_is_rehearsed_and_then_offered_for_the_branch_checked_out() -> Result
     tab.apply(Action::Insights(InsightsAct::Close), &ctx);
     tab.apply(Action::Insights(InsightsAct::Open(Kind::CherryPlan)), &ctx);
     wait(&mut tab, &ctx, |s| s.plan.ready().is_some());
-    assert_eq!(picks(&tab)?, [needed, picked]);
+    assert_eq!(picks(&tab)?, [needed.clone(), picked.clone()]);
+    // Of another commit, nothing is ticked, nor when it is asked of the first again.
+    let next = repo.git(&["commit-tree", "-p", &picked, "-m", "next", "feature^{tree}"])?;
+    for commit in [next.trim(), &picked] {
+        tab.apply(act(Act::Open(commit.to_owned())), &ctx);
+        wait(&mut tab, &ctx, |s| {
+            s.plan.ready().is_some_and(|p| p.commit.hash == commit)
+        });
+        assert_eq!(picks(&tab)?, [commit]);
+    }
+    tab.apply(act(Act::Toggle(needed)), &ctx);
     // Esc takes back the choice, then closes the page.
     tab.apply(Action::Insights(InsightsAct::Back), &ctx);
     assert!(tab.insight_drafts.plan.chosen.is_empty());

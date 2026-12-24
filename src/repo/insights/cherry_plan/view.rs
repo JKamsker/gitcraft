@@ -154,7 +154,11 @@ pub(super) fn plan(
 }
 
 fn summary(plan: &Plan, suggested: usize) -> String {
-    let missing = plan.earlier.iter().filter(|e| !e.same_there).count();
+    let missing = plan
+        .earlier
+        .iter()
+        .filter(|e| !e.same_there || e.suggested())
+        .count();
     message(
         "cherry-plan-summary",
         &[

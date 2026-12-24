@@ -215,6 +215,7 @@ impl RepoTab {
                     if entry.id == 0 {
                         entry.added = crate::git::now();
                     }
+                    let (entry, was) = (Box::new(entry), Box::new(was));
                     self.patch_ledger_change(Change::Put { entry, was }, ctx);
                 }
             }
@@ -285,7 +286,10 @@ impl RepoTab {
     fn patch_ledger_changed(&mut self, change: &Change) {
         let form = &mut self.insight_drafts.patch;
         match change {
-            Change::Put { .. } => *form = None,
+            // Another form may have been opened since.
+            Change::Put { was, .. } => {
+                form.take_if(|f| f.was == **was);
+            }
             Change::Remove(id) => {
                 form.take_if(|f| f.entry.id == *id);
             }

@@ -103,8 +103,8 @@ pub enum Change {
     /// The entry written anew, or added when its id is 0. `was`: what the ledger said when its
     /// form was opened; when that isn't what it says now, nothing is saved.
     Put {
-        entry: Entry,
-        was: Entry,
+        entry: Box<Entry>,
+        was: Box<Entry>,
     },
     /// The entry with this id taken out.
     Remove(u64),
@@ -182,7 +182,7 @@ pub fn change(repo: &Path, loaded: &Loaded, change: Change) -> Result<Loaded, St
     match change {
         Change::Put { mut entry, was } => {
             let old = ledger.entries.iter().find(|e| e.id == entry.id);
-            if entry.id != 0 && old != Some(&was) {
+            if entry.id != 0 && old != Some(&*was) {
                 return Err(crate::i18n::text("patch-ledger-error-entry").to_owned());
             }
             // One whose commit is gone can still be written about.
@@ -193,7 +193,7 @@ pub fn change(repo: &Path, loaded: &Loaded, change: Change) -> Result<Loaded, St
             if ledger.entries.iter().any(taken) {
                 return Err(crate::i18n::text("patch-ledger-error-twice").to_owned());
             }
-            ledger.put(entry);
+            ledger.put(*entry);
         }
         Change::Remove(id) => ledger.entries.retain(|e| e.id != id),
         Change::Follow { id, commit } => {

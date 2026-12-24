@@ -101,8 +101,8 @@ impl Drop for Lock {
 }
 
 /// The script that does the same on another machine. Its input is `old` bytes the file must hold
-/// (`None`: it must not be there), then those to write.
-fn script(file: &str, old: Option<usize>) -> String {
+/// (`None`: it must not be there), then `new` bytes to write.
+fn script(file: &str, old: Option<usize>, new: usize) -> String {
     let dir = remote::sh_path(remote::parent_there(file));
     let lock = remote::sh_path(&lock_name(file));
     let file = remote::sh_path(file);
@@ -111,6 +111,7 @@ fn script(file: &str, old: Option<usize>) -> String {
         None => format!("test ! -e {file}"),
     };
     let from = old.unwrap_or(0) + 1;
+    let all = old.unwrap_or(0) + new;
     format!(
         "mkdir -p -- {dir} || exit 1\n\
          l={lock}\n\
@@ -118,6 +119,7 @@ fn script(file: &str, old: Option<usize>) -> String {
          trap 'rm -f \"$t\"' EXIT\n\
          trap 'exit 1' HUP INT TERM\n\
          cat > \"$t\" || exit 1\n\
+         test $(wc -c < \"$t\") -eq {all} || {{ echo 'input cut short' >&2; exit 1; }}\n\
          n=0\n\
          until (set -C; : > \"$l\") 2>/dev/null; do\n\
          n=$((n+1))\n\
@@ -139,7 +141,7 @@ fn replace_there(
     bytes: &[u8],
 ) -> Result<(), String> {
     let request = remote::Request {
-        script: script(&target.path, was.map(<[u8]>::len)),
+        script: script(&target.path, was.map(<[u8]>::len), bytes.len()),
         stdin: Some([was.unwrap_or_default(), bytes].concat()),
         ..remote::Request::default()
     };

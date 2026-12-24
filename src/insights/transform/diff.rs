@@ -179,12 +179,13 @@ pub struct Read {
 }
 
 /// What makes git print a plain patch whatever its configuration says.
-pub(in crate::insights) const PLAIN: [&str; 8] = [
+pub(in crate::insights) const PLAIN: [&str; 9] = [
     "--no-color",
     "--no-ext-diff",
     "--no-relative",
     "--inter-hunk-context=0",
     "--submodule=short",
+    "--ignore-submodules=none",
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "-M",

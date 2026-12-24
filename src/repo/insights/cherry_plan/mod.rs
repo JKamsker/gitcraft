@@ -30,8 +30,9 @@ pub(crate) struct Choice {
     target: String,
     /// The test command; none before the repository's own was read.
     command: Option<String>,
-    /// The earlier commits ticked.
+    /// The earlier commits ticked, and the commit they are ticked for.
     chosen: BTreeSet<String>,
+    chosen_for: String,
 }
 
 impl Choice {
@@ -188,6 +189,11 @@ impl RepoTab {
                     choice.command = Some(command.unwrap_or_default());
                 }
                 if let Some(plan) = state.plan.ready() {
+                    // Ticks for another commit aren't ones for this.
+                    if choice.chosen_for != plan.commit.hash {
+                        choice.chosen.clear();
+                        choice.chosen_for.clone_from(&plan.commit.hash);
+                    }
                     let there: BTreeSet<&str> = plan
                         .earlier
                         .iter()

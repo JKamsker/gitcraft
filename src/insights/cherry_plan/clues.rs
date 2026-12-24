@@ -73,6 +73,7 @@ impl Span<'_> {
             filter,
             "--no-merges",
             "--no-renames",
+            "--ignore-submodules=none",
             &range,
             "--",
             path,
@@ -96,6 +97,7 @@ fn changed(span: &Span) -> Result<Vec<Before>, String> {
         "-r",
         "--raw",
         "--no-renames",
+        "--ignore-submodules=none",
         "--diff-filter=a",
         "-z",
         span.parent,
@@ -231,7 +233,7 @@ fn lines(
     untraced += whole.len().saturating_sub(limits.max_files);
     let mut clues = Vec::new();
     for path in whole.iter().take(limits.max_files) {
-        if let Some(i) = span.latest(path, "--diff-filter=AMT")? {
+        if let Some(i) = span.latest(path, "--diff-filter=ADMT")? {
             let path = (*path).to_owned();
             clues.push((i, Clue::Whole { path }));
         }

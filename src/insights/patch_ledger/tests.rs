@@ -160,6 +160,41 @@ fn a_reverted_patch_is_not_simply_there() -> Result<(), String> {
     assert_eq!(by.hash, back);
     assert_eq!(found.applying, Some(Applying::Clean));
     assert!(found.flags(Status::Carried).is_empty());
+    // Upstream has it again, its commit in its history besides.
+    let again = upstream(&repo, "Again", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    repo.git(&["checkout", "-q", "main"])?;
+    let mut report = check(repo.path(), &ledger)?;
+    let found = report.entries.remove(0);
+    let [Sign::Same(same), Sign::NothingLeft] = &found.signs[..] else {
+        return Err(format!("{:?}", found.signs));
+    };
+    assert_eq!(same.hash, again);
+    let taken = Checked {
+        signs: vec![
+            Sign::Contains,
+            Sign::TakenBack(same.clone()),
+            Sign::NothingLeft,
+        ],
+        ..found
+    };
+    let flags = [Flag::PossiblyUpstreamed];
+    assert_eq!(taken.flags(Status::Carried), flags);
+    assert!(taken.flags(Status::Upstreamed).is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_revert_rebased_with_its_patch_is_still_told() -> Result<(), String> {
+    let repo = fork("ledger-revert-rebased")?;
+    let ours = repo.commit("ours", &[("a.txt", Some("1\nX\n3\n4\n5\n"))])?;
+    repo.git(&["revert", "--no-edit", "HEAD"])?;
+    upstream(&repo, "aside", &[("b.txt", Some("c\n"))])?;
+    repo.git(&["rebase", "-q", "refs/remotes/upstream/main"])?;
+    let found = check(repo.path(), &ledger(&[&ours]))?.entries.remove(0);
+    assert!(matches!(found.standing, Standing::Rewritten(_)));
+    let revert = found.reverted.as_ref().map(|c| c.hash.clone());
+    assert_eq!(revert, Some(repo.rev("HEAD")?));
+    assert_eq!(found.flags(Status::Carried), [Flag::PossiblyReverted]);
     Ok(())
 }
 

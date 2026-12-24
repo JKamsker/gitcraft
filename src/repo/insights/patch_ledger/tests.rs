@@ -182,7 +182,14 @@ fn what_is_written_and_not_saved_is_only_lost_when_cancelled() -> Result<(), Str
         test: "theirs".into(),
         ..was.clone()
     };
-    let theirs = ledger::change(repo.path(), &loaded, Change::Put { entry, was })?;
+    let theirs = ledger::change(
+        repo.path(),
+        &loaded,
+        Change::Put {
+            entry: Box::new(entry),
+            was: Box::new(was),
+        },
+    )?;
     for _ in 0..2 {
         tab.apply(act(Act::Save), &ctx);
         settle(&mut tab, &ctx)?;

@@ -56,7 +56,7 @@ fn the_script_for_another_machine_does_the_same() -> Result<(), String> {
     let repo = Repo::new("ledger-script")?;
     let file = repo.path().join("it's new/patch-ledger.json");
     let run = |old: Option<&str>, new: &str| -> Result<Option<i32>, String> {
-        let script = script(&file.to_string_lossy(), old.map(str::len));
+        let script = script(&file.to_string_lossy(), old.map(str::len), 4.max(new.len()));
         let mut child = Command::new("sh")
             .args(["-c", &script])
             .stdin(Stdio::piped())
@@ -70,6 +70,8 @@ fn the_script_for_another_machine_does_the_same() -> Result<(), String> {
         Ok(child.wait().map_err(|e| e.to_string())?.code())
     };
     assert_eq!(run(Some("none"), "zero\n")?, Some(CHANGED));
+    // Input cut short is never written.
+    assert_eq!(run(None, "cut")?, Some(1));
     assert_eq!(run(None, "one\n")?, Some(0));
     assert_eq!(run(Some("one\n"), "two\n")?, Some(0));
     assert_eq!(holds(&file)?, "two\n");

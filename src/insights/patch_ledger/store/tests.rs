@@ -65,8 +65,8 @@ fn changes_name_a_commit_there_is_and_only_once() -> Result<(), String> {
             ..entry("why")
         };
         Change::Put {
-            was: entry.clone(),
-            entry,
+            was: Box::new(entry.clone()),
+            entry: Box::new(entry),
         }
     };
     let empty = load(repo.path())?;
@@ -92,7 +92,14 @@ fn changes_name_a_commit_there_is_and_only_once() -> Result<(), String> {
         purpose: "better".into(),
         ..was.clone()
     };
-    let kept = change(repo.path(), &gone, Change::Put { entry: better, was })?;
+    let kept = change(
+        repo.path(),
+        &gone,
+        Change::Put {
+            entry: Box::new(better),
+            was: Box::new(was),
+        },
+    )?;
     assert_eq!(kept.ledger.entries[0].purpose, "better");
     let left = change(repo.path(), &kept, Change::Remove(1))?;
     let upstream = Change::Upstream(Some("refs/heads/main".into()));
@@ -151,8 +158,8 @@ fn an_entry_changed_while_its_form_was_open_is_not_overwritten() -> Result<(), S
     let one = repo.commit("one", &[("a.txt", Some("a\n"))])?;
     let two = repo.commit("two", &[("a.txt", Some("b\n"))])?;
     let put = |entry: Entry, was: &Entry| Change::Put {
-        entry,
-        was: was.clone(),
+        entry: Box::new(entry),
+        was: Box::new(was.clone()),
     };
     let new = |commit: &str| Entry {
         commit: commit.to_owned(),
