@@ -196,13 +196,13 @@ fn unsent_pull_request_text_comes_back_and_goes_once_sent() {
     save(&tab);
 
     let mut again = restored_tab(dir.clone(), &ctx);
-    let restored = again.pr_drafts.get(&5);
+    let restored = again.pr_drafts.of(5);
     let same = restored.is_some_and(|d| {
         d.comment == "Thanks!\nOne question"
             && d.review == "Looks good"
             && d.line_text == "A reply, “quoted”"
     });
-    let kept_empty = again.pr_drafts.contains_key(&6);
+    let kept_empty = again.pr_drafts.of(6).is_some();
 
     // The comment is sent: only it goes.
     again.pr_posted(5, Posted::Comment, Ok(()), &ctx);
@@ -277,7 +277,7 @@ fn a_line_comment_keeps_its_line_only_while_the_pull_request_has_not_moved() {
     let mut again = restored_tab(dir.clone(), &ctx);
     again.put_back(drafts);
     let _ = std::fs::remove_dir_all(&dir);
-    let back = again.pr_drafts.get(&3);
+    let back = again.pr_drafts.of(3);
     assert!(back.is_some_and(|d| d.target == Some(target.clone())));
     assert!(back.is_some_and(|d| d.line_head.as_deref() == Some("abc")));
 }

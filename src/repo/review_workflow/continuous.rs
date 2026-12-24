@@ -179,7 +179,7 @@ impl RepoTab {
                 let snapshot = self.pr_view.as_ref().and_then(|view| {
                     let details = view.details.as_ref()?.as_ref().ok()?;
                     let files = view.files.as_ref()?.as_ref().ok()?;
-                    (view.files_request == self.pr_requests
+                    (view.files_request == self.pr_focus.read()
                         && view.number == *number
                         && details.url == *url
                         && details.head_oid == files.to)

@@ -129,7 +129,7 @@ impl RepoTab {
         let was = std::mem::replace(&mut self.network_paused, !may_run);
         if was && may_run && self.history_gen > 0 {
             self.avatars_hinted = false;
-            self.prs_loaded = None;
+            self.retire_pr_list();
             self.load_prs(ctx);
             self.refresh_ci(ctx);
             self.hint_avatars(ctx);
@@ -399,12 +399,12 @@ mod tests {
         tab.history_gen = 1;
         tab.avatars_hinted = true;
         let asked = Instant::now();
-        tab.prs_loaded = Some(asked);
+        tab.prs.asked_at(asked);
         {
             let _paused = test_pause::set(Some(Pause::Metered));
             tab.follow_network(&ctx);
         }
-        let while_paused = (tab.avatars_hinted, tab.prs_loaded);
+        let while_paused = (tab.avatars_hinted, tab.prs.asked());
         {
             let _back = test_pause::set(None);
             tab.follow_network(&ctx);
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(while_paused, (true, Some(asked)));
         // No forge here: nothing is asked, but what was asked before counts no more.
         assert!(!tab.avatars_hinted);
-        assert_ne!(tab.prs_loaded, Some(asked));
+        assert_ne!(tab.prs.asked(), Some(asked));
     }
 
     /// When the repository was last fetched comes from `FETCH_HEAD`, and from a fetch that

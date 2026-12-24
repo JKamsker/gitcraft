@@ -223,7 +223,7 @@ impl RepoTab {
     /// Starts comparing two points of history (replacing the comparison shown).
     pub(super) fn compare(&mut self, compare: Compare, ctx: &egui::Context) {
         self.tour = None;
-        self.pr_selection_request = None;
+        self.pr_focus.stop_resolving();
         self.close_pr();
         self.close_range_diff();
         self.file_view = None;
@@ -238,7 +238,7 @@ impl RepoTab {
         if self
             .compare
             .as_ref()
-            .is_some_and(|c| self.pr_selection_request == Some(c.request))
+            .is_some_and(|c| self.pr_focus.resolves(c.request))
         {
             return;
         }

@@ -55,8 +55,6 @@ pub struct RepoTab {
     pub(in crate::repo) history: Vec<Arc<Commit>>,
     /// Operational lookup into raw history; display filtering must never break ancestry.
     pub(in crate::repo) history_index: HashMap<String, usize>,
-    /// A selected pull request's tip, including one with no local or tracking ref.
-    pub(in crate::repo) pr_graph_head: Option<Arc<Commit>>,
     pub(in crate::repo) has_more: bool,
     pub(in crate::repo) loading_more: bool,
     /// The branches hidden from the graph or soloed in it.
@@ -107,14 +105,8 @@ pub struct RepoTab {
     /// The selection lifetime when the actual hosting repository last changed.
     pub(in crate::repo) forge_repository_generation: u64,
     pub(in crate::repo) gerrit: Option<crate::gerrit::Server>,
-    pub(in crate::repo) prs: Vec<PullRequest>,
-    /// Whether the displayed list came from persistence rather than a fresh forge response.
-    pub(in crate::repo) prs_from_cache: bool,
-    /// A newer list, read while the pointer was on the shown one: it waits until the user is
-    /// done there, or brings it in from the header (see `sidebar::pull_requests`).
-    pub(in crate::repo) pending_prs: Option<Vec<PullRequest>>,
-    pub(in crate::repo) pr_error: Option<String>,
-    pub(in crate::repo) prs_loaded: Option<Instant>,
+    /// The open pull requests listed, and when the forge was asked for them.
+    pub(in crate::repo) prs: pr_view::PrList,
     /// The build status of the commits that show one.
     pub(in crate::repo) ci: ci_status::CiStatuses,
     /// The SonarQube quality gate of the checkout (see `quality_gate`).
@@ -193,12 +185,11 @@ pub struct RepoTab {
     pub(in crate::repo) review_purpose: insights::purpose::State,
     /// The environments' deployed commits, marked on the graph.
     pub(in crate::repo) deploy_markers: insights::deploy_markers::State,
-    pub(in crate::repo) pr_requests: u64,
+    /// The reads of the pull request shown, and the one selected in the graph.
+    pub(in crate::repo) pr_focus: pr_view::PrFocus,
     /// What was written on each pull request and not sent, by its number.
-    pub(in crate::repo) pr_drafts: HashMap<u64, pr_review::PrDraft>,
+    pub(in crate::repo) pr_drafts: pr_review::PrDrafts,
     pub(in crate::repo) compare_requests: u64,
-    /// A PR's exact endpoints are still being fetched for this comparison request.
-    pub(in crate::repo) pr_selection_request: Option<u64>,
     pub(in crate::repo) file_view: Option<file_view::FileView>,
     /// The recent views, for back and forward.
     pub(in crate::repo) nav: nav_history::NavHistory<navigation::View>,

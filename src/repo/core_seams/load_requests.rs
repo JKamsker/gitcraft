@@ -304,19 +304,15 @@ impl RepoTab {
         if matches!(self.dialog, Some(crate::repo::Dialog::Credentials { .. })) {
             self.dialog = None;
         }
-        self.prs.clear();
-        self.prs_from_cache = false;
-        self.pending_prs = None;
-        self.pr_error = None;
-        self.prs_loaded = Some(Instant::now());
+        self.prs.account_changed();
         self.forget_merged_prs();
         self.ci.account_changed();
         self.ci_view = None;
         self.avatars_hinted = false;
-        self.pr_requests += 1;
+        let read = self.pr_focus.next_read();
         self.invalidate_pr_document();
         if let Some(view) = &mut self.pr_view {
-            view.account_changed(self.pr_requests);
+            view.account_changed(read);
         }
         for parked in &mut self.parked {
             parked.notice_connections(ctx);
@@ -424,19 +420,13 @@ impl RepoTab {
         });
     }
 
-    /// Retire the previous request immediately; reload completion must ask again.
-    pub(in crate::repo) fn retire_pr_list(&mut self) {
-        self.prs_loaded = None;
-    }
-
     pub(in crate::repo) fn load_prs(&mut self, ctx: &egui::Context) {
         let Some(hosting) = self.hosting.clone() else {
             return;
         };
         // Until the forge answers, the list it gave last time (if any).
         self.seed_prs(&hosting, ctx);
-        let asked = Instant::now();
-        self.prs_loaded = Some(asked);
+        let asked = self.prs.ask();
         let path = self.path.clone();
         spawn(&self.forge_sender(), ctx, move || {
             Msg::Prs(asked, hosting.forge.provider().list(&path, &hosting))

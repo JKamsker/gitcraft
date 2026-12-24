@@ -166,7 +166,7 @@ fn with_rows(tab: &mut RepoTab) {
 }
 
 fn with_pr(tab: &mut RepoTab) {
-    tab.prs.push(PullRequest {
+    tab.prs.show(vec![PullRequest {
         number: 9,
         title: String::new(),
         branch: "feature".into(),
@@ -178,7 +178,7 @@ fn with_pr(tab: &mut RepoTab) {
         author: String::new(),
         url: String::new(),
         draft: false,
-    });
+    }]);
 }
 
 /// The first remote on a forge arrives, which rebinds the tab from no forge to that one.

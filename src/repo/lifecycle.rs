@@ -200,7 +200,7 @@ impl super::RepoTab {
         self.issue_work.answers_lost();
         self.structural_running = None;
         self.structural_pending = false;
-        self.pr_selection_request = None;
+        self.pr_focus.stop_resolving();
         self.watcher = None;
         self.poller = None;
         self.fs_rx = None;

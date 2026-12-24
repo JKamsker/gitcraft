@@ -1,5 +1,7 @@
 //! Pull-request worktree planning and creation on the repository machine.
 
+use std::path::Path;
+
 use super::*;
 
 impl RepoTab {

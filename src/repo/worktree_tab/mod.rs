@@ -232,7 +232,7 @@ impl RepoTab {
         }
         // The same repository's pull requests, shown until this view reads them itself.
         if from.connection_context == crate::connections::current() {
-            self.prs = from.prs.clone();
+            self.borrow_pr_list(from);
         }
     }
 

@@ -89,7 +89,7 @@ fn stale_create_pr_after_a_remote_url_change_starts_the_queued_fetch_and_no_old_
     tab.forge_remotes[0].1 = hosting("changed");
     tab.take_forge_selection(true, &ctx);
     let _ = read.send(Msg::Then(Box::new(|tab, _| {
-        tab.prs = vec![pr(7, "Vancete")];
+        tab.prs.show(vec![pr(7, "Vancete")]);
     })));
     let _ = reply.send(answered(label, Ok(String::new())));
     crate::repo::messages::record_jobs(|| tab.poll(&ctx));

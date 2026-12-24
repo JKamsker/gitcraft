@@ -315,7 +315,7 @@ impl RepoTab {
                 ctx,
             ),
             Action::CompareSinceFork(on) => {
-                self.pr_selection_request = None;
+                self.pr_focus.stop_resolving();
                 if let Some(c) = &mut self.compare {
                     c.since_fork = on;
                     self.reload_compare(ctx);

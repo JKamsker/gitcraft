@@ -184,7 +184,7 @@ impl RepoTab {
             )));
         }
         // Asked again now, whenever they were last.
-        self.prs_loaded = None;
+        self.retire_pr_list();
         self.load_prs(ctx);
         self.reload(ctx);
         self.busy_op_released(report.failed.is_none(), ctx);

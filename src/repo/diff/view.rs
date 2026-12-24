@@ -158,7 +158,7 @@ impl RepoTab {
         } else if review.as_ref().is_some_and(|r| r.target.is_some())
             && let Some(pr) = &mut self.pr_view
         {
-            let draft = self.pr_drafts.entry(pr.number).or_default();
+            let draft = self.pr_drafts.edit(pr.number);
             line_comment_panel(ui, &t, pr, draft, data, acts);
         }
         // Lines commented on in the pull request stay in view, their fold opened (once each,

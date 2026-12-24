@@ -15,12 +15,12 @@ type PostJob = Box<dyn FnOnce(&dyn Target) -> Result<(), String> + Send>;
 impl RepoTab {
     fn pr_draft(&mut self) -> Option<&mut PrDraft> {
         let number = self.pr_view.as_ref()?.number;
-        Some(self.pr_drafts.entry(number).or_default())
+        Some(self.pr_drafts.edit(number))
     }
 
     /// Whether any pull request has something typed and not sent.
     pub(in crate::repo) fn has_pr_draft(&self) -> bool {
-        self.pr_drafts.values().any(PrDraft::has_text)
+        self.pr_drafts.has_text()
     }
 
     /// The review of the diff `key`, if it belongs to the pull request shown.
@@ -56,7 +56,7 @@ impl RepoTab {
             marks,
             target: self
                 .pr_drafts
-                .get(&view.number)
+                .of(view.number)
                 .and_then(|d| d.target.clone())
                 .filter(|t| t.path == *path),
             path: path.clone(),
@@ -75,7 +75,7 @@ impl RepoTab {
     /// The page of the pull request shown is being left.
     pub(in crate::repo) fn leave_pr(&mut self) {
         let number = self.pr_view.as_ref().map(|view| view.number);
-        if let Some(draft) = number.and_then(|number| self.pr_drafts.get_mut(&number)) {
+        if let Some(draft) = number.and_then(|number| self.pr_drafts.started(number)) {
             draft.left();
         }
     }
@@ -86,17 +86,9 @@ impl RepoTab {
         self.pr_view = None;
     }
 
-    /// The read `request` has answered or failed: the posts waiting on it are done, whichever
-    /// pull request is shown now.
-    pub(in crate::repo) fn settle_pr_drafts(&mut self, request: Option<u64>) {
-        for draft in self.pr_drafts.values_mut() {
-            draft.settle(request);
-        }
-    }
-
     /// A post waiting for the page of `number` to be read again waits for its newest read.
     pub(in crate::repo) fn pr_read_again(&mut self, number: u64, request: u64) {
-        if let Some(draft) = self.pr_drafts.get_mut(&number)
+        if let Some(draft) = self.pr_drafts.started(number)
             && draft.settling.is_some()
         {
             draft.settling = Some(request);
@@ -159,7 +151,7 @@ impl RepoTab {
             return;
         };
         let number = view.number;
-        let draft = self.pr_drafts.entry(number).or_default();
+        let draft = self.pr_drafts.edit(number);
         // One thing at a time: what's shown may be about to change with the answer.
         if draft.posting {
             return;
@@ -200,7 +192,7 @@ impl RepoTab {
         result: Result<(), String>,
         ctx: &egui::Context,
     ) {
-        let draft = self.pr_drafts.entry(number).or_default();
+        let draft = self.pr_drafts.edit(number);
         draft.posting = false;
         let outcome = match result {
             Ok(()) => {
@@ -221,13 +213,13 @@ impl RepoTab {
         if self.pr_view.as_ref().is_some_and(|v| v.number == number) {
             draft.posting = true;
             self.load_pr(ctx);
-            let read = Some(self.pr_requests);
-            if let Some(draft) = self.pr_drafts.get_mut(&number) {
+            let read = Some(self.pr_focus.read());
+            if let Some(draft) = self.pr_drafts.started(number) {
                 draft.settling = read;
             }
         }
         if what == Posted::Merge {
-            if let Some(draft) = self.pr_drafts.get_mut(&number) {
+            if let Some(draft) = self.pr_drafts.started(number) {
                 draft.confirm_merge = false;
             }
             // The list of open pull requests has changed, and so has the base branch.
