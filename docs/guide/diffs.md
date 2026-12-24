@@ -159,7 +159,8 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   are greyed out and say so, as they are for changes not committed yet; gitcraft never searches
   the working tree instead.
 - What was not analysed is listed above the results: files in another language with the text,
-  files over 1 MiB or not UTF-8, objects missing from a partial clone (nothing is fetched),
+  files over 1 MiB or not UTF-8, objects missing from a partial clone (nothing is fetched; other
+  languages aren't listed then),
   files that take too long or have syntax errors, and files past the first 4,000 (or 64 MiB)
   with the name.
 - Esc or _Close_ goes back to the diff or file.

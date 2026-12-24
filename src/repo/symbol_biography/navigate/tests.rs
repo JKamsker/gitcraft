@@ -358,6 +358,28 @@ fn escape_closes_the_page_only_while_it_is_shown() -> Outcome {
 }
 
 #[test]
+fn a_branch_is_read_again_but_a_commit_is_not() -> Outcome {
+    let repo = TestRepo::new("symbol again")?;
+    let (before, after) = change(&repo)?;
+    let mut harness = harness(tab(&repo));
+    let ctx = harness.ctx.clone();
+    for (ask, again) in [
+        (asked("HEAD", "HEAD^"), true),
+        (asked(&after, &format!("{after}^")), false),
+        (asked(&after, &before), false),
+    ] {
+        for first in [true, false] {
+            let find = SymbolAct::Find(ask.clone(), Tab::References);
+            harness.state_mut().tab.symbol_act(find, &ctx);
+            let reads = harness.state().tab.symbols.navigation.result.is_none();
+            assert!(first || reads == again, "{ask:?}");
+            settle(&mut harness)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn a_menu_opened_later_is_about_no_click_before() {
     let ctx = egui::Context::default();
     let frame = |show: bool| {

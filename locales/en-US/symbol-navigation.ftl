@@ -34,7 +34,7 @@ symbol-nav-swap-hint = Search the other side of the change
 symbol-nav-definitions = Definitions ({ $count })
 symbol-nav-references-count = References ({ $count })
 symbol-nav-local = A variable or parameter of { $function }: only its uses there are listed.
-symbol-nav-local-unnamed = A variable or parameter of an unnamed function: only its uses there are listed.
+symbol-nav-local-unnamed = A variable or parameter of the code around it: only its uses there are listed.
 
 # What was not covered.
 symbol-nav-read = { $count ->

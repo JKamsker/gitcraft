@@ -75,7 +75,8 @@ pub(super) fn role<'t>(way: &Way<'t>, text: &str, family: Option<&str>) -> Role<
         match parent.kind() {
             // `int (*read)(int)` declares a variable, `int *read(int)` a function.
             "function_declarator" if field == Some("declarator") => {
-                called = at.kind() != "parenthesized_declarator";
+                // The innermost: `int (*pick(int))(int)` is a function that returns one.
+                called |= at.kind() != "parenthesized_declarator";
             }
             "pointer_declarator"
             | "array_declarator"

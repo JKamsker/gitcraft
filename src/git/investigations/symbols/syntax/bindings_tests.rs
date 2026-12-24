@@ -106,6 +106,12 @@ fn every_way_to_bind_a_variable_is_known() -> Outcome {
             "void f() {\n std::lock_guard<std::mutex> x(mu);\n x.unlock();\n}",
             (2, vec![3]),
         ),
+        // What it is made with is no type.
+        (
+            "make.cpp",
+            "void f(int x) {\n Widget w(x);\n g(x);\n}",
+            (1, vec![2, 3]),
+        ),
         (
             "case.py",
             "def f(a):\n    match a:\n        case [1, x]:\n            return x\n",
@@ -192,6 +198,21 @@ C.prototype.total = () => 1;
         ]
     );
     assert_eq!(free(&found), [1, 1]);
+
+    // Declared as well: that is the definition.
+    let bound = "\
+class A {
+  constructor() { this.run = this.run.bind(this); }
+  run() {}
+}
+";
+    let found = scanned("a.js", bound, "run")?;
+    assert_eq!(defined(&found), [(Kind::Function, "A::run", 3)]);
+    assert_eq!(free(&found), [2, 2]);
+    // A function that returns a pointer to one is a function.
+    let text = "void (*pick(int s, void (*other)(int)))(int) { return other; }\n";
+    let found = scanned("a.c", text, "pick")?;
+    assert_eq!(defined(&found), [(Kind::Function, "pick", 1)]);
     Ok(())
 }
 

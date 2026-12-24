@@ -33,6 +33,12 @@ pub(super) fn assigned(extent: Node) -> bool {
         || extent.kind() == "expression_statement" && extent.named_child(0).is_some_and(assignment)
 }
 
+/// Whether it is the `size` of `self.size`.
+pub(super) fn member(way: &Way) -> bool {
+    way.parent(way.end())
+        .is_some_and(|p| matches!(p.kind(), "attribute" | "member_expression"))
+}
+
 /// The name of a definition in what it is in: `Parser::read`.
 pub(super) fn qualified(way: &Way, extent: Node, text: &str) -> String {
     let node = way.end();
@@ -42,13 +48,8 @@ pub(super) fn qualified(way: &Way, extent: Node, text: &str) -> String {
         .and_then(|method| scope_name(method, text))
         .unwrap_or_else(|| written(way, node, text));
     // `self.size = 0` in a method makes a field of the type, not of the method.
-    let member = parent.is_some_and(|p| {
-        matches!(
-            p.kind(),
-            "attribute" | "member_expression" | "required_parameter" | "optional_parameter"
-        )
-    });
-    let of_type = member
+    let parameter = |p: Node| matches!(p.kind(), "required_parameter" | "optional_parameter");
+    let of_type = (member(way) || parent.is_some_and(parameter))
         .then(|| joined(way, extent, text, |n| !callable(n)))
         .flatten();
     let of_prototype = parent
@@ -200,6 +201,27 @@ pub(super) fn label(way: &Way) -> bool {
         || way
             .parent(node)
             .is_some_and(|p| matches!(p.kind(), "lifetime" | "label"))
+}
+
+/// Whether it names a type rather than a value, which may share a name. `None`: either.
+pub(super) fn is_type(way: &Way, family: Option<&str>) -> Option<bool> {
+    let node = way.end();
+    let is_type = node.kind() == "type_identifier";
+    // C++'s `Lock lock(mutex);` reads as a function that takes a type.
+    let argument = || {
+        let mut above = way.above(node);
+        above
+            .next()
+            .is_some_and(|p| p.kind() == "parameter_declaration" && p.child_count() == 1)
+            && above.next().is_some_and(|p| p.kind() == "parameter_list")
+            && above
+                .next()
+                .is_some_and(|p| p.kind() == "function_declarator")
+            && above.next().is_some_and(|p| p.kind() == "declaration")
+            && above.any(callable)
+    };
+    // In Go they can't share one.
+    (family != Some("Go") && !(is_type && argument())).then_some(is_type)
 }
 
 pub(super) fn imported(way: &Way) -> bool {

@@ -9,6 +9,7 @@ mod view;
 
 pub(in crate::repo) use menu::{Place, items, name_at, note, noted, point, pointed};
 
+use crate::git::investigations::oid;
 use crate::git::investigations::symbols::navigate::{Answer, Ask, Pair, find};
 use crate::repo::diff::line_diff::{Edit, diff_lines};
 use crate::repo::saved_views::reader::Reader;
@@ -71,8 +72,10 @@ impl Navigation {
         self.tab = tab;
         self.chosen = 0;
         self.whole = false;
-        // Another tab of what was read already.
-        let same = self.ask.as_ref() == Some(&ask) || self.asked.as_ref() == Some(&ask);
+        // Another tab of what was read already. `HEAD` may be another commit by now.
+        let pinned = |rev: &str| oid(rev.trim_end_matches('^'));
+        let fixed = pinned(&ask.rev) && ask.other.as_ref().is_none_or(|(rev, _)| pinned(rev));
+        let same = self.ask.as_ref() == Some(&ask) || fixed && self.asked.as_ref() == Some(&ask);
         if same && matches!(self.result, Some(Ok(_))) {
             return;
         }

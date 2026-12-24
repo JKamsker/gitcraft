@@ -44,7 +44,7 @@ pub(in crate::git::investigations::symbols) struct Local {
     to: usize,
     scope: usize,
     /// A type parameter: `struct size` isn't the variable `size`.
-    is_type: bool,
+    is_type: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -89,6 +89,7 @@ pub(in crate::git::investigations::symbols) fn scan(
     let family = family(path);
     let lines: Vec<&str> = text.split('\n').collect();
     let mut plain = Vec::new();
+    let mut members = Vec::new();
     // The functions of Python that say a name is of the module or of the function around.
     let mut outer = Vec::new();
     let mut start = 0;
@@ -140,6 +141,10 @@ pub(in crate::git::investigations::symbols) fn scan(
                             .iter()
                             .any(|d| d.qualified == definition.qualified);
                     if !assigned {
+                        if around::member(&way) && around::assigned(extent) {
+                            let used = mention(&way, text, at, line);
+                            members.push((found.definitions.len(), used));
+                        }
                         found.definitions.push(definition);
                         continue;
                     }
@@ -151,7 +156,7 @@ pub(in crate::git::investigations::symbols) fn scan(
                     from,
                     same,
                 } => {
-                    let is_type = is_type(&way);
+                    let is_type = around::is_type(&way, family);
                     let bound = |l: &Local| l.scope == scope.id() && l.is_type == is_type;
                     again = found.locals.iter().position(bound).filter(|_| same);
                     if again.is_none() {
@@ -178,38 +183,62 @@ pub(in crate::git::investigations::symbols) fn scan(
                 outer.extend(function.map(|f| f.id()));
             }
             if again.is_none() && around::plain(&way) {
-                plain.push((found.uses.len(), byte, is_type(&way)));
+                plain.push((found.uses.len(), byte, around::is_type(&way, family)));
             }
             found.uses.push(Used {
-                reference: Reference {
-                    kind: used(&way),
-                    path: String::new(),
-                    line: row + 1,
-                    text: line.trim().chars().take(MAX_LINE).collect(),
-                    inside: around::around(&way, node, text),
-                },
-                at,
                 local: again,
+                ..mention(&way, text, at, line)
             });
         }
     }
-    // The binding nearest before a use is the one it is: an inner scope starts later. In Go a
-    // type and a variable can't share a name.
+    // The binding nearest before a use is the one it is: an inner scope starts later.
     for (index, byte, is_type) in plain {
         found.uses[index].local = found
             .locals
             .iter()
             .enumerate()
-            .filter(|(_, l)| l.is_type == is_type || family == Some("Go"))
+            .filter(|(_, l)| is_type.is_none() || l.is_type == is_type)
             .filter(|(_, l)| (l.from..l.to).contains(&byte))
             .max_by_key(|(_, l)| l.from)
             .map(|(i, _)| i);
     }
+    use_declared(&mut found, members);
     Some(found)
 }
 
-fn is_type(way: &Way) -> bool {
-    way.end().kind() == "type_identifier"
+/// `this.run = this.run.bind(this)` in a constructor doesn't define the method below it: the
+/// `members` assigned (their definition's index, and themselves as a use) that the file
+/// declares too are uses.
+fn use_declared(found: &mut Found, members: Vec<(usize, Used)>) {
+    for (index, used) in members.into_iter().rev() {
+        let of = &found.definitions[index].qualified;
+        if found
+            .definitions
+            .iter()
+            .filter(|d| d.qualified == *of)
+            .count()
+            > 1
+        {
+            found.definitions.remove(index);
+            let place = found.uses.partition_point(|u| u.at < used.at);
+            found.uses.insert(place, used);
+        }
+    }
+}
+
+/// The occurrence `at` a place on `line` as a use.
+fn mention(way: &Way, text: &str, at: (usize, usize), line: &str) -> Used {
+    Used {
+        reference: Reference {
+            kind: used(way),
+            path: String::new(),
+            line: at.0,
+            text: line.trim().chars().take(MAX_LINE).collect(),
+            inside: around::around(way, way.end(), text),
+        },
+        at,
+        local: None,
+    }
 }
 
 /// The grammar to read a file with: a header named as C's may be C++.

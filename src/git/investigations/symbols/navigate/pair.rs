@@ -1,6 +1,7 @@
 //! What a definition is at the other revision: the same, changed, moved, not there, or one of
 //! several that can't be told apart.
 use super::{Definition, Kind};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pair {
@@ -19,39 +20,41 @@ pub(super) fn pairs(
     theirs: &[Definition],
     renamed: Option<(&str, &str)>,
 ) -> Vec<Pair> {
-    let there = |path: &str| match renamed {
-        Some((here, there)) if here == path => there.to_owned(),
-        _ => path.to_owned(),
+    let there = |path| match renamed {
+        Some((here, there)) if here == path => there,
+        _ => path,
     };
+    let mut named: HashMap<&str, Vec<&Definition>> = HashMap::new();
+    let mut in_file: HashMap<&str, Vec<&Definition>> = HashMap::new();
+    // One that another of ours is, is not a second one's.
+    let taken: HashSet<(&str, &str)> = ours
+        .iter()
+        .map(|own| (there(own.path.as_str()), own.qualified.as_str()))
+        .collect();
+    for d in theirs {
+        named.entry(&d.qualified).or_default().push(d);
+        in_file.entry(&d.path).or_default().push(d);
+    }
+    let free = |d: &&Definition| !taken.contains(&(d.path.as_str(), d.qualified.as_str()));
     ours.iter()
         .map(|own| {
-            let path = there(&own.path);
-            // One that another of ours is, is not this one.
-            let free = |d: &&Definition| {
-                !ours
-                    .iter()
-                    .any(|o| o.qualified == d.qualified && there(&o.path) == d.path)
-            };
-            let same = |d: &&Definition| alike(d.kind, own.kind) && d.qualified == own.qualified;
-            let here: Vec<&Definition> = theirs
-                .iter()
-                .filter(same)
-                .filter(|d| d.path == path)
-                .collect();
-            let named: Vec<&Definition> = theirs.iter().filter(same).filter(free).collect();
+            let path = there(own.path.as_str());
+            let mut candidates = named
+                .get(own.qualified.as_str())
+                .cloned()
+                .unwrap_or_default();
+            candidates.retain(|d| alike(d.kind, own.kind));
             // In the same file; else moved to another one; else in the same file under another
             // type or module, whose name changed.
-            let candidates = if !here.is_empty() {
-                here
-            } else if !named.is_empty() {
-                named
+            if candidates.iter().any(|d| d.path == path) {
+                candidates.retain(|d| d.path == path);
             } else {
-                theirs
-                    .iter()
-                    .filter(|d| alike(d.kind, own.kind) && d.path == path)
-                    .filter(free)
-                    .collect()
-            };
+                candidates.retain(free);
+            }
+            if candidates.is_empty() {
+                candidates = in_file.get(path).cloned().unwrap_or_default();
+                candidates.retain(|d| alike(d.kind, own.kind) && free(d));
+            }
             choose(own, ours, &candidates)
         })
         .collect()
