@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-use super::super::archive::Store;
 use super::super::tests::{Fixture, write};
 use super::{Listed, Outcome, forget, hibernate, list, look, purge, restore};
 
@@ -118,6 +117,7 @@ fn repositories_in_ignored_folders_are_named() -> Result<(), String> {
 #[cfg(unix)]
 #[test]
 fn a_purge_that_stops_half_way_leaves_a_worktree_to_check_out_again() -> Result<(), String> {
+    use super::super::archive::Store;
     use std::os::unix::fs::PermissionsExt;
     if rustix::process::geteuid().is_root() {
         return Ok(());
@@ -153,7 +153,7 @@ fn a_purge_that_is_refused_changes_nothing() -> Result<(), String> {
     let id = &listed.record.id;
     let used = |_: &Path| Ok(Some("a terminal".to_owned()));
     assert!(purge(f.repo.path(), id, used).is_err());
-    assert_eq!(list(f.repo.path())?, [listed.clone()]);
+    assert_eq!(list(f.repo.path())?, std::slice::from_ref(&listed));
     assert!(forget(f.repo.path(), id).is_err());
     purge(f.repo.path(), id, |_| Ok(None))?;
     assert!(purge(f.repo.path(), id, |_| Ok(None)).is_err());
