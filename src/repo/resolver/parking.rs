@@ -276,7 +276,7 @@ impl RepoTab {
             false,
         )));
         // Its changes shown, as they were: conflicted and staged files.
-        self.resolver.reveal = Some((super::Reveal::Changes, Instant::now()));
+        self.resolver.reveal = Some(super::reveal::Reveal::changes());
         self.reload(ctx);
         if self.resolver_owns(&parked.id) {
             self.show_brought_back(ctx);
