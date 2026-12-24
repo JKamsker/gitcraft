@@ -30,7 +30,10 @@ generators-stale = { $count ->
         [one] Stale: { $count } file differs from what is staged
        *[other] Stale: { $count } files differ from what is staged
     }
-generators-untouched = It ran but wrote none of its staged files, so it isn't certain that they are up to date.
+generators-left-alone = Not certain: nothing differs, but it didn't write { $count ->
+        [one] { $count } staged file
+       *[other] { $count } staged files
+    } ({ $files })
 generators-missing-tool = Tool missing, so nothing was compared. Install it, then run again.
 generators-wrong-version = Needs version { $expected }, but found “{ $found }”. Nothing was compared.
 generators-failed = Failed (exit { $code }), so nothing was compared.

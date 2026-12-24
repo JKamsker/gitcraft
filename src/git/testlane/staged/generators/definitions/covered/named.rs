@@ -60,14 +60,14 @@ const RUNNERS: [&str; 50] = [
 #[derive(Default)]
 pub(super) struct Named {
     /// Every path named, and those of them that are run.
-    pub words: BTreeSet<String>,
-    pub run: BTreeSet<String>,
+    pub words: Words,
+    pub run: Words,
     /// What is run and could lack its extension.
-    pub stems: BTreeSet<String>,
+    pub stems: Words,
     /// A command may run, or name by a wildcard, what is in the repository's own folder.
     pub root: bool,
     /// Folders run as a program, or whose files are by a wildcard.
-    folders: BTreeSet<String>,
+    folders: Words,
     /// Where the command last changed to.
     at: Option<String>,
     /// It may be somewhere else by now, as after `cd ..` or a subshell.
@@ -77,7 +77,7 @@ pub(super) struct Named {
 /// Stands for a variable's value in a word.
 const UNKNOWN: char = '\0';
 
-fn is_runner(name: &str) -> bool {
+pub(super) fn is_runner(name: &str) -> bool {
     let name = name.strip_suffix(".exe").unwrap_or(name);
     RUNNERS.contains(&name) || name.starts_with("python")
 }
@@ -94,20 +94,44 @@ enum Next {
     Argument,
 }
 
-/// Whether one of `words` can mean `path`: whatever folder the command changes to first, and
-/// whatever folder the word itself starts from (`$PWD/tools/gen.sh`).
-pub(super) fn names(words: &BTreeSet<String>, path: &str) -> bool {
-    let below = path.match_indices('/').map(|(at, _)| &path[at + 1..]);
-    std::iter::once(path)
-        .chain(below)
-        .any(|end| words.contains(end))
-        || ends_with(words, path)
+/// Paths as commands name them.
+#[derive(Default)]
+pub(super) struct Words {
+    whole: BTreeSet<String>,
+    /// What each is below its first folders: it may start above the repository
+    /// (`$PWD/tools/gen.sh`).
+    ends: BTreeSet<String>,
+    /// The single names that followed a `..`: which folder those are in isn't known.
+    anywhere: BTreeSet<String>,
 }
 
-fn ends_with(words: &BTreeSet<String>, path: &str) -> bool {
-    words
-        .iter()
-        .any(|word| word.strip_suffix(path).is_some_and(|w| w.ends_with('/')))
+impl Words {
+    fn insert(&mut self, word: String) {
+        self.ends.extend(below(&word).map(str::to_owned));
+        self.whole.insert(word);
+    }
+
+    /// Whether one of them can mean the file `path`, whatever folder the command changes to
+    /// first.
+    pub fn file(&self, path: &str) -> bool {
+        self.whole.contains(path)
+            || self.ends.contains(path)
+            || below(path).any(|end| self.whole.contains(end))
+    }
+
+    /// Whether one of them can mean the folder `path`. A single name is only the folder of that
+    /// name at the root: `src` or `build` are too common to mean each one.
+    pub fn folder(&self, path: &str) -> bool {
+        self.whole.contains(path)
+            || (path.contains('/') && self.ends.contains(path))
+            || below(path).any(|end| end.contains('/') && self.whole.contains(end))
+            || (self.anywhere).contains(path.rsplit('/').next().unwrap_or(path))
+    }
+}
+
+/// `path` without its first folder, without its first two, and so on.
+fn below(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(at, _)| &path[at + 1..])
 }
 
 impl Named {
@@ -164,6 +188,10 @@ impl Named {
         if word.is_empty() {
             return is;
         }
+        if is == Next::Folder && word == "-" {
+            self.lost = true;
+            return Next::Argument;
+        }
         if let Some(option) = word.strip_prefix('-') {
             // `-r./hook.js`, `-Iproto`: a path may be attached.
             let value: String = option.trim_start_matches('-').chars().skip(1).collect();
@@ -184,14 +212,17 @@ impl Named {
             return Next::Argument;
         }
         let wildcard = path.is_empty() && word.contains(['*', '?', '[']);
-        if wildcard || (is == Next::Run && matches!(word, "." | "./" | ".\\")) {
+        if wildcard || (is == Next::Run && matches!(word, "." | "./" | ".\\" | ".." | "../")) {
             if run {
-                self.folders.extend(self.at.clone());
+                if let Some(at) = &self.at {
+                    self.folders.insert(at.clone());
+                }
             }
-            self.root |= self.lost || self.at.is_none();
+            self.root |= self.lost || self.at.is_none() || word.starts_with("..");
         }
         let name = path.rsplit('/').next().unwrap_or_default();
         let name = if word == "." { "." } else { name };
+        self.lost |= run && name == "popd";
         if run && matches!(name, "cd" | "chdir" | "pushd") {
             Next::Folder
         } else if is_runner(name) {
@@ -226,7 +257,9 @@ impl Named {
         // As a folder it could be anywhere, so only where the command is by then.
         all.extend(self.at.iter().map(|at| format!("{at}/{folder}")));
         if run {
-            self.folders.extend(all.iter().cloned());
+            for folder in &all {
+                self.folders.insert(folder.clone());
+            }
             if known == parts.len() {
                 self.run.insert(path.clone());
                 if !is_runner(&path) {
@@ -237,28 +270,21 @@ impl Named {
                 self.folders.insert(path.replace('.', "/"));
             }
         }
-        self.words.extend(all);
+        for folder in all {
+            self.words.insert(folder);
+        }
+        if after > 0 && known == 1 {
+            self.words.anywhere.insert(folder.clone());
+            if run {
+                self.folders.anywhere.insert(folder);
+            }
+        }
         path
     }
 
     /// Whether `path` is in a folder that is run.
     pub fn runs_in(&self, path: &str) -> bool {
         path.match_indices('/')
-            .any(|(at, _)| is_folder(&self.folders, &path[..at]))
+            .any(|(at, _)| self.folders.folder(&path[..at]))
     }
-
-    /// Whether the folder `path` is named.
-    pub fn folder(&self, path: &str) -> bool {
-        is_folder(&self.words, path)
-    }
-}
-
-/// Whether one of `words` can mean the folder `path`. A single name is only the folder of that
-/// name at the root: `src` or `build` are too common to mean each one.
-fn is_folder(words: &BTreeSet<String>, path: &str) -> bool {
-    words.contains(path)
-        || path
-            .match_indices('/')
-            .any(|(at, _)| path[at + 1..].contains('/') && words.contains(&path[at + 1..]))
-        || (path.contains('/') && ends_with(words, path))
 }

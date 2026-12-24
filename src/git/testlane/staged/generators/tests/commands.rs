@@ -68,6 +68,8 @@ fn what_a_command_runs_is_covered_however_it_is_named() -> Result<(), String> {
                 "tools/gen.sh",
             ],
         ),
+        ("cd web && python ../codegen", &["codegen/__main__.py"]),
+        ("cd web && tsx ../my", &[]),
         ("go run ./out/gen", &["out/gen/main.go"]),
         ("python codegen", &["codegen/__main__.py"]),
         ("python -m codegen", &["codegen/__main__.py"]),
@@ -122,6 +124,13 @@ fn folders_a_command_names_are_told_too() -> Result<(), String> {
         (
             r#"cd "$(git rev-parse --show-toplevel)" && go run ."#,
             &["./"],
+        ),
+        ("cd web && npm ci && cd - && go run .", &["./"]),
+        ("pushd web && npm ci && popd && go run .", &["./"]),
+        ("cd web && go run ..", &["./"]),
+        (
+            "cd web && x --plugin ../gen",
+            &["cmd/gen/", "out/gen/", "tools/gen.go", "tools/gen.sh"],
         ),
         ("x --plugin ./tools/my\\ script", &["tools/my script.sh"]),
         ("protoc @tools/gen.txt", &["tools/gen.txt"]),

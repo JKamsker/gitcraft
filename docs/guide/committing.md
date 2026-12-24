@@ -127,10 +127,10 @@ them again:
 
 - _Up to date_ or _Stale_, with the files that differ and their diffs. Files are compared as
   `git add` would stage them: line endings are normalized and new ignored files are left out.
-  A staged file that is no longer generated is noticed only when the generator removes it, so have
-  the command clean its output folder first if that matters to you.
-- Wrote none of its staged files: it found nothing to do, or didn't look at what changed, so the
-  files are not called up to date.
+  A staged file that is no longer generated counts as one that differs only when the generator
+  removes it, so have the command clean its output folder first if that matters to you.
+- _Not certain_: nothing differs, but it left some of its staged files alone. It may have found
+  nothing to do, not have looked at what changed, or no longer generate them.
 - _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
   files are not called stale. A missing tool is recognized by the shell's exit code 127; one that
   is missing deeper inside a script or `make` shows as a failure.

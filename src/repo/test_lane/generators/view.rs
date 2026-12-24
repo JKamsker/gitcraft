@@ -21,6 +21,9 @@ const EXAMPLE: &str = r#"{ "generators": [ {
   "tool": { "check": "protoc --version", "version": "25.1" }
 } ] }"#;
 
+/// The most files named of those a generator left alone.
+const LEFT_NAMED: usize = 3;
+
 impl RepoTab {
     pub(in crate::repo) fn generators_window(
         &mut self,
@@ -269,7 +272,14 @@ fn outcome(ui: &mut Ui, report: &GeneratorReport) {
             message("generators-stale", &[("count", report.files.len().into())]),
             t.danger,
         ),
-        GeneratorOutcome::Untouched => (text("generators-untouched").to_owned(), t.warning),
+        GeneratorOutcome::LeftAlone(files) => {
+            let mut named = files[..files.len().min(LEFT_NAMED)].join(", ");
+            if files.len() > LEFT_NAMED {
+                named.push_str(", …");
+            }
+            let values = [("count", files.len().into()), ("files", named.into())];
+            (message("generators-left-alone", &values), t.warning)
+        }
         GeneratorOutcome::MissingTool => (text("generators-missing-tool").to_owned(), t.warning),
         GeneratorOutcome::WrongVersion { expected, found } => (
             message(

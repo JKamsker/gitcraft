@@ -12,7 +12,7 @@ use std::path::Path;
 /// Where a repository keeps its generators, relative to its folder.
 pub(crate) const FILE: &str = ".gitcraft/generators.json";
 /// A larger file isn't read: no list of generators is that long.
-const MAX_BYTES: usize = 256 * 1024;
+const MAX_BYTES: usize = 64 * 1024;
 const MAX_GENERATORS: usize = 50;
 
 /// The tool a generator needs, pinned to a version.

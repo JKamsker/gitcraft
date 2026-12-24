@@ -33,9 +33,9 @@ const TIMEOUT: Duration = Duration::from_secs(20 * 60);
 pub(crate) enum GeneratorOutcome {
     UpToDate,
     Stale,
-    /// It succeeded and left every staged output alone: it may have found nothing to do, or
-    /// not have looked at what changed.
-    Untouched,
+    /// It succeeded and nothing differs, but it left these staged outputs alone: it may have
+    /// found nothing to do, or not have looked at what changed.
+    LeftAlone(Vec<String>),
     /// The shell found no such command.
     MissingTool,
     /// The pinned tool printed another version.
@@ -53,7 +53,7 @@ pub(crate) enum GeneratorOutcome {
 
 impl GeneratorOutcome {
     fn compared(&self) -> bool {
-        matches!(self, Self::UpToDate | Self::Stale | Self::Untouched)
+        matches!(self, Self::UpToDate | Self::Stale | Self::LeftAlone(_))
     }
 }
 
@@ -155,10 +155,14 @@ fn report(root: &Path, g: &Generator, outputs: &mut Outputs, stop: &RunStop) -> 
         Ok(()) => match outputs.take(&g.outputs) {
             Err(error) => GeneratorOutcome::Error(scrub(&error)),
             Ok(Err(missing)) => GeneratorOutcome::NoOutput(missing),
-            Ok(Ok(changed)) if changed.is_empty() && outputs.untouched(&g.outputs) => {
-                GeneratorOutcome::Untouched
+            Ok(Ok(changed)) if changed.is_empty() => {
+                let left = outputs.left_alone(&g.outputs);
+                if left.is_empty() {
+                    GeneratorOutcome::UpToDate
+                } else {
+                    GeneratorOutcome::LeftAlone(left)
+                }
             }
-            Ok(Ok(changed)) if changed.is_empty() => GeneratorOutcome::UpToDate,
             Ok(Ok(changed)) => {
                 files = changed;
                 GeneratorOutcome::Stale

@@ -123,13 +123,15 @@ impl Outputs {
         self.set_times(outputs, |modified| aged(modified).then_some(now))
     }
 
-    /// Whether no staged file of `outputs` was written since [`Self::age`].
-    pub fn untouched(&self, outputs: &[String]) -> bool {
-        self.staged(outputs).iter().all(|file| {
+    /// The staged files of `outputs` that weren't written since [`Self::age`].
+    pub fn left_alone(&self, outputs: &[String]) -> Vec<String> {
+        let staged = self.staged(outputs).into_iter();
+        let left = staged.filter(|file| {
             std::fs::symlink_metadata(self.root.join(&file.path))
                 .and_then(|meta| meta.modified())
                 .is_ok_and(aged)
-        })
+        });
+        left.map(|file| file.path.clone()).collect()
     }
 
     fn set_times(

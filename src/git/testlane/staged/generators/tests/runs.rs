@@ -120,7 +120,7 @@ fn an_output_is_older_than_the_outputs_it_is_made_from() -> Result<(), String> {
     stage(&repo, &[("spec/api", "v2"), ("client/api", "v1")])?;
     for (spec, outcome) in [
         // It leaves what is up to date alone.
-        ("true", GeneratorOutcome::Untouched),
+        ("true", GeneratorOutcome::LeftAlone(vec!["spec/api".into()])),
         (missing, GeneratorOutcome::MissingTool),
         (
             "echo x > spec/api; exit 2",
@@ -139,23 +139,34 @@ fn an_output_is_older_than_the_outputs_it_is_made_from() -> Result<(), String> {
     stage(&repo, &[(GENERATORS_FILE, &staged)])?;
     assert_eq!(
         outcomes(&repo)?,
-        [GeneratorOutcome::Stale, GeneratorOutcome::Untouched]
+        [
+            GeneratorOutcome::Stale,
+            GeneratorOutcome::LeftAlone(vec!["spec/api".into()])
+        ]
     );
     Ok(())
 }
 
-/// A source among the outputs is as old as them, so `make` does nothing.
+/// `make` leaves a file alone when its source, another output, is as old or was left alone.
 #[test]
-fn a_run_that_writes_nothing_is_not_called_up_to_date() -> Result<(), String> {
-    let repo = Repo::new("gen-untouched")?;
-    let command = "if [ out/z -ot out/api ]; then cp out/api out/z; fi";
-    let same = "cp out/z z; cp z out/z";
-    stage(&repo, &[("out/api", "v2"), ("out/z", "v1")])?;
-    for (command, expected) in [
-        (command, GeneratorOutcome::Untouched),
-        (same, GeneratorOutcome::UpToDate),
+fn outputs_a_run_leaves_alone_are_not_called_up_to_date() -> Result<(), String> {
+    let repo = Repo::new("gen-alone")?;
+    let made = "if [ out/z -ot out/api ]; then cp out/api out/z; fi";
+    let alone = |files: &[&str]| {
+        GeneratorOutcome::LeftAlone(files.iter().map(|file| (*file).to_owned()).collect())
+    };
+    let staged = [("out/api", "v2"), ("out/docs", "d\n"), ("out/z", "v1")];
+    stage(&repo, &staged)?;
+    for (rest, expected) in [
+        ("", alone(&["out/api", "out/docs", "out/z"])),
+        ("; echo d > out/docs", alone(&["out/api", "out/z"])),
+        (
+            "; for f in api docs z; do cp out/$f f; cp f out/$f; done",
+            GeneratorOutcome::UpToDate,
+        ),
     ] {
-        stage(&repo, &[(GENERATORS_FILE, &definition(command))])?;
+        let command = format!("{made}{rest}");
+        stage(&repo, &[(GENERATORS_FILE, &definition(&command))])?;
         assert_eq!(outcome(&repo)?, expected, "{command}");
     }
     Ok(())

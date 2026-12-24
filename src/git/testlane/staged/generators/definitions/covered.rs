@@ -5,7 +5,7 @@
 mod named;
 
 use super::{Generator, Index, invalid, within};
-use named::{Named, names};
+use named::{Named, is_runner};
 use std::collections::BTreeSet;
 
 /// Extensions of files taken for data when a command names them without running them.
@@ -44,12 +44,12 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
         let folded = path.to_lowercase();
         let (stem, end) = split_extension(&folded);
         let program = mode == "100755" || !DATA.contains(&end);
-        let called = names(&named.words, &folded) || names(&named.stems, stem);
-        if names(&named.run, &folded)
+        let called = named.words.file(&folded) || named.stems.file(stem);
+        if named.run.file(&folded)
             || (program && (named.runs_in(&folded) || (called && !written(path))))
         {
             covered.files.insert(path.clone());
-        } else if called || (program && named.folder(stem)) {
+        } else if called || (program && !is_runner(stem) && named.words.folder(stem)) {
             covered.open.insert(path.clone());
         }
     }
@@ -59,7 +59,7 @@ pub(super) fn covered(generators: &[Generator], index: &Index) -> Result<Covered
     for path in rest {
         for (at, _) in path.match_indices('/') {
             let folder = &path[..at];
-            if named.folder(&folder.to_lowercase()) && !outputs.iter().any(|o| *o == folder) {
+            if named.words.folder(&folder.to_lowercase()) && !outputs.iter().any(|o| *o == folder) {
                 covered.open.insert(format!("{folder}/"));
             }
         }
