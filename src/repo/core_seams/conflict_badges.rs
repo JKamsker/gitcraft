@@ -11,7 +11,7 @@ impl RepoTab {
     /// Re-read local state on focus, retaining background forge freshness throttling.
     pub fn refresh_on_focus(&mut self, ctx: &egui::Context) {
         self.refresh_search(|tab| {
-            tab.invalidate_repository_context();
+            tab.reread_repository_context();
             tab.conflict_checks.forget();
             tab.reload(ctx);
         });

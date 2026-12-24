@@ -23,6 +23,17 @@ pub(super) fn draw(tab: &mut RepoTab, ctx: &egui::Context, width: f32) {
     }
 }
 
+/// Has the tab read its repository, as one shown has.
+pub(super) fn awake(tab: &mut RepoTab, ctx: &egui::Context) {
+    tab.shown_now(ctx);
+    let start = std::time::Instant::now();
+    while tab.loading || tab.sleeping() {
+        assert!(start.elapsed().as_secs() < 20, "timed out");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        tab.poll(ctx);
+    }
+}
+
 #[test]
 fn the_page_opens_over_the_big_area_and_goes_from_view_to_view() {
     let ctx = egui::Context::default();

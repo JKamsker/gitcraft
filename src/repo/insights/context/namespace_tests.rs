@@ -37,6 +37,8 @@ fn fixture(view: &mut InsightsView, kind: Kind) -> &mut dyn Fixture {
         Kind::Ribbons => &mut view.ribbons,
         Kind::Coverage => &mut view.coverage,
         Kind::Churn => &mut view.churn,
+        Kind::CherryPlan => &mut view.cherry_plan,
+        Kind::PatchLedger => &mut view.patch_ledger,
     }
 }
 
