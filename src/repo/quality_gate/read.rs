@@ -123,6 +123,10 @@ pub(super) fn read<P: Provider>(client: Result<P, Failure>, request: Request, no
                 }
                 _ => None,
             };
+            if matches!(&report, Some(Err(failure)) if revoked(failure)) {
+                // Before anything is kept, and also when the read was cancelled.
+                store.forget_project(&wanted.connection, &wanted.query.project);
+            }
             if !crate::tasks::cancellation().is_cancelled() {
                 keep(&store, &wanted, &observation, report.as_ref(), known, now);
             }
@@ -189,10 +193,7 @@ fn keep(
     };
     let report = match report {
         Some(Ok(report)) => Some(Arc::clone(report)).filter(|r| r.consistent),
-        Some(Err(failure)) if revoked(failure) => {
-            store.forget_project(&wanted.connection, &wanted.query.project);
-            None
-        }
+        Some(Err(failure)) if revoked(failure) => None,
         _ => known.and_then(|known| known.report_of(analysis).cloned()),
     };
     store.save(&Saved::new(

@@ -314,4 +314,14 @@ fn a_cancelled_read_keeps_nothing_and_tells_only_of_limits_and_refusals() {
         assert_eq!(answer.report, Some(Err(told)));
         assert!(setup.saved().is_none());
     }
+    // What was saved before stays through a cancelled read, but not through a refusal.
+    for (told, stays) in [(Failure::Timeout, true), (Failure::Forbidden, false)] {
+        setup.read(setup.fake(Ok(observation("AX-1"))), HEAD, false, now);
+        let cancel = Cancellation::default();
+        let mut fake = setup.fake(Ok(observation("AX-2")));
+        fake.cancel = Some(cancel.clone());
+        fake.new_code = Err(told);
+        with_cancellation(cancel, || setup.read(fake, HEAD, false, now));
+        assert_eq!(setup.saved().is_some(), stays);
+    }
 }
