@@ -241,7 +241,7 @@ impl RepoTab {
         if !paused
             && self
                 .prs
-                .asked()
+                .last_asked()
                 .is_none_or(|t| t.elapsed() > Duration::from_secs(120))
         {
             self.load_prs(ctx);

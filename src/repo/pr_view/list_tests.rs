@@ -92,7 +92,7 @@ fn another_account_or_forge_drops_what_the_last_one_answered() {
     tab.prs.forge_changed(false);
     assert_eq!(tab.prs.shown, vec![numbered(1)], "the same repository's");
     assert!(!tab.prs.newer_waits() && tab.prs.error().is_none());
-    assert_eq!(tab.prs.asked(), None);
+    assert_eq!(tab.prs.last_asked(), None);
     let again = filled(&mut tab);
     assert!(again >= asked);
     tab.prs.forge_changed(true);
@@ -101,7 +101,7 @@ fn another_account_or_forge_drops_what_the_last_one_answered() {
     tab.prs.account_changed();
     assert!(tab.prs.is_empty() && !tab.prs.newer_waits() && tab.prs.error().is_none());
     // Counts as asked, so a reload does not ask before the new account's own read does.
-    assert!(tab.prs.asked().is_some());
+    assert!(tab.prs.last_asked().is_some());
 }
 
 /// Another worktree of the repository opens on the list its first view shows, and nothing
@@ -118,5 +118,5 @@ fn another_view_borrows_the_list_shown_and_asks_for_its_own() {
     second.borrow_pr_list(&first);
     assert_eq!(second.prs.shown, vec![numbered(1)]);
     assert!(!second.prs.newer_waits() && second.prs.error().is_none());
-    assert_eq!(second.prs.asked(), None, "it asks for its own");
+    assert_eq!(second.prs.last_asked(), None, "it asks for its own");
 }

@@ -48,13 +48,13 @@ fn explicit_refresh_retires_recent_request_and_preserves_display_on_failure() {
     tab.loading = true;
     tab.refresh_on_focus(&ctx);
     assert_eq!(
-        tab.prs.asked(),
+        tab.prs.last_asked(),
         Some(recent),
         "focus keeps background freshness"
     );
     tab.refresh(&ctx);
     assert!(
-        tab.prs.asked().is_none(),
+        tab.prs.last_asked().is_none(),
         "refresh within 120s must bypass freshness"
     );
     tab.handle(Msg::Prs(recent, Err("retired request".into())), &ctx);

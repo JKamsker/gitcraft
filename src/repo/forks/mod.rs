@@ -157,7 +157,7 @@ impl RepoTab {
             );
         }
         self.offer_push_after_conflict();
-        let Some(loaded) = self.prs.asked() else {
+        let Some(loaded) = self.prs.last_asked() else {
             return;
         };
         if self.forks.read_for == Some(loaded) || self.prs.is_empty() {

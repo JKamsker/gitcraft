@@ -64,7 +64,7 @@ impl PrList {
         self.error.as_deref()
     }
 
-    pub(in crate::repo) fn asked(&self) -> Option<Instant> {
+    pub(in crate::repo) fn last_asked(&self) -> Option<Instant> {
         self.asked
     }
 

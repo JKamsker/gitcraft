@@ -404,7 +404,7 @@ mod tests {
             let _paused = test_pause::set(Some(Pause::Metered));
             tab.follow_network(&ctx);
         }
-        let while_paused = (tab.avatars_hinted, tab.prs.asked());
+        let while_paused = (tab.avatars_hinted, tab.prs.last_asked());
         {
             let _back = test_pause::set(None);
             tab.follow_network(&ctx);
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(while_paused, (true, Some(asked)));
         // No forge here: nothing is asked, but what was asked before counts no more.
         assert!(!tab.avatars_hinted);
-        assert_ne!(tab.prs.asked(), Some(asked));
+        assert_ne!(tab.prs.last_asked(), Some(asked));
     }
 
     /// When the repository was last fetched comes from `FETCH_HEAD`, and from a fetch that
