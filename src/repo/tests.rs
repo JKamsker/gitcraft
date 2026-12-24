@@ -324,7 +324,8 @@ fn merging_and_rebasing_onto_a_branch_ignores_a_tag_of_the_same_name() -> Result
     let message = run(&["log", "-1", "--format=%s"]);
     assert!(run(&["reset", "-q", "--hard", "HEAD~1"]).is_ok());
     let ctx = egui::Context::default();
-    let mut tab = super::RepoTab::new(dir.clone(), &ctx);
+    // Dropped, it is closed and its jobs drained before the repository is removed.
+    let mut tab = super::hang_diagnostics::live_tab(super::RepoTab::new(dir.clone(), &ctx));
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !tab.settled() || tab.history_gen == 0 {
         tab.poll(&ctx);
@@ -356,7 +357,7 @@ fn merging_and_rebasing_onto_a_branch_ignores_a_tag_of_the_same_name() -> Result
     let rebased = tab.status.as_deref().cloned().ok_or("no rebase result")?;
     let rebased_onto = rev("HEAD~1");
     drop(tab);
-    let _ = std::fs::remove_dir_all(&dir);
+    super::hang_diagnostics::remove_fixture(&dir);
     assert!(ff.is_ok(), "{ff:?}");
     assert_eq!(ff_head, branch_tip);
     assert!(back.is_ok());
@@ -452,13 +453,13 @@ fn the_command_line_opens_a_file_s_blame_at_a_line() -> Result<(), String> {
             }
             done(tab)
         };
-        if !wait(&mut *tab, &|t| !t.opening() && !t.loading) {
+        if !wait(&mut tab, &|t| !t.opening() && !t.loading) {
             return Err("the repository wasn't read".to_owned());
         }
         for action in crate::launch::actions(resolved.then) {
             tab.apply(action, &ctx);
         }
-        let blamed = wait(&mut *tab, &|t| {
+        let blamed = wait(&mut tab, &|t| {
             t.file_view
                 .as_ref()
                 .is_some_and(|v| matches!(v.blame, Some(Ok(_))))
