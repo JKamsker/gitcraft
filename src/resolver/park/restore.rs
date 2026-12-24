@@ -271,6 +271,33 @@ pub(super) fn verified(
         && durability::restored_attributes(repo, gd, dir, parked)?)
 }
 
+/// Flushes what the reset that cleared the worktree wrote: the files the merge or the user had
+/// changed, as the branch has them, their folders and the index.
+pub(super) fn sync_cleared(repo: &Path, gd: &Path, parked: &Parked) -> Result<(), String> {
+    let changed = [
+        "diff-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        &parked.head,
+        &parked.snapshot,
+    ];
+    let changed = run(repo, &changed)?;
+    let paths = changed.split('\0').filter(|p| !p.is_empty());
+    let mut parents = std::collections::BTreeSet::new();
+    for path in paths.chain(parked.files.iter().map(String::as_str)) {
+        let path = repo.join(crate::mcp::args::repo_path(path)?);
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
+            journal::sync_file(&path)?;
+        }
+        let there = path.ancestors().skip(1).find(|p| p.is_dir());
+        parents.extend(there.map(Path::to_path_buf));
+    }
+    journal::sync_file(&gd.join("index"))?;
+    journal::sync_ancestors_of(parents.iter().rev().map(PathBuf::as_path).chain([gd]))?;
+    effects::boundary("cleared-worktree-synced")
+}
+
 pub(super) fn sync_live(repo: &Path, gd: &Path, parked: &Parked) -> Result<(), String> {
     let dir = discovery::locate(repo, &parked.id)?;
     let tracked = run(repo, &["ls-files", "--cached", "-z"])?;

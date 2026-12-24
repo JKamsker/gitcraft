@@ -25,7 +25,7 @@ TESTS = "resolver::park::tests::power_cut::"
 # else did: they are put off where that can be asked for, and all of `cut` takes seconds.
 FILESYSTEMS = {
     "ext4": (["mkfs.ext4", "-q", "-F"], 48, "loop,commit=600"),
-    "xfs": (["mkfs.xfs", "-q", "-f"], 300, "loop"),
+    "xfs": (["mkfs.xfs", "-q", "-f"], 300, "loop,nouuid"),
     "btrfs": (["mkfs.btrfs", "-q", "-f"], 128, "loop,commit=600"),
 }
 # In the namespace: mount the image, then go on as the user who runs this script.

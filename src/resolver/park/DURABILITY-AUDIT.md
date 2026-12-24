@@ -53,6 +53,7 @@ not flushed. It becomes durable through the `sync_dir` calls that follow it.
 | P9 | `sync_tree(dir)`, `sync_ancestors(dir)` | — | every unproven file (`parked.json` again), every archive directory, all ancestors | — |
 | P10 | `record(Archived)`, `unchanged`, `record(Clearing)` | receipts 1, 2 | as P3 | as P3 |
 | P11 | `git reset --hard -q HEAD` | live worktree, index, removes `MERGE_HEAD`… | Git does not flush worktree files. Index only with `core.fsync=index` | Git's choice |
+| P11b | `restore::sync_cleared`, boundary `cleared-worktree-synced` (since G7's fix; best effort: a failure is noted) | — | the files that differed from the branch, their folders, the index | — |
 | P12 | `clean_baseline` → `atomic_write(clean-baseline.json)`, `sync_tree`, `record(Parked)` | baseline, receipt 3 | yes | yes |
 
 What restart (`park::list` → `discovery::manifest` → `journal::recover_locked`) finds after
@@ -104,7 +105,7 @@ a stop at each point:
   Restart lists the archive. Bring back is refused (`blocker_clean`: the operation is in
   progress, or the worktree is dirty) and points the user to the archive. Raw bytes,
   index and metadata are in `raw/`, `index` and the state files. **[code]**
-- **After P11, before P12:** the worktree is clean, but Git did not flush it. After power
+- **After P11, before P11b completes:** the worktree is clean, but Git did not flush it. After power
   loss it may hold stale or partly written files. They can be recovered from the archive.
   With no baseline, `clean_bytes_guard` falls back to the `cat-file --filters` bytes, which
   is more conservative. **[code]**
@@ -321,9 +322,11 @@ relies on them (`Archived` and the reset, the archive's move, the original ref's
   and the branch its drop is making. This is unlike `index.lock`, which is never removed:
   only the holder of the archive's lease writes these refs, always at the same commit, so no
   other write can be cut short.
-- **Still Git's choice.** The live worktree and index that `reset`, `checkout` and
-  `read-tree` write (P11, R3, R4). After a power cut they can be stale, empty or partly
-  written; the archive has the bytes.
+- **The worktree Git writes.** What the clearing `reset` writes is flushed right after it
+  (P11b), so from `Parked` on a power cut leaves a clean worktree and Bring back works. Before
+  this, tracked files came back empty, and on btrfs the index too **[observed: simulated power
+  cuts]**. A cut between the reset and that flush still leaves them so, as does one between
+  `checkout` or `read-tree` (R3, R4) and R7. The archive has the bytes.
 
 **[code; `checks/pins.rs` (order, refusals, real kill), `tests/snapshot_pins.rs` (real Git: every loose
 object removed, objects emptied or removed, refs emptied or removed, reftable)]**
@@ -399,7 +402,7 @@ byte under the fixture. **[observed: Windows 11 26200 NTFS, local runs; CI runs 
 |---|---|
 | P2 `archive-reserved`, P3 `phase:Archiving`, P4 `archive-index-copied`, P5 `snapshot-packed`, `update-ref refs/gitcraft/parked/…` and `snapshot-pinned`, P6 last `archive-metadata-copied` and a `raw` copy, P7 manifest temp flushed | Not listed as an archive but reported as incomplete (`list_all`; the tab tells the user its folder and ref); live worktree untouched; `forget` removes the reservation and ref. Nothing removes them automatically |
 | P7 `archive-manifest-written`, P9 `archive-reachable`, P10 `phase:Archived`, `phase:Clearing` | Listed; bring back refused (merge still in progress); drop to branch keeps it |
-| P11 `git reset`, P12 `phase:Parked` | Listed; brought back byte-exact |
+| P11 `git reset`, P11b `cleared-worktree-synced`, P12 `phase:Parked` | Listed; brought back byte-exact |
 | R1 evidence, R2 `phase:Restoring`, R5 `restore-plan-durable`, R6b `destination-temp-durable` / `destination-published`, last `restore-copy-applied`, R7 `live-restore-synced`, R8 `phase:Restored` / `phase:Cleanup` | Brought back byte-exact (resumed against the plan where one is durable) |
 | R4 `git read-tree` (no plan yet), R6a `index-lock-synced` | Bring back refused with the archive's path (`Interrupted recovery at …`); drop to branch keeps it |
 | C1 recovery ref and `snapshot-pinned`, C3 `archive-moved`, C5 original ref removed; D1 `phase:Dropping`, D2 branch description (`git:config branch.`), branch ref, both `snapshot-pinned`, `archive-moved`, original ref removed | Listed; brought back byte-exact (after a restore, listing finishes the move); after the drop, the recovery ref and archive are kept, the original ref is gone, and every branch a drop made (the killed one included) has its description (G4) |
@@ -435,11 +438,11 @@ recovery completes.
 
 `python3 ci/power_cut.py` (Linux; root or passwordless sudo for the loop mounts; CI runs it in
 the `test` jobs) puts a merge aside, brings it back and drops it with **real Git** in a repository on an
-ext4 image mounted through a loop device. At the first and last of each kind of boundary it
+ext4 image (or xfs or btrfs, with `--fs`) mounted through a loop device. At the first and last of each kind of boundary it
 copies the image. The copy holds what the kernel had sent to the disk by then. What was
 written but never flushed is missing or empty in it, as after a power cut. The image is
 mounted with `commit=600`, and the run takes seconds, so the kernel's own timers flush
-nothing by accident. Each copy is then mounted where the image was, ext4 replays its journal,
+nothing by accident. Each copy is then mounted where the image was, the filesystem replays its journal,
 and production code restarts from it (`tests/power_cut.rs`).
 
 The merge's objects are left unflushed, as Git leaves them, while the worktree's files, index
@@ -451,11 +454,7 @@ nothing about parking. For every cut:
 - Bring back restores them byte-exact, or refuses and keeps the archive;
 - Drop to branch then works, with every file's bytes on a branch that has its description.
 
-**[observed: Linux 6.18, ext4, Git 2.56.1]** 84 cuts, all recovered from. Without the changes
-for G7, FILLIN. The first runs with them also showed the
-leftover ref lock files described under [Git durability](#git-durability). In most cuts after the
-reset, the worktree comes back with files Git wrote and did not flush, so Bring back says to
-commit or stash first; `git reset --hard` clears that, and the archive is untouched.
+@@RESULT@@
 
 What this does not show: a disk that loses or reorders what it was sent (its own cache), torn
 sectors, and other filesystems.
@@ -468,7 +467,7 @@ sectors, and other filesystems.
   access requirements were observed.
 - Real process termination anywhere but at an effect boundary. Since slice 3, `checks/kill.rs`
   aborts an owned child process (`std::process::abort`: no unwinding, no destructors, no
-  explicit unlock) at one boundary of every transition above (37 boundaries: P2–P12,
+  explicit unlock) at one boundary of every transition above (38 boundaries: P2–P12,
   R1–R8, C1–C5, D1–D2; 6 more around F1–F4 in `checks/kill_forget.rs`; and 3 for the
   run record's folder in `checks/kill_record.rs`) and restarts through production entry points **[observed: Windows 11
   26200 NTFS; CI runs it on Linux and Windows]**. A kill inside a syscall (a half-done `write` or `rename`) is not

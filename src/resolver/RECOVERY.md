@@ -114,7 +114,7 @@ failure cleanup cannot mask the recorded stop. Rust RAII still releases handles
 (including archive locks). Real process termination is covered separately
 (`checks/kill.rs`, `checks/kill_cases.rs`): the test binary re-executes itself as an owned
 child that runs production park, bring_back or drop and calls `std::process::abort` at one
-boundary of each audited transition (37 boundaries; no unwinding, destructors or explicit
+boundary of each audited transition (38 boundaries; no unwinding, destructors or explicit
 unlock). The parent waits for that child handle only (no signals, no PID search), then
 restarts through production list, bring_back, drop_to_branch and forget. It asserts exact
 bytes of tracked, untracked and ignored files, index and merge metadata (live, or in a

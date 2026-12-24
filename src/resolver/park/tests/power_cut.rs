@@ -223,6 +223,7 @@ fn restart() -> Result<(), String> {
             }
         }
     }
+    let durable = expected.action == "drop";
     let (listed, incomplete) = list_all(repo)?;
     let Some(parked) = listed.first().cloned() else {
         // Before the archive was whole: the worktree was never touched.
@@ -244,6 +245,8 @@ fn restart() -> Result<(), String> {
             whole(&expected, None)?;
             "brought back whole".to_owned()
         }
+        // Put aside long before the cut: nothing of the worktree was in the middle of anything.
+        Err(e) if durable => return Err(format!("not brought back: {e}")),
         // Git flushes neither the worktree it writes nor its index: what it was in the
         // middle of is for the user to look at. The archive has all of it.
         Err(e) => format!("bring back refused: {}", e.get(..60).unwrap_or(&e)),

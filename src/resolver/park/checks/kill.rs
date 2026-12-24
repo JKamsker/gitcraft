@@ -73,6 +73,7 @@ const KEY: &[(At, &str)] = &[
     (first("park", "phase:Archived"), BUSY),
     (first("park", "phase:Clearing"), BUSY),
     (first("park", "git:reset --hard -q HEAD"), BACK),
+    (first("park", "cleared-worktree-synced"), BACK),
     (first("park", "phase:Parked"), BACK),
     (last("restore", "untouched-evidence-durable"), BACK),
     (first("restore", "phase:Restoring"), BACK),

@@ -319,6 +319,11 @@ pub fn park(repo: &Path, id: &str, files: &[String]) -> Result<Parked, String> {
              it back, or drop it to keep its files on a branch"
         ));
     }
+    // Git flushes none of what it just wrote. Everything is archived, so this is for the user:
+    // after a power cut the worktree is clean, not full of empty files with a broken index.
+    if let Err(e) = sync_cleared(repo, &gd, &parked) {
+        effects::note(&format!("cleared worktree not flushed: {e}"));
+    }
     // Record the exact clean worktree bytes left by reset, including filter-hidden bytes.
     // Failure leaves the archive intact; restore then uses the conservative canonical guard.
     let baseline = clean_baseline(repo)?;
