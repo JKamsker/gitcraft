@@ -16,6 +16,14 @@ const NARROW: f32 = 760.0;
 impl RepoTab {
     /// The big area, while the insights page is open.
     pub(in crate::repo) fn insights_ui(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
+        self.insights_page(ui, acts);
+        if let Some(view) = &mut self.insights {
+            let ctx = ui.ctx();
+            view.holds_keys = crate::a11y::keyboard_taken(ctx) || egui::Popup::is_any_open(ctx);
+        }
+    }
+
+    fn insights_page(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
         self.sync_insights_context(ui.ctx());
         let Some(view) = self.insights.as_deref() else {
             return;
@@ -23,7 +31,11 @@ impl RepoTab {
         let (kind, table) = (view.kind, view.table);
         if !view.loaded.contains(&kind) {
             acts.push(Action::Insights(InsightsAct::Reload));
-            return;
+            // These still show what they had (see `reread_repository_context`): left out of a
+            // frame, a field of theirs would lose the keyboard.
+            if !matches!(kind, Kind::CherryPlan | Kind::PatchLedger) {
+                return;
+            }
         }
         widgets::panel_header(ui, "Insights", |ui| {
             if icons::small_button(ui, "x", "Close insights (Esc)").clicked() {

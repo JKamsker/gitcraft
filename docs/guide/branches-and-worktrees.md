@@ -136,6 +136,27 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
   branch_ moves one to a branch without a context, _Remove_ deletes it. Nothing is removed by
   itself.
 
+## Patch ledger
+
+- _Insights: Patch ledger_ (palette), or _Record in patch ledger…_ in a commit's menu →
+  _Patches_, keeps a list of the changes a fork carries on purpose: why, the commit, the
+  upstream issue or pull request, the regression test, and a status (carried, proposed,
+  upstreamed, retired). It is kept in `gitcraft/patch-ledger.json` in the repository's Git
+  folder, on the repository's machine: every worktree has the same one, and it is not pushed.
+- Choose the upstream branch (`upstream/main` and the like are guessed) and the fork's branch,
+  and each patch is checked against them as they were last fetched, always with the evidence:
+  _possibly upstreamed_ when upstream has the commit, the same change under another commit
+  (patch-id), a commit whose message names it, its pull request or its title, or when picking it
+  there changes nothing; _conflicts with upstream_ with the files and the upstream commits that
+  changed them; _not on the branch_ when the fork lost it; _possibly reverted_ when a later
+  commit of the fork says that it reverts it, or the merge that brought it. One that was rebased is found again
+  by its change, and _Follow the rewritten commit_ writes down the new one.
+- These are findings, not verdicts. Nothing is dropped and no status is changed for you: a patch
+  leaves the ledger only with _Remove from ledger…_, which asks first. The fork's commits that
+  aren't in it are listed below, each to record. What you are writing stays with the tab until you save or
+  cancel it, and a patch changed elsewhere meanwhile (another window or machine) is never
+  overwritten. Checking whether a patch applies needs git 2.40.
+
 ## Submodules
 
 - Submodules (shown when the repository has any): each with its commit and whether it is
