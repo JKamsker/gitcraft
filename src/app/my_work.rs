@@ -331,7 +331,7 @@ fn known_spelling(found: Vec<PathBuf>, known: &[PathBuf]) -> Vec<PathBuf> {
 impl App {
     /// Every repository gitcraft knows of: recent ones of every profile, the open tabs, the
     /// workspaces' and those found on machines.
-    fn known_repos(&self) -> Vec<PathBuf> {
+    pub(super) fn known_repos(&self) -> Vec<PathBuf> {
         let open = self.open_repos().0;
         let others: Vec<PathBuf> = self
             .profile_states

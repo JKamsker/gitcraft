@@ -4,6 +4,7 @@
 pub mod discover;
 mod display;
 pub use display::display_error;
+pub(crate) mod manifest;
 pub mod my_work;
 pub mod runner;
 pub mod workspaces;

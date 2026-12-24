@@ -103,6 +103,49 @@ pub fn submodules(repo: &Path) -> Result<Vec<Submodule>, String> {
     Ok(list)
 }
 
+/// The submodules `commit` itself records, whatever is checked out: each with its path, its
+/// commit, and its URL in that commit's `.gitmodules`. Reads nothing over the network.
+pub(crate) fn recorded_submodules(repo: &Path, commit: &str) -> Result<Vec<Submodule>, String> {
+    let read =
+        |args: &[&str]| super::run_env_codes(Some(repo), args, &[("GIT_NO_LAZY_FETCH", "1")], &[0]);
+    let listed = [
+        "ls-tree",
+        "--full-tree",
+        "--name-only",
+        commit,
+        "--",
+        ".gitmodules",
+    ];
+    if read(&listed)?.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let tree = read(&["ls-tree", "--full-tree", "-r", "-z", commit])?;
+    let blob = format!("{commit}:.gitmodules");
+    // One without a submodule entry fails here; the URLs are only extra.
+    let urls = read(&[
+        "config",
+        "--blob",
+        &blob,
+        "-z",
+        "--get-regexp",
+        r"^submodule\..*\.(path|url)$",
+    ])
+    .map(|out| parse_gitmodules(&out))
+    .unwrap_or_default();
+    let recorded = (tree.split('\0')).filter_map(|entry| {
+        let (about, path) = entry.split_once('\t')?;
+        let hash = about.strip_prefix("160000 commit ")?;
+        let url = urls.iter().find(|(at, _)| at == path);
+        Some(Submodule {
+            path: path.to_owned(),
+            url: url.map(|(_, url)| url.clone()).unwrap_or_default(),
+            hash: hash.to_owned(),
+            ..Submodule::default()
+        })
+    });
+    Ok(recorded.collect())
+}
+
 /// `git submodule status`: a state mark, the commit, the path and `(describe)` when known.
 pub(super) fn parse_submodule_status(out: &str) -> Vec<Submodule> {
     out.lines()

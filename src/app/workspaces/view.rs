@@ -213,6 +213,10 @@ impl App {
                         {
                             self.workspaces_view.confirm = Some(Confirm::Delete(index));
                         }
+                        let pin = egui::Button::new(crate::i18n::text("workspace-manifest-menu"));
+                        if ui.add_enabled(!repos.is_empty(), pin).clicked() {
+                            request = Some(Request::Pin(index));
+                        }
                     });
                 let has = !repos.is_empty();
                 let open = ui.add_enabled_ui(has, |ui| {

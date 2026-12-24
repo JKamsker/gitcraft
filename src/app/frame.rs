@@ -21,6 +21,7 @@ impl App {
                     || self.repo_scan.is_some()
                     || self.library_open
                     || self.my_work.open
+                    || self.manifest.is_some()
                     || asking;
                 // Its widgets' state (scroll offsets, text fields' undo, open menus) is its own:
                 // every repository tab lays out the same widgets, which would otherwise share
@@ -200,6 +201,7 @@ impl App {
         self.repo_scan_dialog(&ctx);
         self.library_dialog(&ctx);
         self.my_work_ui(&ctx);
+        self.manifest_ui(&ctx);
         self.poll_diagnostics(&ctx);
         for (path, url) in crate::settings::network_page::take_rejections(&ctx) {
             for tab in &mut self.tabs {

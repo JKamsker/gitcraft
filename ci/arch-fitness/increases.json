@@ -571,5 +571,14 @@
     "reason": "Issue #173 item 5's window adds the RepoTab field type worktree_tab::Storage and its typed action StorageAct, nested in the root Action like the task context's: two exports and two coordinator references. The sidebar, the palette and the constellation reach it through RepoTab methods; no domain edge or cross-feature RepoTab mutation is added.",
     "owner": "@JKamsker",
     "remediation": "Hold feature tab state and actions behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budgets."
+  },
+  "173-workspace-manifest-api": {
+    "changes": [
+      "budget/git/exported=1027",
+      "budget/worktrees/exported=89"
+    ],
+    "reason": "Issue #173 item 10 adds workspace manifests to the worktrees domain (across::manifest), beside the workspaces they are made of. Its dialogs are in the application shell like the workspaces' cards, so the model they draw (Manifest, Repository, Address, Submodule, Pinned, Found, LABELS, FILE_NAME) and the steps they run (read, write, pin, assemble, resolve, check, create) cross the boundary; parsing, validation and URL handling stay private. git (+1): recorded_submodules, the submodule commits a commit's tree records. No domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Move the start page's workspaces and manifest dialogs beside their model once the shell can host a feature's own dialogs, then ratchet the budgets."
   }
 }

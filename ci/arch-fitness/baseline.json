@@ -3544,7 +3544,7 @@
     },
     "git": {
       "domains": 12,
-      "exported": 1026
+      "exported": 1027
     },
     "graph": {
       "domains": 18,
@@ -3618,7 +3618,7 @@
     },
     "worktrees": {
       "domains": 5,
-      "exported": 74
+      "exported": 89
     }
   }
 }

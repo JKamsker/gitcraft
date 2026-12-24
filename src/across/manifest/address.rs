@@ -1,0 +1,91 @@
+//! Remote URLs as a manifest may carry them, and whether two of them are one repository.
+
+/// `url` as it can be given to someone else: without a password or token, and only when it
+/// names another machine. A folder, a `file:` URL and a remote helper's own address (which can
+/// name a command) are `None`.
+pub(super) fn portable(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with('-') || url.chars().any(char::is_control) {
+        return None;
+    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return scp(url).then(|| url.to_owned());
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    let web = matches!(scheme.as_str(), "http" | "https");
+    if !web && !matches!(scheme.as_str(), "ssh" | "git" | "git+ssh" | "ssh+git") {
+        return None;
+    }
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (user, host) = match authority.rsplit_once('@') {
+        Some((user, host)) => (Some(user), host),
+        None => (None, authority),
+    };
+    if host.is_empty() {
+        return None;
+    }
+    // A web remote's query can carry a token; ssh has none, and `?` is part of its path.
+    let path = if web {
+        path.split(['?', '#']).next().unwrap_or_default()
+    } else {
+        path
+    };
+    let name = user
+        .filter(|_| !web)
+        .map(|user| user.split(':').next().unwrap_or(user));
+    Some(match name.filter(|name| !name.is_empty()) {
+        Some(name) => format!("{scheme}://{name}@{host}{path}"),
+        None => format!("{scheme}://{host}{path}"),
+    })
+}
+
+/// `[user@]host:path`, as ssh takes it: not a drive (`C:\…`), a folder with a colon in it, or a
+/// remote helper (`ext::…`).
+fn scp(url: &str) -> bool {
+    let Some((host, path)) = url.split_once(':') else {
+        return false;
+    };
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    host.len() > 1
+        && !path.is_empty()
+        && !path.starts_with(':')
+        && !url[..url.len() - path.len()].contains(['/', '\\', ' '])
+}
+
+/// A submodule's URL: also one relative to its repository's, which names no machine.
+pub(super) fn submodule(url: &str) -> Option<String> {
+    let relative = url.starts_with("./") || url.starts_with("../");
+    if relative && !url.chars().any(char::is_control) {
+        return Some(url.to_owned());
+    }
+    portable(url)
+}
+
+/// What the URLs of one repository have in common, however it is reached: its host and path,
+/// as every forge takes them in any case. Only a first guess at which repository to look in:
+/// having the commit decides.
+pub(super) fn key(url: &str) -> Option<String> {
+    let url = portable(url)?.to_lowercase();
+    let (authority, path) = match url.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?,
+        None => url.split_once(':')?,
+    };
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    // The port says how it is reached. An IPv6 address keeps its colons in brackets.
+    let host = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    // SSH over the HTTPS port, and Azure DevOps, go by other names than on the web.
+    let (host, path) = match host {
+        "ssh.github.com" => ("github.com", path.to_owned()),
+        "altssh.gitlab.com" => ("gitlab.com", path.to_owned()),
+        "altssh.bitbucket.org" => ("bitbucket.org", path.to_owned()),
+        "ssh.dev.azure.com" => ("dev.azure.com", path.replacen("v3/", "", 1)),
+        "dev.azure.com" => (host, path.replacen("/_git/", "/", 1)),
+        _ => (host, path.to_owned()),
+    };
+    (!path.is_empty()).then(|| format!("{host}/{path}"))
+}

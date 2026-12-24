@@ -2195,7 +2195,7 @@ interaction-workspace-delete = Löschen
 
 interaction-workspace-open-all = Alle öffnen
 
-interaction-workspace-more = Arbeitsbereich umbenennen oder löschen
+interaction-workspace-more = Arbeitsbereich umbenennen, festhalten oder löschen
 
 interaction-workspace-rename-menu = Umbenennen…
 
