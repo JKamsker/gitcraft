@@ -89,7 +89,8 @@ impl FileMetaForm {
         let plan = match self.edit {
             Edit::Executable => patch
                 .unwrap_or_else(|| Err(String::new()))
-                .and_then(|file| meta::executable_plan(&snapshot, &file)),
+                .and_then(|file| meta::executable_plan(&snapshot, &file))
+                .map(plain),
             Edit::LetterCase => meta::case_rename_plan(&snapshot, &self.name).map(rolled_back),
         };
         match plan {
@@ -116,19 +117,23 @@ fn read(repo: &Path, path: &str, edit: Edit, confirming: Option<&str>) -> Reread
     Ok((snapshot, patch))
 }
 
+/// The git layer's plain commands as the operation's steps.
+fn plain(plan: Plan) -> Plan {
+    let git = |steps| OperationPlan::default().git_all(steps).encode();
+    Plan {
+        ops: git(plan.ops),
+        undo: git(plan.undo),
+        ..plan
+    }
+}
+
 /// A two-step rename as the operation runs it. Should the second move fail (something took
 /// the new name in the moment between), the file goes back to its name (`mv -k` does nothing
 /// when nothing is left at the temporary path), and the last check fails the operation, so
 /// no undo is recorded for a rename that didn't happen. Undo is guarded the same way.
 pub(super) fn rolled_back(plan: Plan) -> Plan {
     let Some(via) = plan.via.clone() else {
-        // The git layer's plain commands.
-        let git = |steps| OperationPlan::default().git_all(steps).encode();
-        return Plan {
-            ops: git(plan.ops),
-            undo: git(plan.undo),
-            ..plan
-        };
+        return plan;
     };
     let steps = |from: &str, to: &str| {
         let note = crate::i18n::message(

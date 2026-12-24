@@ -317,7 +317,7 @@ its check before it. `encoded` is only for steps that were saved before and are
 repeated, wrapped or undone, such as the retry of a checkout that files were in
 the way of.
 
-Every plan of the app is built that way. Code that asks what a saved step is
+Every plan the executor runs is built that way. Code that asks what a saved step is
 uses `Plan::decode`, or one of the questions in `model_saved.rs`
 (`is_expectation`, `is_internal`, `is_reviewed_push`, ...). That covers dispatch,
 sign-in retries, hooks, dialog previews, push preflight and echoes, the agent's
@@ -326,10 +326,11 @@ code outside the model names a step marker constant of another file, or asks
 with `starts_with` whether a word starts with NUL.
 
 Tests next to the producers (`plans_argv_tests.rs`, `argv_tests.rs`, ...) pin
-the exact argv of the plans that guard, undo or redo something, taken before they
-were converted: converting changed no byte of a saved plan. Plain commands built
-inside a dialog or a menu, such as adding a remote, have no pin of their own. `model_encode_tests.rs` checks that `Plan::decode` reads every
-built step back as itself, at its own index, in any sequence.
+the exact argv of the converted plans with undo and redo steps, taken before they
+were converted. Plain commands built inside a dialog or a menu, such as adding a
+remote, and the ref checks before an approved push have no pin of their own.
+`model_encode_tests.rs` checks that `Plan::decode` reads every built step back as
+itself, at its own index, in any sequence.
 `model_encode_kinds_tests.rs` builds each kind with empty, marker-looking and
 non-ASCII operands, and `model_encode_coverage_tests.rs` fails when a kind in
 the inventory has no builder method. `check_plan.py` runs the tests of the model
