@@ -23,6 +23,7 @@ impl RepoTab {
             forge_operation: false,
             cancel: jobs.0.clone(),
             repo: messages::mutation_key(&path),
+            answers: Default::default(),
         };
         let branch_bands = branch_bands::Preferences::load(_ctx, &path);
         let worktree_cleanup = crate::repo::branch_cleanup::WorktreeCleanup::new(&path);
@@ -261,7 +262,7 @@ impl RepoTab {
             terminals: Default::default(),
             popouts: Default::default(),
             watcher: None,
-            watches: 0,
+            watches: Default::default(),
             resuming: false,
             resume_select: None,
             resume_diff: None,

@@ -209,7 +209,7 @@ impl RepoTab {
     }
 
     /// Runs `work` in the background, then says how it went and reads the locks again.
-    fn lock_job(
+    pub(super) fn lock_job(
         &mut self,
         label: String,
         ctx: &egui::Context,

@@ -116,9 +116,18 @@ impl RepoTab {
         let repo = self.path.clone();
         self.then(
             ctx,
-            move || auto_restore(&repo, &store, &worktrees),
+            move || Ok::<_, String>(auto_restore(&repo, &store, &worktrees)),
             |tab, done, ctx| {
                 tab.worktree_cleanup.auto_running = false;
+                let done = match done {
+                    Ok(done) => done,
+                    Err(e) => {
+                        // Lost before it looked: these worktrees are looked at again.
+                        tab.worktree_cleanup.auto_seen = None;
+                        tab.status = Some(Notice::plain((e, true)));
+                        return;
+                    }
+                };
                 let said: Vec<String> = done
                     .iter()
                     .map(|(into, report)| describe_restore(into, report))

@@ -188,10 +188,16 @@ impl RepoTab {
         let repo = self.path.clone();
         self.then(
             ctx,
-            move || std::panic::catch_unwind(|| signoff::read_rules(&repo)).unwrap_or_default(),
+            move || {
+                Ok::<_, String>(
+                    std::panic::catch_unwind(|| signoff::read_rules(&repo)).unwrap_or_default(),
+                )
+            },
             move |tab, rules, _| {
                 tab.dco.reading = false;
                 tab.dco.read_for = read_for;
+                // Lost before it ran: the rules known stay until the next reload.
+                let Ok(rules) = rules else { return };
                 // A choice made since the read started is newer than the one it read.
                 let choice = if tab.dco.writes == writes {
                     rules.choice
@@ -397,8 +403,9 @@ impl RepoTab {
         let local = format!("refs/heads/{}", plan.branch);
         self.then(
             ctx,
-            move || crate::git::resolve(&repo, &local).unwrap_or_default(),
+            move || crate::git::resolve(&repo, &local),
             move |tab, now, ctx| {
+                let now = now.unwrap_or_default();
                 if now.is_empty() || now == plan.head {
                     return;
                 }

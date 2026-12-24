@@ -241,8 +241,14 @@ impl RepoTab {
         }
         let path = self.path.clone();
         let asked = deployed.clone();
-        self.then(
+        let lost = commit.clone();
+        self.then_or(
             ctx,
+            false,
+            |_| Answer {
+                contained: None,
+                commit: lost,
+            },
             move || Answer {
                 contained: crate::git::offline(|| {
                     crate::insights::deploy::contains(&path, &commit, &asked)

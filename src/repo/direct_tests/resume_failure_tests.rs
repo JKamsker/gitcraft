@@ -48,6 +48,9 @@ fn a_failed_read_after_resuming_keeps_the_place_for_the_next_read() -> Result<()
         path: "f.txt".into(),
     };
     tab.diff = Some(DiffView::new(key.clone()));
+    settle(&mut tab, &ctx, "what the commit's detail reads", &|t| {
+        t.tx.answers.are_all(t.life.taken)
+    });
     tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
     tab.background_tick();
     assert!(tab.sleeping(), "suspended");

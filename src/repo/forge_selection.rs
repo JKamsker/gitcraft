@@ -299,16 +299,13 @@ impl RepoTab {
         }
     }
 
-    pub(super) fn forge_then<T: Send + 'static>(
+    pub(super) fn forge_then<T: super::messages::LostAnswer + Send + 'static>(
         &self,
         ctx: &egui::Context,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        super::spawn(&self.forge_sender(), ctx, move || {
-            let result = work();
-            super::Msg::Then(Box::new(move |tab, ctx| then(tab, result, ctx)))
-        });
+        self.forge_then_or(ctx, T::lost, work, then);
     }
 
     /// [`Self::forge_then`], where a job lost before it answered gives what `failed` makes of

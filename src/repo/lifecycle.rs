@@ -38,6 +38,10 @@ pub(crate) struct Lifecycle {
     pub phase: Phase,
     /// When the tab was last shown (or made).
     shown_at: Instant,
+    /// How many of its jobs' answers the tab has taken in (see `messages::Answers`).
+    pub(super) taken: u64,
+    /// Idle but for answers still on their way, since when.
+    awaiting: Option<Instant>,
 }
 
 impl Lifecycle {
@@ -45,6 +49,8 @@ impl Lifecycle {
         Self {
             phase: Phase::Deferred,
             shown_at: now,
+            taken: 0,
+            awaiting: None,
         }
     }
 
@@ -128,8 +134,19 @@ impl super::RepoTab {
 
     /// The tab is in the background: suspends it once it has been idle long enough.
     pub(crate) fn background_tick(&mut self) {
-        let mut life = self.life;
-        let step = life.background(Instant::now(), || self.idle());
+        let now = Instant::now();
+        let (mut life, mut awaiting) = (self.life, self.life.awaiting);
+        let step = life.background(now, || {
+            let idle = self.idle();
+            if !idle || self.tx.answers.are_all(self.life.taken) {
+                awaiting = None;
+                return idle;
+            }
+            // An answer on its way would be lost, and what waits for it would wait for good:
+            // the tab stays until it is in. One that never comes doesn't keep it forever.
+            now.saturating_duration_since(*awaiting.get_or_insert(now)) >= IDLE_AFTER
+        });
+        life.awaiting = awaiting;
         self.life = life;
         if step == Step::Suspend {
             self.suspend();
@@ -192,10 +209,13 @@ impl super::RepoTab {
             forge_operation: false,
             cancel: self._jobs.0.clone(),
             repo: super::messages::mutation_key(&self.path),
+            answers: Default::default(),
         };
         self.rx = receiver;
-        // The reads on their way answered to the channel just dropped: what waits for them
-        // (one read at a time) is let go of, and asks again when it is next wanted.
+        (self.life.taken, self.life.awaiting) = (0, None);
+        // A read still on its way (see `background_tick`: one that took too long) answers to the
+        // channel just dropped: what waits for it (one read at a time) is let go of, and asks
+        // again when it is next wanted.
         self.ci.answer_lost();
         self.issue_work.answers_lost();
         self.structural_running = None;

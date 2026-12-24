@@ -10,6 +10,8 @@ mod syntax;
 pub(in crate::repo) use syntax::parse;
 use syntax::*;
 mod align;
+#[cfg(test)]
+mod answer_tests;
 pub mod archaeology;
 pub mod decisions;
 mod keep_both;

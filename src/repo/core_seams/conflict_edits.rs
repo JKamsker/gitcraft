@@ -7,12 +7,12 @@ impl RepoTab {
         self.then(
             ctx,
             move || {
-                let done = git::set_strip_outputs(&path, on);
-                (done, git::strip_state(&path))
+                let done = git::set_strip_outputs(&path, on)?;
+                Ok::<_, String>((done, git::strip_state(&path)))
             },
-            move |tab, (result, state), ctx| {
+            move |tab, result, ctx| {
                 tab.status = Some(crate::repo::Notice::plain(match result {
-                    Ok(Some(command)) => {
+                    Ok((Some(command), _)) => {
                         let tool = if command == "nbstripout" {
                             "nbstripout"
                         } else {
@@ -26,7 +26,7 @@ impl RepoTab {
                             false,
                         )
                     }
-                    Ok(_) => match state {
+                    Ok((_, state)) => match state {
                         git::StripState::Other(name) => (
                             crate::i18n::message(
                                 "repo-core-0173",
@@ -52,17 +52,35 @@ impl RepoTab {
         if let Some(ed) = self.conflict.as_mut().filter(|ed| !ed.solving) {
             ed.solving = true;
             let (repo, file) = (self.path.clone(), ed.path.clone());
-            spawn(&self.tx, ctx, move || {
+            let (generation, lost) = (ed.generation, file.clone());
+            let failed = move |e| Msg::Mergiraf(generation, lost, Err(e));
+            spawn_or(&self.tx, ctx, failed, move || {
                 let result = crate::mergiraf::solve(&repo, &file);
-                Msg::Mergiraf(file, result)
+                Msg::Mergiraf(generation, file, result)
             });
         }
     }
 
-    /// Takes Mergiraf's answer into the conflict editor (if it's still on that file), and says
-    /// how much it solved.
-    pub(in crate::repo) fn mergiraf_done(&mut self, path: String, result: Result<String, String>) {
-        let Some(ed) = self.conflict.as_mut().filter(|ed| ed.path == path) else {
+    /// The conflict editor opened as `generation`, while it is still open: one opened since,
+    /// even on the same file, takes nothing asked for by the one before it.
+    pub(in crate::repo) fn conflict_editor(
+        &mut self,
+        generation: u64,
+    ) -> Option<&mut crate::repo::conflict::ConflictEditor> {
+        self.conflict
+            .as_mut()
+            .filter(|ed| ed.generation == generation)
+    }
+
+    /// Takes Mergiraf's answer into the conflict editor that asked for it (if it's still
+    /// open), and says how much it solved.
+    pub(in crate::repo) fn mergiraf_done(
+        &mut self,
+        generation: u64,
+        path: String,
+        result: Result<String, String>,
+    ) {
+        let Some(ed) = self.conflict_editor(generation) else {
             return;
         };
         ed.solving = false;
@@ -117,9 +135,11 @@ impl RepoTab {
                 Ok(text) => {
                     editor.saving = true;
                     let (repo, path) = (self.path.clone(), editor.path.clone());
-                    spawn(&self.tx, ctx, move || {
+                    let (generation, lost) = (editor.generation, path.clone());
+                    let failed = move |e| Msg::ConflictSaved(generation, lost, Err(e));
+                    spawn_or(&self.tx, ctx, failed, move || {
                         let saved = crate::repo::conflict::save_solved(&repo, &path, &text);
-                        Msg::ConflictSaved(path, saved)
+                        Msg::ConflictSaved(generation, path, saved)
                     });
                 }
                 Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),

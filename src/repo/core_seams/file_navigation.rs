@@ -179,7 +179,9 @@ impl RepoTab {
     pub(in crate::repo) fn load_tree_files(&mut self, hash: String, ctx: &egui::Context) {
         self.all_files.wait_for(&hash);
         let repo = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        let lost = hash.clone();
+        let failed = |e| Msg::TreeFiles(lost, Err(e));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = git::tree_files(&repo, &hash);
             Msg::TreeFiles(hash, result)
         });

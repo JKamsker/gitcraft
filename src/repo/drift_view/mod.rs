@@ -135,8 +135,9 @@ impl RepoTab {
         let base = view.base.clone();
         let edited = view.task_text();
         let repo = self.path.clone();
-        self.forge_then(
+        self.forge_then_or(
             ctx,
+            |e| (String::new(), None, Err(e)),
             move || -> Measured {
                 let task = if first {
                     drift::task::read(&path).unwrap_or_default()

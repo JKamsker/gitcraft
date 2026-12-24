@@ -93,3 +93,28 @@ fn a_change_on_disk_reads_again_what_it_can_have_changed() {
     assert_eq!(FsChange::Files.rereads(), [Reread::Status]);
     assert_eq!(FsChange::Git.rereads(), [Reread::All]);
 }
+
+/// Watched again (the configuration changed, say) before the first setup is done: that one is
+/// cancelled, so that it never walks the tree, or drops the watcher it made. So does the end of
+/// the tab.
+#[test]
+fn a_newer_setup_of_the_watching_cancels_the_one_before() {
+    use crate::repo::watch::start_watcher;
+    use crate::tasks::with_cancellation;
+    let dir = repo("watch-superseded");
+    let ctx = egui::Context::default();
+    let mut tab = crate::repo::RepoTab::new_deferred(dir.clone(), &ctx);
+    let (first, old) = tab.watches.next(&tab.tx.cancel);
+    assert!(!old.is_cancelled());
+    let (second, new) = tab.watches.next(&tab.tx.cancel);
+    assert!(old.is_cancelled() && !new.is_cancelled());
+    assert!(first < second && tab.watches.current() == second);
+    let watcher = |cancel: &crate::tasks::Cancellation| {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        with_cancellation(cancel.clone(), || start_watcher(&dir, tx, ctx.clone())).is_some()
+    };
+    assert_eq!((watcher(&old), watcher(&new)), (false, true));
+    drop(tab);
+    assert!(new.is_cancelled());
+    let _ = std::fs::remove_dir_all(&dir);
+}

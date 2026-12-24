@@ -125,7 +125,8 @@ mod tests {
             RepoTab::new(path, ctx)
         }));
         let _watcher = diag::stage(format_args!("disable practice fixture watcher"));
-        tab.watches += 1;
+        let lifetime = tab.tx.cancel.clone();
+        tab.watches.next(&lifetime);
         tab.watcher = None;
         tab.fs_rx = None;
         tab.fs_pending = None;

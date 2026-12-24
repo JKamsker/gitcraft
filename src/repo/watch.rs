@@ -8,7 +8,31 @@ use std::time::Duration;
 
 mod config;
 use super::RepoTab;
-use super::messages::{Msg, spawn};
+use super::messages::{Msg, spawn_watcher};
+use crate::tasks::Cancellation;
+
+/// The setups of a tab's watching: only the latest counts, and starting it cancels the one
+/// before (still queued, it never walks the tree; walking, it stops before the next folder it
+/// watches). Suspending the tab cancels it with the tab's other jobs.
+#[derive(Default)]
+pub(super) struct Watches {
+    current: u64,
+    cancel: Cancellation,
+}
+
+impl Watches {
+    pub(super) fn current(&self) -> u64 {
+        self.current
+    }
+
+    /// A new setup, in the lifetime `tab`: its number, and what cancels it.
+    pub(super) fn next(&mut self, tab: &Cancellation) -> (u64, Cancellation) {
+        self.cancel.cancel();
+        self.cancel = tab.child();
+        self.current += 1;
+        (self.current, self.cancel.clone())
+    }
+}
 
 impl RepoTab {
     /// Watches the folder so changes made elsewhere (editor, terminal) show up by themselves.
@@ -16,8 +40,7 @@ impl RepoTab {
     /// thousands), so it is done in the background; the watcher comes back as a message.
     pub(super) fn watch(&mut self, ctx: &egui::Context) {
         self.staged_watching(true, ctx);
-        self.watches += 1;
-        let watch = self.watches;
+        let (watch, cancel) = self.watches.next(&self.tx.cancel);
         let (tx, rx) = channel();
         self.fs_rx = Some(rx);
         let path = self.path.clone();
@@ -30,7 +53,8 @@ impl RepoTab {
             self.poller = Some(poller);
             return;
         }
-        spawn(&self.tx, ctx, move || {
+        let failed = move |_| Msg::Watcher(watch, None);
+        spawn_watcher(&self.tx, ctx, cancel, failed, move || {
             Msg::Watcher(watch, start_watcher(&path, tx, events_ctx).map(Box::new))
         });
     }
@@ -78,7 +102,7 @@ pub(super) fn take_seen(root: &Path) -> Option<String> {
 
 /// A watcher of the worktree `path` (and of a linked worktree's git folders) that sends what
 /// each change calls for (see [`fs_change`]) to `tx`.
-fn start_watcher(
+pub(super) fn start_watcher(
     path: &Path,
     tx: Sender<FsChange>,
     ctx: egui::Context,
@@ -133,8 +157,17 @@ fn start_watcher(
     // Git keeps a symbolic link as a link: nothing behind one changes what it reports, and
     // following them (pnpm's `node_modules` is full of them) walks the same folders over.
     let config = notify::Config::default().with_follow_symlinks(false);
+    let cancel = crate::tasks::cancellation();
+    if cancel.is_cancelled() {
+        return None;
+    }
     let mut watcher = notify::RecommendedWatcher::new(handler, config).ok()?;
+    // The walk of the whole tree is notify's own, and can't be stopped: one no longer wanted
+    // ends here instead, and the watcher goes.
     watcher.watch(path, notify::RecursiveMode::Recursive).ok()?;
+    if cancel.is_cancelled() {
+        return None;
+    }
     let mut recursive = vec![path.to_owned()];
     if let Some((own, common)) = &linked {
         recursive.push(own.clone());

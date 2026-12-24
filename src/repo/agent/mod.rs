@@ -179,18 +179,22 @@ impl RepoTab {
     fn agent_plan(&mut self, job: Job, approved: Option<Ask>, ctx: &egui::Context) {
         self.agent_calls.planning = true;
         let path = self.path.clone();
-        self.then(
+        // The request stays here, so that the agent is answered even if its plan is lost.
+        let (op, gone) = (job.op.clone(), Arc::clone(&job.gone));
+        self.then_or(
             ctx,
+            false,
+            |e| (Err(e), None),
             move || {
-                let planned = plan::plan(&path, &job.op);
+                let planned = plan::plan(&path, &op);
                 let preview = if planned.as_ref().is_ok_and(|p| p.ask.is_some()) {
-                    preview::read(&path, &job.op, &|| job.abandoned())
+                    preview::read(&path, &op, &|| gone.load(Ordering::SeqCst))
                 } else {
                     None
                 };
-                (job, planned, preview)
+                (planned, preview)
             },
-            move |tab, (job, planned, preview), ctx| {
+            move |tab, (planned, preview), ctx| {
                 tab.agent_planned(job, planned, preview, approved, ctx)
             },
         );

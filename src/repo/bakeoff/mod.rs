@@ -262,8 +262,10 @@ impl RepoTab {
         let request = view.request;
         let attempts = view.attempts.clone();
         let repo = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| (Err(e), String::new()),
             move || {
                 let command: String =
                     crate::agent::read_json(&repo, build::COMMAND_FILE).unwrap_or_default();

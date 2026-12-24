@@ -203,3 +203,15 @@ fn a_worktree_made_without_a_recipe_opens_no_terminal() {
     assert!(done && exists, "{:?}", tab.status);
     assert!(tab.terminals.is_empty());
 }
+
+/// The tasks, lost before they were read, say why, and are read again when the worktrees
+/// change.
+#[test]
+fn a_lost_read_of_the_tasks_is_let_go_of() {
+    let ctx = egui::Context::default();
+    let mut tab = crate::repo::RepoTab::new_deferred("/nonexistent/agents-lost".into(), &ctx);
+    tab.history_gen = 1;
+    let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, |tab, ctx| tab.agents_frame(ctx));
+    assert!(lost > 0);
+    assert!(!tab.agents.reading && tab.agents.error.is_some());
+}

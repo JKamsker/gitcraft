@@ -248,8 +248,17 @@ impl RepoTab {
         let repo = self.path.clone();
         let task = made.agent.as_ref().map(|(_, task)| task.clone());
         let hooks_in = made.hooks.then(|| made.worktree.clone());
-        self.then(
+        let (hooks_asked, tasked) = (hooks_in.is_some(), task.is_some());
+        self.then_or(
             ctx,
+            false,
+            move |e| {
+                (
+                    Err(e.clone()),
+                    tasked.then(|| Err(e.clone())),
+                    hooks_asked.then_some(Err(e)),
+                )
+            },
             move || {
                 let hooks = hooks_in.map(|wt| crate::agent::hooks::install(&wt));
                 let recipe = Recipe::load(&repo);

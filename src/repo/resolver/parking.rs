@@ -98,8 +98,10 @@ impl RepoTab {
             return;
         }
         let repo = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |_| None,
             // The first of them whose agent's work was kept.
             move || parked.iter().find_map(|p| kept_run(&repo, p)),
             |tab, run, _| tab.kept_run_read(run),
@@ -286,9 +288,10 @@ impl RepoTab {
         let id = parked.id.clone();
         self.then(
             ctx,
-            move || kept_run(&repo, &parked),
-            move |tab, run, ctx| {
-                tab.select_restored_run(&id, run, ctx);
+            move || Ok(kept_run(&repo, &parked)),
+            move |tab, run, ctx| match run {
+                Ok(run) => tab.select_restored_run(&id, run, ctx),
+                Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
             },
         );
     }

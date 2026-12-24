@@ -6,7 +6,7 @@ pub(crate) use act::RewriteAct;
 mod rebase_execution;
 
 use super::operations::{expect_ref, expect_ref_at, expect_symref};
-use super::{Msg, Refresh, RepoTab, Undo, ops, rebase, short, spawn};
+use super::{Msg, Refresh, RepoTab, Undo, ops, rebase, short, spawn_or};
 use crate::git;
 use crate::repo::navigate::CentralPage;
 
@@ -51,7 +51,13 @@ impl RepoTab {
             return;
         }
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        let (lost_hash, lost_message) = (hash.clone(), message.clone());
+        let failed = |e| Msg::RewordCommits {
+            hash: lost_hash,
+            message: lost_message,
+            result: Err(e),
+        };
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = git::rebase_commits(&path, &format!("{hash}^"));
             Msg::RewordCommits {
                 hash,
@@ -172,7 +178,14 @@ impl RepoTab {
         self.rebase_commits_request = self.rebase_commits_request.wrapping_add(1);
         let request = self.rebase_commits_request;
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        let (lost_onto, lost_label) = (onto.clone(), label.clone());
+        let failed = move |e| Msg::RebaseCommits {
+            request,
+            onto: lost_onto,
+            label: lost_label,
+            result: Err(e),
+        };
+        spawn_or(&self.tx, ctx, failed, move || {
             // Pinned to the commit it is now: should `onto` (a branch) move while the editor is
             // open, the commits between would be replayed without being in the todo list, and
             // so dropped.

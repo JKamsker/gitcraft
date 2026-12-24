@@ -8,7 +8,7 @@ use egui::Ui;
 
 use super::operations::OperationPlan;
 use super::rebase::{RebaseEditor, Step};
-use super::{Action, Dialog, Msg, Refresh, RepoTab, Undo, short, spawn};
+use super::{Action, Dialog, Msg, Refresh, RepoTab, Undo, short, spawn_or};
 use crate::git::{self, Commit, RebaseCommit};
 use crate::menu_item::{MenuItem, same_reason_below};
 use crate::repo::rewrite::RewriteAct;
@@ -313,7 +313,14 @@ impl RepoTab {
             return;
         }
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        let lost = (edit, hash.clone(), branch_guard.clone());
+        let failed = move |e| Msg::QuickEditCommits {
+            edit: lost.0,
+            hash: lost.1,
+            branch_guard: lost.2,
+            result: Err(e),
+        };
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = git::rebase_commits(&path, &edit.base(&hash));
             Msg::QuickEditCommits {
                 edit,

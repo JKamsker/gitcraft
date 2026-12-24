@@ -46,7 +46,7 @@ fn queued(tab: &RepoTab, ctx: &egui::Context, error: bool) -> Reply {
             ctx,
             move || {
                 if error {
-                    Err("old error")
+                    Err("old error".to_owned())
                 } else {
                     Ok("old success")
                 }
@@ -143,12 +143,12 @@ fn abandoned_first_stages_cannot_start_build_or_layout_work_in_another_namespace
             let (_, mut first) = messages::record_jobs(|| {
                 tab.insight_then(
                     &ctx,
-                    || (),
-                    |tab, (), ctx| {
+                    || Ok::<_, String>(()),
+                    |tab, _, ctx| {
                         tab.insight_then(
                             ctx,
-                            || (),
-                            |tab, (), _| {
+                            || Ok::<_, String>(()),
+                            |tab, _, _| {
                                 tab.status =
                                     Some(crate::repo::Notice::plain(("old layout".into(), false)));
                             },

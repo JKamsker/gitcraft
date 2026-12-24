@@ -110,7 +110,7 @@ fn remote_spawn_mutation_serializes_whole_recorded_operations() -> Result<(), St
             == Some(crate::tasks::Priority::Background)
     );
     // An ordinary tab read remains unkeyed and runs while A holds the bucket.
-    crate::repo::messages::spawn(&b.tx, &ctx, move || {
+    crate::repo::spawn_or(&b.tx, &ctx, crate::repo::Msg::JobPanicked, move || {
         let _ = out.send("read");
         crate::repo::Msg::Then(Box::new(|_, _| {}))
     });

@@ -355,13 +355,13 @@ impl RepoTab {
         let read = doctor.read;
         self.then(
             ctx,
-            move || config::in_worktrees(&dirs, key),
+            move || Ok(config::in_worktrees(&dirs, key)),
             move |tab, found, _| {
                 if let Some(d) = tab.doctor.as_mut().filter(|d| d.read == read)
                     && let Some((shown, slot)) = &mut d.config.worktrees
                     && *shown == key
                 {
-                    *slot = Some(Ok(found));
+                    *slot = Some(found);
                 }
             },
         );

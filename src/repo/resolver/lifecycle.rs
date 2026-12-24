@@ -59,3 +59,30 @@ impl Drop for ResolverState {
         }
     }
 }
+
+impl Run {
+    /// What the agent left was looked at: what applies is picked and offered.
+    pub(super) fn checked(&mut self, results: Result<Vec<(String, FileResult)>, String>) {
+        let results = match results {
+            Ok(results) => results,
+            // Not known what it left: nothing is offered to apply.
+            Err(e) => {
+                self.error = Some(e);
+                self.phase = Phase::Failed;
+                return;
+            }
+        };
+        self.picked = results
+            .iter()
+            .filter(|(_, r)| r.applies())
+            .map(|(p, _)| p.clone())
+            .collect();
+        let any = !self.picked.is_empty();
+        self.results = results;
+        self.phase = if any || self.error.is_none() {
+            Phase::Ready
+        } else {
+            Phase::Failed
+        };
+    }
+}

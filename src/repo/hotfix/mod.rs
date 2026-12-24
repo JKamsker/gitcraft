@@ -133,8 +133,13 @@ impl RepoTab {
         let repo = self.path.clone();
         self.then(
             ctx,
-            move || plan::names(&repo).prefix,
-            |tab, prefix, _| tab.hotfix.prefix = Some(prefix),
+            move || Ok::<_, String>(plan::names(&repo).prefix),
+            // Lost before it ran, the usual prefix stays.
+            |tab, prefix, _| {
+                if let Ok(prefix) = prefix {
+                    tab.hotfix.prefix = Some(prefix);
+                }
+            },
         );
     }
 
@@ -186,10 +191,17 @@ impl RepoTab {
             let entry_label = label.clone();
             self.then(
                 ctx,
-                move || plan::now(&repo, &finish, &choices),
+                move || Ok::<_, String>(plan::now(&repo, &finish, &choices)),
                 move |tab, now, ctx| {
-                    let Some(tag) = now.tag else { return };
-                    let redo = run.plan.redo(&run.choices, &now.branches, &tag);
+                    let Ok(plan::Now {
+                        tag: Some(tag),
+                        branches,
+                        ..
+                    }) = now
+                    else {
+                        return;
+                    };
+                    let redo = run.plan.redo(&run.choices, &branches, &tag);
                     tab.update_recent_redo(&entry_label, redo, ctx);
                 },
             );
@@ -208,8 +220,21 @@ impl RepoTab {
         let (finish, choices) = (run.plan.clone(), run.choices.clone());
         self.then(
             ctx,
-            move || plan::now(&repo, &finish, &choices),
+            move || Ok::<_, String>(plan::now(&repo, &finish, &choices)),
             move |tab, now, ctx| {
+                let now = match now {
+                    Ok(now) => now,
+                    // Not known how it was left: no undo is offered, and why is said below
+                    // the failure.
+                    Err(e) => {
+                        if let Some((text, true)) =
+                            tab.status.as_mut().map(crate::repo::Notice::edit_raw)
+                        {
+                            text.push_str(&format!("\n{e}"));
+                        }
+                        return;
+                    }
+                };
                 let Some(undo) = plan::recover(&run.plan, &run.choices, &now) else {
                     return;
                 };

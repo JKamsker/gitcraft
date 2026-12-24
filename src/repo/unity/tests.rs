@@ -263,3 +263,15 @@ fn no_unity_project_nothing_offered() -> Result<(), String> {
     assert_eq!(tab.unity.smart_merge_for("Assets/a.unity"), None);
     Ok(())
 }
+
+/// A set-up check, or UnityYAMLMerge, lost before it ran is let go of.
+#[test]
+fn lost_answers_are_let_go_of() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/unity-lost".into(), &ctx);
+    tab.unity.project = Some(git::UnityProject::default());
+    let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::check_unity);
+    assert_eq!(lost, 1);
+    assert!(!tab.unity.checking);
+    assert!(matches!(&tab.unity.setup, Some(Err(_))));
+}

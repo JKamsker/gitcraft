@@ -23,7 +23,7 @@ use std::time::Instant;
 use super::detached::Leave;
 use super::{
     Action, Compare, DiffKey, Msg, OpKind, OpenRequest, Refresh, RepoTab, Undo, diff, guide, ops,
-    spawn,
+    spawn_or,
 };
 use crate::git;
 use crate::repo::navigate::CentralPage;

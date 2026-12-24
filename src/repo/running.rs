@@ -155,8 +155,9 @@ impl RepoTab {
     /// cancelled, they are dropped instead, and the status says so: they were asked for on top
     /// of it. A background fetch's failure doesn't drop them.
     pub(super) fn after_op(&mut self, ok: bool, quiet: bool, ctx: &egui::Context) {
-        // A held push still owns these waiters, even if another background task ends.
-        if self.echo_push_pending() {
+        // A held push, or an operation the fence asks about, still owns these waiters, even if
+        // another background task ends.
+        if self.echo_push_pending() || self.fence_asking() {
             return;
         }
         if !ok && !quiet {

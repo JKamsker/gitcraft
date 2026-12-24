@@ -308,8 +308,12 @@ impl RepoTab {
         let repo = self.path.clone();
         let creds = self.credentials.clone();
         let hosting = run.hosting.clone();
-        self.then(
+        // Lost before it ran, the step did nothing: what was done before it still holds.
+        let before = run.done.clone();
+        self.then_or(
             ctx,
+            false,
+            |e| (Err(e), before),
             move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     release::run_step(

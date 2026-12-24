@@ -176,9 +176,9 @@ impl RepoTab {
             move || {
                 let result = tool::resolve_conflict(&repo, &choice, &open.0.1);
                 drop(open);
-                (result, label)
+                result
             },
-            move |tab, (result, label): (Result<MergeOutcome, String>, String), ctx| {
+            move |tab, result: Result<MergeOutcome, String>, ctx| {
                 tab.merge_tool_closed(&path, &label, result, ctx);
             },
         );

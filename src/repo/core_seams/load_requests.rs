@@ -263,7 +263,10 @@ impl RepoTab {
         self.reload_status(ctx);
         self.reload_submodules(ctx);
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || Msg::RefsCheck(git::refs(&path)));
+        let failed = |e| Msg::RefsCheck(Err(e));
+        spawn_or(&self.tx, ctx, failed, move || {
+            Msg::RefsCheck(git::refs(&path))
+        });
     }
 
     /// The number of a read starting now.
@@ -340,7 +343,8 @@ impl RepoTab {
         self.identity_requests += 1;
         let request = self.identity_requests;
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        // Nothing waits for it, and the reload that comes next reads the identity too.
+        spawn_or(&self.tx, ctx, Msg::JobPanicked, move || {
             Msg::Identity(request, git::identity(&path))
         });
     }
@@ -359,7 +363,8 @@ impl RepoTab {
     pub(in crate::repo) fn reload_submodules(&mut self, ctx: &egui::Context) {
         let read = self.next_read();
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        // Nothing waits for them: those shown stay until the next read.
+        spawn_or(&self.tx, ctx, Msg::JobPanicked, move || {
             Msg::Submodules(read, git::submodules(&path).unwrap_or_default())
         });
     }
@@ -438,7 +443,8 @@ impl RepoTab {
         let asked = Instant::now();
         self.prs_loaded = Some(asked);
         let path = self.path.clone();
-        spawn(&self.forge_sender(), ctx, move || {
+        let failed = move |e| Msg::Prs(asked, Err(e));
+        spawn_or(&self.forge_sender(), ctx, failed, move || {
             Msg::Prs(asked, hosting.forge.provider().list(&path, &hosting))
         });
         self.load_merged_prs(ctx);

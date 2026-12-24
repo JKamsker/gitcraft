@@ -76,8 +76,10 @@ impl RepoTab {
         self.ai.review = Some(review);
         let repo = self.path.clone();
         let question = Question::Review { branch, base };
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| Err(ai::RunError::Failed(e)),
             move || ai::ask(&repo, &settings, &question, ai::TIMEOUT, &cancel),
             move |tab, answer, _| tab.review_answered(id, answer),
         );
