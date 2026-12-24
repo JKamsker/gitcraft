@@ -148,6 +148,33 @@ fn commits_two_worktrees_knew_stay_with_the_one_that_is_left() -> Result<(), Str
     Ok(())
 }
 
+/// There git has no file for the reflog, which alone names the commit before an amend here.
+#[test]
+fn commits_only_a_reftables_reflog_names_stay() -> Result<(), String> {
+    let f = Fixture::new("hibernate reftable")?;
+    let migrate = ["refs", "migrate", "--ref-format=reftable"];
+    if f.repo.git(&migrate).is_err() {
+        assert!(std::env::var_os("CI").is_none(), "CI's git has reftables");
+        eprintln!("this git can't migrate to a reftable: not checked");
+        return Ok(());
+    }
+    let wt = f.open_worktree("topic")?;
+    f.git(&wt, &["checkout", "-q", "--detach"])?;
+    f.git(&wt, &["commit", "-q", "--allow-empty", "-m", "own"])?;
+    let own = f.git(&wt, &["rev-parse", "HEAD"])?.trim().to_owned();
+    let all = ["--expire=now", "--expire-unreachable=now", "HEAD"];
+    f.git(&wt, &[&["reflog", "expire"], &all[..]].concat())?;
+    f.git(
+        &wt,
+        &["commit", "-q", "--amend", "--allow-empty", "-m", "b"],
+    )?;
+    f.git(&wt, &["checkout", "-q", "topic"])?;
+    assert!(!f.git(&wt, &["reflog", "--format=%H"])?.contains(&own));
+    put_away(&f, &wt)?;
+    f.repo.git(&["gc", "-q", "--prune=now"])?;
+    f.repo.git(&["cat-file", "-e", &own]).map(drop)
+}
+
 #[test]
 fn repositories_in_ignored_folders_are_named() -> Result<(), String> {
     let f = Fixture::new("hibernate ignored repository")?;

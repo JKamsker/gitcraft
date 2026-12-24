@@ -34,6 +34,7 @@ worktree-storage-hibernated-heading = Arbeitsverzeichnisse im Ruhezustand
 worktree-storage-hibernated-none = Keine.
 worktree-storage-stands-kept = In den Ruhezustand versetzt { $when }, bei { $commit }. Sein Ordner ist ganz aufbewahrt; ihn zu löschen gibt den Platz frei.
 worktree-storage-stands-purged = In den Ruhezustand versetzt { $when }, bei { $commit }. Sein Ordner wurde gelöscht; Wiederherstellen checkt den Commit neu aus.
+worktree-storage-returned = In den Ruhezustand versetzt { $when }, bei { $commit }. Er ist wieder an seinem Platz, aber das Wiederherstellen brach vorher ab: Stelle ihn noch einmal wieder her, um es abzuschließen.
 worktree-storage-occupied = An seinem Platz liegt jetzt etwas, dorthin kann es nicht zurück.
 worktree-storage-branch-gone = Seinen Branch gibt es nicht mehr: losgelöst bei seinem Commit.
 worktree-storage-branch-moved = Sein Branch steht jetzt bei { $to }: losgelöst bei seinem Commit.

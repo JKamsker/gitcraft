@@ -103,18 +103,32 @@ pub(super) fn pin(repo: &Path, record: &Record) -> Result<(), String> {
 /// Keeps the commits that only the worktree's own reflog and refs lead to (made on a detached
 /// HEAD, or before an amend): put away, git doesn't look there when it deletes what nothing
 /// needs. One commit with all of them as its parents does. Those another branch or hibernated
-/// worktree has are kept too: these can go first.
-pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(), String> {
-    let here = Some(target.path.as_path());
+/// worktree has are kept too: these can go first. `tree` is where the worktree is now, `id` the
+/// record's and `head` its commit.
+pub(in super::super) fn pin_own(
+    repo: &Path,
+    tree: &Path,
+    id: &str,
+    head: &str,
+) -> Result<(), String> {
+    let here = Some(tree);
     let format = "--format=%(objecttype) %(objectname)";
     let refs = git::run(here, &["for-each-ref", format, "refs/worktree"])?;
     let quiet = "log.showSignature=false";
     let log = ["-c", quiet, "reflog", "show", "--format=commit %H", "HEAD"];
     let log = git::run(here, &log)?;
     // That shows only where each entry led to; the oldest one also says where it came from.
-    let file = super::super::unseen::git_dir(&target.path)?.join("logs/HEAD");
-    let entries = std::fs::read(file).unwrap_or_default();
-    let entries = String::from_utf8_lossy(&entries);
+    let file = super::super::unseen::git_dir(tree)?.join("logs/HEAD");
+    let entries = match std::fs::read(&file) {
+        Ok(entries) => String::from_utf8_lossy(&entries).into_owned(),
+        // Kept in a reftable: only this names both ends of its entries, and those of every
+        // branch's reflog with them.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let all = ["rev-list", "--no-walk", "--reflog", "--single-worktree"];
+            git::run(here, &all)?
+        }
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
     let left = (entries.lines()).filter_map(|line| line.split(' ').next());
     let ids: BTreeSet<&str> = (refs.lines().chain(log.lines()))
         .filter_map(|line| line.strip_prefix("commit "))
@@ -127,7 +141,7 @@ pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(
         "--ignore-missing",
         "--parents",
         "--not",
-        &record.head,
+        head,
         "--not",
         "--stdin",
     ];
@@ -141,7 +155,7 @@ pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(
     let tips: Vec<&str> = (lines.iter().filter_map(|l| l.first().copied()))
         .filter(|id| !parents.contains(id))
         .collect();
-    let tree = format!("{}^{{tree}}", record.head);
+    let tree = format!("{head}^{{tree}}");
     let mut keeper: Option<String> = None;
     for tips in tips.chunks(PARENTS) {
         let mut args = vec!["commit-tree", &tree, "-m", "Kept by gitcraft"];
@@ -159,7 +173,7 @@ pub(super) fn pin_own(repo: &Path, target: &Target, record: &Record) -> Result<(
     let Some(keeper) = keeper else {
         return Ok(());
     };
-    let name = format!("{OWN}/{}", checked(&record.id)?);
+    let name = format!("{OWN}/{}", checked(id)?);
     git::run(Some(repo), &["update-ref", &name, &keeper]).map(drop)
 }
 

@@ -40,6 +40,11 @@ fn a_submodules_commit_that_was_not_pushed_is_said() -> Result<(), String> {
     commit(&inside, "only here")?;
     git(&repo, &["commit", "-qam", "pointer"])?;
     assert_eq!(pin(&repo)?.unpublished_submodules, ["sdk"]);
+    // Nor has a checkout without the commit it from anywhere.
+    let pointer = format!("160000,{},sdk", "3".repeat(40));
+    git(&repo, &["update-index", "--cacheinfo", &pointer])?;
+    git(&repo, &["commit", "-qm", "unknown"])?;
+    assert_eq!(pin(&repo)?.unpublished_submodules, ["sdk"]);
     // Not checked out, nothing is known of it.
     git(&repo, &["submodule", "--quiet", "deinit", "-f", "sdk"])?;
     assert_eq!(pin(&repo)?.unpublished_submodules, [""; 0]);
@@ -141,6 +146,12 @@ fn a_hook_that_fails_does_not_undo_a_finished_worktree() -> Result<(), String> {
         "{complaint:?}"
     );
     assert_eq!(git(&folder, &["rev-parse", "HEAD"])?, wanted.commit);
+    // One that puts it on a branch: it is taken off again.
+    git(&repo, &["branch", "other"])?;
+    write("#!/bin/sh\ngit symbolic-ref HEAD refs/heads/other\n")?;
+    let folder = here.0.join("on a branch");
+    create(&repo, wanted, &folder)?;
+    assert_eq!(git(&folder, &["branch", "--show-current"])?, "");
     // One that checks out something else: said, with where it is.
     commit(&repo, "two")?;
     write("#!/bin/sh\ngit update-ref --no-deref HEAD main\n")?;

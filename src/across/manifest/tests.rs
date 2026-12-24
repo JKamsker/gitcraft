@@ -348,6 +348,7 @@ fn addresses_carry_no_secret_and_no_folder() {
     assert_eq!(azure[0], azure[1]);
     let six = address::key("ssh://git@[2001:db8::1]:22/srv/repo.git");
     assert_eq!(six.as_deref(), Some("[2001:db8::1]/srv/repo"));
+    assert_eq!(address::key("git@[2001:db8::1]:/srv/repo.git"), six);
 }
 
 #[test]

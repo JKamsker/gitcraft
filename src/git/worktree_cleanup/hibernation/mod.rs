@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use restore::{Back, restore};
 pub(crate) use store::Record;
+pub(super) use store::pin_own;
 
 use super::archive::Store;
 use super::recovery::{plain_dir, root, vacant};
@@ -42,8 +43,11 @@ pub(crate) struct Listed {
     pub record: Record,
     /// Its folder, retained in recovery; none once that was purged (or restored by hand).
     pub retained: Option<PathBuf>,
-    /// Something is where it was: it can't come back there.
+    /// Something else is where it was: it can't come back there.
     pub occupied: bool,
+    /// It is back there already, but restoring it stopped before its end: that can be asked for
+    /// again.
+    pub returned: bool,
     /// Why it would come back detached at its commit rather than on its branch.
     pub detached: Option<Detached>,
 }
@@ -137,7 +141,7 @@ fn put_away(
     // First the refs and the record: from here on no commit can be lost, whatever happens to the
     // branch, and should this be cut short the worktree is still listed, with its folder.
     let noted = store::pin(repo, &record)
-        .and_then(|()| store::pin_own(repo, target, &record))
+        .and_then(|()| pin_own(repo, &target.path, &record.id, &record.head))
         .and_then(|()| store::write(repo, &record));
     if let Err(e) = noted {
         drop_record(repo, &record.id)?;
@@ -184,20 +188,24 @@ fn stand(repo: &Path, record: Record, recovery: &Path, worktrees: &[git::Worktre
     let retained = (record.retained.as_ref())
         .map(|name| recovery.join(name))
         .filter(|directory| plain_dir(&directory.join("tree")));
+    let returned = restore::returned(&record).is_some();
     Listed {
-        occupied: !vacant(&record.path),
+        occupied: !returned && !vacant(&record.path),
+        returned,
         retained,
         detached: off_branch(repo, &record, worktrees),
         record,
     }
 }
 
-/// Why the branch of `record` can't be checked out as it was, `worktrees` being the others.
+/// Why the branch of `record` can't be checked out as it was.
 fn off_branch(repo: &Path, record: &Record, worktrees: &[git::Worktree]) -> Option<Detached> {
-    // Git keeps the branch for a worktree whose folder is missing, too.
-    let there = worktrees
-        .iter()
-        .find(|w| w.branch.as_deref() == Some(record.branch.as_str()));
+    // Git keeps the branch for a worktree whose folder is missing, too. One at its own place is
+    // itself, on its way out or back.
+    let there = worktrees.iter().find(|w| {
+        w.branch.as_deref() == Some(record.branch.as_str())
+            && !crate::remote::same_dir(&w.path, &record.path)
+    });
     match (super::inspect::branch_tip(repo, &record.branch), there) {
         (None, _) => Some(Detached::Gone),
         (Some(tip), _) if tip != record.head => Some(Detached::Moved(tip)),

@@ -162,6 +162,9 @@ pub(crate) fn create(
     // A hook of the repository can have moved it since.
     let head = git::run(Some(folder), &["rev-parse", "HEAD"])?;
     if head.trim() == wanted.commit {
+        // Nor on a branch, which would move with what is committed there.
+        let detach = ["update-ref", "--no-deref", "HEAD", &wanted.commit];
+        git::run(Some(folder), &detach)?;
         Ok(complaint)
     } else {
         Err(crate::i18n::message(

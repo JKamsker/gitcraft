@@ -359,6 +359,7 @@ fn hibernated(
 fn stands(listed: &Listed, now: i64) -> String {
     let record = &listed.record;
     let id = match listed.retained {
+        _ if listed.returned => "worktree-storage-returned",
         Some(_) => "worktree-storage-stands-kept",
         None => "worktree-storage-stands-purged",
     };

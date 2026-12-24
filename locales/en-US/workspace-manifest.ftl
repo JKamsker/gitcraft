@@ -6,7 +6,7 @@ workspace-manifest-link-tip = Open the exact commits of a workspace that was sav
 workspace-manifest-filter = Workspace manifest
 
 workspace-manifest-pin-title = Pin “{ $name }”
-workspace-manifest-pin-intro = Saves the commit each repository has checked out, where it can be had, and the submodule commits it records. No files or folder paths go in, and web addresses lose their user, password and query.
+workspace-manifest-pin-intro = Saves the commit each repository has checked out, where it can be had, and the submodule commits it records. No files go in, nor where the repositories are on this computer, and web addresses lose their user, password and query.
 workspace-manifest-unborn = It has no commits yet, so there is nothing to pin.
 workspace-manifest-uncommitted = { $count ->
         [one] { $count } uncommitted change is not in the commit: whoever opens it won't have it.

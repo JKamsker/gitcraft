@@ -55,7 +55,14 @@ pub(crate) fn pin(repo: &Path) -> Result<Pinned, String> {
     let published = !named.is_empty() && held(repo, &commit, &named)?;
     let submodules = git::recorded_submodules(repo, &commit)?;
     let unpublished_submodules = (submodules.iter())
-        .filter(|s| submodule_held(&repo.join(&s.path), s, &remotes) == Ok(false))
+        .filter(|s| {
+            let inside = repo.join(&s.path);
+            match submodule_held(&inside, s, &remotes) {
+                Ok(held) => !held,
+                // One that is checked out hasn't the commit: it is a shallow one, say.
+                Err(_) => inside.join(".git").exists(),
+            }
+        })
         .map(|s| s.path.clone())
         .collect();
     Ok(Pinned {

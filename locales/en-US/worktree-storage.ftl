@@ -34,6 +34,7 @@ worktree-storage-hibernated-heading = Hibernated worktrees
 worktree-storage-hibernated-none = None.
 worktree-storage-stands-kept = Hibernated { $when } at { $commit }. Its folder is kept whole; deleting it gives back its space.
 worktree-storage-stands-purged = Hibernated { $when } at { $commit }. Its folder was deleted; restoring checks the commit out again.
+worktree-storage-returned = Hibernated { $when } at { $commit }. It is back at its place, but restoring it stopped before its end: restore it again to finish.
 worktree-storage-occupied = There is something at its place now, so it can't come back there.
 worktree-storage-branch-gone = Its branch no longer exists: detached at the commit it had.
 worktree-storage-branch-moved = Its branch is at { $to } now: detached at the commit it had.

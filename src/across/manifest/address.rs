@@ -48,10 +48,21 @@ fn plain_host(host: &str) -> bool {
     !host.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// `[user@]host:path` as its host and path; an IPv6 host keeps its colons in brackets.
+fn split_scp(url: &str) -> Option<(&str, &str)> {
+    let first = url.find(':')?;
+    let at = if url[..first].contains('[') {
+        url.find("]:")? + 1
+    } else {
+        first
+    };
+    Some((&url[..at], &url[at + 1..]))
+}
+
 /// `[user@]host:path`, as ssh takes it: not a drive (`C:\…`), a folder with a colon in it, or a
 /// remote helper (`ext::…`).
 fn scp(url: &str) -> bool {
-    let Some((host, path)) = url.split_once(':') else {
+    let Some((host, path)) = split_scp(url) else {
         return false;
     };
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
@@ -65,7 +76,7 @@ fn scp(url: &str) -> bool {
 /// Whether a configured URL is one as it stands: not a folder, nor a shorthand that
 /// `url.<base>.insteadOf` makes one of (`gh:org/repo`).
 pub(super) fn whole(url: &str) -> bool {
-    let host = url.split_once(':').map_or("", |(host, _)| host);
+    let host = split_scp(url).map_or("", |(host, _)| host);
     url.contains("://") || (scp(url) && host.contains(['@', '.']))
 }
 
@@ -113,7 +124,7 @@ pub(super) fn key(url: &str) -> Option<String> {
     let url = portable(url)?.to_lowercase();
     let (authority, path) = match url.split_once("://") {
         Some((_, rest)) => rest.split_once('/')?,
-        None => url.split_once(':')?,
+        None => split_scp(&url)?,
     };
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     // The port says how it is reached. An IPv6 address keeps its colons in brackets.
