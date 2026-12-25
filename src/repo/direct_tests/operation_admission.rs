@@ -1,26 +1,28 @@
 //! One operation at a time in a tab: whatever takes the slot (`RepoTab::begin_op` and its kin,
-//! which set `RepoTab::busy_op`) first looks whether it is free (#195). A starter that doesn't would run over the operation under way, and
-//! its end would let go of a slot that isn't its own. The scan reads the sources as text: it
-//! finds the starter that forgot to look, not one whose look is wrong.
+//! which set `RepoTab::busy_op`) first looks whether it is free (#195). A starter that doesn't
+//! would run over the operation under way, and its end would let go of a slot that isn't its
+//! own. The scan reads the sources as text: it finds the starter that forgot to look, not one
+//! whose look is wrong.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// What takes the slot. Those of `running/lifecycle.rs` leave the look to their callers.
+/// What takes the slot.
 const TAKES: [&str; 5] = [
     "busy_op = Some(",
-    ".begin_op(",
-    ".begin_op_at(",
-    ".begin_op_anew(",
-    ".hold_busy(",
+    "begin_op(",
+    "begin_op_at(",
+    "begin_op_anew(",
+    "hold_busy(",
 ];
-
-/// Where the functions of [`TAKES`] are.
-const SEAM: &str = "running/lifecycle.rs";
 
 /// Where the slot is taken by a function that leaves the look at it to those that call it: the
 /// file and the function. Each function that calls it, in that file or beside it, has to look.
-const LEFT_TO_CALLERS: [(&str, &str); 3] = [
+const LEFT_TO_CALLERS: [(&str, &str); 7] = [
+    ("running/lifecycle.rs", "begin_op"),
+    ("running/lifecycle.rs", "begin_op_at"),
+    ("running/lifecycle.rs", "begin_op_anew"),
+    ("running/lifecycle.rs", "hold_busy"),
     ("bundles.rs", "bundle_job"),
     ("forks/completion.rs", "approve_runs"),
     ("partial_stash/mod.rs", "stash_job"),
@@ -114,13 +116,14 @@ fn whatever_takes_the_operation_slot_first_looks_whether_it_is_free() -> Result<
             // However it is wrapped.
             let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
             let taken = TAKES.iter().filter_map(|take| body.find(take)).min();
-            if let Some(before) = taken.and_then(|at| body.get(..at))
-                && place != SEAM
-            {
+            if let Some(before) = taken.and_then(|at| body.get(..at)) {
                 starters += TAKES.iter().map(|t| body.matches(t).count()).sum::<usize>();
                 if !looks(before) {
                     unguarded.insert((place.clone(), name.clone()));
                 }
+            }
+            if LEFT_TO_CALLERS.contains(&(&*place, &*name)) {
+                continue;
             }
             for (_, starter) in LEFT_TO_CALLERS {
                 if let Some((before, _)) = body.split_once(&format!("self.{starter}("))
