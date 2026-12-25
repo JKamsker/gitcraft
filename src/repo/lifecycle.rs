@@ -303,5 +303,9 @@ impl super::RepoTab {
 mod tests;
 
 #[cfg(test)]
+#[path = "direct_tests/idle_tests.rs"]
+mod idle_tests;
+
+#[cfg(test)]
 #[path = "direct_tests/resume_failure_tests.rs"]
 mod resume_failure_tests;

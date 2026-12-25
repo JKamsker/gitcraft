@@ -623,7 +623,7 @@
   "173-coverage-ci-import": {
     "changes": [
       "budget/insights/exported=374",
-      "budget/repo-core/symbols=646"
+      "budget/repo-core/symbols=649"
     ],
     "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
     "owner": "@JKamsker",
