@@ -198,6 +198,18 @@ fn a_clone_without_its_trees_is_ready() -> Result<(), String> {
     assert_eq!(create(&clone, &made.repositories[0], &folder)?, None);
     let content = std::fs::read(folder.join("file.txt")).map_err(text)?;
     assert_eq!(content, b"one");
+    // What the manifest says wrongly of a submodule is only seen then.
+    let to = here.0.join("another clone");
+    let named = to.to_string_lossy().into_owned();
+    git(&here.0, &["clone", "-q", "--filter=tree:0", &from, &named])?;
+    let mut wrong = made.repositories[0].clone();
+    wrong.submodules[0].commit = "0987654321098765432109876543210987654321".into();
+    assert!(matches!(check(&to, &wrong), Found::Ready { .. }));
+    let refused = create(&to, &wrong, &here.0.join("wrong"));
+    assert!(
+        refused.as_ref().is_err_and(|e| e.contains("sdk")),
+        "{refused:?}"
+    );
     Ok(())
 }
 

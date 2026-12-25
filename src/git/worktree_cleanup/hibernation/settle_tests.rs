@@ -133,6 +133,44 @@ fn what_was_done_there_since_a_restore_stopped_stays() -> Result<(), String> {
     Ok(())
 }
 
+/// Its files were recorded, and the branch had moved: committed there, nothing is left to put
+/// right.
+#[test]
+fn what_came_back_and_was_committed_stays_on_its_branch() -> Result<(), String> {
+    let f = Fixture::new("settle committed")?;
+    let wt = f.open_worktree("topic")?;
+    let listed = stopped_half_way(&f, &wt)?;
+    f.git(&wt, &["commit", "-q", "-m", "the files that came back"])?;
+    let since = f.git(&wt, &["rev-parse", "HEAD"])?;
+    assert_eq!(restore(f.repo.path(), &listed.record.id)?.detached, None);
+    assert_eq!(f.git(&wt, &["rev-parse", "HEAD"])?, since);
+    is_clean_on(&f, &wt, "topic")
+}
+
+#[test]
+fn a_hook_that_checks_out_something_else_is_said() -> Result<(), String> {
+    let f = Fixture::new("settle hook elsewhere")?;
+    let wt = f.open_worktree("topic")?;
+    f.repo.git(&["branch", "elsewhere", "main"])?;
+    let listed = put_away(&f, &wt)?;
+    let id = &listed.record.id;
+    purge(f.repo.path(), id, |_| Ok(None))?;
+    hook(
+        &f,
+        "post-checkout",
+        "#!/bin/sh\n[ \"$(git rev-parse HEAD)\" = \"$(git rev-parse elsewhere)\" ] || \
+         git checkout -q elsewhere\n",
+    )?;
+    assert!(restore(f.repo.path(), id).is_err());
+    is_clean_on(&f, &wt, "elsewhere")?;
+    assert!(list(f.repo.path())?[0].returned);
+    // Asked again, it is kept as the hook made it.
+    assert!(!restore(f.repo.path(), id)?.whole);
+    is_clean_on(&f, &wt, "elsewhere")?;
+    assert_eq!(list(f.repo.path())?, []);
+    Ok(())
+}
+
 #[test]
 fn another_worktree_at_its_place_is_not_taken_for_it() -> Result<(), String> {
     let f = Fixture::new("settle another")?;

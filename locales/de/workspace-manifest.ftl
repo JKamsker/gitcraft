@@ -39,7 +39,7 @@ workspace-manifest-open-intro = Jedes Repository wird beim Commit aus dem Manife
 workspace-manifest-branch-tip = Der Branch, auf dem es beim Festhalten war. Nur der Commit zählt.
 workspace-manifest-ready = { $path } hat den Commit.
 workspace-manifest-lacks = { $path } hat diesen Commit nicht. Rufe dort ab und prüfe erneut.
-workspace-manifest-other-submodule = In { $path } hält dieser Commit einen anderen Commit des Submoduls { $submodule } fest als das Manifest. Das Manifest wurde also von Hand geändert.
+workspace-manifest-other-submodule = In { $path } hält dieser Commit einen anderen Commit des Submoduls { $submodule } fest als das Manifest.
 workspace-manifest-no-repository = Kein gitcraft hier bekanntes Repository hat dieses Remote. Klone es zuerst oder wähle seinen Ordner.
 workspace-manifest-failed = { $path } konnte nicht gelesen werden: { $detail }
 workspace-manifest-remote = Aus einem Manifest können keine Worktrees eines Repositorys auf einem anderen Rechner angelegt werden.
@@ -62,6 +62,7 @@ workspace-manifest-occupied = Unter { $path } gibt es schon etwas
 workspace-manifest-no-commit = Der Commit ist nicht mehr da
 workspace-manifest-wait = Worktrees eines Manifests werden noch angelegt: Warte, bis das abgeschlossen ist, bevor du das Profil wechselst
 workspace-manifest-moved = Der Worktree unter { $path } wurde angelegt, steht aber nicht auf dem Commit: Ein Hook hat vielleicht etwas anderes ausgecheckt. Entferne ihn, bevor du es noch einmal versuchst.
+workspace-manifest-made-other-submodule = Der Worktree unter { $path } wurde auf dem Commit angelegt, dieser hält aber einen anderen Commit des Submoduls { $submodule } fest als das Manifest.
 workspace-manifest-hook = Er ist vollständig, aber git hat danach ein Problem gemeldet, vermutlich aus einem Hook: { $detail }
 
 workspace-manifest-not-one = Das ist kein gitcraft-Arbeitsbereich-Manifest.

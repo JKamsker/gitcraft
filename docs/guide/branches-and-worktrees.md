@@ -150,12 +150,12 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
     One with uncommitted or untracked files, an operation in progress or no branch is refused,
     and so is one with submodules checked out, another worktree inside it, or files git was told
     not to look at for changes (`skip-worktree`, `assume-unchanged`).
-    Its _next step_, if you saved one, stays with it. _Restore_ brings it back to the same place;
-    when its branch moved, was deleted or is checked out elsewhere, it comes back detached at the
-    commit it had, and says so. Hibernating alone frees nothing: _Delete the kept folder…_ does,
-    for good, after which _Restore_ checks the commit out again without the ignored files. Commits
-    only the worktree's own reflog had are kept until it is restored or forgotten. _Forget…_ drops
-    the entry once its folder is no longer kept.
+    Its _next step_, if you saved one, stays with its branch. _Restore_ brings it back to the same
+    place; when its branch moved, was deleted or is checked out elsewhere, it comes back detached
+    at the commit it had, and says so. Hibernating alone frees nothing: _Delete the kept folder…_
+    does, for good, after which _Restore_ checks the commit out again without the ignored files.
+    Commits only the worktree's own reflog had are kept until it is restored or forgotten.
+    _Forget…_ drops the entry once its folder is no longer kept.
 
 ## Patch ledger
 

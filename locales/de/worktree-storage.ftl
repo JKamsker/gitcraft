@@ -66,3 +66,6 @@ worktree-hibernate-unknown = Dieses Arbeitsverzeichnis im Ruhezustand ist nicht 
 worktree-hibernate-still-kept = Sein Ordner ist noch aufbewahrt. Stelle ihn wieder her oder lösche zuerst den aufbewahrten Ordner.
 worktree-hibernate-too-big = Sein Eintrag wäre zu groß, um wieder gelesen zu werden: Die Pfade darin sind zu lang.
 worktree-hibernate-occupied = An { $path } liegt schon etwas
+worktree-hibernate-own-refs = Es hat eine eigene Referenz (refs/worktree) auf ein Tag oder ein anderes Objekt, das kein Commit ist und nicht dafür aufbewahrt werden könnte. Lösche diese Referenz oder lass sie auf einen Commit zeigen.
+worktree-hibernate-purged = Sein aufbewahrter Ordner wurde gerade gelöscht. Stelle es noch einmal wieder her, damit es neu ausgecheckt wird.
+worktree-hibernate-moved = Es ist wieder an { $path }, aber nicht auf seinem Commit: Ein Hook hat vielleicht etwas anderes ausgecheckt. Stelle es noch einmal wieder her, um es so zu behalten, oder entferne zuerst das Arbeitsverzeichnis, damit es neu ausgecheckt wird.

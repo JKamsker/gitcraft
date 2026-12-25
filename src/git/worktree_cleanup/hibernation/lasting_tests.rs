@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::super::tests::{Fixture, write};
+use super::super::unseen::git_dir;
 use super::{Listed, Outcome, forget, hibernate, list, look, purge, restore};
 
 pub(super) fn text(e: std::io::Error) -> String {
@@ -108,6 +109,52 @@ fn commits_only_the_worktree_knew_outlast_gits_cleaning() -> Result<(), String> 
     assert_eq!(mine.trim(), own[1]);
     assert_eq!(f.repo.git(&["for-each-ref", "refs/gitcraft"])?, "");
     Ok(())
+}
+
+/// The worktree is pinned twice, and what the first time found can be gone from it by the second.
+#[test]
+fn what_was_kept_before_stays_kept() -> Result<(), String> {
+    let f = Fixture::new("hibernate kept twice")?;
+    let wt = f.open_worktree("topic")?;
+    let head = f.repo.tip("topic")?;
+    let mut own = Vec::new();
+    for name in ["one", "two"] {
+        f.git(&wt, &["checkout", "-q", "--detach", "topic"])?;
+        f.git(&wt, &["commit", "-q", "--allow-empty", "-m", name])?;
+        own.push(f.git(&wt, &["rev-parse", "HEAD"])?.trim().to_owned());
+        f.git(&wt, &["checkout", "-q", "topic"])?;
+        super::pin_own(f.repo.path(), &wt, "abc", &head)?;
+        std::fs::write(git_dir(&wt)?.join("logs/HEAD"), "").map_err(text)?;
+    }
+    let kept = || {
+        f.repo
+            .git(&["rev-parse", "refs/gitcraft/hibernated-own/abc"])
+    };
+    let before = kept()?;
+    super::pin_own(f.repo.path(), &wt, "abc", &head)?;
+    assert_eq!(kept()?, before, "nothing new to keep");
+    f.repo.git(&["gc", "-q", "--prune=now"])?;
+    for commit in &own {
+        f.repo.git(&["cat-file", "-e", commit])?;
+    }
+    Ok(())
+}
+
+/// A commit has no tag for a parent: git would delete it, and the ref would lead nowhere.
+#[test]
+fn a_ref_of_its_own_to_a_tag_keeps_the_worktree_where_it_is() -> Result<(), String> {
+    let f = Fixture::new("hibernate own tag")?;
+    let wt = f.open_worktree("topic")?;
+    f.git(&wt, &["tag", "-a", "-m", "mine", "mine"])?;
+    f.git(&wt, &["update-ref", "refs/worktree/mine", "refs/tags/mine"])?;
+    f.git(&wt, &["tag", "-d", "mine"])?;
+    let found = look(f.repo.path(), &wt, None)?;
+    assert!(hibernate(f.repo.path(), &found, None, 1_700_000_000).is_err());
+    is_clean_on(&f, &wt, "topic")?;
+    assert_eq!(list(f.repo.path())?, []);
+    assert_eq!(f.repo.git(&["for-each-ref", "refs/gitcraft"])?, "");
+    f.git(&wt, &["update-ref", "-d", "refs/worktree/mine"])?;
+    put_away(&f, &wt).map(drop)
 }
 
 /// The commits of an entry are its own: they stay when another entry with them goes, and one

@@ -39,7 +39,7 @@ workspace-manifest-open-intro = Each repository opens at the commit in the manif
 workspace-manifest-branch-tip = The branch it was on when it was pinned. Only the commit counts.
 workspace-manifest-ready = { $path } has the commit.
 workspace-manifest-lacks = { $path } doesn't have this commit. Fetch there, then look again.
-workspace-manifest-other-submodule = In { $path }, this commit records another commit of the submodule { $submodule } than the manifest says, so the manifest was changed by hand.
+workspace-manifest-other-submodule = In { $path }, this commit records another commit of the submodule { $submodule } than the manifest says.
 workspace-manifest-no-repository = No repository gitcraft knows here has this remote. Clone it first, or choose its folder.
 workspace-manifest-failed = { $path } couldn't be read: { $detail }
 workspace-manifest-remote = Worktrees of a repository on another machine can't be made from a manifest.
@@ -62,6 +62,7 @@ workspace-manifest-occupied = There is something at { $path } already
 workspace-manifest-no-commit = The commit isn't there any more
 workspace-manifest-wait = Worktrees of a manifest are still being made: wait for them before switching profiles
 workspace-manifest-moved = The worktree at { $path } was made, but is not at the commit: a hook may have checked out something else. Remove it before you try again.
+workspace-manifest-made-other-submodule = The worktree at { $path } was made at the commit, but that records another commit of the submodule { $submodule } than the manifest says.
 workspace-manifest-hook = It is complete, but git reported a problem afterwards, most likely from a hook: { $detail }
 
 workspace-manifest-not-one = This isn't a gitcraft workspace manifest.
