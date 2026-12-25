@@ -3,9 +3,9 @@
 Issue [#178](https://github.com/JKamsker/gitcraft/issues/178) is an incremental
 refactoring program. PR #179 established this survey and terminal ownership;
 PR #200 delivered the principal hotspot decompositions, typed plan boundaries,
-private feature owners and scoped requests. Follow-up work should validate and
-harden those implementations, preserving legacy undo data and recovery safety.
-The open issues track remaining cross-feature and platform validation; the
+private feature owners and scoped requests. #193, #194, #195 and #205 carried
+that on and tested it. [The finished state](validation/architecture-178-final.md) has the evidence
+for each item of #178 and #198, the measurements, and what is not covered. The
 historical inventory below is a baseline, not an instruction to redo shipped work.
 
 Dependency direction, feature ownership and `RepoTab` field access are enforced separately
@@ -28,12 +28,9 @@ Decompose along ownership boundaries; minification, arbitrary splits, giant inli
 expressions, partial types solely for line counts, and moving the same oversized
 responsibility into another hierarchy level do not satisfy the policy.
 
-The enforcement slice alone does not complete [#198](https://github.com/JKamsker/gitcraft/issues/198).
-Existing oversized files must be refactored in reviewable slices and the issue
-must remain open until the full-tree gate has zero errors and the required
-ownership/safety work has evidence. Coordinate typed operations with #193,
-feature ownership with #194, async lifetimes with #195, diff work with #196,
-and CI reliability with #190.
+No file is over the limit since PR #200. The ownership and safety work of
+[#198](https://github.com/JKamsker/gitcraft/issues/198) that belongs to it is listed with its evidence in
+[the finished state](validation/architecture-178-final.md#198-item-by-item).
 
 ## Reproduce the survey
 
@@ -98,7 +95,7 @@ timestamps or machine paths, except that the current script (schema 3) adds the
 `central_declarations`, `change_amplification` and `fitness` sections to it, and
 `feature_isolation` and `function_trend` when `--policy` is passed, and counts 27 more
 functions: those with an array type in the signature, or after a comment ending in a quote,
-were missed. The `functions` delta in the committed results includes 80 such functions. It includes all tracked Rust under `src/` and
+were missed. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -176,13 +173,15 @@ the same revision; another revision is refused) it adds the measured pairs, thei
 mutation sites, the number of mutating domains and the gate's `RepoTab` field
 count. These are resolved by the gate's parser, not by this lexical survey.
 
-The [results](architecture-results.json) at `2990cf6b`, over 207 commits back to
-`74027116`: 253 `RepoTab` fields, 275 constructor lines, 328 dispatcher lines and
-172 root action variants. 91 commits (44%) touched a central declaration: fields
-73, constructor 73, `Action` 64, dispatcher 70. By window, oldest first, the
-share touching any of them was 81%, 36% and 14%. The gate measures 208
-cross-feature mutation pairs (its baseline allows 208) at 708 sites from 16
-domains. The same survey at `760c79bb` finds fields touched in 82 and the
+The [results](architecture-results.json) at `3f7d33bd`, over 207 commits back to
+`dd191da0`: 242 `RepoTab` fields, 257 constructor lines, 332 dispatcher lines and
+174 root action variants. 83 commits (40%) touched a central declaration: fields
+67, constructor 66, `Action` 56, dispatcher 63. By window, oldest first, the
+share touching any of them was 70%, 29% and 22%. The last one was 14% at `2990cf6b`:
+of the 21 merges since, eight touched one. Four of those finish #178's own work
+(#193, #194, #195), and four are large features of #173 that added tab state or an
+action of their own. The gate measures 83 cross-feature mutation pairs (its baseline
+allows 83) at 152 sites from 15 domains, against 208, 708 and 16 at `2990cf6b`. The same survey at `760c79bb` finds fields touched in 82 and the
 constructor in 63 of its 207 commits, close to the issue's separate Oct 27–Nov 8
 analysis (81 and 62).
 
@@ -213,19 +212,19 @@ windows as above; `changes` in the full report lists every feature change for au
 Only a commit's shape is seen: a refactor confined to one feature counts, and a
 feature delivered with a second feature's change does not. Before Nov 8 the first-parent
 history holds direct commits and feature integrations, later mostly pull requests, so
-compare windows with that in mind. Small windows hold few isolated changes (22, 10 and
+compare windows with that in mind. Small windows hold few isolated changes (21, 9 and
 19 below).
 
-At `2990cf6b`, by window, oldest first:
+At `3f7d33bd`, by window, oldest first:
 
-| | Nov 7 | Nov 7–15 | Nov 15–Dec 24 |
+| | Nov 7 | Nov 7–20 | Nov 20–Dec 25 |
 | --- | ---: | ---: | ---: |
-| Feature changes | 68 | 36 | 41 |
-| Isolated | 22 (32%) | 10 (28%) | 19 (46%) |
-| Median files | 19.5 | 12.5 | 11 |
-| Median production Rust files | 17 | 9 | 4 |
-| Median files outside the feature | 12.5 | 3.5 | 2 |
-| Confined to the feature | 0 | 2 (20%) | 9 (47%) |
+| Feature changes | 58 | 36 | 47 |
+| Isolated | 21 (36%) | 9 (25%) | 19 (40%) |
+| Median files | 19 | 8 | 14 |
+| Median production Rust files | 14 | 4 | 5 |
+| Median files outside the feature | 9 | 2 | 2 |
+| Confined to the feature | 1 (5%) | 3 (33%) | 7 (37%) |
 
 At `760c79bb` (with the same policy) the 207-commit medians were 8 files, 7
 production files and 3.5 outside, with 12 of 66 isolated changes (18%) confined.
@@ -239,13 +238,13 @@ at the first commit of the oldest one, newest first, with production and test co
 files, `#[test]` functions, and functions, modules and impls under `#[cfg(test)]`). It
 counts functions over 100, 200 and 300 lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
 
-| Production functions | `74027116` | `f06f784d` | `4189435a` | `2990cf6b` |
+| Production functions | `dd191da0` | `d82b2586` | `111d5a8e` | `3f7d33bd` |
 | --- | ---: | ---: | ---: | ---: |
-| Count | 1,789 | 6,255 | 12,370 | 13,183 |
-| Median / p95 lines | 12 / 67 | 12 / 59 | 14 / 81 | 13 / 79 |
-| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 389 (3.1%) | 391 (3.0%) |
-| Over 200 lines | 4 | 6 | 65 | 64 |
-| Largest | 476 | 544 | 461 | 461 |
+| Count | 3,093 | 7,029 | 12,672 | 14,512 |
+| Median / p95 lines | 12 / 59 | 13 / 61 | 14 / 80 | 13 / 76 |
+| Over 100 lines | 33 (1.1%) | 80 (1.1%) | 392 (3.1%) | 395 (2.7%) |
+| Over 200 lines | 4 | 8 | 65 | 63 |
+| Largest | 487 | 575 | 462 | 461 |
 
 The largest function shrank (863 lines just before PR #200, 462 after it), but long
 functions became more common between Nov 8 and Nov 10, before that PR: 94 functions
