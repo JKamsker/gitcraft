@@ -53,17 +53,22 @@ impl RepoTab {
                 Ok(Read::History(on, versions)) => {
                     self.working_drafts.loaded = true;
                     self.working_drafts.enabled = on;
-                    self.dialog = Some(Dialog::WorkingDraftHistory {
-                        on,
-                        versions,
-                        error: self.working_drafts.error.clone(),
-                        index: false,
-                    });
+                    // Asked for in a dialog closed since: only the setting is taken, whatever
+                    // is open now stays.
+                    if reading_dialog {
+                        self.dialog = Some(Dialog::WorkingDraftHistory {
+                            on,
+                            versions,
+                            error: self.working_drafts.error.clone(),
+                            index: false,
+                        });
+                    }
                 }
-                Ok(Read::Preview(preview)) => {
+                Ok(Read::Preview(preview)) if reading_dialog => {
                     let selected = (0..preview.hunks.len()).collect();
                     self.dialog = Some(Dialog::WorkingDraftRecovery { preview, selected });
                 }
+                Ok(Read::Preview(_)) => {}
                 Err(e) => {
                     self.working_drafts.loaded = true;
                     self.working_drafts.error = Some(e.clone());
@@ -212,7 +217,8 @@ impl RepoTab {
                         }
                     }
                 }
-                if !automatic {
+                // Not over a dialog opened meanwhile.
+                if !automatic && tab.dialog.is_none() {
                     tab.earlier_versions(ctx);
                 }
                 // A failure shows with the drafts, not in the status line: what waited (asked
@@ -287,6 +293,42 @@ mod tests {
             crate::git::run(Some(&path), &["branch", "--show-current"])?.trim(),
             "next"
         );
+        Ok(())
+    }
+
+    /// Closed while its answer is on its way, before the setting was ever read, "Earlier
+    /// versions" doesn't open over what is open by then.
+    #[test]
+    fn a_late_history_does_not_replace_the_dialog_opened_since() -> Result<(), String> {
+        let ctx = egui::Context::default();
+        let mut tab = RepoTab::new_deferred("/nonexistent/drafts-late".into(), &ctx);
+        let settle = |tab: &mut RepoTab| {
+            let until = Instant::now() + Duration::from_secs(20);
+            while tab.working_drafts.reader.busy() {
+                if Instant::now() > until {
+                    return Err("the reader never answered");
+                }
+                tab.poll_working_drafts(&ctx);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        };
+        for shown in [false, true] {
+            tab.working_drafts.loaded = false;
+            tab.dialog = Some(Dialog::WorkingDraftLoading);
+            tab.working_drafts
+                .reader
+                .queue(|_| Ok(Read::History(true, Vec::new())));
+            tab.poll_working_drafts(&ctx);
+            if !shown {
+                tab.dialog = Some(Dialog::confirm("Other", String::new(), "Go", vec![], None));
+            }
+            settle(&mut tab)?;
+            assert!(tab.working_drafts.loaded && tab.working_drafts.enabled);
+            let history = matches!(tab.dialog, Some(Dialog::WorkingDraftHistory { .. }));
+            let other = matches!(tab.dialog, Some(Dialog::Confirm { .. }));
+            assert_eq!((history, other), (shown, !shown));
+        }
         Ok(())
     }
 }

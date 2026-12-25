@@ -441,4 +441,17 @@ mod core_guard_paint_tests {
         }
         crate::i18n::set_language("en-US");
     }
+
+    /// A read lost before it ran lets the next one run.
+    #[test]
+    fn a_lost_read_is_asked_again() {
+        let ctx = egui::Context::default();
+        let mut tab = RepoTab::new_deferred("/nonexistent/authorship-lost".into(), &ctx);
+        for _ in 0..2 {
+            let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::load_authorship);
+            assert_eq!(lost, 1);
+            assert!(!tab.authorship.loading);
+            assert!(tab.status.take().is_some_and(|s| s.raw().1), "says why");
+        }
+    }
 }

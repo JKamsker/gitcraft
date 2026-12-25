@@ -272,29 +272,24 @@ impl RepoTab {
     /// Hosting reads and their continuations carry a selection lifetime, so A→B→A also
     /// rejects A's old results. Generic Git jobs continue to deliver their completion.
     pub(super) fn forge_sender(&self) -> JobSender {
-        JobSender {
-            forge_generation: Some(self.forge_generation),
-            ..self.tx.clone()
-        }
+        let mut sender = self.tx.clone();
+        sender.forge_generation = Some(self.forge_generation);
+        sender
     }
 
     pub(super) fn forge_operation_sender(&self) -> JobSender {
-        JobSender {
-            forge_operation: true,
-            ..self.forge_sender()
-        }
+        let mut sender = self.forge_sender();
+        sender.forge_operation = true;
+        sender
     }
 
-    pub(super) fn forge_then<T: Send + 'static>(
+    pub(super) fn forge_then<T: super::messages::LostAnswer + Send + 'static>(
         &self,
         ctx: &egui::Context,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        super::spawn(&self.forge_sender(), ctx, move || {
-            let result = work();
-            super::Msg::Then(Box::new(move |tab, ctx| then(tab, result, ctx)))
-        });
+        self.then_on(Some(self.forge_sender()), ctx, work, then);
     }
 
     /// [`Self::forge_then`], where a job lost before it answered gives what `failed` makes of

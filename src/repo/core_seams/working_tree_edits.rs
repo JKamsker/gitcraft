@@ -25,14 +25,16 @@ impl RepoTab {
     pub(in crate::repo) fn ignore(&mut self, pattern: &str, path: &str, ctx: &egui::Context) {
         // On another machine, the file is read and written there, in the background.
         let (repo, pattern, path) = (self.path.clone(), pattern.to_owned(), path.to_owned());
+        let (rule, file) = (pattern.clone(), path.clone());
         self.here_or_later(
             ctx,
             move || {
-                let added = git::add_to_gitignore(&repo, &pattern);
-                let tracked = added.is_ok() && git::is_tracked(&repo, &path);
-                (pattern, path, added, tracked)
+                let added = git::add_to_gitignore(&repo, &rule)?;
+                Ok::<_, String>((added, git::is_tracked(&repo, &file)))
             },
-            |tab, (pattern, path, added, tracked), ctx| {
+            move |tab, done, ctx| {
+                let tracked = done.as_ref().is_ok_and(|(_, tracked)| *tracked);
+                let added = done.map(|(added, _)| added);
                 tab.ignored(&pattern, &path, added, tracked, ctx);
             },
         );

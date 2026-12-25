@@ -256,6 +256,8 @@ fn run_urgent(mut job: Job) {
         }
         return;
     }
+    // It runs: what is to be said of one that doesn't goes before it answers.
+    job.on_cancel = None;
     CURRENT.with(|slot| *slot.borrow_mut() = Some(job.cancel.clone()));
     URGENT.with(|u| u.set(true));
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -291,7 +293,7 @@ pub(crate) fn purge_cancelled() {
 
 fn worker(shared: Arc<Shared>) {
     loop {
-        let job = {
+        let mut job = {
             let mut state = shared
                 .state
                 .lock()
@@ -354,6 +356,8 @@ fn worker(shared: Arc<Shared>) {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
         };
+        // As in `run_urgent`.
+        job.on_cancel = None;
         CURRENT.with(|slot| *slot.borrow_mut() = Some(job.cancel.clone()));
         URGENT.with(|u| u.set(job.priority == Priority::Urgent));
         SPECULATIVE.with(|s| s.set(job.priority == Priority::Speculative));

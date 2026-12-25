@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use super::operations::OperationPlan;
-use super::{Msg, Refresh, RepoTab, Undo, spawn};
+use super::{Msg, Refresh, RepoTab, Undo, spawn_or};
 use crate::git;
 
 impl RepoTab {
@@ -25,7 +25,9 @@ impl RepoTab {
             return;
         };
         let path = self.path.clone();
-        spawn(&self.tx, ctx, move || {
+        let lost = file.clone();
+        let failed = |e| Msg::PatchSaved(lost, Err(e));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = git::run_to_file(&path, &["format-patch", "-1", "--stdout", &hash], &file);
             Msg::PatchSaved(file, result)
         });

@@ -185,3 +185,17 @@ fn saving_writes_every_worktrees_agent_configs() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(dir.with_extension("wt"));
     Ok(())
 }
+
+/// A check of the worktrees lost before it ran is let go of, and says why.
+#[test]
+fn a_lost_check_is_asked_again() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/fence-lost".into(), &ctx);
+    let lose = crate::repo::messages::lose_jobs;
+    for _ in 0..2 {
+        tab.status = None;
+        assert_eq!(lose(&mut tab, &ctx, RepoTab::check_fence), 1);
+        assert!(!tab.fence.checking);
+        assert!(tab.status.as_ref().is_some_and(|s| s.raw().1), "says why");
+    }
+}

@@ -85,6 +85,72 @@ unmarked or mismatched paths are left untouched. Gitcraft never enumerates host 
 for cleanup; it only queries the recorded owner. A reused live PID conservatively retains
 the allocation when no boot identity is available.
 
+## Check generated files
+
+_Check generated files…_ in the flask's popup, or in the palette, tells whether staged generated
+files (API clients, protobuf code, serializers, documentation) are what the staged sources
+generate. A repository describes its generators in `.gitcraft/generators.json`:
+
+```json
+{ "generators": [ {
+  "name": "API client",
+  "command": "protoc --go_out=client api.proto",
+  "outputs": ["client"],
+  "tool": { "check": "protoc --version", "version": "25.1" },
+  "scripts": ["tools/codegen"]
+} ] }
+```
+
+- `outputs`: the files and folders it writes, relative to the repository's root. Only these are
+  compared, and two generators can't share one. List only generated files: name them one by one
+  where a folder holds their sources too, or `make` can't tell which are newer.
+- `tool` (optional): a command that prints the tool's version, and the version it must print.
+- `scripts` (optional): files or folders of the repository that the command runs without naming
+  them.
+
+**Consent.** The definitions are read from the index. Nothing in them runs, the version check
+included, until you have seen the commands and picked _Allow and run_. The consent is kept in
+gitcraft's settings, not in the repository, for exactly the text shown plus the scripts it covers:
+the ones listed, and the files the commands run or name. When any of them is staged differently, for
+example after checking out someone's pull request, you are asked again. The run checks this once
+more in the snapshot itself. For `make`, `npm`, `just`, `gradle` and similar tools that includes the
+build file at the root or in a folder the command names (`Makefile`, `package.json` and so on). A
+covered file that an earlier generator changed isn't run: stage the change first, so that you are
+asked about it. A data file that a command only names (such as `api.proto`) and the outputs are not
+covered, as they change all the time; the window lists the files and folders named but not covered,
+so check that the commands don't run any of it. It shows the first 20 and how many more there are:
+look those up in the repository, or list what is run under `scripts`. Consent does not cover other
+code the commands reach, such as packages or what a build file includes; list the repository's own
+under `scripts`. Take a consent back in the window or under Settings → Custom commands; that also
+stops a run.
+
+**Result.** The generators run in order in one disposable snapshot of the index, under the limits of
+[Test staged changes](#test-staged-changes). gitcraft itself doesn't touch your index and files for
+it, but the snapshot is not a sandbox: a command can do whatever you can, also outside of it. Each
+generator is reported on its own, and one that fails leaves nothing behind in its outputs for the
+next. What a generator writes elsewhere in the snapshot, such as installed packages, stays for the
+next ones, so list everything it generates as its outputs. The staged outputs are made older than
+their sources, so `make` and similar tools generate them again:
+
+- _Up to date_ or _Stale_, with the files that differ and their diffs. Files are compared as
+  `git add` would stage them: line endings are normalized and new ignored files are left out.
+  A staged file that is no longer generated counts as one that differs only when the generator
+  removes it, so have the command clean its output folder first if that matters to you.
+- _Not certain_: nothing differs, but it left some of its staged files alone. It may have found
+  nothing to do, not have looked at what changed, or no longer generate them.
+- _Tool missing_, another version than the pinned one, or a failure: nothing was compared, so the
+  files are not called stale. A missing tool is recognized by the shell's exit code 127, also when a
+  script passes it on; any other, such as the 2 of `make`, shows as a failure.
+
+Tick the files you want and stage them. This changes the index only (your working files stay as they
+are), is refused when something was staged since the run, and can be undone with Ctrl+Z, unless one
+of them was staged differently since. All of them are staged or none is. Where a file became a
+folder, or the other way round, pick the removed files along with the new ones. A file that is only
+announced with `git add -N` isn't replaced: stage it or take it out of the index first. gitcraft
+can't tell which staged files a generator reads, so don't stage its sources in the moment you stage
+its results. Staging ends the result: run again to stage more. On Windows and macOS a generated name
+that differs from the staged one only in upper and lower case isn't noticed.
+
 ## Templates, trailers and issue links
 
 - The commit box starts from the repository's `commit.template` (`~` and relative paths as git

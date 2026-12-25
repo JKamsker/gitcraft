@@ -162,6 +162,10 @@ fn every_field_changed() -> Settings {
             repo: "/src/app".to_owned(),
             digest: "00ff".to_owned(),
         }],
+        allowed_generators: vec![crate::git::AllowedGenerators {
+            repo: "/src/app".to_owned(),
+            digest: "11ee".to_owned(),
+        }],
         agent_writes: false,
         show_agents: true,
         context_menus: ContextMenus {
@@ -191,8 +195,8 @@ fn the_fixture_changes_every_field() {
         keep_running_in_tray, check_updates, update_channel, download_updates, vscode_colors,
         theme_tweaks, mergiraf, diff_tool, merge_tool, keep_submodules, portable_credential_store,
         stale_branch_days, worktree_archives, identities, user_profiles, active_profile, ai,
-        custom_commands, trusted_command_files, agent_writes, show_agents, context_menus, tips,
-        seen_hints,
+        custom_commands, trusted_command_files, allowed_generators, agent_writes, show_agents,
+        context_menus, tips, seen_hints,
     );
 }
 
@@ -219,7 +223,8 @@ const SAVED_NAMES: &str = "\
     notifications keep_running_in_tray check_updates update_channel download_updates vscode_colors \
     theme_tweaks mergiraf diff_tool merge_tool keep_submodules portable_credential_store \
     stale_branch_days worktree_archives profiles user_profiles active_profile ai custom_commands \
-    trusted_command_files agent_writes show_agents context_menus tips seen_hints";
+    trusted_command_files allowed_generators agent_writes show_agents context_menus tips \
+    seen_hints";
 
 /// The names fields are saved under; a rename would lose what older files hold. (`identities`
 /// is saved as `profiles`, as it was before profiles were what they are now.)

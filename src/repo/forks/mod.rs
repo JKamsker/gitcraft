@@ -168,21 +168,23 @@ impl RepoTab {
         };
         self.forks.read_for = Some(loaded);
         let repo = self.path.clone();
-        self.forge_then(
+        let asked_of = hosting.clone();
+        self.forge_then_or(
             ctx,
+            |e| (Err(e), Vec::new()),
             move || {
-                let provider = hosting.forge.provider();
-                let forks = provider.forks(&repo, &hosting);
+                let provider = asked_of.forge.provider();
+                let forks = provider.forks(&repo, &asked_of);
                 // Runs wait for approval on pull requests from forks only.
                 let any_fork = forks.as_ref().is_ok_and(|l| l.iter().any(|i| i.cross));
                 let waiting = if any_fork {
-                    provider.waiting_runs(&repo, &hosting).unwrap_or_default()
+                    provider.waiting_runs(&repo, &asked_of).unwrap_or_default()
                 } else {
                     Vec::new()
                 };
-                (hosting, forks, waiting)
+                (forks, waiting)
             },
-            move |tab, (hosting, forks, waiting), _| {
+            move |tab, (forks, waiting), _| {
                 // Asked of the repository shown, for the list shown.
                 if tab.hosting.as_ref() != Some(&hosting) || tab.forks.read_for != Some(loaded) {
                     return;

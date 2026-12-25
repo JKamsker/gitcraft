@@ -351,3 +351,7 @@ mod tests;
 #[cfg(test)]
 #[path = "direct_tests/ci_status_suspend_tests.rs"]
 mod suspend_tests;
+
+#[cfg(test)]
+#[path = "direct_tests/worktree_switch_reads.rs"]
+mod worktree_switch_reads;

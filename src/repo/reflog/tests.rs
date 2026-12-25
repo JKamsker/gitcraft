@@ -429,3 +429,18 @@ fn a_drained_tab_leaves_its_repository_removable() -> Result<(), String> {
         Ok(())
     })
 }
+
+/// A page lost before it was read shows why, and can be asked again.
+#[test]
+fn a_lost_page_is_not_loading_for_good() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/reflog-lost".into(), &ctx);
+    let open = |tab: &mut RepoTab, ctx: &egui::Context| {
+        tab.reflog_act(ReflogAct::Show(Source::Ref("HEAD".into())), ctx);
+    };
+    for _ in 0..2 {
+        assert!(crate::repo::messages::lose_jobs(&mut tab, &ctx, open) > 0);
+        let view = tab.reflog.as_ref().map(|v| (v.loading, v.error.is_some()));
+        assert_eq!(view, Some((false, true)));
+    }
+}

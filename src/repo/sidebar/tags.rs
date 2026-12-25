@@ -145,11 +145,18 @@ impl RepoTab {
         let repo = self.path.clone();
         self.here_or_later(
             ctx,
-            move || {
-                let object = tag_object(&repo, &name);
-                (name, object)
+            {
+                let name = name.clone();
+                move || Ok::<_, String>(tag_object(&repo, &name))
             },
-            move |tab, (name, object), _| {
+            move |tab, object, _| {
+                let object = match object {
+                    Ok(object) => object,
+                    Err(e) => {
+                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        return;
+                    }
+                };
                 tab.dialog = Some(
                     Dialog::confirm(
                         "Delete tag",

@@ -440,3 +440,25 @@ fn a_split_cancelled_while_it_starts_does_not_run() {
     assert!(tab.busy_op.is_none());
     assert_eq!(head, before);
 }
+
+/// A check lost before it ran gives the editor back with why.
+#[test]
+fn a_lost_check_leaves_the_editor_usable() {
+    use crate::repo::messages::lose_jobs;
+    let dir = repo(
+        "split-lost",
+        "printf 'a\\nb\\n' > f && git add -A && git commit -q -m base \
+         && printf 'A\\nB\\n' > f && git commit -q -am both",
+    );
+    let (mut tab, ctx) = opened(&dir);
+    open(&mut tab, &ctx, "HEAD");
+    let a = line(&tab, 0, "A");
+    if let Some(s) = &mut tab.split {
+        s.assign_line(0, a, 0);
+        s.groups[1].subject = "B".to_owned();
+    }
+    let lost = lose_jobs(&mut tab, &ctx, RepoTab::check_split);
+    let after = tab.split.as_ref().map(|s| (s.busy, s.error.is_some()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!((lost, after), (1, Some((false, true))));
+}

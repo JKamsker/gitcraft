@@ -186,8 +186,10 @@ impl RepoTab {
         let question = Question::CommitMessage {
             amend: self.commit_editor.amending(),
         };
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| Err(ai::RunError::Failed(e)),
             move || ai::ask(&repo, &settings, &question, ai::TIMEOUT, &cancel),
             move |tab, answer, _| tab.message_answered(id, answer),
         );

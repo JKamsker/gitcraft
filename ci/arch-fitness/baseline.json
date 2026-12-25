@@ -2848,7 +2848,7 @@
     },
     "git": {
       "domains": 12,
-      "exported": 1010
+      "exported": 1025
     },
     "graph": {
       "domains": 18,
@@ -2893,7 +2893,7 @@
     },
     "settings": {
       "domains": 15,
-      "symbols": 182,
+      "symbols": 183,
       "exported": 63
     },
     "sidebar": {

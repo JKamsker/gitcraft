@@ -64,8 +64,10 @@ impl RepoTab {
                     request,
                 });
                 let repo = self.path.clone();
-                self.then(
+                self.then_or(
                     ctx,
+                    false,
+                    |e| Err(package::Failure::Opaque(e)),
                     move || package::packages_witnessed(&repo),
                     move |tab, found, ctx| {
                         let Some(view) = &mut tab.package else { return };
@@ -96,8 +98,10 @@ impl RepoTab {
                 view.request = next_request();
                 let request = view.request;
                 let repo = self.path.clone();
-                self.then(
+                self.then_or(
                     ctx,
+                    false,
+                    |e| Err(package::Failure::Opaque(e)),
                     move || package::report_witnessed(&repo, &pkg).map(|r| (r, pkg)),
                     move |tab, report, ctx| {
                         let Some(view) = current(tab, request) else {
@@ -116,8 +120,10 @@ impl RepoTab {
                         };
                         // The registry apart: it can be slow, the files are there meanwhile.
                         let (pkg, files) = report;
-                        tab.then(
+                        tab.then_or(
                             ctx,
+                            false,
+                            |e| Err(package::Failure::Opaque(e)),
                             move || package::published_witnessed(&pkg, &files),
                             move |tab, published, _| {
                                 if let Some(view) = current(tab, request) {

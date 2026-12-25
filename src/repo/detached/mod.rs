@@ -127,8 +127,10 @@ impl RepoTab {
         );
         self.then(
             ctx,
-            move || git::detached_info(&path),
+            move || Ok::<_, String>(git::detached_info(&path)),
             move |tab, info, _| {
+                // Lost before it ran: read again after the next reload.
+                let Ok(info) = info else { return };
                 if tab.detached.reads == read && tab.is_detached() {
                     tab.detached.info = Some((head, info));
                 }

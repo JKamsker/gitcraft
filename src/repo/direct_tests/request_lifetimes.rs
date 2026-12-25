@@ -77,7 +77,7 @@ fn closing_a_tab_stops_its_background_child() -> Result<(), String> {
     let script = format!("sh -c {} & wait", crate::remote::sh_quote(&descendant));
     let (done, result) = std::sync::mpsc::channel();
     let path = dir.clone();
-    crate::repo::spawn(&tab.tx, &ctx, move || {
+    crate::repo::spawn_or(&tab.tx, &ctx, crate::repo::Msg::JobPanicked, move || {
         let ran = git::run_shell(&path, &script).map(|_| ());
         let _ = done.send(ran);
         crate::repo::Msg::Then(Box::new(|_, _| {}))

@@ -102,8 +102,10 @@ impl RepoTab {
             .map(|w| w.path.clone())
             .collect();
         let repo = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            SavePresentation::Error,
             move || save(&repo, &entries, targets, &roots),
             |tab, said, ctx| {
                 if let Some(editor) = &mut tab.fence.editor {
