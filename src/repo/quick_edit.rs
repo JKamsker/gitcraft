@@ -257,31 +257,7 @@ impl RepoTab {
             settings.show_detail = true;
             settings.set(ctx);
         }
-        self.reword = Some(super::Reword {
-            hash,
-            subject: String::new(),
-            body: String::new(),
-            focus: true,
-            fill: true,
-        });
-        self.fill_reword();
-    }
-
-    /// Puts the message in an editor opened from the menu, when the detail it comes from is in.
-    pub(super) fn fill_reword(&mut self) {
-        let (Some(reword), Some(detail)) = (&mut self.reword, &self.detail) else {
-            return;
-        };
-        if reword.fill && reword.hash == detail.hash {
-            let (subject, body) = detail
-                .message
-                .split_once('\n')
-                .map(|(s, b)| (s, b.trim()))
-                .unwrap_or((detail.message.as_str(), ""));
-            reword.subject = subject.to_owned();
-            reword.body = body.to_owned();
-            reword.fill = false;
-        }
+        self.open_message_editor(hash);
     }
 
     /// Reads the commits the rebase for `edit` replays.

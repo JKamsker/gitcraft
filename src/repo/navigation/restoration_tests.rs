@@ -368,12 +368,12 @@ fn focusing_the_commit_box_retires_paged_navigation_without_reapplying_the_profi
                 tab.apply(Action::FocusCommit, &ctx);
                 assert!(tab.pending_goto.is_none());
                 assert_eq!(tab.selected_hash().as_deref(), Some(WIP_HASH));
-                assert!(tab.focus_commit_summary);
+                assert!(tab.commit_editor.wants_focus());
                 tab.history.push(commit(&b));
                 tab.rebuild(&ctx);
                 tab.handle(Msg::Detail(b.clone(), Ok(detail(&b))), &ctx);
                 assert_eq!(tab.selected_hash().as_deref(), Some(WIP_HASH));
-                assert!(tab.focus_commit_summary);
+                assert!(tab.commit_editor.wants_focus());
                 assert!(Settings::get(&ctx).show_detail);
             })
         });

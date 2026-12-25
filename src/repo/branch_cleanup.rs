@@ -110,7 +110,7 @@ impl RepoTab {
         };
         let path = self.path.clone();
         let context = crate::connections::current();
-        let asked = self.prs_loaded;
+        let asked = self.prs.last_asked();
         let asked_of = hosting.clone();
         self.forge_then(
             ctx,
@@ -120,7 +120,7 @@ impl RepoTab {
                     return;
                 }
                 let same = super::load::same_repository(Some(&hosting), tab.hosting.as_ref());
-                if let (true, Ok(prs)) = (same && tab.prs_loaded == asked, merged)
+                if let (true, Ok(prs)) = (same && tab.prs.last_asked() == asked, merged)
                     && prs != tab.branch_health.merged_prs
                 {
                     tab.branch_health.merged_prs = prs;

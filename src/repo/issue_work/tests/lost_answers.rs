@@ -107,9 +107,8 @@ fn a_suspend_lets_go_of_the_reads_whose_answers_it_lost() {
         tab
     });
     // A structural diff and a pull request's comparison on their way too.
-    tab.structural_running = Some((1, 1));
-    tab.structural_pending = true;
-    tab.pr_selection_request = Some(1);
+    tab.structural_slot = crate::repo::diff::StructuralSlot::occupied((1, 1), true);
+    tab.pr_focus.resolve(1);
     tab.life.shown(Instant::now() - IDLE_AFTER * 2);
     tab.background_tick();
     assert!(tab.sleeping(), "an idle tab is suspended");
@@ -121,6 +120,6 @@ fn a_suspend_lets_go_of_the_reads_whose_answers_it_lost() {
         tab.issue_work.picker.as_ref().is_some_and(|p| !p.waiting()),
         "the picker waits for a list that never comes"
     );
-    assert!(tab.structural_running.is_none() && !tab.structural_pending);
-    assert!(tab.pr_selection_request.is_none());
+    assert!(tab.structural_slot.state() == (None, false));
+    assert!(!tab.pr_focus.resolves(1));
 }

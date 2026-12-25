@@ -265,19 +265,19 @@ are a migration map, not new nested public bags of fields.
 | --- | --- | --- |
 | Tab identity and jobs / tab | `path`, `name`, `tx`, `_jobs`, `rx`; `mod`, `messages`, `lifecycle` | Mutation key and cancellation scope; suspend replaces sender/receiver so old results disconnect |
 | Loading / live interval | `opened`, `life`, `reads`, `work_read`, `submodules_read`, `recheck_after_load`, `shown`, `loading`, `load_started`, `load_times`, `reload_again`, `load_error`; `load`, `lifecycle` | Read ordering, watcher setup race, doctor timing; resume reads again |
-| Repository and graph / reload | `refs`, `history`, `history_index`, `pr_graph_head`, `has_more`, `loading_more`, `log_from`, `log_order`, `history_gen`, `log_stream`, `work`, `commits`, `graph`, `graph_labels`, `graph_messages`, `graph_badge_index`, `index`; `load`, `graph_view` | Operational history remains unfiltered; paging uses history generation; suspend drops caches/stream |
+| Repository and graph / reload | `refs`, `history`, `history_index`, `has_more`, `loading_more`, `log_from`, `log_order`, `history_gen`, `log_stream`, `work`, `commits`, `graph`, `graph_labels`, `graph_messages`, `graph_badge_index`, `index`; `load`, `graph_view` | Operational history remains unfiltered; paging uses history generation; suspend drops caches/stream |
 | Repository metadata / reload | `worktrees`, `worktree_root`, `stashes`, `stash_picks`, `remotes`, `submodules`, `lfs`, `lfs_locks`, `lfs_storage`, `unity`, `identity`, `identity_requests`, `identity_read` | Linked worktrees share refs but not checkout/index; partial stash selection and locks have separate owners |
-| Forge/review / selection | `hosting`, `forge_selection`, `forge_remotes`, `forge_generation`, `forge_repository_generation`, `gerrit`, `prs`, `pr_error`, `prs_loaded`, `ci`, `weakened`, `dco`, `collisions`, `issue_work`, `owners`, `fence`, `drift`, `forks`, `authorship`, `history_filter`; feature modules, `forge_selection`, `load` | Selection invalidates reads; same-repository outstanding mutations can settle; never replay continuations on another forge |
+| Forge/review / selection | `hosting`, `forge_selection`, `forge_remotes`, `forge_generation`, `forge_repository_generation`, `gerrit`, `prs` (`pr_view::PrList`: the list, its wait, its error and when it was asked for), `ci`, `weakened`, `dco`, `collisions`, `issue_work`, `owners`, `fence`, `drift`, `forks`, `authorship`, `history_filter`; feature modules, `forge_selection`, `load` | Selection invalidates reads; same-repository outstanding mutations can settle; never replay continuations on another forge |
 | Selection/detail / view | `selected`, `stash_view`, `scroll_to`, `detail_hash`, `detail`, `detail_error`, `extras`, `all_files`; `navigate`, `detail`, `load` | Reload resolves selection by hash; detail replies must still match |
-| Central pages / view | `diff`, `structural_running`, `structural_pending`, `compare`, `pr_view`, `ci_view`, `reflog`, `versions`, `doctor`, `pr_requests`, `pr_drafts`, `compare_requests`, `pr_selection_request`, `file_view` | PR/CI/diff mutually exclusive transitions; per-view request checks; PR drafts survive view changes |
+| Central pages / view | `diff` (`diff::DiffView`), `structural_slot`, `compare`, `pr_view`, `pr_focus` (`pr_view::PrFocus`), `ci_view`, `reflog`, `versions`, `doctor`, `pr_drafts` (`pr_review::PrDrafts`), `compare_requests`, `file_view` | PR/CI/diff mutually exclusive transitions; per-view request checks; PR drafts survive view changes |
 | Navigation / tab | `nav`, `nav_jump`, `pending_goto`; `navigation`, `navigate` | History records places after frame actions; gone changes are skipped; paging can resolve pending selection |
 | Editors/workflows / open editor | `rebase`, `rebase_commits_request`, `drop_menu`, `split`, `absorb`, `stacks`, `release`, `hotfix`, `package`, `reword` | Blocking editors prevent view changes; push/undo continuations retain exact plans |
 | Conflict/test workflows / operation | `conflict`, `conflict_generation`, `conflict_checks`, `target_watch`, `keep_both`, `bisect`, `parallel`, `rerere`, `decisions_pending`, `test_lane`, `rehearsing`, `interactions` | Conflict generation rejects old editor answers; running tests/operations prevent suspension |
-| Commit editor / persisted draft | `drafts_loaded`, `commit_summary`, `commit_body`, `compose`, `amend`, `ai`, `skip_hooks`, `detached`, `dialog`, `guide` | Lazy tabs must not overwrite drafts; commit success clears composed message; one-shot hook bypass |
-| Search/diff preferences / view or tab | `search`, `find`, `diff_ignore_ws`, `diff_as_file`, `diff_rendered`, `folding`, `diff_rich`, `diff_rich_for`, `fold` | Query/debounce/current view and diff request identity; folding/render caches are independent |
+| Commit editor / persisted draft | `commit_editor` (`detail::commit_editor::CommitEditor`: message, amend, focus and whether the draft was restored), `reword`, `compose`, `ai`, `skip_hooks`, `detached`, `dialog`, `guide` | Lazy tabs must not overwrite drafts; commit success clears composed message; one-shot hook bypass |
+| Search/diff preferences / view or tab | `search`, `find`, `reading` (`diff::Reading`: how diffs are read), `folding`, `fold` | Query/debounce/current view and diff request identity; folding/render caches are independent |
 | Operations / active step or retry | `push_flow`, `credentials`, `last_op`, `error_card`, `busy_op`, `op_started`, `running`, `waiting`, `activity`, `network_failed`, `update_submodules`; `operations`, `running`, `push` | One mutation at a time; credential retry retains preconditions; cancellation/checkout notifications settle once |
 | Timeline/agents / persisted history | `timeline`, `timeline_view`, `timeline_error`, `agent_calls`, `avatars_hinted` | Undo guards HEAD and refs; agent approval/execution shares the operation runner |
-| Presentation / frame or tab | `status`, `branch_filter`, `sidebar_jump`, `sidebar_reveal`, `focus_branch_filter`, `focus_wip`, `focus_commit_summary`, `keys_blocked` | Explicit effects from feature controllers; application dialogs own key blocking |
+| Presentation / frame or tab | `status`, `branch_filter`, `sidebar_jump`, `sidebar_reveal`, `focus_branch_filter`, `focus_wip`, `keys_blocked` | Explicit effects from feature controllers; application dialogs own key blocking |
 | Network/watch / live interval | `last_fetch`, `fetched_at`, `fetch_time_asked`, `network_paused`, `watcher`, `watches`, `watch_cancel`, `resuming`, `resume_select`, `resume_diff`, `poller`, `counting_worktrees`, `recount_worktrees`, `counted_at`, `fs_rx`, `fs_pending` | Offline policy, scoped watchers, debounce and generation ordering; suspension disconnects results |
 | Terminal / tab including parked/hidden | `terminals`, `active_terminal`, `terminal_open`, `terminal_error` → terminal owner | Agent/custom launch and handoff share add/select/error transitions; hide preserves shells; closing/dropping releases owned PTYs |
 | Composition / tab and parked tabs | `popouts`, `ghost`, `queued`, `dropped_patch`, `open_request`, `open_when_done`, `parked`, `parked_status`, `agents`, `bakeoff`, `finished`, `custom` | Explicit coordination with window/worktree lifecycle; parked active terminals prevent idle suspension |
@@ -507,6 +507,9 @@ when unavailable.
 2. Give the owner a typed action enum. The root enum and dispatcher contain one
    explicit feature route. Keep ordering/gates visible; avoid global registries,
    downcasts and string-based service lookups.
+   To change another feature's state, call the method its owner has for it; add one there
+   when there is none. The [fitness gate](architecture-boundaries.md) refuses a new direct
+   write to a field another domain owns.
 3. Render from the owner and explicit borrowed inputs (`path`, context, settings,
    dock state). Return typed effects for genuinely cross-feature coordination;
    do not pass the entire mutable tab into the owner.
@@ -541,9 +544,56 @@ graph keeps a conflicted file's diff, and the file view closes only the tour, a 
 conflict. `diff_split::leave_pages` became `CentralPage::Graph`. Before the change,
 `central_area_tests.rs` pinned what each opener closes over a tab with every page open, and
 the pin did not change. The move removed 43 cross-feature `RepoTab` mutation pairs from the
-fitness baseline (251 to 208). Still written by hand: selecting a reflog entry, the forge
-selection's invalidation, the surgery editors, and the lenses that `prepare_repo_action`
-closes before some actions.
+fitness baseline (251 to 208). Selecting a reflog entry, the forge selection's
+invalidation, the review document and a storyboard card's code followed later, each with
+its row pinned on the old code first, and then the editors that split a commit, move
+changes or distribute fixes. Still written by hand, by the coordinator: what opening a
+comparison closes (`RepoTab::compare`), what selecting a commit or a stash closes
+(`navigate.rs`), and the lenses that `prepare_repo_action` closes before some actions. The
+fixups before a push (`push_preflight.rs`) open the rebase editor too, but close only the
+diff.
+
+The same issue then gave these their owners. Their fields are private to their feature,
+except `DiffView`'s, which the rest of `repo` can still name to read them. The fitness gate
+refuses most writes from there, but not one through an untyped closure parameter (`tab` in
+a completion), which it cannot attribute. The others go through methods, for example these:
+
+| Owner | What others call |
+| --- | --- |
+| `detail/commit_editor.rs` `CommitEditor` | `write_commit_message`, `clear_commit_message`, `restore_commit_message`, `focus_commit_summary`; `summary()`, `amending()` and the like to read |
+| `detail/commit/reword.rs` `Reword` | `open_message_editor`, `fill_message_editor`, `close_message_editor` |
+| `pr_view/list.rs` `PrList` | reads as a slice of pull requests; `retire_pr_list`, `apply_pending_prs` |
+| `pr_review/drafts.rs` `PrDrafts` | `restore_pr_texts`, `settle_pr_drafts` |
+| `pr_view/focus.rs` `PrFocus` | the numbers of its reads, and the head shown only for a comparison |
+| `diff/open.rs` `DiffView`, `diff/reading.rs` | `open_diff` (`core_seams/diff_navigation.rs`), `close_diff`, `jump_in_diff`, `unpick_diff_lines`; `diff_marks` for a feature that fills a gutter |
+
+Two seams are the coordinator's own, for what every feature does:
+
+- **Running an operation outside `RepoTab::op`** (`running/lifecycle.rs`): `begin_op` or
+  `begin_op_anew` (which also forgets the operation a sign-in would run again), then
+  `end_op`; `hold_busy` and `let_go_busy` for a step that isn't timed; `toast`;
+  `queue_action`. Say how it ended, then call `busy_op_released`, which starts what waited.
+  A worktree to open afterwards goes through `open_worktree_after` (`running/then_open.rs`).
+- **Leading to a commit** (`navigate/reveal.rs`): `reveal_row`, `mark_commit`,
+  `select_no_row`, `follow_selected`, `scroll_to_row`, and `start_navigation_step` for a
+  step back and forward can undo.
+
+`status` and `dialog` are still written directly, by 15 and 10 feature domains.
+
+### A behavior added without a central edit
+
+The task context's pinned commit ranges and "Run in terminal" are the worked example. The
+ranges (`worktree_tab/task_context/ranges.rs`) and the commands (`run.rs`) are new files of
+that feature, with one new `TaskAct` variant. `RepoTab`'s fields, its constructor, the root
+`Action` and the dispatcher did not change. Its commands run in the terminal feature's tab.
+A feature may not depend on another, so it asks the `RepoTab` for that with
+`run_in_terminal(name, command, ctx)`, which the terminal domain implements in
+`custom_commands/run.rs`: that one method, split from the custom commands' own, is the only
+Rust code it changed outside the feature. (Running commands that make repositories of their
+own later showed that every custom command got `GIT_DIR` in a linked worktree; the fix is in
+`custom_commands/program.rs`, for all of them.)
+The [validation evidence](validation/architecture-194.md) has the counts before and after,
+what each doesn't say, and the speed comparison.
 
 The [validation evidence](validation/architecture-178.md) records that phase's
 before/after metrics, source equivalence, local checks, timing smoke results and

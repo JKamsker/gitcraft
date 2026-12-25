@@ -12,7 +12,9 @@ use crate::repo::pull::PullMode;
 use crate::settings::Settings;
 use crate::theme::Tokens;
 
+mod lifecycle;
 mod release;
+mod then_open;
 
 /// The most operations that wait for the running one; more are refused, with why.
 const MAX_WAITING: usize = 3;

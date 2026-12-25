@@ -8,7 +8,7 @@ fn loader_coalesces_replacements_across_views_and_ignores_old_completions() -> R
     old.structural.enabled = true;
     old.structural.running = Some(old_ids);
     old.structural.load = 1;
-    tab.structural_running = Some(old_ids);
+    tab.structural_slot = crate::repo::diff::StructuralSlot::occupied(old_ids, false);
     tab.diff = Some(old);
     for _ in 0..5 {
         tab.load_diff_structural(&ctx);
@@ -20,7 +20,7 @@ fn loader_coalesces_replacements_across_views_and_ignores_old_completions() -> R
     for _ in 0..5 {
         tab.load_diff_structural(&ctx);
     }
-    assert_eq!(tab.structural_running, Some(old_ids));
+    assert_eq!(tab.structural_slot.state().0, Some(old_ids));
     assert_eq!(tab.diff.as_ref().map(|v| v.structural.load), Some(0));
     tab.tx
         .send(Msg::DiffStructural(
@@ -30,7 +30,7 @@ fn loader_coalesces_replacements_across_views_and_ignores_old_completions() -> R
         .map_err(|e| e.to_string())?;
     tab.poll(&ctx);
     assert_eq!(tab.diff.as_ref().map(|v| v.structural.load), Some(1));
-    assert!(!tab.structural_pending);
+    assert!(!tab.structural_slot.state().1);
     tab.tx
         .send(Msg::DiffStructural(
             old_ids,

@@ -225,7 +225,7 @@ impl RepoTab {
         if view.data_request != view.request
             || !data.partial
             || view.structural.enabled
-            || self.diff_ignore_ws
+            || self.reading.ignores_whitespace()
             || !matches!(file.area, Area::Staged | Area::Unstaged)
         {
             return;
@@ -303,10 +303,10 @@ impl RepoTab {
             };
             if view.request != view.data_request
                 || !data.partial
-                || self.diff_ignore_ws
+                || self.reading.ignores_whitespace()
                 || view.structural.enabled
-                || self.diff_as_file
-                || self.diff_rendered
+                || self.reading.as_file()
+                || self.reading.rendered()
                 || self.diff_rich_kind().is_some()
                 || self.conflict.is_some()
                 || self.rebase.is_some()

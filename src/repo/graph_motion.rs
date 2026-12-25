@@ -116,8 +116,9 @@ impl RepoTab {
             .take(MAX_MARKS)
             .collect();
         self.graph_motion.started = Some(Instant::now());
-        self.scroll_to = self.index.get(&self.refs.head).copied();
-        self.graph_motion.follow_head = self.scroll_to.is_some();
+        let head = self.index.get(&self.refs.head).copied();
+        self.scroll_to_row(head);
+        self.graph_motion.follow_head = head.is_some();
         ctx.request_repaint();
     }
 }

@@ -23,7 +23,11 @@ impl RepoTab {
         self.saved_views.active() && !self.ghost.drawing() && self.timeline_view.is_none()
     }
     pub(in crate::repo) fn take_graph_scroll_row(&mut self) -> Option<usize> {
-        let raw = self.scroll_to.take_if(|_| !self.ghost.drawing())?;
+        // A row of the tab's own graph, not of the ghost one drawn in its place.
+        if self.ghost.drawing() {
+            return None;
+        }
+        let raw = self.take_row_to_scroll_to()?;
         Some(if self.graph_projection_displayed() {
             self.saved_views.position(raw).unwrap_or(raw)
         } else {
@@ -91,7 +95,7 @@ impl RepoTab {
                 && let Some(next) = self.graph_walk(direction, ringed, ui.ctx())
             {
                 acts.push(Action::Select(next));
-                self.scroll_to = Some(next);
+                self.scroll_to_row(Some(next));
             }
             return;
         }
@@ -107,7 +111,7 @@ impl RepoTab {
         };
         if let Some(next) = next {
             acts.push(Action::Select(next));
-            self.scroll_to = Some(next);
+            self.scroll_to_row(Some(next));
         }
     }
 

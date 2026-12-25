@@ -23,7 +23,7 @@ impl RepoTab {
             }
         });
         if let Some(view) = &mut self.pr_view
-            && let Some(draft) = self.pr_drafts.get_mut(&view.number)
+            && let Some(draft) = self.pr_drafts.started(view.number)
             && draft.target.is_some()
         {
             egui::Panel::bottom("continuous-line-comment")

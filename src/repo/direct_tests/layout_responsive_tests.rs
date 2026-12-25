@@ -6,9 +6,9 @@ fn responsive_detail_collapses_and_reopens_without_losing_drafts_or_width()
 -> Result<(), Box<dyn std::error::Error>> {
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred("/nonexistent/responsive-layout".into(), &ctx);
-    tab.commit_summary = "keep this draft".into();
-    tab.commit_body = "and its description".into();
-    tab.amend = true;
+    tab.commit_editor.type_summary("keep this draft");
+    tab.commit_editor.type_description("and its description");
+    tab.commit_editor.tick_amend();
     let hash = "a".repeat(40);
     tab.refs.head = hash.clone();
     tab.detail = Some(crate::git::CommitDetail {
@@ -24,13 +24,12 @@ fn responsive_detail_collapses_and_reopens_without_losing_drafts_or_width()
         in_head: true,
         merges_after: false,
     });
-    tab.reword = Some(crate::repo::Reword {
-        hash,
-        subject: "Editing survives collapse".into(),
-        body: "Retain this edit too".into(),
-        focus: true,
-        fill: false,
-    });
+    tab.reword = Some(crate::repo::detail::Reword::typed(
+        &hash,
+        "Editing survives collapse",
+        "Retain this edit too",
+        true,
+    ));
     let mut styled = false;
     let mut h = Harness::builder()
         .with_size([1100.0, 800.0])
@@ -76,9 +75,9 @@ fn responsive_detail_collapses_and_reopens_without_losing_drafts_or_width()
         Settings::get(&h.ctx).show_detail,
         "temporary collapse overwrote visibility preference"
     );
-    assert_eq!(h.state().commit_summary, "keep this draft");
-    assert_eq!(h.state().commit_body, "and its description");
-    assert!(h.state().amend);
+    assert_eq!(h.state().commit_editor.summary(), "keep this draft");
+    assert_eq!(h.state().commit_editor.description(), "and its description");
+    assert!(h.state().commit_editor.amending());
     crate::repo::detail::responsive_tests::evidence(&mut h, "detail-auto-collapsed");
     h.get_by_label("Show the detail panel").click();
     for _ in 0..6 {
@@ -93,7 +92,7 @@ fn responsive_detail_collapses_and_reopens_without_losing_drafts_or_width()
             .reword
             .as_ref()
             .ok_or("responsive layout fixture lost its panel/editor state")?
-            .subject,
+            .subject(),
         "Editing survives collapse"
     );
     assert!(
@@ -124,6 +123,6 @@ fn responsive_detail_collapses_and_reopens_without_losing_drafts_or_width()
     }
     assert!(!Settings::get(&h.ctx).show_detail);
     assert!(h.query_by_label("Show the detail panel").is_some());
-    assert_eq!(h.state().commit_summary, "keep this draft");
+    assert_eq!(h.state().commit_editor.summary(), "keep this draft");
     Ok(())
 }

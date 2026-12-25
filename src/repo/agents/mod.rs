@@ -119,7 +119,7 @@ impl RepoTab {
                 } else {
                     let path = launch.worktree.clone();
                     PendingLaunches::queue(launch);
-                    self.open_request = Some(OpenRequest::Worktree(path));
+                    self.open_worktree(path);
                 }
             }
             AgentAct::InstallHooks => self.install_hooks(ctx),
@@ -355,7 +355,7 @@ impl RepoTab {
             agent: Some((command, task)),
             hooks: new.hooks,
         });
-        self.open_when_done = Some((label.clone(), worktree));
+        self.open_worktree_after(&label, worktree);
         self.run_ops(&label, ops, Refresh::All, OpKind::plain(), ctx);
     }
 

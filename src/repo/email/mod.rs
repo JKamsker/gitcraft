@@ -155,7 +155,8 @@ impl RepoTab {
         });
         match submitted {
             Ok(()) => {
-                self.busy_op = Some("Email patches · b4".into());
+                self.hold_busy("Email patches · b4");
+                let state = &mut self.email;
                 state.pending = Some(Pending {
                     rx,
                     scope,

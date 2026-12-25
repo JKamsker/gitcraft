@@ -138,8 +138,7 @@ impl RepoTab {
         self.graph_motion_begin(&ops);
         self.celebration_begin(label, &ops, ctx);
         let observe_celebration_head = self.celebration_needs_head();
-        self.busy_op = Some(label.to_owned());
-        self.op_started = Some(Instant::now());
+        self.begin_op(label);
         let control = self.follow_op(&ops, quiet, ctx);
         let cancellable = self.can_cancel();
         self.timeline_op_started(quiet, refresh);

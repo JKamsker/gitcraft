@@ -188,8 +188,7 @@ impl RepoTab {
             1 => format!("{name} · The agent resolved 1 file of the {what}: bring it back"),
             n => format!("{name} · The agent resolved {n} files of the {what}: bring it back"),
         };
-        self.finished
-            .push(crate::repo::notice::Notice::plain((text, ready == 0)));
+        self.toast(crate::repo::notice::Notice::plain((text, ready == 0)));
     }
 
     /// Brings the parked merge `id` back into the worktree, then shows the agent's work on it.
@@ -232,7 +231,7 @@ impl RepoTab {
             return;
         }
         let repo = self.path.clone();
-        self.busy_op = Some(BRINGING_BACK.to_owned());
+        self.hold_busy(BRINGING_BACK);
         // Lost before it ran, it failed: the slot is let go.
         self.then_or(
             ctx,
@@ -249,7 +248,7 @@ impl RepoTab {
 
     fn brought_back(&mut self, back: Result<Parked, String>, ctx: &egui::Context) {
         if self.busy_op.as_deref() == Some(BRINGING_BACK) {
-            self.busy_op = None;
+            self.let_go_busy();
         }
         let parked = match back {
             Ok(p) => p,

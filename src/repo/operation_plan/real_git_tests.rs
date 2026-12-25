@@ -190,6 +190,7 @@ fn a_failed_optional_step_is_told_and_a_failed_required_one_stops() -> Result<()
 mod stopped_midway {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
 
     fn script(path: &Path, text: &str) -> Result<String, String> {
         std::fs::write(path, format!("#!/bin/sh\n{text}\n")).map_err(|e| e.to_string())?;

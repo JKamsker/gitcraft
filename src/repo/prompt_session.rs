@@ -118,6 +118,15 @@ impl RepoTab {
             },
         );
     }
+    /// The commit pane's two pages, the commit and its prompt session: whether the second shows.
+    pub(super) fn prompt_session_tabs(&mut self, ui: &mut egui::Ui) -> bool {
+        let open = &mut self.prompt_session.open;
+        ui.horizontal(|ui| {
+            ui.selectable_value(open, false, crate::i18n::text("repo-core-0056"));
+            ui.selectable_value(open, true, crate::i18n::text("repo-core-0864"));
+        });
+        *open
+    }
     pub(super) fn prompt_session_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
         let hash = self.detail_hash.clone().unwrap_or_default();
         panel(ui, &mut self.prompt_session, &hash, acts);

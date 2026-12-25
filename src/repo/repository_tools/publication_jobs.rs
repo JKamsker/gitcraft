@@ -75,9 +75,7 @@ impl RepoTab {
         };
         let ticket = state.request(scope, owner::Update::Published);
         let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
-        self.busy_op = Some("Publish group".into());
-        self.op_started = Some(std::time::Instant::now());
-        self.last_op = None;
+        self.begin_op_anew("Publish group");
         self.timeline_op_started(false, crate::repo::Refresh::All);
         let repo = self.path.clone();
         let credentials = self.credentials.clone();

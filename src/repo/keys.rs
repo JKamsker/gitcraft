@@ -136,10 +136,10 @@ impl RepoTab {
         // A merge or cherry-pick whose conflicts were resolved back to HEAD's content leaves no
         // changes, and committing still concludes it.
         let concluding = self.work.in_progress.is_some();
-        if self.work.is_clean() && !self.amend && !concluding {
+        if self.work.is_clean() && !self.commit_editor.amending() && !concluding {
             return Err(crate::i18n::text("repo-core-2869").into());
         }
-        if self.commit_summary.trim().is_empty() {
+        if !self.commit_editor.has_summary() {
             // The summary is in the changes' commit box: without the changes row, nowhere.
             return if self.index.contains_key(WIP_HASH) {
                 Ok(Action::FocusCommit)
@@ -176,7 +176,7 @@ impl RepoTab {
         if !Settings::get(ctx).show_detail {
             Settings::set_show_detail(ctx, true);
         }
-        self.focus_commit_summary = true;
+        self.focus_commit_summary();
     }
 }
 

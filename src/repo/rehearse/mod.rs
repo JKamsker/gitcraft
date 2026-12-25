@@ -253,16 +253,14 @@ impl RepoTab {
         };
         run.ended = true;
         if run.started.elapsed() > std::time::Duration::from_secs(4) {
-            self.finished.push(crate::repo::Notice::plain((
-                crate::i18n::message(
-                    "repo-workflows-rehearse-rehearsals-ended-31373501",
-                    &[
-                        ("name", (name).clone().into()),
-                        ("run-branch-1", (run.branch).clone().into()),
-                    ],
-                ),
-                false,
-            )));
+            let message = crate::i18n::message(
+                "repo-workflows-rehearse-rehearsals-ended-31373501",
+                &[
+                    ("name", (name).clone().into()),
+                    ("run-branch-1", (run.branch).clone().into()),
+                ],
+            );
+            self.toast(crate::repo::Notice::plain((message, false)));
         }
     }
 

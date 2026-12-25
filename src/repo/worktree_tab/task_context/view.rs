@@ -1,6 +1,7 @@
 //! The task context's window: how the saved context stands (branch moved or gone, unreadable),
-//! the issue link, the next step, the commands, the pinned paths (see `pins`), and _Save_ /
-//! _Remove_ / _Check again_; the contexts whose branch is gone come last (see `leftovers`).
+//! the issue link, the next step, the commands, the pinned paths and commit ranges (see `pins`
+//! and `ranges`), and _Save_ / _Remove_ / _Check again_; the contexts whose branch is gone come
+//! last (see `leftovers`).
 
 use egui::{RichText, Ui};
 
@@ -126,6 +127,7 @@ impl RepoTab {
         acts: &mut Vec<Action>,
     ) {
         self.refresh_task_index(ctx);
+        self.recheck_task_branch(ctx);
         let checked_out_here = self.refs.current.clone();
         let Some(window) = &mut self.task_context.window else {
             return;
@@ -148,6 +150,9 @@ impl RepoTab {
         }
     }
 }
+
+/// The height the window keeps for its title, what is said above the fields and the buttons.
+const AROUND_FIELDS: f32 = 260.0;
 
 fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
     let t = Tokens::get(ui.ctx());
@@ -180,13 +185,23 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
         }
     }
     ui.add_space(8.0);
-    fields(ui, &mut window.draft);
-    ui.add_space(6.0);
-    let fresh = match &window.read {
-        Some(Ok(read)) => read.fresh.clone(),
-        _ => None,
-    };
-    super::pins::show(ui, window, fresh.as_ref(), here, acts, &say);
+    // Many pins don't push the buttons off the screen.
+    let room = ui.ctx().content_rect().height() - AROUND_FIELDS;
+    egui::ScrollArea::vertical()
+        .max_height(room.max(120.0))
+        .min_scrolled_height(room.max(120.0))
+        .show(ui, |ui| {
+            fields(ui, window, here, acts);
+            ui.add_space(6.0);
+            let fresh = match &window.read {
+                Some(Ok(read)) => read.fresh.clone(),
+                _ => None,
+            };
+            super::pins::show(ui, window, fresh.as_ref(), here, acts, &say);
+            ui.add_space(6.0);
+            let ranges = fresh.map(|f| f.ranges).unwrap_or_default();
+            super::ranges::show(ui, window, &ranges, acts, &say);
+        });
     ui.add_space(10.0);
     buttons(ui, window, acts);
     if let Some((text, failed)) = &window.said {
@@ -203,7 +218,8 @@ fn body(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
 
 /// The text fields have names of their own: the lines above come and go, and the field typed in
 /// is to keep the keyboard.
-fn fields(ui: &mut Ui, draft: &mut Draft) {
+fn fields(ui: &mut Ui, window: &mut Window, here: bool, acts: &mut Vec<Action>) {
+    let draft = &mut window.draft;
     ui.label(crate::i18n::text("task-context-next-step"));
     ui.add(
         egui::TextEdit::multiline(&mut draft.next_step)
@@ -224,6 +240,22 @@ fn fields(ui: &mut Ui, draft: &mut Draft) {
             .clicked()
         {
             ui.ctx().copy_text(draft.commands.trim().to_owned());
+        }
+        // Where the branch is checked out: elsewhere they would run on other files.
+        let run = egui::Button::new(crate::i18n::text("task-context-run"));
+        let why_not = if here {
+            crate::i18n::text("task-context-run-none").to_owned()
+        } else {
+            let branch = [("branch", window.branch.clone().into())];
+            crate::i18n::message("task-context-run-elsewhere", &branch)
+        };
+        if ui
+            .add_enabled(any && here, run)
+            .on_hover_text(crate::i18n::text("task-context-run-tip"))
+            .on_disabled_hover_text(why_not)
+            .clicked()
+        {
+            acts.push(Action::TaskContext(TaskAct::Run));
         }
     });
     ui.add(
@@ -247,12 +279,10 @@ fn fields(ui: &mut Ui, draft: &mut Draft) {
 fn buttons(ui: &mut Ui, window: &Window, acts: &mut Vec<Action>) {
     let busy = window.pending.is_some();
     let saved = match &window.read {
-        Some(Ok(Read {
-            saved: Ok(saved), ..
-        })) => saved.as_ref().map(|s| s.task.clone()),
-        _ => None,
+        Some(Ok(read)) => Draft::of_stored(&read.saved),
+        _ => Draft::default(),
     };
-    let changed = saved.unwrap_or_default() != window.draft.task();
+    let changed = saved.task() != window.draft.task() || !window.new_range.trim().is_empty();
     ui.horizontal(|ui| {
         let label = crate::i18n::text("task-context-save");
         if crate::repo::widgets::primary_button(ui, label, !busy, 80.0).clicked() {

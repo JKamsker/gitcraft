@@ -222,8 +222,7 @@ impl RepoTab {
         if self.index.contains_key(&hash) {
             self.select_hash(&hash, ctx);
         } else {
-            self.selected = None;
-            self.stash_view = None;
+            self.select_no_row();
             self.load_detail(hash, ctx);
         }
     }

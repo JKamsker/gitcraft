@@ -15,6 +15,7 @@ pub(super) use central_area::CentralPage;
 #[path = "core_seams/central_area_tests.rs"]
 mod central_area_tests;
 
+mod reveal;
 mod target;
 pub(super) use target::PendingGoto;
 
@@ -92,7 +93,7 @@ impl RepoTab {
             return;
         }
         self.detail = None;
-        self.reword = None;
+        self.close_message_editor();
         self.detail_error = None;
         self.detail_hash = Some(hash.clone());
         self.load_extras(&hash, ctx);
@@ -144,7 +145,7 @@ impl RepoTab {
     /// The selected commit's detail, read or from the cache.
     pub(super) fn show_detail(&mut self, detail: git::CommitDetail) {
         self.detail = Some(detail);
-        self.fill_reword();
+        self.fill_message_editor();
     }
 
     /// Reads ahead the files of the commits on screen (`rows`, and as many again around them),
@@ -223,7 +224,7 @@ impl RepoTab {
     /// Starts comparing two points of history (replacing the comparison shown).
     pub(super) fn compare(&mut self, compare: Compare, ctx: &egui::Context) {
         self.tour = None;
-        self.pr_selection_request = None;
+        self.pr_focus.stop_resolving();
         self.close_pr();
         self.close_range_diff();
         self.file_view = None;
@@ -238,7 +239,7 @@ impl RepoTab {
         if self
             .compare
             .as_ref()
-            .is_some_and(|c| self.pr_selection_request == Some(c.request))
+            .is_some_and(|c| self.pr_focus.resolves(c.request))
         {
             return;
         }

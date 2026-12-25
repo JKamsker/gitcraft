@@ -165,22 +165,9 @@ impl RepoTab {
                     self.open_diff(key.clone(), ctx);
                 }
                 if let Some(at) = at {
-                    self.review_heat_jump(key, at);
+                    self.jump_in_diff(&key, at);
                 }
             }
-        }
-    }
-
-    /// Scrolls the diff of `key` to line `at` (old side or not, number), now or once it is
-    /// read.
-    fn review_heat_jump(&mut self, key: DiffKey, at: (bool, u32)) {
-        let Some(view) = self.diff.as_mut().filter(|d| d.key == key) else {
-            return;
-        };
-        match &view.data {
-            Some(Ok(data)) => view.jump_line = crate::repo::state::line_at(&data.lines, at),
-            Some(Err(_)) => {}
-            None => view.pending_line = Some(at),
         }
     }
 

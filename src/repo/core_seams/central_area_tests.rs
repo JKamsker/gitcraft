@@ -14,7 +14,8 @@ use crate::repo::file_view::{FileTab, FileViewAct};
 use crate::repo::guide::GuideAct;
 use crate::repo::history_activity::Page as ActivityPage;
 use crate::repo::insights::{InsightsAct, Kind};
-use crate::repo::reflog::{ReflogAct, Source};
+use crate::repo::reflog::{ReflogAct, ReflogView, Source};
+use crate::repo::review_workflow::{ReviewAct, ReviewSource, StoryAct};
 use crate::repo::{Action, Compare, DiffKey, DiffView, RepoTab, WIP_HASH};
 
 type Entry = fn(&mut RepoTab, &egui::Context);
@@ -165,7 +166,7 @@ fn with_rows(tab: &mut RepoTab) {
 }
 
 fn with_pr(tab: &mut RepoTab) {
-    tab.prs.push(PullRequest {
+    tab.prs.show(vec![PullRequest {
         number: 9,
         title: String::new(),
         branch: "feature".into(),
@@ -177,7 +178,39 @@ fn with_pr(tab: &mut RepoTab) {
         author: String::new(),
         url: String::new(),
         draft: false,
+    }]);
+}
+
+/// The first remote on a forge arrives, which rebinds the tab from no forge to that one.
+fn with_other_forge(tab: &mut RepoTab, ctx: &egui::Context) {
+    tab.remotes.push(git::Remote {
+        name: "origin".into(),
+        url: "https://github.com/o/r".into(),
     });
+    let hosting = crate::forge::Hosting {
+        forge: crate::forge::Forge::GitHub,
+        host: "github.com".into(),
+        path: "o/r".into(),
+        web: "https://github.com".into(),
+    };
+    tab.forge_remotes.push(("origin".into(), hosting));
+    tab.take_forge_selection(true, ctx);
+}
+
+fn pull_request(sha: String) -> PullRequest {
+    PullRequest {
+        number: 8,
+        title: String::new(),
+        branch: "topic".into(),
+        base: "main".into(),
+        base_oid: String::new(),
+        head_repo: None,
+        from_fork: false,
+        sha,
+        author: String::new(),
+        url: String::new(),
+        draft: false,
+    }
 }
 
 /// A stash, at place 0 of the stash list.

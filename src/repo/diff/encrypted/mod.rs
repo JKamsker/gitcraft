@@ -303,9 +303,7 @@ impl RepoTab {
         if view.request != view.data_request || !matches!(&view.data,Some(Ok(data)) if data.sops) {
             return;
         }
-        self.diff_rich = None;
-        self.diff_as_file = false;
-        self.diff_rendered = false;
+        self.reading.show_lines();
         view.structural.enabled = false;
         view.chosen.clear();
         view.anchor = None;

@@ -173,7 +173,7 @@ fn minimum_column_keeps_dev_and_the_extra_refs_count_visible() {
         current: Some("dev".to_owned()),
         ..Refs::default()
     });
-    tab.prs.push(crate::forge::PullRequest {
+    tab.prs.show(vec![crate::forge::PullRequest {
         number: 1,
         title: "Dev changes".to_owned(),
         branch: "dev".to_owned(),
@@ -185,7 +185,7 @@ fn minimum_column_keeps_dev_and_the_extra_refs_count_visible() {
         author: String::new(),
         url: String::new(),
         draft: false,
-    });
+    }]);
     tab.ci.by_sha.insert(
         "a".to_owned(),
         crate::ci::Status {

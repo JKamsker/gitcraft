@@ -203,7 +203,7 @@ impl RepoTab {
             Action::PickToStash(path) => self.stash_picks.toggle(&path),
             Action::ClearStashPicks => self.stash_picks.picked.clear(),
             Action::OpenTab(path) => self.open_request = Some(OpenRequest::NewTab(path)),
-            Action::OpenWorktree(path) => self.open_request = Some(OpenRequest::Worktree(path)),
+            Action::OpenWorktree(path) => self.open_worktree(path),
             Action::ToggleBranches => {
                 let mut settings = Settings::get(ctx);
                 settings.show_branches = !settings.show_branches;
@@ -317,7 +317,7 @@ impl RepoTab {
                 ctx,
             ),
             Action::CompareSinceFork(on) => {
-                self.pr_selection_request = None;
+                self.pr_focus.stop_resolving();
                 if let Some(c) = &mut self.compare {
                     c.since_fork = on;
                     self.reload_compare(ctx);

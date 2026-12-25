@@ -1,6 +1,7 @@
 //! Absorb read/check/run lifecycle and git-absorb fallback.
 
 use super::*;
+use crate::repo::navigate::CentralPage;
 
 impl RepoTab {
     /// Reads what is staged and the branch's commits, and opens the absorb editor.
@@ -50,8 +51,7 @@ impl RepoTab {
                 }
                 Ok(read) => {
                     tab.status = None;
-                    tab.diff = None;
-                    tab.file_view = None;
+                    tab.take_central_area(CentralPage::CommitEditor);
                     tab.absorb = Some(Box::new(AbsorbEditor::new(read)));
                 }
                 Err(e) => {

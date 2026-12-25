@@ -346,10 +346,10 @@ fn a_tab_with_a_message_typed_stays_awake() {
     let mut tab = RepoTab::new_deferred("/nonexistent/lazy-typed".into(), &ctx);
     tab.life.phase = Phase::Live;
     tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
-    tab.commit_summary = "half-written ✍".to_owned();
+    tab.commit_editor.type_summary("half-written ✍");
     tab.background_tick();
     assert!(!tab.sleeping());
-    tab.commit_summary.clear();
+    tab.commit_editor.type_summary("");
     tab.background_tick();
     assert!(tab.sleeping());
 }

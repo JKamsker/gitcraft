@@ -1,6 +1,72 @@
-//! Reword editor keyboard focus and save/cancel handling.
+//! The editor of the selected commit's message: opening, filling and leaving it (other
+//! features go through these), its keyboard focus and save/cancel handling.
 
 use super::*;
+
+/// A commit's message being edited in the right pane (double-click on it).
+pub(in crate::repo) struct Reword {
+    pub(super) hash: String,
+    pub(super) subject: String,
+    pub(super) body: String,
+    /// Put the cursor in the summary on the next frame.
+    pub(super) focus: bool,
+    /// Opened from the commit's menu: the message goes in once the commit's detail is read.
+    pub(super) fill: bool,
+}
+
+impl RepoTab {
+    /// Opens the editor of the message of `hash`, filled in once the commit's detail is read.
+    pub(in crate::repo) fn open_message_editor(&mut self, hash: String) {
+        self.reword = Some(Reword {
+            hash,
+            subject: String::new(),
+            body: String::new(),
+            focus: true,
+            fill: true,
+        });
+        self.fill_message_editor();
+    }
+
+    /// Puts the message in an editor opened from the menu, when the detail it comes from is in.
+    pub(in crate::repo) fn fill_message_editor(&mut self) {
+        let (Some(reword), Some(detail)) = (&mut self.reword, &self.detail) else {
+            return;
+        };
+        if reword.fill && reword.hash == detail.hash {
+            let (subject, body) = detail
+                .message
+                .split_once('\n')
+                .map(|(s, b)| (s, b.trim()))
+                .unwrap_or((detail.message.as_str(), ""));
+            reword.subject = subject.to_owned();
+            reword.body = body.to_owned();
+            reword.fill = false;
+        }
+    }
+
+    /// Leaves the message editor, dropping what was typed in it.
+    pub(in crate::repo) fn close_message_editor(&mut self) {
+        self.reword = None;
+    }
+}
+
+#[cfg(test)]
+impl Reword {
+    /// An editor someone typed `subject` and `body` in; `focus`: its summary takes the cursor.
+    pub(in crate::repo) fn typed(hash: &str, subject: &str, body: &str, focus: bool) -> Self {
+        Self {
+            hash: hash.to_owned(),
+            subject: subject.to_owned(),
+            body: body.to_owned(),
+            focus,
+            fill: false,
+        }
+    }
+
+    pub(in crate::repo) fn subject(&self) -> &str {
+        &self.subject
+    }
+}
 
 impl Reword {
     /// The summary, then the description after a blank line.

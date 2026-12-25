@@ -18,7 +18,7 @@ impl RepoTab {
         if self.busy_op.is_some() {
             return;
         }
-        self.reword = None;
+        self.close_message_editor();
         if hash == self.refs.head {
             let guarded = plans::amend_message_steps(
                 &self.checked_out_ref(),

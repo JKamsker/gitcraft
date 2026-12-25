@@ -6,7 +6,7 @@ fn staging_after_an_operation_does_not_hold_undo_back() {
     let ctx = egui::Context::default();
     let mut tab = open(&dir, &ctx);
     let _ = std::fs::write(dir.join("a.txt"), "a");
-    tab.commit_summary = "first".to_owned();
+    tab.commit_editor.type_summary("first");
     tab.apply(Action::Commit, &ctx);
     assert!(wait(&mut tab, &ctx, |t| t.busy_op.is_none()));
     let _ = std::fs::write(dir.join("b.txt"), "b");

@@ -52,7 +52,7 @@ impl RepoTab {
         let prev = ui.data(|d| d.get_temp::<u64>(seen));
         ui.data_mut(|d| d.insert_temp(seen, frame));
         if prev.is_none_or(|p| frame > p + 1) {
-            self.scroll_to = self.scroll_to.or(self.selected);
+            self.keep_selected_in_view();
         }
         let most = height - MIN_HEIGHT;
         egui::Panel::bottom("repo_diff_below_graph")

@@ -157,7 +157,7 @@ impl RepoTab {
             );
         }
         self.offer_push_after_conflict();
-        let Some(loaded) = self.prs_loaded else {
+        let Some(loaded) = self.prs.last_asked() else {
             return;
         };
         if self.forks.read_for == Some(loaded) || self.prs.is_empty() {
@@ -248,7 +248,7 @@ impl RepoTab {
             .as_ref()
             .is_some_and(|o| self.forks.scope_label.as_deref() == Some(&o.label))
         {
-            self.last_op = None;
+            self.forget_retry();
         }
         let active = self
             .forks
@@ -349,8 +349,7 @@ impl RepoTab {
 
 fn approval_result(number: u64, result: Result<(), String>) -> super::Msg {
     super::Msg::Then(Box::new(move |tab, ctx| {
-        tab.busy_op = None;
-        tab.op_started = None;
+        tab.end_op();
         tab.forks.scope = None;
         tab.forks.scope_label = None;
         tab.forks.approving = false;
