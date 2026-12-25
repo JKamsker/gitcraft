@@ -193,14 +193,14 @@ impl RepoTab {
         v.freshness.request = request;
         v.freshness.rows = None;
         let number = v.number;
-        let pr_request = self.pr_requests;
+        let pr_request = self.pr_focus.read();
         self.then_or(
             ctx,
             false,
             Err,
             move || rows(&path, &d, &f),
             move |tab, result, _| {
-                if tab.pr_requests != pr_request {
+                if tab.pr_focus.read() != pr_request {
                     return;
                 }
                 if let Some(v) = tab

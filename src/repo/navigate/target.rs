@@ -157,7 +157,7 @@ impl RepoTab {
             self.history_filter.revealed.insert(hash.clone());
             let previous = self.selected_hash();
             self.rebuild_rows();
-            self.selected = previous.and_then(|h| self.index.get(&h).copied());
+            self.follow_selected(previous.as_deref());
         }
         if self.index.contains_key(&hash) {
             self.pending_goto = None;

@@ -452,6 +452,15 @@ fn panel_toggle(ui: &mut Ui, icon: &str, name: &str, open: bool) -> bool {
         .clicked()
 }
 
+/// Shows the detail panel, with priority over the graph even where it does not fit, just as
+/// an explicit reopen of the folded sidebar does.
+pub(super) fn reveal_details(ctx: &egui::Context) {
+    Settings::set_show_detail(ctx, true);
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("repo_detail").with("reopen-small"), true);
+    });
+}
+
 /// Below this usable width, show the reopening strip instead of compressed controls.
 const DETAIL_COLLAPSE_W: f32 = 240.0;
 

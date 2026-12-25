@@ -83,6 +83,7 @@ fn session_transfer_rejects_delayed_patch_completion_without_changing_the_index(
     t.tab.cancel_keyboard_ownership(&t.ctx);
     t.tab.picked_prepared(prepared, Ok(saved), &t.ctx);
     assert!(t.tab.busy_op.is_none());
+    assert!(t.tab.op_started.is_none(), "no clock is left for the next");
     assert!(t.git(&["diff", "--cached"])?.is_empty());
     assert!(
         matches!(t.tab.status.as_deref(), Some((message, true)) if message.contains("Changes reloaded"))

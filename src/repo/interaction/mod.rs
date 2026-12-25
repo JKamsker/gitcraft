@@ -188,18 +188,18 @@ impl RepoTab {
         let stopped = matches!(&found, Err(e) if e == "stopped");
         if search.started.elapsed() > Duration::from_secs(4) && !stopped {
             let failed = found.is_err();
-            self.finished.push(crate::repo::Notice::plain((
-                crate::i18n::message(
-                    "repo-core-4155",
-                    &[
-                        ("name", name.to_string().into()),
-                        ("a", search.spec.a.to_string().into()),
-                        ("b", search.spec.b.to_string().into()),
-                    ],
-                ),
-                failed,
-            )));
+            let message = crate::i18n::message(
+                "repo-core-4155",
+                &[
+                    ("name", name.to_string().into()),
+                    ("a", search.spec.a.to_string().into()),
+                    ("b", search.spec.b.to_string().into()),
+                ],
+            );
+            search.ended = Some(found);
+            self.toast(crate::repo::Notice::plain((message, failed)));
+        } else {
+            search.ended = Some(found);
         }
-        search.ended = Some(found);
     }
 }

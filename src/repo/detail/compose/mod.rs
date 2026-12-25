@@ -161,11 +161,14 @@ pub struct Prefilled {
 
 impl RepoTab {
     fn message_is_empty(&self) -> bool {
-        self.commit_summary.trim().is_empty() && self.commit_body.trim().is_empty()
+        !self.commit_editor.has_text()
     }
 
     fn current_message(&self) -> String {
-        join_message(&self.commit_summary, &self.commit_body)
+        join_message(
+            self.commit_editor.summary(),
+            self.commit_editor.description(),
+        )
     }
 
     /// Whether the box holds just what the prefill put there (nothing typed since).
@@ -194,8 +197,7 @@ impl RepoTab {
             self.compose.replaced = Some(before);
         }
         let (summary, body) = split_message(text);
-        self.commit_summary = summary;
-        self.commit_body = body;
+        self.commit_editor.put_message(summary, body);
         self.compose.completion = None;
         self.compose.prefilled = None;
     }
@@ -217,7 +219,7 @@ impl RepoTab {
         if !c.prefill_due
             || c.prefilling
             || self.work_read == 0
-            || self.amend
+            || self.commit_editor.amending()
             || continuing
             || self.busy_op.is_some()
             || self.work.prepared_message.is_some()
@@ -245,7 +247,7 @@ impl RepoTab {
                 let continuing = tab.work.in_progress.is_some_and(|s| s.continues());
                 if let Some(message) = found.message
                     && tab.message_is_empty()
-                    && !tab.amend
+                    && !tab.commit_editor.amending()
                     && !continuing
                     && tab.work.prepared_message.is_none()
                 {
@@ -265,8 +267,8 @@ impl RepoTab {
         }
         self.compose.prefilling = true;
         let repo = self.path.clone();
-        let seed = join_message(&self.commit_summary, &self.commit_body);
-        let source = if self.amend {
+        let seed = self.current_message();
+        let source = if self.commit_editor.amending() {
             MessageSource::Commit("HEAD".to_owned())
         } else if self.work.prepared_message.is_some() {
             MessageSource::Merge
@@ -362,7 +364,7 @@ impl RepoTab {
             .add_enabled_ui(enabled, |ui| {
                 let summary = complete::field(
                     ui,
-                    &mut self.commit_summary,
+                    self.commit_editor.summary_mut(),
                     |text| {
                         egui::TextEdit::singleline(text)
                             .hint_text(crate::i18n::text("repo-core-0886"))
@@ -375,7 +377,7 @@ impl RepoTab {
                 );
                 let body = complete::field(
                     ui,
-                    &mut self.commit_body,
+                    self.commit_editor.description_mut(),
                     |text| {
                         egui::TextEdit::multiline(text)
                             .hint_text(crate::i18n::text("repo-core-0887"))
@@ -424,8 +426,7 @@ impl RepoTab {
                     && let Some(before) = self.compose.replaced.take()
                 {
                     let (summary, body) = split_message(&before);
-                    self.commit_summary = summary;
-                    self.commit_body = body;
+                    self.commit_editor.put_message(summary, body);
                     self.compose.prefilled = None;
                 }
                 if crate::icons::small_button(ui, "x", crate::i18n::text("repo-core-0332"))

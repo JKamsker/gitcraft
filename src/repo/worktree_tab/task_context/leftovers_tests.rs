@@ -96,6 +96,7 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
     let window = Window {
         branch: "topic".to_owned(),
         since: 0,
+        checked_out: None,
         was: None,
         draft: Draft::default(),
         base: Ok(None),
@@ -118,6 +119,7 @@ fn the_window_lists_the_contexts_of_branches_that_are_gone() {
         saving: false,
         said: None,
         new_pin: String::new(),
+        new_range: String::new(),
         unavailable: false,
     };
     let notes = super::leftovers::notes(&window);

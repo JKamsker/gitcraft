@@ -377,12 +377,12 @@ impl RepoTab {
                 };
                 if view.data_request != view.request
                     || !matches!(&view.data, Some(Ok(d)) if d.partial)
-                    || self.diff_as_file
+                    || self.reading.as_file()
                     || view.structural.enabled
-                    || self.diff_ignore_ws
+                    || self.reading.ignores_whitespace()
                     || self.conflict.is_some()
                     || self.rebase.is_some()
-                    || (self.diff_rendered && diff::rendered::is_markdown(key.path()))
+                    || (self.reading.rendered() && diff::rendered::is_markdown(key.path()))
                 {
                     return;
                 }

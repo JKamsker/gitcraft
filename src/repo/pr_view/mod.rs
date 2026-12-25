@@ -2,6 +2,8 @@
 //! right pane lists the files it changes, which open in the normal diff.
 
 pub(crate) mod clone_free;
+mod focus;
+mod list;
 mod packet;
 mod page;
 mod select;
@@ -16,6 +18,8 @@ use super::{DiffKey, Msg, RepoTab};
 use crate::pull_request::{self as pr, Block, PrDetails, PrFiles};
 use crate::repo::navigate::CentralPage;
 
+pub(super) use focus::PrFocus;
+pub(super) use list::PrList;
 pub(super) use text::{blocks, only_web_links};
 
 pub(crate) struct PrView {
@@ -135,8 +139,7 @@ impl RepoTab {
     /// Reads the pull request shown (again). What is shown stays until the answer comes.
     pub(super) fn load_pr(&mut self, ctx: &egui::Context) {
         self.invalidate_pr_document();
-        self.pr_requests += 1;
-        let request = self.pr_requests;
+        let request = self.pr_focus.next_read();
         let Some(view) = &mut self.pr_view else {
             return;
         };
@@ -187,7 +190,7 @@ impl RepoTab {
             view.seen_head = Some(now.head_oid.clone());
             view.packet.answered();
         }
-        if let Some(draft) = self.pr_drafts.get_mut(&view.number) {
+        if let Some(draft) = self.pr_drafts.started(view.number) {
             // A line restored from the last run was picked at the head it was saved with.
             let restored_moved = match &result {
                 Ok(now) => draft
@@ -290,7 +293,7 @@ impl RepoTab {
             .and_then(|diff| followed(&diff.key, &before, now));
         match next {
             Some(Some(key)) => self.open_diff(key, ctx),
-            Some(None) => self.diff = None,
+            Some(None) => self.close_diff(),
             None => {}
         }
     }

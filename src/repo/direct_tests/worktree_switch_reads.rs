@@ -51,13 +51,13 @@ fn answers_go_to_the_view_that_asked_and_not_to_the_one_shown() -> Result<(), St
         next.poll_parked(&ctx);
         next.poll(&ctx);
     });
-    assert!(next.diff.is_none() && next.pr_error.is_none() && next.ci.error.is_none());
+    assert!(next.diff.is_none() && next.prs.error().is_none() && next.ci.error.is_none());
     assert_eq!(next.prs.len(), shown);
     let parked = next
         .take_parked("ssh://nowhere.invalid/one".as_ref())
         .ok_or("the view was not parked")?;
     assert!(!waits_for_diff(&parked) && !parked.ci.loading);
-    assert!(parked.pr_error.is_some() && parked.ci.error.is_some());
+    assert!(parked.prs.error().is_some() && parked.ci.error.is_some());
     Ok(())
 }
 

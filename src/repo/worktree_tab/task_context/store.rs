@@ -36,6 +36,10 @@ pub(super) struct Task {
     /// Paths (relative to the repository's root, `/` between names) to come back to.
     #[serde(default)]
     pub pins: Vec<String>,
+    /// Commit ranges to come back to. A gitcraft from before them reads the rest, and drops
+    /// them when it writes the context.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranges: Vec<super::ranges::Range>,
     /// A link to the issue or discussion, if any.
     #[serde(default)]
     pub issue: String,
@@ -46,6 +50,7 @@ impl Task {
         self.next_step.trim().is_empty()
             && self.commands.is_empty()
             && self.pins.is_empty()
+            && self.ranges.is_empty()
             && self.issue.trim().is_empty()
     }
 }

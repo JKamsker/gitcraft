@@ -96,8 +96,7 @@ impl RepoTab {
         self.replace_fork_scope(scope.clone());
         let label = format!("Approve #{number}'s workflow runs");
         self.forks.scope_label = Some(label.clone());
-        self.busy_op = Some(label);
-        self.op_started = Some(Instant::now());
+        self.begin_op(label);
         self.forks.approving = true;
         self.status = Some(crate::repo::Notice::plain((
             format!("Approving #{number}'s workflow runs…"),
@@ -165,12 +164,12 @@ impl RepoTab {
         // Even an early failure/cancel has consumed this staged completion.
         // A raw retry of its local-only argv would have no continuation owner.
         if staged && self.last_op.as_ref().is_some_and(|op| op.label == asked) {
-            self.last_op = None;
+            self.forget_retry();
         }
         let scope = self.forks.scope.clone();
         let generation = self.forge_generation;
         if scope.as_ref().is_some_and(|s| s.check().is_err()) {
-            self.last_op = None;
+            self.forget_retry();
             if matches!(self.dialog, Some(Dialog::Credentials { .. })) {
                 self.dialog = None;
             }
@@ -216,7 +215,7 @@ impl RepoTab {
             let pending = plan.push_pending(&rewrite.tip);
             self.forks.scope_label = Some(pending.label.clone());
             self.forks.running = Some((pending.label.clone(), plan));
-            self.last_op = None; // A retry must never re-run the completed local rewrite.
+            self.forget_retry(); // A retry must never re-run the completed local rewrite.
             self.preflight_after = Some((asked, pending));
             return;
         }
@@ -228,7 +227,7 @@ impl RepoTab {
             true,
         )));
         if (staged || !current) && self.last_op.as_ref().is_some_and(|o| o.label == asked) {
-            self.last_op = None;
+            self.forget_retry();
         }
         if !staged
             && result

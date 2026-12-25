@@ -117,7 +117,7 @@ impl RepoTab {
 
     /// What the tab last read of the forge, as the constellation takes it.
     fn constellation_forge(&self) -> Forge {
-        let prs = self.prs_loaded.map(|_| {
+        let prs = self.prs.last_asked().map(|_| {
             self.prs
                 .iter()
                 .map(|p| model::PrIn {
@@ -146,7 +146,7 @@ impl RepoTab {
     fn constellation_forge_note(&self) -> String {
         let builds = self.ci_project().is_some();
         let mut said = Vec::new();
-        match (self.prs_loaded, &self.pr_error) {
+        match (self.prs.last_asked(), self.prs.error()) {
             (Some(at), _) => said.push(format!(
                 "pull requests as the tab read them {} ago",
                 ago(at.elapsed().as_secs())
@@ -216,9 +216,14 @@ impl RepoTab {
             h.finish()
         };
         let mut sum = one(&|h| {
-            (self.prs_loaded.is_some(), &self.pr_error, &self.ci.error).hash(h);
+            (
+                self.prs.last_asked().is_some(),
+                self.prs.error(),
+                &self.ci.error,
+            )
+                .hash(h);
         });
-        for p in &self.prs {
+        for p in self.prs.iter() {
             sum = sum.wrapping_add(one(&|h| {
                 (
                     p.number,

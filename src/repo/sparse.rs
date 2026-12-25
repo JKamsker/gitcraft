@@ -132,7 +132,7 @@ impl RepoTab {
             let credentials = self.credentials.clone();
             state.writing = true;
             state.error = None;
-            self.busy_op = Some(crate::i18n::text("repo-core-3618").into());
+            self.hold_busy(crate::i18n::text("repo-core-3618"));
             self.then_or(
                 ctx,
                 true,
@@ -147,7 +147,7 @@ impl RepoTab {
                     )
                 },
                 |tab, result, ctx| {
-                    tab.busy_op = None;
+                    tab.let_go_busy();
                     match result {
                         Ok(()) => {
                             if let Some(state) = &mut tab.sparse {

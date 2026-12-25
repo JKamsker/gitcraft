@@ -95,7 +95,7 @@ impl RepoTab {
         }
         if self.loading || !self.timeline.loaded {
             // Asked again on the next frame, until the read under way is in.
-            self.queued.push(again);
+            self.queue_action(again);
             self.status = Some(crate::repo::Notice::plain((
                 format!("{what}: waiting for the repository to be read again…"),
                 false,

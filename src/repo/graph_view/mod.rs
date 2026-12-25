@@ -186,16 +186,14 @@ impl RepoTab {
         // by its hash (the open menu's entries, "Compare with" among them, stay as they were).
         let selected = self.selected;
         if ghost {
-            self.selected = self
-                .ghost
-                .real_hash(selected)
-                .and_then(|h| self.index.get(&h).copied());
+            let hash = self.ghost.real_hash(selected);
+            self.follow_selected(hash.as_deref());
         }
         self.graph_rows_view(ui, acts);
         if ghost {
             self.ghost
                 .swap_out(&mut self.commits, &mut self.graph, &mut self.index);
-            self.selected = selected;
+            self.restore_selected_row(selected);
         }
         // Over the graph's foot rather than above it: the rows (and the menu open on one)
         // don't move as it comes and goes, or grows when the result is in.

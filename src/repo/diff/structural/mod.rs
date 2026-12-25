@@ -59,9 +59,7 @@ impl RepoTab {
         view.anchor = None;
         view.text_sel = None;
         if on {
-            self.diff_rich = None;
-            self.diff_as_file = false;
-            self.diff_rendered = false;
+            self.reading.show_lines();
             self.load_diff_structural(ctx);
         }
     }
@@ -72,11 +70,9 @@ impl RepoTab {
         result: Result<Structural, String>,
         ctx: &egui::Context,
     ) {
-        if self.structural_running != Some(ids) {
+        let Some(pending) = self.structural_slot.ended(ids) else {
             return;
-        }
-        self.structural_running = None;
-        let pending = std::mem::take(&mut self.structural_pending);
+        };
         let reload = self
             .diff
             .as_mut()
@@ -90,8 +86,7 @@ impl RepoTab {
         let Some(view) = self.diff.as_mut().filter(|v| v.structural.enabled) else {
             return;
         };
-        if self.structural_running.is_some() {
-            self.structural_pending = true;
+        if self.structural_slot.wait_if_busy() {
             view.structural.reload = true;
             view.structural.result = None;
             return;
@@ -100,8 +95,7 @@ impl RepoTab {
         view.structural.result = None;
         let ids = (view.request, view.structural.load);
         view.structural.running = Some(ids);
-        self.structural_running = Some(ids);
-        self.structural_pending = false;
+        self.structural_slot.claim(ids);
         view.structural.reload = false;
         let (repo, key) = (self.path.clone(), view.key.clone());
         crate::repo::messages::spawn_or(

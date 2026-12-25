@@ -181,8 +181,7 @@ impl RepoTab {
         }
         self.working_drafts.edited = None;
         self.working_drafts.reader.cancel();
-        self.busy_op = Some("Working draft".into());
-        self.op_started = Some(Instant::now());
+        self.begin_op("Working draft");
         if !automatic {
             self.dialog = None;
         }
@@ -195,8 +194,7 @@ impl RepoTab {
                 work(&|| !token.is_cancelled())
             },
             move |tab, result, ctx| {
-                tab.busy_op = None;
-                tab.op_started = None;
+                tab.end_op();
                 match result {
                     Ok(Changed::Setting(on)) => {
                         tab.working_drafts.enabled = on;

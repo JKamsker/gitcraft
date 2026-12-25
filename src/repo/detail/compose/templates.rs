@@ -102,13 +102,13 @@ impl RepoTab {
                 store.save(&ctx);
             }
             Some(Pick::Save) => {
+                let text = self.current_message();
                 let saving = &mut self.compose.saving;
                 let scope = if saving.for_all {
                     Scope::Global
                 } else {
                     Scope::Repo
                 };
-                let text = super::join_message(&self.commit_summary, &self.commit_body);
                 match store.save_template(scope, &repo, &saving.name, &text) {
                     Ok(()) => {
                         store.save(&ctx);

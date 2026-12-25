@@ -1,6 +1,6 @@
 //! The pull (or merge) requests of the repository's forge.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 
@@ -14,34 +14,6 @@ use crate::repo::issue_work::IssueAct;
 use crate::repo::pinned_sections::{Alert, Button, Header, Sections};
 use crate::repo::{Action, RepoTab, ci_status, widgets};
 use crate::theme::Tokens;
-
-/// How long (in seconds) after the list was last in use a newer one waits before it replaces it.
-const IN_USE_GRACE: f64 = 3.0;
-
-/// Where the time the tab's list was last in use is kept (egui's clock).
-fn in_use_id(tab: &Path) -> egui::Id {
-    egui::Id::new(("pr-list-in-use", tab))
-}
-
-/// Where the last list read is kept, per repository, hosting and account (a profile's), across
-/// restarts.
-fn cache_id(repo: &Path, hosting: &Hosting) -> egui::Id {
-    let account = crate::connections::current();
-    egui::Id::new((
-        "pr-list-cache",
-        repo,
-        &hosting.host,
-        &hosting.path,
-        &account.git_config,
-        &account.choices,
-    ))
-}
-
-/// Whether a list read anew replaces the `shown` one now: when nothing would move, or the list
-/// was last in use `since` seconds ago, long enough (`None`: not at all).
-fn apply_now(shown: &[PullRequest], fresh: &[PullRequest], since: Option<f64>) -> bool {
-    shown == fresh || shown.is_empty() || since.is_none_or(|since| since >= IN_USE_GRACE)
-}
 
 /// The orange of a header whose newer list waits: between the warning yellow and the danger red.
 fn attention(t: &Tokens) -> egui::Color32 {
@@ -77,7 +49,7 @@ impl RepoTab {
                 }),
             },
         );
-        if self.pending_prs.is_some() {
+        if self.prs.newer_waits() {
             sections.alert(Alert {
                 tint: attention(&t),
                 button: Button {
@@ -89,10 +61,10 @@ impl RepoTab {
         }
         if open {
             // A failed read leaves the rows of the last one, with why under them.
-            for pr in &self.prs {
+            for pr in self.prs.iter() {
                 self.pr_row(ui, acts, forge, pr, idle);
             }
-            if let Some(raw_error) = &self.pr_error {
+            if let Some(raw_error) = self.prs.error() {
                 let err = crate::forge::inbox::display_error(raw_error);
                 let (rect, r) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
@@ -114,76 +86,6 @@ impl RepoTab {
                     .iter()
                     .any(|pr| widgets::keyed_row_menu_open(ui, ("pr-row", pr.number))));
         self.note_pr_list_use(ui.ctx(), in_use, acts);
-    }
-
-    /// Notes when the list was last in use (the pointer on it, a row's menu open). A newer list
-    /// waiting is let in once it has been left alone for [`IN_USE_GRACE`].
-    fn note_pr_list_use(&self, ctx: &egui::Context, in_use: bool, acts: &mut Vec<Action>) {
-        let id = in_use_id(&self.path);
-        let now = ctx.input(|i| i.time);
-        if in_use {
-            ctx.data_mut(|d| d.insert_temp(id, now));
-            return;
-        }
-        if self.pending_prs.is_none() {
-            return;
-        }
-        let since = ctx.data(|d| d.get_temp::<f64>(id)).map(|at| now - at);
-        match since {
-            Some(since) if since < IN_USE_GRACE => {
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(IN_USE_GRACE - since))
-            }
-            _ => acts.push(Action::ApplyPendingPrs),
-        }
-    }
-
-    /// Takes in a list read anew: at once, unless it would move the rows under the user, who
-    /// then gets it from the header (orange, with a refresh button) or once done with the list.
-    pub(in crate::repo) fn prs_arrived(&mut self, prs: Vec<PullRequest>, ctx: &egui::Context) {
-        self.pr_error = None;
-        if let Some(hosting) = &self.hosting {
-            let id = cache_id(self.repo_key(), hosting);
-            ctx.data_mut(|d| d.insert_persisted(id, prs.clone()));
-        }
-        let since = ctx
-            .data(|d| d.get_temp::<f64>(in_use_id(&self.path)))
-            .map(|at| ctx.input(|i| i.time) - at);
-        if apply_now(&self.prs, &prs, since) {
-            self.take_prs(prs, ctx);
-        } else {
-            self.pending_prs = Some(prs);
-            ctx.request_repaint();
-        }
-    }
-
-    /// Shows the list read while the shown one was in use.
-    pub(in crate::repo) fn apply_pending_prs(&mut self, ctx: &egui::Context) {
-        if let Some(prs) = self.pending_prs.take() {
-            self.take_prs(prs, ctx);
-        }
-    }
-
-    fn take_prs(&mut self, prs: Vec<PullRequest>, ctx: &egui::Context) {
-        self.pending_prs = None;
-        self.prs = prs;
-        self.prs_from_cache = false;
-        if crate::network::background_may_run() {
-            self.refresh_ci(ctx);
-        }
-        self.load_seen_heads(ctx);
-    }
-
-    /// Before the forge is asked, the list it gave last time for `hosting` (kept across
-    /// restarts), so that the section isn't empty meanwhile.
-    pub(in crate::repo) fn seed_prs(&mut self, hosting: &Hosting, ctx: &egui::Context) {
-        if !self.prs.is_empty() || self.pending_prs.is_some() {
-            return;
-        }
-        let id = cache_id(self.repo_key(), hosting);
-        if let Some(prs) = ctx.data_mut(|d| d.get_persisted::<Vec<PullRequest>>(id)) {
-            self.prs = prs;
-            self.prs_from_cache = true;
-        }
     }
 
     /// The tip of `pr`'s branch, local or on a remote.

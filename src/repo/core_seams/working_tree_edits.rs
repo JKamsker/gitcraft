@@ -10,11 +10,12 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let mut settings = Settings::get(ctx);
-        let reload = ignore_ws != self.diff_ignore_ws || whole_file != settings.diff_whole_file;
+        let reload = ignore_ws != self.reading.ignores_whitespace()
+            || whole_file != settings.diff_whole_file;
         settings.diff_split = split;
         settings.diff_whole_file = whole_file;
         settings.set(ctx);
-        self.diff_ignore_ws = ignore_ws;
+        self.reading.ignore_whitespace(ignore_ws);
         if reload {
             self.reopen_diff(ctx);
         }

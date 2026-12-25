@@ -261,7 +261,7 @@ pub(super) enum Msg {
     ),
     /// A comparison's files, for the request numbered so.
     Compare(u64, Result<CompareData, String>),
-    /// The open pull requests, as asked for at that moment (see `RepoTab::prs_loaded`).
+    /// The open pull requests, as asked for at that moment (see `PrList::last_asked`).
     Prs(Instant, Result<Vec<PullRequest>, String>),
     /// Build statuses by commit, as each project said them; `true` when new commits were
     /// asked about.

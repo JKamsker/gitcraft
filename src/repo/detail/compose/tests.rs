@@ -423,14 +423,14 @@ fn amending_or_a_merge_replaces_an_unedited_prefill_only() {
     assert!(tab.unedited_prefill() && tab.unedited_template());
     // The message being amended (or a merge's) takes its place.
     tab.take_message("fix: the real one\n\nbody");
-    assert_eq!(tab.commit_summary, "fix: the real one");
+    assert_eq!(tab.commit_editor.summary(), "fix: the real one");
     assert!(!tab.unedited_prefill());
     // But not over what was typed.
     let mut typed = prefilled_tab(&dir, "feat: ", true);
-    typed.commit_summary.push_str("ünïcode work");
+    typed.commit_editor.summary_mut().push_str("ünïcode work");
     typed.take_message("Merge branch 'x'");
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(typed.commit_summary, "feat: ünïcode work");
+    assert_eq!(typed.commit_editor.summary(), "feat: ünïcode work");
     assert!(!typed.unedited_template());
 }
 
@@ -439,11 +439,11 @@ fn a_replaced_message_can_be_brought_back() {
     let dir = repo("undo-replace");
     let ctx = egui::Context::default();
     let mut tab = crate::repo::RepoTab::new_deferred(dir.clone(), &ctx);
-    tab.commit_summary = "half written".into();
-    tab.commit_body = "with a body".into();
+    tab.commit_editor.type_summary("half written");
+    tab.commit_editor.type_description("with a body");
     tab.set_message("chore: from a template");
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(tab.commit_summary, "chore: from a template");
+    assert_eq!(tab.commit_editor.summary(), "chore: from a template");
     assert_eq!(
         tab.compose.replaced.as_deref(),
         Some("half written\n\nwith a body")

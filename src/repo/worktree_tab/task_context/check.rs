@@ -43,6 +43,8 @@ pub(super) struct Freshness {
     pub tip: Option<String>,
     /// Each pin, in the context's order.
     pub pins: Vec<(String, Pin)>,
+    /// Each pinned commit range.
+    pub ranges: Vec<(super::ranges::Range, super::ranges::State)>,
 }
 
 /// The commit `refname` points at, none when it isn't there.
@@ -66,6 +68,7 @@ pub(super) fn check(repo: &Path, saved: &Saved, worktree: Option<&Path>) -> Fres
             pins: (saved.task.pins.iter())
                 .map(|p| (p.clone(), Pin::Unknown))
                 .collect(),
+            ranges: super::ranges::check(repo, &saved.task.ranges, None),
         };
     };
     let branch = match &saved.tip {
@@ -105,6 +108,7 @@ pub(super) fn check(repo: &Path, saved: &Saved, worktree: Option<&Path>) -> Fres
         .collect();
     Freshness {
         branch,
+        ranges: super::ranges::check(repo, &saved.task.ranges, Some(&now)),
         tip: Some(now),
         pins,
     }

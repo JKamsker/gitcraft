@@ -329,13 +329,12 @@ fn going_back_keeps_a_commit_message_being_edited() {
     let ctx = egui::Context::default();
     tab.nav.visit(graph(None));
     tab.nav.visit(View::Pr(3));
-    tab.reword = Some(crate::repo::Reword {
-        hash: "abc".into(),
-        subject: "half written".into(),
-        body: String::new(),
-        focus: false,
-        fill: false,
-    });
+    tab.reword = Some(crate::repo::detail::Reword::typed(
+        "abc",
+        "half written",
+        "",
+        false,
+    ));
     tab.navigate(-1, &ctx);
     assert_eq!(tab.nav.current(), Some(&View::Pr(3)));
     assert!(tab.reword.is_some());

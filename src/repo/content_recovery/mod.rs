@@ -113,8 +113,7 @@ impl RepoTab {
         self.content_recovery.cancel();
         self.content_recovery.prepared = None;
         self.dialog = None;
-        self.busy_op = Some("Recover content".into());
-        self.op_started = Some(Instant::now());
+        self.begin_op("Recover content");
         let repo = self.path.clone();
         self.then_or(
             ctx,
@@ -125,8 +124,7 @@ impl RepoTab {
                 engine::perform(&repo, &prepared, &|| !cancel.is_cancelled())
             },
             |tab, result, ctx| {
-                tab.busy_op = None;
-                tab.op_started = None;
+                tab.end_op();
                 let ok = result.is_ok();
                 tab.status = Some(crate::repo::Notice::plain(match result {
                     Ok(s) => (s, false),

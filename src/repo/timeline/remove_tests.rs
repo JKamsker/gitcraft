@@ -162,7 +162,7 @@ fn what_cannot_be_removed_says_why() {
     let ctx = egui::Context::default();
     let mut tab = open(&dir, &ctx);
     commit(&mut tab, &ctx, "a.txt", "a");
-    tab.amend = true;
+    tab.commit_editor.tick_amend();
     commit(&mut tab, &ctx, "a.txt", "amended");
     let amend = tab.timeline.current.unwrap_or_default();
     let rewrite = ask(&mut tab, &ctx, amend);

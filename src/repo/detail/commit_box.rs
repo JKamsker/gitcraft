@@ -16,7 +16,7 @@ impl RepoTab {
         let rebasing = continuing.is_some();
         let mut amend_started = false;
         // Taken out while the row is drawn, which reads the whole tab too (the fold picker).
-        let mut amending = self.amend;
+        let mut amending = self.commit_editor.amending();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.label(
@@ -53,7 +53,7 @@ impl RepoTab {
             if amend.clicked() {
                 amending = !amending;
                 amend_started =
-                    amending && (self.commit_summary.trim().is_empty() || self.unedited_prefill());
+                    amending && (!self.commit_editor.has_summary() || self.unedited_prefill());
             }
             self.dco.toggle(ui, !rebasing, acts);
             self.fold_picker(ui, amending, acts);
@@ -76,7 +76,7 @@ impl RepoTab {
             }
             self.compose_toolbar(ui, !rebasing);
         });
-        self.amend = amending;
+        self.commit_editor.set_amending(amending);
         if amend_started {
             // Start from the message being amended (read in the background for a repository
             // on another machine), unless one was typed meanwhile.
@@ -86,13 +86,13 @@ impl RepoTab {
                 move || crate::git::head_message(&repo),
                 |tab, msg, _| {
                     let Ok(msg) = msg else { return };
-                    if tab.amend {
+                    if tab.commit_editor.amending() {
                         tab.take_message(&msg);
                     }
                 },
             );
         }
-        if self.amend {
+        if self.commit_editor.amending() {
             let pushed = self
                 .refs
                 .current
@@ -113,7 +113,7 @@ impl RepoTab {
         let (summary, body) = self.message_fields(ui, !rebasing);
         self.compose_notice(ui);
         self.ai_message_status(ui);
-        if std::mem::take(&mut self.focus_commit_summary) && !rebasing {
+        if self.commit_editor.take_focus_request() && !rebasing {
             summary.request_focus();
         }
         if self
@@ -130,7 +130,7 @@ impl RepoTab {
                     .small(),
             );
         }
-        let len = self.commit_summary.chars().count();
+        let len = self.commit_editor.summary().chars().count();
         if len > 72 {
             ui.label(
                 RichText::new(crate::i18n::message(
@@ -156,7 +156,7 @@ impl RepoTab {
                 "repo-core-0352",
                 &[("to-lowercase", s.label().to_lowercase().to_string().into())],
             )
-        } else if self.amend {
+        } else if self.commit_editor.amending() {
             crate::i18n::text("repo-core-0894").to_owned()
         } else if staged > 0 {
             crate::i18n::message("repo-core-0902", &[("staged", (staged).into())])
@@ -166,7 +166,7 @@ impl RepoTab {
         // An unchanged template is refused, as git refuses it.
         let untouched = !rebasing && self.unedited_template();
         let can = idle
-            && (rebasing || !self.commit_summary.trim().is_empty())
+            && (rebasing || self.commit_editor.has_summary())
             && !untouched
             && self.work.conflicted.is_empty();
         // Only from the message fields, so Ctrl+Enter in the terminal stays the shell's.

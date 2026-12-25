@@ -38,7 +38,7 @@ fn files(head: char, path: &str) -> PrFiles {
 /// Asks for the page shown again, without running the read: returns its request.
 fn read_again(tab: &mut RepoTab, ctx: &egui::Context) -> u64 {
     record_jobs(|| tab.load_pr(ctx));
-    tab.pr_requests
+    tab.pr_focus.read()
 }
 
 /// Hands `msg` to the tab as its channel would; returns the reads it started, not run.
@@ -82,7 +82,7 @@ fn older_details_answering_after_the_newer_ones_do_not_replace_them() -> Result<
         let ctx = egui::Context::default();
         let mut tab = tab(&ctx);
         record_jobs(|| tab.open_pr(7, &ctx));
-        let old = tab.pr_requests;
+        let old = tab.pr_focus.read();
         let new = read_again(&mut tab, &ctx);
         assert!(new > old);
         let jobs = answer_details(&mut tab, new, Ok(details(7, 'b', "newer")));
@@ -105,7 +105,7 @@ fn older_details_answering_first_wait_for_the_newer_ones() -> Result<(), String>
     let ctx = egui::Context::default();
     let mut tab = tab(&ctx);
     record_jobs(|| tab.open_pr(7, &ctx));
-    let old = tab.pr_requests;
+    let old = tab.pr_focus.read();
     let new = read_again(&mut tab, &ctx);
     let jobs = answer_details(&mut tab, old, Ok(details(7, 'c', "older")));
     assert!(jobs.is_empty());
@@ -127,9 +127,9 @@ fn details_of_a_page_no_longer_shown_are_dropped() -> Result<(), String> {
     let ctx = egui::Context::default();
     let mut tab = tab(&ctx);
     record_jobs(|| tab.open_pr(7, &ctx));
-    let seven = tab.pr_requests;
+    let seven = tab.pr_focus.read();
     record_jobs(|| tab.open_pr(8, &ctx));
-    let eight = tab.pr_requests;
+    let eight = tab.pr_focus.read();
     let jobs = answer_details(&mut tab, seven, Ok(details(7, 'c', "seven")));
     assert!(jobs.is_empty());
     assert_eq!(view(&tab)?.number, 8);
@@ -146,7 +146,7 @@ fn older_files_answering_after_the_newer_ones_do_not_replace_them() -> Result<()
     let ctx = egui::Context::default();
     let mut tab = tab(&ctx);
     record_jobs(|| tab.open_pr(7, &ctx));
-    let old = tab.pr_requests;
+    let old = tab.pr_focus.read();
     // The older read's details came while it was the current one: its files are on their way.
     let jobs = answer_details(&mut tab, old, Ok(details(7, 'c', "older")));
     assert!(reads_files_of(jobs, old));
@@ -173,7 +173,7 @@ fn older_files_answering_first_are_not_shown_with_the_newer_details() -> Result<
     let ctx = egui::Context::default();
     let mut tab = tab(&ctx);
     record_jobs(|| tab.open_pr(7, &ctx));
-    let old = tab.pr_requests;
+    let old = tab.pr_focus.read();
     answer_details(&mut tab, old, Ok(details(7, 'c', "older")));
     let new = read_again(&mut tab, &ctx);
     deliver(

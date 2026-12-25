@@ -145,9 +145,11 @@ fn row(ui: &mut Ui, window: &Window, saved: &Saved, acts: &mut Vec<Action>) {
 /// Everything a context holds, to see before it is removed or replaced.
 pub(super) fn whole(saved: &Saved) -> String {
     let task = &saved.task;
+    let ranges: Vec<String> = task.ranges.iter().map(super::ranges::Range::line).collect();
     (std::iter::once(&task.next_step))
         .chain(&task.commands)
         .chain(&task.pins)
+        .chain(&ranges)
         .chain(std::iter::once(&task.issue))
         .filter(|line| !line.is_empty())
         .map(String::as_str)

@@ -109,9 +109,7 @@ impl RepoTab {
         }
         let noun = hosting.forge.noun();
         let label = format!("Publish {noun}s");
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(std::time::Instant::now());
-        self.last_op = None;
+        self.begin_op_anew(label.clone());
         self.status = None;
         let path = self.path.clone();
         let creds = self.credentials.clone();
@@ -161,10 +159,8 @@ impl RepoTab {
             );
             return;
         }
-        self.busy_op = None;
         let long = self
-            .op_started
-            .take()
+            .end_op()
             .is_some_and(|t| t.elapsed() > crate::repo::operations::LONG_OP);
         self.status = Some(crate::repo::Notice::plain(match &report.failed {
             None => (summary(noun, &report), false),
@@ -178,13 +174,13 @@ impl RepoTab {
             ),
         }));
         if long && let Some((message, failed)) = self.status.as_deref().cloned() {
-            self.finished.push(crate::repo::Notice::plain((
+            self.toast(crate::repo::Notice::plain((
                 format!("{} · {message}", self.name),
                 failed,
             )));
         }
         // Asked again now, whenever they were last.
-        self.prs_loaded = None;
+        self.retire_pr_list();
         self.load_prs(ctx);
         self.reload(ctx);
         self.busy_op_released(report.failed.is_none(), ctx);

@@ -21,9 +21,10 @@ impl RepoTab {
                     let mutation = pending.mutation;
                     state.pending = None;
                     if mutation {
-                        self.busy_op = None;
+                        self.let_go_busy();
                         released = true;
                     }
+                    let state = &mut self.devcontainer;
                     state.trust = false;
                     state.rebuild = false;
                     if stale {
@@ -70,9 +71,10 @@ impl RepoTab {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     if pending.mutation {
-                        self.busy_op = None;
+                        self.let_go_busy();
                         released = true;
                     }
+                    let state = &mut self.devcontainer;
                     state.pending = None;
                     state.remember_result(LocalResult::WorkerEnded);
                 }

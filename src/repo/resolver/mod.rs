@@ -267,7 +267,7 @@ impl RepoTab {
         let for_id = id.clone();
         // While the merge is put aside, nothing else runs on the worktree.
         if put_aside {
-            self.busy_op = Some(PUTTING_ASIDE.to_owned());
+            self.hold_busy(PUTTING_ASIDE);
         }
         // Lost before it ran, it failed: the card says so, and the slot is let go.
         self.then_or(
@@ -291,7 +291,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if self.busy_op.as_deref() == Some(PUTTING_ASIDE) {
-            self.busy_op = None;
+            self.let_go_busy();
         }
         // The merge put aside: the worktree changed under the tab, and the graph has its row.
         let parked = prepared.as_ref().ok().and_then(|p| p.parked.clone());
