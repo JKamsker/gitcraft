@@ -148,6 +148,7 @@ fn reports_sort_by_severity_then_place_and_missing_measures_stay_unknown() {
         ],
         total: 4,
         consistent: true,
+        read: 0,
     };
     report.sort();
     let keys: Vec<&str> = report.findings.iter().map(|f| f.key.as_str()).collect();

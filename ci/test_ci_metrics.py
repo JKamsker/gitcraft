@@ -95,6 +95,16 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(stalled["job"], "windows-tests / Windows tests (repo-rest)")
         self.assertEqual(stalled["minutes"], 45.1)  # 13:56:27 to 14:41:32.
 
+    def test_summary_jobs_after_a_timed_out_job_are_aggregates_too(self):
+        run = {"id": 9, "head_sha": "s", "event": "pull_request", "run_attempt": 1, "conclusion": "failure",
+               "run_started_at": "2026-11-20T10:00:00Z", "created_at": "2026-11-20T10:00:00Z"}
+        start, early, late = (f"2026-11-20T10:{minute}:00Z" for minute in ("00", "10", "20"))
+        jobs = {"9": [job("test (windows-latest) (cancelled)", "failure", 1, start, early, 1),
+                      job("CI result (cancelled)", "failure", 1, start, early, 2),
+                      job("lint", "failure", 1, start, late, 3)]}
+        found = ci_metrics.time_to_failure([run], {}, jobs)["runs"]
+        self.assertEqual([item["job"] for item in found], ["lint"])
+
     def test_release_reds_list_the_failed_gate(self):
         releases = {item["pr"]: item for item in self.metrics["releases"]}
         self.assertEqual(releases[244]["first"], "failure")

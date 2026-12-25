@@ -21,7 +21,8 @@ Release runs of their merge commits:
   passing re-run does not prove the failure harmless; it is listed, not erased).
   A PR run's head SHA is the PR head: two runs of it can test different dev bases;
 - time to first actionable failure: from attempt 1 starting to the first failing
-  job that is not an aggregate (`CI result`, `test (windows-latest)`);
+  job that is not an aggregate (`CI result`, `test (windows-latest)`, and the names
+  they have after a cancelled job);
 - post-merge Release reds, with the failed jobs;
 - duration drift: each job's recent median against its window median;
 - the last known-green dev SHA (a dev push CI run that ended green).
@@ -39,7 +40,8 @@ import re
 from statistics import median
 import sys
 
-AGGREGATE_JOBS = ("CI result", "test (windows-latest)")
+AGGREGATE_JOBS = ("CI result", "test (windows-latest)",
+                  "CI result (cancelled)", "test (windows-latest) (cancelled)")  # Names after a cancelled job.
 FAILED = ("failure", "timed_out", "startup_failure")
 FINISHED = ("success",) + FAILED
 RECENT = 5

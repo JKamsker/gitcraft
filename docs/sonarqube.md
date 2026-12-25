@@ -1,8 +1,7 @@
 # SonarQube Server and SonarQube Cloud
 
-Issue [#203](https://github.com/JKamsker/gitcraft/issues/203), slices 1 and 2: connection,
-quality gate, new-code metrics and a findings list; slice 3 (findings in the diff) is in
-progress. Gitcraft only **reads** results that
+Issue [#203](https://github.com/JKamsker/gitcraft/issues/203): connection, quality gate,
+new-code metrics, a findings list and findings in the diff. Gitcraft only **reads** results that
 SonarQube already computed. It never runs a scanner, never uploads source code and never
 changes anything on the server.
 
@@ -64,7 +63,8 @@ request it uses the commit recorded in `api/project_pull_requests/list`. Then:
   reason. Gitcraft keeps working normally without SonarQube.
 
 Results are read in the background, never on the UI thread: when the tab shows, when the
-branch, pull request or HEAD changes, every 5 minutes, and on **Refresh**. While an analysis
+branch, pull request or HEAD changes, every 5 minutes, and on **Refresh** (see
+[Refresh, cancel and cached results](#refresh-cancel-and-cached-results)). While an analysis
 stays pending, and after a failure, reads back off exponentially (30 s, 60 s, 120 s, … at
 most 10 minutes). After a failure nothing is read before that time, nor before the
 server's `Retry-After` (held to 1–60 minutes), even for another branch or commit; only
@@ -76,6 +76,50 @@ seconds.
 is the project's single most recent finished task, not one per branch: if another branch
 was analyzed after a failed attempt on yours, the failure is not seen. That reason is a
 best-effort extra; the commit match above is what keeps an old result from passing.
+
+## Refresh, cancel and cached results
+
+**Refresh and Cancel.** While a read runs, **Refresh** is disabled and the popup adds **Cancel**.
+Cancelling keeps the last answer, and nothing is read for the same branch and commit until the
+next regular refresh (5 minutes) or a **Refresh**. A read is also stopped as soon as it is for
+something else than what is checked out (another branch, pull request, commit or binding). A
+request already sent can't be interrupted: it ends by its answer or its 15-second timeout, and
+none follows it. The next read starts only then, so a tab never has two running. A rate limit
+met by a stopped read still holds off the next one, also a **Refresh** clicked before it was
+known. While a failure's wait holds off reads of a branch without a result, its badge says
+**Unavailable** and why.
+
+**Switching branches.** A tab keeps the last good results of 8 branches or pull requests, and
+shows them at once when you switch back, compared with HEAD as always. They are read again
+when they are older than 5 minutes. After any failed read they are only the *last known* results
+(see below), since a server that fails for one branch confirms nothing about the others.
+
+**Findings are reused.** Every read asks for the quality gate and which analysis is the newest.
+If that is the same analysis (key, date and commit) whose findings were read less than 30
+minutes ago, the metrics and findings are not read again, which saves up to 15 of the about 23
+requests. The popup then says when they were read. An issue resolved in SonarQube without a new
+analysis can therefore stay listed until the first read after those 30 minutes, about 35
+minutes while reads run regularly: **Refresh** always reads everything.
+
+**Across restarts.** The last results are saved on this computer, in the folder `analysis` of
+gitcraft's data folder (the portable one in portable mode), one file per profile's connection,
+project and branch or pull request.
+
+- A saved result is **never** the badge. Until the server has answered, and after a failed
+  read, the badge says *checking…* or **Unavailable**, and the popup adds the *last known
+  result* with its commit and when it was read. Its findings are not shown, in the popup or in
+  a diff, until the server reports the same analysis again.
+- At most 64 results are kept, each for 30 days after it was last read and at most 4 MB;
+  older ones are deleted when a repository is opened. Damaged files and files of another version are ignored.
+- They hold what the popup shows: gate, metrics, and the findings' messages, rules, paths and
+  links. Never the token, and no source files. On Linux and macOS only your user can read them
+  (where the disk keeps permissions: a FAT stick doesn't). On Windows the folder decides, so
+  others can read them if they can read the folder a portable gitcraft runs from.
+- All results of a project are deleted when the server refuses access (no or a refused token, no
+  Browse permission, project not found, another organization). Those of the profile in use are
+  also deleted when you remove the binding or bind another project.
+- Saving or forgetting a token, and deleting a profile, deletes **all** saved results, and open
+  tabs read again: the next token may be another account's.
 
 ## New code: metrics and findings
 
@@ -138,7 +182,8 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 
 ## Security
 
-- The token is only in the OS credential store and in the request closure of one refresh.
+- The token is only in the OS credential store and in the request closure of one refresh. It
+  is not in the [saved results](#refresh-cancel-and-cached-results).
   Errors are fixed sentences: no server text, URL or token reaches the UI or logs.
 - Exported profile settings contain the address, organization and a credential reference,
   never the token. Re-enter the token on another computer.
@@ -237,10 +282,16 @@ Not handled: a SonarQube project whose base directory is a subfolder of the repo
 (`sonar.projectBaseDir`), and legacy multi-module component keys (`project:module:path`).
 Their findings are listed as not in the diff, and opening one may not find its file.
 
-## Not yet
+## Large pull requests
 
-Later parts of #203: caching across restarts, refresh and cancellation polish, and
-performance on large pull requests. The new-code
-requests were checked against the published Web API documentation and tested against a
-mocked server only; they still need verification against a real SonarQube Server and a
+At most 1,000 findings are read, in pages of 100. They are shared between the answer, the cache
+and the views instead of copied, the popup lays out only the rows in view, and placing them in
+a diff takes time in proportion to the findings plus the changed files. Tests in
+`src/repo/quality_gate/performance_tests.rs` cover placing in a change of 20,000 files, a saved
+report of the longest messages, and the popup's list.
+
+## Not verified yet
+
+The requests were checked against the published Web API documentation and tested against a
+mocked server only. They still need a check against a real SonarQube Server and a private
 SonarQube Cloud project.

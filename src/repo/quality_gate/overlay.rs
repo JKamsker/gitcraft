@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use super::new_code::{Shown, shown};
 use super::{Badge, RepoTab};
-use crate::analysis::findings::Finding;
+use crate::analysis::findings::{Finding, Report};
 use crate::analysis::gate::Analysis;
 use crate::analysis::positions::{
     Placement, Reason, Revisions, Scope, Side, Spot, normalize, place,
@@ -71,7 +71,7 @@ impl Changed {
 
 /// What the overlay may show: the findings to place, of which project and analysis, or the
 /// status to show instead.
-type Input = Result<(Vec<Finding>, String, Analysis), Status>;
+type Input = Result<(Arc<Report>, String, Analysis), Status>;
 
 /// What a finding is in the gutter.
 enum Mark {
@@ -248,11 +248,9 @@ impl RepoTab {
             .and_then(|a| a.result.as_ref().ok())
             .and_then(|o| o.analysis.clone());
         match (shown(&badge, answer), answer, analysis) {
-            (Shown::Verified(report), Some(answer), Some(analysis)) => Ok((
-                report.findings.clone(),
-                answer.query.project.clone(),
-                analysis,
-            )),
+            (Shown::Verified(report), Some(answer), Some(analysis)) => {
+                Ok((Arc::clone(report), answer.query.project.clone(), analysis))
+            }
             (Shown::Stale, ..) => Err(Status::Stale(Stale::Gate)),
             (Shown::Changed, ..) => Err(Status::Stale(Stale::Changed)),
             (Shown::Failed(failure), ..) => Err(Status::Failed(failure.text())),
@@ -275,7 +273,7 @@ impl RepoTab {
         };
         let (reading, source) = (marks.reading, marks.data.source);
         let changed = Changed::of(marks.data);
-        let (findings, project, analysis) = match input {
+        let (report, project, analysis) = match input {
             Ok(found) => found,
             Err(status) => {
                 marks.findings.settle(reading, source, &head, status);
@@ -289,7 +287,7 @@ impl RepoTab {
             {
                 let key = key.clone();
                 move || {
-                    let input = (findings.as_slice(), project.as_str(), &analysis);
+                    let input = (report.findings.as_slice(), project.as_str(), &analysis);
                     crate::git::offline(|| read(&repo, &key, input, &changed))
                 }
             },
@@ -300,6 +298,11 @@ impl RepoTab {
     /// The quality gate's answer changed: the diff's marks are worked out again.
     pub(super) fn gate_answer_changed(&mut self) {
         self.forget_diff_findings();
+    }
+
+    /// The checkout is of another branch, pull request or project now: the marks go at once.
+    pub(super) fn gate_target_changed(&mut self) {
+        self.drop_diff_findings();
     }
 }
 

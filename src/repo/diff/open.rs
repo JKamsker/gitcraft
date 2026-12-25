@@ -341,4 +341,11 @@ impl RepoTab {
             view.findings.forget();
         }
     }
+
+    /// The findings shown are of something else than is asked about now: they go at once.
+    pub(in crate::repo) fn drop_diff_findings(&mut self) {
+        if let Some(view) = &mut self.diff {
+            view.findings = findings::Overlay::default();
+        }
+    }
 }
