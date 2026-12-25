@@ -1987,24 +1987,10 @@
     },
     {
       "domain": "agents",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): agents changes RepoTab.status (owned by repo-core) at 8 sites, e.g. src/repo/agent/mod.rs:418 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "agents",
       "field": "terminals",
       "reason": "Legacy direct mutation at adoption (#209): agents changes RepoTab.terminals (owned by terminal) at 2 sites, e.g. src/repo/agents/handoff.rs:184 (mut_call).",
       "owner": "@JKamsker",
       "remediation": "Give terminal a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "bisect",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): bisect changes RepoTab.dialog (owned by repo-core) at 2 sites, e.g. src/repo/interaction/mod.rs:82 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
       "domain": "bisect",
@@ -2026,13 +2012,6 @@
       "reason": "Newly visible after #215 conservative receiver detection: push_remotes.get is a shared map read; unrelated mutable get definitions conservatively collide.",
       "owner": "@JKamsker",
       "remediation": "Resolve receiver types to distinguish shared reads."
-    },
-    {
-      "domain": "bisect",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): bisect changes RepoTab.status (owned by repo-core) at 14 sites, e.g. src/repo/bisect/mod.rs:153 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
       "domain": "changes",
@@ -2066,13 +2045,6 @@
       "domain": "changes",
       "field": "detail_error",
       "reason": "Legacy direct mutation at adoption (#209): changes changes RepoTab.detail_error (owned by repo-core) at 1 sites, e.g. src/repo/detail_cache.rs:114 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "changes",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): changes changes RepoTab.dialog (owned by repo-core) at 11 sites, e.g. src/repo/checkout_blocked.rs:191 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2113,13 +2085,6 @@
     },
     {
       "domain": "changes",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): changes changes RepoTab.status (owned by repo-core) at 19 sites, e.g. src/repo/commit_changes.rs:107 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "changes",
       "field": "update_submodules",
       "reason": "Legacy direct mutation at adoption (#209): changes changes RepoTab.update_submodules (owned by repo-core) at 2 sites, e.g. src/repo/keep_submodules.rs:36 (write).",
       "owner": "@JKamsker",
@@ -2127,22 +2092,8 @@
     },
     {
       "domain": "conflicts",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): conflicts changes RepoTab.dialog (owned by repo-core) at 1 sites, e.g. src/repo/rehearse/mod.rs:131 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "conflicts",
       "field": "parked",
       "reason": "Legacy direct mutation at adoption (#209): conflicts changes RepoTab.parked (owned by repo-core) at 1 sites, e.g. src/repo/resolver/mod.rs:205 (mut_call).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "conflicts",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): conflicts changes RepoTab.status (owned by repo-core) at 34 sites, e.g. src/repo/conflict/decisions/mod.rs:172 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2182,20 +2133,6 @@
       "remediation": "Give graph a method or Action for this transition and call it instead of writing the field."
     },
     {
-      "domain": "diff",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): diff changes RepoTab.status (owned by repo-core) at 2 sites, e.g. src/repo/file_comparison/mod.rs:131 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "doctor",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): doctor changes RepoTab.dialog (owned by repo-core) at 12 sites, e.g. src/repo/repository_tools/actions.rs:47 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
       "domain": "doctor",
       "field": "outbox_last",
       "reason": "Legacy direct mutation at adoption (#209): doctor changes RepoTab.outbox_last (owned by repo-core) at 2 sites, e.g. src/repo/repository_tools/context.rs:9 (write).",
@@ -2222,13 +2159,6 @@
       "reason": "Legacy direct mutation at adoption (#209): doctor changes RepoTab.stacks (owned by rewrite) at 1 sites, e.g. src/repo/repository_tools/deferred.rs:121 (write).",
       "owner": "@JKamsker",
       "remediation": "Give rewrite a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "doctor",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): doctor changes RepoTab.status (owned by repo-core) at 12 sites, e.g. src/repo/doctor/mod.rs:183 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
       "domain": "graph",
@@ -2322,30 +2252,9 @@
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
-      "domain": "graph",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): graph changes RepoTab.status (owned by repo-core) at 4 sites, e.g. src/repo/branch_bands.rs:181 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
       "domain": "guidance",
       "field": "practice_checking",
       "reason": "Legacy direct mutation at adoption (#209): guidance changes RepoTab.practice_checking (owned by repo-core) at 1 sites, e.g. src/repo/practice.rs:77 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "guidance",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): guidance changes RepoTab.status (owned by repo-core) at 4 sites, e.g. src/repo/guide/mod.rs:117 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "insights",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): insights changes RepoTab.status (owned by repo-core) at 1 sites, e.g. src/repo/insights/mod.rs:269 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2362,20 +2271,6 @@
       "reason": "Newly visible after #215 conservative receiver detection: Vec::get is a shared read; unrelated mutable get definitions conservatively collide.",
       "owner": "@JKamsker",
       "remediation": "Resolve receiver types to distinguish shared reads."
-    },
-    {
-      "domain": "release",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): release changes RepoTab.dialog (owned by repo-core) at 1 sites, e.g. src/repo/hotfix/mod.rs:70 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "release",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): release changes RepoTab.status (owned by repo-core) at 10 sites, e.g. src/repo/hotfix/mod.rs:60 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
       "domain": "review",
@@ -2409,13 +2304,6 @@
       "domain": "review",
       "field": "compare_requests",
       "reason": "Legacy direct mutation at adoption (#209): review changes RepoTab.compare_requests (owned by repo-core) at 1 sites, e.g. src/repo/pr_view/select.rs:75 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "review",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): review changes RepoTab.dialog (owned by repo-core) at 5 sites, e.g. src/repo/forge_selection.rs:284 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2484,13 +2372,6 @@
     },
     {
       "domain": "review",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): review changes RepoTab.status (owned by repo-core) at 34 sites, e.g. src/repo/ci_view/mod.rs:131 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "review",
       "field": "timeline",
       "reason": "Legacy direct mutation at adoption (#209): review changes RepoTab.timeline (owned by rewrite) at 1 sites, e.g. src/repo/dco/mod.rs:336 (mut_borrow).",
       "owner": "@JKamsker",
@@ -2519,13 +2400,6 @@
     },
     {
       "domain": "rewrite",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): rewrite changes RepoTab.dialog (owned by repo-core) at 5 sites, e.g. src/repo/bundles.rs:12 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "rewrite",
       "field": "focus_wip",
       "reason": "Legacy direct mutation at adoption (#209): rewrite changes RepoTab.focus_wip (owned by repo-core) at 1 sites, e.g. src/repo/stack/restack.rs:183 (write).",
       "owner": "@JKamsker",
@@ -2547,13 +2421,6 @@
     },
     {
       "domain": "rewrite",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): rewrite changes RepoTab.status (owned by repo-core) at 76 sites, e.g. src/repo/bundles.rs:69 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "rewrite",
       "field": "timeline_error",
       "reason": "Legacy direct mutation at adoption (#209): rewrite changes RepoTab.timeline_error (owned by repo-core) at 1 sites, e.g. src/repo/timeline/tab.rs:130 (write).",
       "owner": "@JKamsker",
@@ -2563,13 +2430,6 @@
       "domain": "sidebar",
       "field": "branch_filter",
       "reason": "Legacy direct mutation at adoption (#209): sidebar changes RepoTab.branch_filter (owned by repo-core) at 1 sites, e.g. src/repo/sidebar/mod.rs:48 (mut_borrow).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "sidebar",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): sidebar changes RepoTab.dialog (owned by repo-core) at 1 sites, e.g. src/repo/branch_cleanup.rs:92 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2595,23 +2455,9 @@
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
-      "domain": "sidebar",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): sidebar changes RepoTab.status (owned by repo-core) at 2 sites, e.g. src/repo/sidebar/pull_requests/worktrees.rs:78 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
       "domain": "sync",
       "field": "avatars_hinted",
       "reason": "Legacy direct mutation at adoption (#209): sync changes RepoTab.avatars_hinted (owned by repo-core) at 1 sites, e.g. src/repo/offline.rs:131 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "sync",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): sync changes RepoTab.dialog (owned by repo-core) at 8 sites, e.g. src/repo/https_recovery.rs:56 (write).",
       "owner": "@JKamsker",
       "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
@@ -2677,27 +2523,6 @@
       "reason": "Newly visible after #215 conservative receiver detection: push_steps consumes the one-shot hook choice during push; existing real cross-feature mutation previously hidden by shared receivers.",
       "owner": "@JKamsker",
       "remediation": "Route this coordination through the owning domain."
-    },
-    {
-      "domain": "sync",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): sync changes RepoTab.status (owned by repo-core) at 21 sites, e.g. src/repo/https_recovery.rs:26 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "terminal",
-      "field": "dialog",
-      "reason": "Legacy direct mutation at adoption (#209): terminal changes RepoTab.dialog (owned by repo-core) at 2 sites, e.g. src/repo/custom_commands/mod.rs:291 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
-    },
-    {
-      "domain": "terminal",
-      "field": "status",
-      "reason": "Legacy direct mutation at adoption (#209): terminal changes RepoTab.status (owned by repo-core) at 2 sites, e.g. src/repo/custom_commands/run.rs:18 (write).",
-      "owner": "@JKamsker",
-      "remediation": "Give repo-core a method or Action for this transition and call it instead of writing the field."
     },
     {
       "domain": "worktrees",
@@ -2844,7 +2669,7 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 280
+      "exported": 279
     },
     "git": {
       "domains": 12,
@@ -2885,7 +2710,7 @@
     },
     "rewrite": {
       "domains": 14,
-      "exported": 123
+      "exported": 122
     },
     "runtime": {
       "domains": 5,

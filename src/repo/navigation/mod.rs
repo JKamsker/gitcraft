@@ -188,7 +188,7 @@ impl RepoTab {
     /// change since staged or committed) are passed over, and said so.
     pub(super) fn navigate(&mut self, step: i32, ctx: &egui::Context) {
         if let Some(editor) = self.navigation_editor_open() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message("repo-core-2923", &[("editor", editor.to_string().into())]),
                 true,
             )));
@@ -208,7 +208,7 @@ impl RepoTab {
             }
         };
         if let Some(why) = passed {
-            self.status = Some(crate::repo::Notice::plain((why, false)));
+            self.say(crate::repo::Notice::plain((why, false)));
         }
         if let Some(view) = view {
             self.restore_navigation(&view, ctx);
@@ -360,7 +360,7 @@ impl RepoTab {
         } else if self.history_index.contains_key(hash) || self.has_more {
             self.goto_target(super::navigate::PendingGoto::Restore(hash.to_owned()), ctx);
         } else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-2927",
                     &[("hash", short(hash).to_string().into())],

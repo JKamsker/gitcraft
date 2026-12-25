@@ -284,7 +284,7 @@ fn a_lost_look_for_the_project_keeps_the_one_known() {
     let look = |tab: &mut RepoTab, ctx: &egui::Context| tab.detect_unity("unborn".into(), ctx);
     assert_eq!(lose_jobs(&mut tab, &ctx, look), 1);
     assert!(tab.unity.project().is_some() && !tab.unity.detecting);
-    assert!(tab.status.take().is_some());
+    assert!(tab.take_status().is_some());
     let looks = |tab: &mut RepoTab| {
         record_jobs(|| tab.unity_tick(&ctx));
         std::mem::take(&mut tab.unity.detecting)

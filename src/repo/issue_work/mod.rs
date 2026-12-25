@@ -199,7 +199,7 @@ impl RepoTab {
         match read.links {
             Ok(links) => self.issue_work.links = links,
             Err(e) if self.status.is_none() && self.busy_op.is_none() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("Couldn't read the branches' issues: {e}"),
                     true,
                 )));
@@ -262,7 +262,7 @@ impl RepoTab {
             .as_ref()
             .is_some_and(|i| !i.selected(&crate::connections::current()))
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Tracker account changed; reload the issue source".into(),
                 true,
             )));
@@ -270,14 +270,14 @@ impl RepoTab {
         }
 
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Start work on {}: wait for {busy}", issue.key()),
                 true,
             )));
             return;
         }
         if issue.tracker.is_none() && !self.issue_matches_forge(&IssueLink::of(issue)) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "This issue belongs to another primary forge; choose it again".into(),
                 true,
             )));
@@ -287,7 +287,7 @@ impl RepoTab {
         let start = match plan.start {
             Ok(start) => start,
             Err(why) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("Start work on {}: {why}", issue.key()),
                     true,
                 )));
@@ -313,7 +313,7 @@ impl RepoTab {
             move || link::unlink(&path, &target),
             move |tab, result, ctx| {
                 if let Err(e) = result {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         format!("Forget the issue of {branch} failed: {e}"),
                         true,
                     )));

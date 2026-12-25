@@ -138,7 +138,7 @@ impl RepoTab {
             return;
         }
         if let Some(dialog) = self.review_dialog() {
-            self.dialog = Some(dialog);
+            self.show_dialog(dialog);
             return;
         }
         self.push_labelled("Push", None, ctx);
@@ -181,12 +181,10 @@ impl RepoTab {
         // one picked.
         let remotes = self.remote_names();
         match remotes.len() {
-            0 => {
-                self.status = Some(crate::repo::Notice::plain((
-                    "This repository has no remote to push to".to_owned(),
-                    true,
-                )))
-            }
+            0 => self.say(crate::repo::Notice::plain((
+                "This repository has no remote to push to".to_owned(),
+                true,
+            ))),
             1 => self.publish(&current, &remotes[0], label, done, ctx),
             _ => {
                 self.push_flow.banner = Some(Banner::NoUpstream {
@@ -301,7 +299,7 @@ impl RepoTab {
             return;
         }
         if let Some(dialog) = self.review_dialog() {
-            self.dialog = Some(dialog);
+            self.show_dialog(dialog);
             return;
         }
         if self.busy_op.is_some() {
@@ -405,7 +403,7 @@ impl RepoTab {
                 if let Some(Banner::Rejected(r)) = &self.push_flow.banner {
                     let (attempt, dialog) = force_dialog(r);
                     self.push_flow.attempt = Some(attempt);
-                    self.dialog = Some(dialog);
+                    self.show_dialog(dialog);
                 }
             }
             PushAct::CheckAgain => {

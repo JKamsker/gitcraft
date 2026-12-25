@@ -46,7 +46,7 @@ fn what_waits_stays_while_the_dialog_asks() {
 fn dismissing_the_dialog_drops_what_waited_and_says_so() {
     let ctx = egui::Context::default();
     let mut tab = asking(&ctx);
-    tab.dialog = None;
+    tab.close_dialog();
     let ((), jobs) = record_jobs(|| tab.poll(&ctx));
     assert!(jobs.is_empty(), "nothing runs");
     assert!(tab.waiting.is_empty() && tab.busy_op.is_none());
@@ -58,8 +58,8 @@ fn dismissing_the_dialog_drops_what_waited_and_says_so() {
     // With nothing waiting, a dismissal says nothing.
     let mut tab = asking(&ctx);
     tab.waiting.clear();
-    tab.status = None;
-    tab.dialog = None;
+    tab.say_nothing();
+    tab.close_dialog();
     tab.poll(&ctx);
     assert!(tab.status.is_none());
     // Something queued later isn't taken for the dialog's.
@@ -73,7 +73,7 @@ fn dismissing_the_dialog_drops_what_waited_and_says_so() {
 fn confirming_leaves_what_waited_to_the_operation() {
     let ctx = egui::Context::default();
     let mut tab = asking(&ctx);
-    let Some(Dialog::Confirm { title, .. }) = tab.dialog.take() else {
+    let Some(Dialog::Confirm { title, .. }) = tab.take_dialog() else {
         unreachable!("the dialog asks");
     };
     assert!(title.ends_with(PAST));
@@ -97,7 +97,7 @@ fn confirming_leaves_what_waited_to_the_operation() {
 fn a_confirmed_operation_refused_takes_what_waited_with_it() {
     let ctx = egui::Context::default();
     let mut tab = asking(&ctx);
-    let Some(Dialog::Confirm { title, .. }) = tab.dialog.take() else {
+    let Some(Dialog::Confirm { title, .. }) = tab.take_dialog() else {
         unreachable!("the dialog asks");
     };
     tab.busy_op = Some("Background fetch".into());

@@ -29,7 +29,7 @@ impl RepoTab {
     /// graph), where its changed files can be clicked. It never opens a diff by itself.
     pub(super) fn open_commit_changes(&mut self, hash: String, ctx: &egui::Context) {
         if self.conflict.is_some() || self.rebase.is_some() || self.reword.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0392").into(),
                 true,
             )));

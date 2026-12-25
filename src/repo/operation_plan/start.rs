@@ -33,7 +33,7 @@ impl RepoTab {
             // Fetch, Pull and Push wait for it (see `running::Waiter`); anything else is not
             // started, and says so. A quiet one (the background fetch) just comes again later.
             if !quiet {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-2947",
                         &[
@@ -56,7 +56,7 @@ impl RepoTab {
         let ops = self.skip_hooks.push_steps(ops);
         if let Some(why) = offline_refusal(&ops) {
             if !quiet {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-2948",
                         &[
@@ -79,7 +79,7 @@ impl RepoTab {
             // The tags below run on their own: the whole plan is judged before they do.
             if let Err(why) = collect_command_envelopes(&ops, false, &mut Vec::new()) {
                 if !quiet {
-                    self.status = Some(crate::repo::Notice::plain((why, true)));
+                    self.say(crate::repo::Notice::plain((why, true)));
                 }
                 return;
             }
@@ -145,7 +145,7 @@ impl RepoTab {
         self.note_checkout_move(&ops, ctx);
         self.note_worktree_add(label, &ops);
         if !quiet {
-            self.status = None;
+            self.say_nothing();
             // A fix made stays, for its undo, while what it fixed runs again.
             self.error_card.take_if(|card| !card.fixed());
         }

@@ -7,7 +7,7 @@ impl RepoTab {
     /// Reads commit `hash` and opens the editor to move some of its changes elsewhere.
     pub(in crate::repo) fn open_move(&mut self, hash: String, ctx: &egui::Context) {
         if let Some(why) = self.surgery_refusal(&hash) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Move changes: {why}"),
                 true,
             )));
@@ -20,7 +20,7 @@ impl RepoTab {
         let targets = targets(&line, depth);
         // Neither a merge nor the first commit ended the line: its history isn't all loaded.
         let truncated = line.iter().all(|c| c.parents.len() == 1);
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             format!("Move changes: reading {}…", short(&hash)),
             false,
         )));
@@ -29,9 +29,9 @@ impl RepoTab {
             ctx,
             move || crate::repo::surgery::split::read(&path, &hash),
             move |tab, result: Result<Read, String>, _| match result {
-                Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.status = None,
+                Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.say_nothing(),
                 Ok(read) => {
-                    tab.status = None;
+                    tab.say_nothing();
                     tab.take_central_area(CentralPage::CommitEditor);
                     let mut editor = SplitEditor::moving(read, targets, depth);
                     if let Mode::Move(m) = &mut editor.mode {
@@ -39,12 +39,10 @@ impl RepoTab {
                     }
                     tab.split = Some(Box::new(editor));
                 }
-                Err(e) => {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        format!("Move changes: {e}"),
-                        true,
-                    )))
-                }
+                Err(e) => tab.say(crate::repo::Notice::plain((
+                    format!("Move changes: {e}"),
+                    true,
+                ))),
             },
         );
     }

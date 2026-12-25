@@ -183,14 +183,14 @@ impl RepoTab {
         + 'static,
     ) {
         if self.is_busy() || self.echo_push_pending() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Wait for the current operation or reviewer echo before sending".into(),
                 true,
             )));
             return;
         }
         if Settings::get(ctx).profile() != plan.profile {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "The prepared profile or identity policy changed; reopen push preflight".into(),
                 true,
             )));
@@ -199,7 +199,7 @@ impl RepoTab {
         let original = match crate::push_preflight::push_args(plan) {
             Ok(args) => args,
             Err(error) => {
-                self.status = Some(crate::repo::Notice::plain((error, true)));
+                self.say(crate::repo::Notice::plain((error, true)));
                 return;
             }
         };
@@ -216,7 +216,7 @@ impl RepoTab {
                 || tab.connection_context != context
                 || tab.https_generation != generation
             {
-                tab.status = Some(crate::repo::Notice::plain((
+                tab.say(crate::repo::Notice::plain((
                     "Reviewed send profile, sign-in or repository changed; prepare again".into(),
                     true,
                 )));
@@ -280,7 +280,7 @@ impl RepoTab {
         }
         if self.review_tools.echo.checking_push || self.review_tools.echo.pending_push.is_some() {
             self.review_tools.open = true;
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Review or cancel the pending reviewer-echo operation first".into(),
                 true,
             )));
@@ -354,7 +354,7 @@ impl RepoTab {
                         tab.after_op(false, false, ctx);
                     }
                 },
-                Err(e)=>{tab.status=Some(crate::repo::Notice::plain((e.clone(),true)));tab.review_tools.echo.error=Some(e);tab.after_op(false,false,ctx);}
+                Err(e)=>{tab.say(crate::repo::Notice::plain((e.clone(),true)));tab.review_tools.echo.error=Some(e);tab.after_op(false,false,ctx);}
             }
         });
     }

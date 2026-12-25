@@ -78,7 +78,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if self.hosting.is_some() && self.primary_forge_remote().is_none() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "The primary forge remote is unavailable; refresh before opening this pull request"
                     .into(),
                 true,
@@ -87,7 +87,7 @@ impl RepoTab {
         }
         match self.pr_worktree_plan(number, branch, sha) {
             PrWorktree::Here => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-3461",
                         &[("number", format!("{}", number).into())],

@@ -188,12 +188,10 @@ impl RepoTab {
                 let staged = request.mode == StashMode::Staged;
                 self.stash_job(label, ctx, move |path| run_push(path, args, head, staged));
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    format!("{label} failed: {e}"),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                format!("{label} failed: {e}"),
+                true,
+            ))),
         }
     }
 
@@ -207,7 +205,7 @@ impl RepoTab {
     ) {
         // Nothing here signs in: an operation run again after signing in must not be this one.
         self.begin_op_anew(label);
-        self.status = None;
+        self.say_nothing();
         let path = self.path.clone();
         let failed = move |e| done(label, Err(e), OpKind::plain());
         spawn_mutation(&self.tx, ctx, failed, move || {

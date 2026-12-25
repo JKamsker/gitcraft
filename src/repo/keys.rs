@@ -154,13 +154,11 @@ impl RepoTab {
     pub(super) fn run_key(&mut self, command: Command, ctx: &egui::Context) {
         match self.key_action(command) {
             Ok(Some(action)) => self.apply(action, ctx),
-            Ok(None) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    crate::i18n::text("repo-core-2870").into(),
-                    true,
-                )))
-            }
-            Err(why) => self.status = Some(crate::repo::Notice::plain((why, true))),
+            Ok(None) => self.say(crate::repo::Notice::plain((
+                crate::i18n::text("repo-core-2870").into(),
+                true,
+            ))),
+            Err(why) => self.say(crate::repo::Notice::plain((why, true))),
         }
     }
 

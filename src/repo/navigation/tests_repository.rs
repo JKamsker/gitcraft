@@ -279,7 +279,7 @@ fn gone_places_are_passed_over_and_said_so() {
     assert_eq!(tab.nav.peek(1), Some(&graph(Some(&head))));
 
     // A commit that is not in the graph (any more): the graph, and a note.
-    tab.status = None;
+    tab.say_nothing();
     let gone = "0123456789abcdef0123456789abcdef01234567".to_owned();
     tab.nav.visit(graph(Some(&gone)));
     tab.nav

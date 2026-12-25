@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix="repository-tools-pure-") as temporary:
 for name in ['mutation.rs', 'publication_jobs.rs', 'dependency_jobs.rs']:
     code = (p / name).read_text()
     callback = code[code.index('tab.op_done('):]
-    boundary = ('owner::retire(' if name == 'mutation.rs' else 'tab.repository_tool_scope(')
+    boundary = ('owner::retires(' if name == 'mutation.rs' else 'tab.repository_tool_scope(')
     assert callback.index('tab.op_done(') < callback.index(boundary), name
 adapter = (p / 'context.rs').read_text()
 invalidate = adapter[adapter.index('fn invalidate_repository_tool_requests'):adapter.index('/// Observe')]

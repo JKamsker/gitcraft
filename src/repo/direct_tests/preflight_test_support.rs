@@ -19,14 +19,14 @@ pub(in crate::repo) fn wait_for(
 
 pub(in crate::repo) fn review(tab: &mut RepoTab, ctx: &egui::Context) -> Result<Plan, String> {
     assert!(matches!(
-        tab.dialog,
+        *tab.dialog,
         Some(Dialog::PushLoading { .. } | Dialog::PushPreflight { .. })
     ));
     assert!(tab.busy_op.is_none(), "review must precede dispatch");
     wait_for(tab, ctx, |t| {
-        !matches!(t.dialog, Some(Dialog::PushLoading { .. }))
+        !matches!(*t.dialog, Some(Dialog::PushLoading { .. }))
     })?;
-    match &mut tab.dialog {
+    match tab.dialog_mut() {
         Some(Dialog::PushPreflight { plan, acknowledge }) => {
             assert!(!*acknowledge, "a fresh checklist must require consent");
             check::push_args(plan)?;
@@ -38,7 +38,7 @@ pub(in crate::repo) fn review(tab: &mut RepoTab, ctx: &egui::Context) -> Result<
     let Some(Dialog::PushPreflight {
         plan,
         acknowledge: true,
-    }) = tab.dialog.take()
+    }) = tab.take_dialog()
     else {
         return Err("Checklist consent was lost".into());
     };

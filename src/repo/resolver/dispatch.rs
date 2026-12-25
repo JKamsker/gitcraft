@@ -108,7 +108,7 @@ impl RepoTab {
                         if let Some(run) = tab.resolver.run.as_mut().filter(|r| r.id == id) {
                             run.review = None;
                         }
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                         return;
                     }
                 };

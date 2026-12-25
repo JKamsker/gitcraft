@@ -94,7 +94,7 @@ struct Window {
 impl RepoTab {
     pub(in crate::repo) fn cleanup_act(&mut self, act: CleanupAct, ctx: &egui::Context) {
         match act {
-            CleanupAct::Branches => self.dialog = Some(self.cleanup_dialog(ctx)),
+            CleanupAct::Branches => self.show_dialog(self.cleanup_dialog(ctx)),
             CleanupAct::Worktrees => self.open_worktree_cleanup(ctx),
         }
     }

@@ -93,7 +93,7 @@ impl RepoTab {
             || (None, work()),
             |tab, (why, found), ctx| {
                 if let Some(why) = why {
-                    tab.status = Some(crate::repo::Notice::plain((why, true)));
+                    tab.say(crate::repo::Notice::plain((why, true)));
                 }
                 then(tab, found, ctx);
             },

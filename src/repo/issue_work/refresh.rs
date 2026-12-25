@@ -43,7 +43,7 @@ impl RepoTab {
             return;
         };
         if link.tracker.is_none() && !self.issue_matches_forge(&link) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "This issue belongs to another forge repository; open its saved URL to view it"
                     .into(),
                 true,
@@ -94,7 +94,7 @@ impl RepoTab {
                 match result {
                     Ok(issue) => match &tab.busy_op {
                         Some(busy) => {
-                            tab.status = Some(crate::repo::Notice::plain((
+                            tab.say(crate::repo::Notice::plain((
                                 format!("{label}: wait for {busy}"),
                                 true,
                             )));
@@ -104,12 +104,10 @@ impl RepoTab {
                             tab.run_ops(&label, ops, Refresh::All, OpKind::plain(), ctx);
                         }
                     },
-                    Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
-                            format!("{label} failed: {e}"),
-                            true,
-                        )))
-                    }
+                    Err(e) => tab.say(crate::repo::Notice::plain((
+                        format!("{label} failed: {e}"),
+                        true,
+                    ))),
                 }
             },
         );

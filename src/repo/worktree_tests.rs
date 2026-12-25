@@ -242,7 +242,7 @@ fn worktree_dialog_uses_the_main_root_and_preserves_a_folder_override() -> Resul
     }
     tab.open_dialog(dialog, &ctx);
     assert!(
-        matches!(&tab.dialog, Some(Dialog::AddWorktree { path, .. }) if path == "/srv/special-folder")
+        matches!(&*tab.dialog, Some(Dialog::AddWorktree { path, .. }) if path == "/srv/special-folder")
     );
     Ok(())
 }

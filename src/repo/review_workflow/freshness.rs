@@ -261,7 +261,7 @@ impl RepoTab {
             },
             |tab, result, ctx| {
                 if let Err(e) = result {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         format!("Review receipt: {e}"),
                         true,
                     )));

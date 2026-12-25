@@ -23,7 +23,7 @@ impl Ticket {
 impl RepoTab {
     pub(super) fn inspect_unbound_https(&mut self, urls: Vec<String>, ctx: &egui::Context) {
         self.invalidate_https_challenge();
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::text("repo-core-2803").into(),
             true,
         )));
@@ -52,13 +52,11 @@ impl RepoTab {
         self.https_generation = self.https_generation.wrapping_add(1);
         self.https_challenge = None;
         self.https_checking = false;
-        if matches!(self.dialog, Some(Dialog::Credentials { .. })) {
-            self.dialog = None;
-        }
+        self.close_dialog_if(|open| matches!(open, Dialog::Credentials { .. }));
     }
     pub(super) fn offer_https_signin(&mut self, url: String, refused: bool) {
         self.https_challenge = Some(self.https_ticket(url.clone()));
-        self.dialog = Some(Dialog::credentials(&url, refused));
+        self.show_dialog(Dialog::credentials(&url, refused));
     }
     pub(super) fn offer_failed_https_signin(
         &mut self,
@@ -69,7 +67,7 @@ impl RepoTab {
         if failure.context != self.connection_context
             || failure.context != crate::connections::current()
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2804").into(),
                 true,
             )));
@@ -77,7 +75,7 @@ impl RepoTab {
         }
         if failure.needs_separate_account() {
             self.invalidate_https_challenge();
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2805").into(),
                 true,
             )));
@@ -90,7 +88,7 @@ impl RepoTab {
         }
         if failure.binding.is_none() {
             self.invalidate_https_challenge();
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2806").into(),
                 true,
             )));
@@ -107,7 +105,7 @@ impl RepoTab {
             crate::settings::network_page::inspect_secondary(ctx, self.path.clone(), foreign);
         }
         if failure.endpoints.is_empty() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2807").into(),
                 true,
             )));
@@ -126,7 +124,7 @@ impl RepoTab {
             *endpoints = failure.endpoints;
         }
         self.https_challenge = Some(ticket);
-        self.dialog = Some(dialog);
+        self.show_dialog(dialog);
     }
     pub(super) fn https_rejection_done(&mut self, ticket: Ticket, result: Result<(), String>) {
         if !self.https_ticket_current(&ticket) || !ticket.authorizes_endpoint(&ticket.url) {
@@ -150,7 +148,7 @@ impl RepoTab {
         }
         match result {
             Ok(()) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::text("repo-core-2810").into(),
                     false,
                 )));
@@ -160,15 +158,13 @@ impl RepoTab {
                     current.binding = ticket.binding;
                 }
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    crate::i18n::message(
-                        "repo-core-2811",
-                        &[("e", crate::diagnostics::crash::scrub(&e).to_string().into())],
-                    ),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                crate::i18n::message(
+                    "repo-core-2811",
+                    &[("e", crate::diagnostics::crash::scrub(&e).to_string().into())],
+                ),
+                true,
+            ))),
         }
     }
 }
@@ -250,7 +246,7 @@ mod tests {
                 assert!(ticket.authorizes_endpoint("https://git.invalid/repo/"));
                 assert!(ticket.authorizes_endpoint("https://mirror.invalid/repo"));
                 assert!(!ticket.authorizes_endpoint(foreign));
-                assert!(matches!(&tab.dialog, Some(Dialog::Credentials{endpoints,..}) if endpoints == &ticket.endpoints));
+                assert!(matches!(&*tab.dialog, Some(Dialog::Credentials{endpoints,..}) if endpoints == &ticket.endpoints));
                 assert!(crate::settings::network_page::take_inspection_request(&ctx));
                 assert!(crate::settings::network_page::take_rejections(&ctx).is_empty());
                 assert!(!tab.https_checking && tab.running.is_none() && tab.busy_op.is_none());

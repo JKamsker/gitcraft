@@ -431,7 +431,7 @@ mod integration_tests {
         });
         tab.run_key(crate::keymap::Command::Push, &ctx);
         assert!(matches!(
-            tab.dialog.take(),
+            tab.take_dialog(),
             Some(Dialog::GerritReview {
                 skip_hooks: false,
                 ..
@@ -440,7 +440,7 @@ mod integration_tests {
         assert!(tab.busy_op.is_none());
         tab.sync(&ctx);
         assert!(matches!(
-            tab.dialog,
+            *tab.dialog,
             Some(Dialog::GerritReview {
                 skip_hooks: false,
                 ..
@@ -450,7 +450,7 @@ mod integration_tests {
         assert!(tab.last_op.is_none());
         tab.push_skipping_hooks(&ctx);
         assert!(matches!(
-            tab.dialog,
+            *tab.dialog,
             Some(Dialog::GerritReview {
                 skip_hooks: true,
                 ..

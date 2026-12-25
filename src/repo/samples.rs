@@ -135,11 +135,6 @@ impl RepoTab {
         acts
     }
 
-    /// Lets go of the dialog shown, if any.
-    pub(crate) fn close_dialog(&mut self) {
-        self.dialog = None;
-    }
-
     /// Whether the tab has finished reading what was asked (no read or operation running).
     pub(crate) fn settled(&self) -> bool {
         !self.loading && self.busy_op.is_none()

@@ -50,7 +50,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         match added {
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
             Ok(added) => {
                 if tracked {
                     self.run_prepared(
@@ -79,7 +79,7 @@ impl RepoTab {
                             &[("pattern", pattern.to_string().into())],
                         )
                     };
-                    self.status = Some(crate::repo::Notice::plain((msg, false)));
+                    self.say(crate::repo::Notice::plain((msg, false)));
                     self.reload_status(ctx);
                 }
             }

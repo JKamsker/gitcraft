@@ -177,7 +177,7 @@ fn undoing_a_rebase_that_updated_dependent_branches_puts_them_back() -> Result<(
             run(format_args!("review interactive rebase"), || {
                 tab.review_rebase_for_test(&ctx, "ui", &before.2, &onto)
             })?;
-            let Some(crate::repo::Dialog::Confirm { preview, .. }) = &tab.dialog else {
+            let Some(crate::repo::Dialog::Confirm { preview, .. }) = &*tab.dialog else {
                 return Err("no interactive confirmation".into());
             };
             let instead = preview

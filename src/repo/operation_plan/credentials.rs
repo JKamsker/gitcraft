@@ -35,7 +35,7 @@ impl RepoTab {
         {
             let had_signin = self.credentials.is_some()
                 || self.https_challenge.is_some()
-                || matches!(self.dialog, Some(Dialog::Credentials { .. }));
+                || matches!(*self.dialog, Some(Dialog::Credentials { .. }));
             self.credentials = None;
             if had_signin {
                 self.invalidate_https_challenge();
@@ -50,7 +50,7 @@ impl RepoTab {
             return;
         }
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-2950",
                     &[(
@@ -69,7 +69,7 @@ impl RepoTab {
             .cloned();
         let Some(binding) = challenge.as_ref().and_then(|ticket| ticket.binding.clone()) else {
             self.invalidate_https_challenge();
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2951").into(),
                 true,
             )));
@@ -119,7 +119,7 @@ impl RepoTab {
                     .as_ref()
                     .is_some_and(|scope| ticket.endpoints.iter().any(|url| scope.matches_url(url)))
         }) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2952").into(),
                 true,
             )));
@@ -130,7 +130,7 @@ impl RepoTab {
         };
         let Some(binding) = ticket.binding.clone() else {
             self.invalidate_https_challenge();
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-2953").into(),
                 true,
             )));
@@ -147,7 +147,7 @@ impl RepoTab {
             return;
         }
         self.https_checking = true;
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::text("repo-core-2954").into(),
             false,
         )));
@@ -159,7 +159,7 @@ impl RepoTab {
             move || binding.verify(&path),
             move |tab, result, ctx| {
                 if !tab.https_ticket_current(&ticket) {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         crate::i18n::text("repo-core-2955").into(),
                         true,
                     )));
@@ -168,7 +168,7 @@ impl RepoTab {
                 tab.https_checking = false;
                 if let Err(error) = result {
                     tab.invalidate_https_challenge();
-                    tab.status = Some(crate::repo::Notice::plain((error, true)));
+                    tab.say(crate::repo::Notice::plain((error, true)));
                     return;
                 }
                 if let Some(binding) = ticket.binding
@@ -180,7 +180,7 @@ impl RepoTab {
                             op.ops.splice(..0, route.encode());
                         }
                         Err(_) => {
-                            tab.status = Some(crate::repo::Notice::plain((
+                            tab.say(crate::repo::Notice::plain((
                                 crate::i18n::text("repo-core-2956").into(),
                                 true,
                             )));
@@ -203,7 +203,7 @@ impl RepoTab {
             && let Some(op) = &self.last_op
         {
             // It would not start: say so, rather than drop it.
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-2957",
                     &[

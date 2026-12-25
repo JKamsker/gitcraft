@@ -301,7 +301,7 @@ impl RepoTab {
 
     fn start_tests(&mut self, start: StartTests, ctx: &egui::Context) {
         if self.test_lane.running() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Tests are running already: stop them first".to_owned(),
                 true,
             )));
@@ -309,7 +309,7 @@ impl RepoTab {
         }
         let command = start.command.trim().to_owned();
         if command.is_empty() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Type the command to test with".to_owned(),
                 true,
             )));
@@ -441,7 +441,7 @@ impl RepoTab {
                 failed,
             )));
         }
-        self.status = Some(crate::repo::Notice::plain((message, failed)));
+        self.say(crate::repo::Notice::plain((message, failed)));
         // What the run stored, and what the CLI may have meanwhile.
         self.read_test_lane(ctx);
     }

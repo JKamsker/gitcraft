@@ -51,7 +51,7 @@ impl RepoTab {
         self.content_recovery.queue(move |active| {
             engine::search(&repo, &query, active).map(|r| Read::Results(Arc::new(r)))
         });
-        self.dialog = Some(Dialog::ContentRecovery);
+        self.show_dialog(Dialog::ContentRecovery);
         self.poll_content_recovery(ctx);
     }
     pub(super) fn content_inspect(
@@ -72,7 +72,7 @@ impl RepoTab {
             engine::inspect(&repo, &results, hit, source, active)
                 .map(|p| Read::Preview(Arc::new(p)))
         });
-        self.dialog = Some(Dialog::ContentRecovery);
+        self.show_dialog(Dialog::ContentRecovery);
         self.poll_content_recovery(ctx);
     }
     pub(super) fn content_prepare(&mut self, target: engine::Target, ctx: &egui::Context) {
@@ -87,7 +87,7 @@ impl RepoTab {
     }
     pub(super) fn poll_content_recovery(&mut self, ctx: &egui::Context) {
         self.content_recovery.reader.bind(self.tx.cancel.clone());
-        if !matches!(self.dialog, Some(Dialog::ContentRecovery)) {
+        if !matches!(*self.dialog, Some(Dialog::ContentRecovery)) {
             self.content_recovery.cancel();
             let _ = self.content_recovery.reader.poll(ctx);
             return;
@@ -112,7 +112,7 @@ impl RepoTab {
         }
         self.content_recovery.cancel();
         self.content_recovery.prepared = None;
-        self.dialog = None;
+        self.close_dialog();
         self.begin_op("Recover content");
         let repo = self.path.clone();
         self.then_or(
@@ -126,7 +126,7 @@ impl RepoTab {
             |tab, result, ctx| {
                 tab.end_op();
                 let ok = result.is_ok();
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(s) => (s, false),
                     Err(e) => (format!("Content recovery: {e}"), true),
                 }));

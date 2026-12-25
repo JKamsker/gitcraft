@@ -35,7 +35,7 @@ impl RepoTab {
             OwnersAct::Close => self.owners.lint = None,
             OwnersAct::Check => {
                 let Some(file) = self.owners.file.clone() else {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         "This repository has no CODEOWNERS file".to_owned(),
                         true,
                     )));

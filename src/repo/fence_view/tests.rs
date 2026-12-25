@@ -89,7 +89,7 @@ fn a_worktree_touching_the_fence_turns_red_and_its_merge_asks_first() -> Result<
     until(&mut tab, &ctx, |t| t.dialog.is_some())?;
     let Some(Dialog::Confirm {
         title, body, ops, ..
-    }) = tab.dialog.take()
+    }) = tab.take_dialog()
     else {
         return Err("a confirmation".into());
     };
@@ -116,7 +116,7 @@ fn a_worktree_touching_the_fence_turns_red_and_its_merge_asks_first() -> Result<
             .is_none()
     );
     until(&mut tab, &ctx, |t| t.dialog.is_some())?;
-    tab.dialog = None;
+    tab.close_dialog();
     tab.worktrees = git::worktrees(&dir, None)?;
     // A branch that touched nothing: checked, then run with no question.
     run(&dir, &["branch", "other"])?;
@@ -193,7 +193,7 @@ fn a_lost_check_is_asked_again() {
     let mut tab = RepoTab::new_deferred("/nonexistent/fence-lost".into(), &ctx);
     let lose = crate::repo::messages::lose_jobs;
     for _ in 0..2 {
-        tab.status = None;
+        tab.say_nothing();
         assert_eq!(lose(&mut tab, &ctx, RepoTab::check_fence), 1);
         assert!(!tab.fence.checking);
         assert!(tab.status.as_ref().is_some_and(|s| s.raw().1), "says why");

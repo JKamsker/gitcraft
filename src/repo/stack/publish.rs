@@ -28,7 +28,7 @@ impl RepoTab {
             self.hosting.clone(),
             self.primary_forge_remote().map(str::to_owned),
         ) else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "This repository isn't on a forge gitcraft knows: there is nowhere to publish to."
                     .to_owned(),
                 true,
@@ -42,7 +42,7 @@ impl RepoTab {
             return;
         };
         if let Some(layer) = tree.rows.iter().map(|(_, l)| l).find(|l| l.parent_missing) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!(
                     "{} is gone: pick what {} is based on first.",
                     layer.parent, layer.branch
@@ -101,7 +101,7 @@ impl RepoTab {
             return;
         };
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Publish: run it again once {busy} is done"),
                 true,
             )));
@@ -110,7 +110,7 @@ impl RepoTab {
         let noun = hosting.forge.noun();
         let label = format!("Publish {noun}s");
         self.begin_op_anew(label.clone());
-        self.status = None;
+        self.say_nothing();
         let path = self.path.clone();
         let creds = self.credentials.clone();
         let failed = {
@@ -162,7 +162,7 @@ impl RepoTab {
         let long = self
             .end_op()
             .is_some_and(|t| t.elapsed() > crate::repo::operations::LONG_OP);
-        self.status = Some(crate::repo::Notice::plain(match &report.failed {
+        self.say(crate::repo::Notice::plain(match &report.failed {
             None => (summary(noun, &report), false),
             Some((branch, e)) => (
                 format!(

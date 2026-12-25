@@ -47,7 +47,7 @@ fn hard_reset(dir: &std::path::Path) -> Dialog {
 }
 
 fn state(tab: &RepoTab) -> Option<&PreviewState> {
-    match &tab.dialog {
+    match &*tab.dialog {
         Some(Dialog::Confirm { preview, .. }) => Some(&preview.state),
         _ => None,
     }
@@ -202,7 +202,7 @@ fn the_dialog_shows_the_preview_and_confirms_its_action() {
     if let Dialog::Confirm { preview, .. } = &mut dialog {
         preview.state = PreviewState::Ready(found);
     }
-    tab.dialog = Some(dialog);
+    tab.show_dialog(dialog);
     let acts = std::cell::RefCell::new(Vec::new());
     let mut harness = egui_kittest::Harness::builder()
         .with_size([700.0, 900.0])

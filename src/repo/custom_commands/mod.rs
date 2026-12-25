@@ -288,9 +288,9 @@ impl RepoTab {
             CustomAct::Pick { command, scope } => {
                 if command.confirm || !command.prompts.is_empty() {
                     let branches = self.branch_names();
-                    self.dialog = Some(Dialog::Custom(Box::new(
-                        super::dialogs::CustomDialog::ask(*command, scope, &branches),
-                    )));
+                    self.show_dialog(Dialog::Custom(Box::new(super::dialogs::CustomDialog::ask(
+                        *command, scope, &branches,
+                    ))));
                 } else {
                     self.run_custom(&command, &scope, &[], ctx);
                 }
@@ -303,7 +303,7 @@ impl RepoTab {
             CustomAct::Review => {
                 if let Some(file) = &self.custom.file {
                     let repo = crate::remote::display(&self.path);
-                    self.dialog = Some(Dialog::Custom(Box::new(
+                    self.show_dialog(Dialog::Custom(Box::new(
                         super::dialogs::CustomDialog::review(repo, file.clone()),
                     )));
                 }

@@ -46,7 +46,7 @@ fn a_remote_branch_gets_a_worktree_on_a_new_local_branch_tracking_it() -> Result
         &ctx,
     );
     // Named after the local branch, not the remote one.
-    let Some(Dialog::AddWorktree { path, .. }) = &tab.dialog else {
+    let Some(Dialog::AddWorktree { path, .. }) = &*tab.dialog else {
         return Err("Worktree dialog was not opened".to_owned());
     };
     let path = path.replace('\\', "/");

@@ -131,7 +131,7 @@ impl RepoTab {
             } else {
                 crate::i18n::text("repo-workflows-ci_view-open-ci-680d5c5f")
             };
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Finish or close the {editor} first"),
                 true,
             )));
@@ -296,7 +296,7 @@ impl RepoTab {
     /// view is released (and read again) only by the answer of its own `request`, not by one
     /// pressed in a view since replaced.
     pub(super) fn ci_acted(&mut self, request: u64, label: String, result: Result<(), String>) {
-        self.status = Some(crate::repo::Notice::plain(match result {
+        self.say(crate::repo::Notice::plain(match result {
             Ok(()) => (label, false),
             Err(e) => (format!("{label}: {e}"), true),
         }));

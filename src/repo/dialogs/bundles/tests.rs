@@ -39,7 +39,7 @@ fn incoming_dialog_is_read_only_and_escape_cancels_without_ref_changes() -> Resu
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
     let mut tab = RepoTab::new_deferred(root.clone(), &ctx);
-    tab.dialog = Some(Dialog::bundle_incoming(
+    tab.show_dialog(Dialog::bundle_incoming(
         root.clone(),
         tab._jobs.0.child(),
         "selected.bundle".into(),

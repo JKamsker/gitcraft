@@ -234,7 +234,7 @@ impl RepoTab {
             move || caught(|| work(&path, creds.as_ref())),
             move |tab, result, ctx| {
                 tab.lfs_locks.busy = None;
-                tab.status = Some(crate::repo::Notice::plain(match &result {
+                tab.say(crate::repo::Notice::plain(match &result {
                     Ok(()) if made_lockable => (
                         format!("{label}: done. Commit .gitattributes to share it."),
                         false,

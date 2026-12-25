@@ -129,7 +129,7 @@ impl RepoTab {
                 let done = match done {
                     Ok(done) => done,
                     Err(e) => {
-                        tab.status = Some(Notice::plain((e, true)));
+                        tab.say(Notice::plain((e, true)));
                         if started.load(Ordering::Acquire) {
                             // Some may be back all the same. Not looked at again before the
                             // worktrees change: it would end the same way.
@@ -145,7 +145,7 @@ impl RepoTab {
                     .map(|(into, report)| describe_restore(into, report))
                     .collect();
                 if !said.is_empty() {
-                    tab.status = Some(Notice::plain((said.join("\n"), false)));
+                    tab.say(Notice::plain((said.join("\n"), false)));
                     tab.reload_status(ctx);
                 }
             },

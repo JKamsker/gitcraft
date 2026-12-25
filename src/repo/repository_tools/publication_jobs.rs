@@ -9,7 +9,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let scope = self.repository_tool_scope(ctx);
-        let Some(Dialog::RepositoryTools(state)) = &mut self.dialog else {
+        let Some(Dialog::RepositoryTools(state)) = self.dialog_mut() else {
             return;
         };
         let ticket = state.restart(scope, owner::Update::RemotePreview);
@@ -21,7 +21,7 @@ impl RepoTab {
             move || remote_config::preview(&repo, editor),
             move |tab, result, ctx| {
                 let current = tab.repository_tool_scope(ctx);
-                if let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog {
+                if let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() {
                     let effect = state.complete(&ticket, &current, result.map(Data::Remote));
                     actions::settlement(tab, effect);
                 }
@@ -37,7 +37,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let scope = self.repository_tool_scope(ctx);
-        let Some(Dialog::RepositoryTools(state)) = &mut self.dialog else {
+        let Some(Dialog::RepositoryTools(state)) = self.dialog_mut() else {
             return;
         };
         let ticket = state.restart(scope, owner::Update::PreparedPublication);
@@ -49,7 +49,7 @@ impl RepoTab {
             move || publishing::prepare(&repo, manager),
             move |tab, result, ctx| {
                 let current = tab.repository_tool_scope(ctx);
-                if let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog {
+                if let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() {
                     let effect = state.complete(&ticket, &current, result.map(Data::Publication));
                     actions::settlement(tab, effect);
                 }
@@ -66,11 +66,11 @@ impl RepoTab {
             return;
         }
         if let Some(pause) = crate::network::refused() {
-            self.status = Some(crate::repo::Notice::plain((pause.why().into(), true)));
+            self.say(crate::repo::Notice::plain((pause.why().into(), true)));
             return;
         }
         let scope = self.repository_tool_scope(ctx);
-        let Some(Dialog::RepositoryTools(state)) = &self.dialog else {
+        let Some(Dialog::RepositoryTools(state)) = &*self.dialog else {
             return;
         };
         let ticket = state.request(scope, owner::Update::Published);
@@ -124,7 +124,7 @@ impl RepoTab {
                     ctx,
                 );
                 let current = tab.repository_tool_scope(ctx);
-                if let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog {
+                if let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() {
                     let effect = state.complete(&ticket, &current, result.map(Data::Publication));
                     actions::settlement(tab, effect);
                 }

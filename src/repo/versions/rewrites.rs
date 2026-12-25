@@ -129,7 +129,7 @@ impl RepoTab {
             Ok(None) => {}
             // Done all the same; only the version from before couldn't be kept.
             Err(e) if says_done => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("{label}: done, but its earlier version couldn't be kept: {e}"),
                     true,
                 )));

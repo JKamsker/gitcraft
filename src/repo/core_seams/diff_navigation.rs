@@ -56,7 +56,7 @@ impl RepoTab {
                 let lost = path.clone();
                 let failed = move |e| {
                     Msg::Then(Box::new(move |tab, _| {
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                         tab.conflict_opened(generation, lost, None);
                     }))
                 };

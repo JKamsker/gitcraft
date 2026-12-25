@@ -31,7 +31,7 @@ impl RepoTab {
             None => to_restack(&self.stacks.layers),
         };
         if layers.is_empty() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Nothing to restack: every layer is on its parent's tip.".to_owned(),
                 false,
             )));
@@ -91,7 +91,7 @@ impl RepoTab {
         work: impl FnOnce(&Path) -> Result<Outcome, String> + Send + 'static,
     ) {
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{label}: run it again once {busy} is done"),
                 true,
             )));
@@ -99,7 +99,7 @@ impl RepoTab {
         }
         // Signing in after this fails must not run some earlier operation again.
         self.begin_op_anew(label);
-        self.status = None;
+        self.say_nothing();
         let path = self.path.clone();
         let label = label.to_owned();
         let failed = {
@@ -122,7 +122,7 @@ impl RepoTab {
         match outcome {
             Outcome::Done(moved) => {
                 let n = moved.len();
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     match n {
                         0 => "Restack: every branch was already on its parent's tip".to_owned(),
                         1 => "Restack: 1 branch moved · Ctrl+Z puts it back".to_owned(),
@@ -146,7 +146,7 @@ impl RepoTab {
                 }
             }
             Outcome::Aborted(kept) => {
-                self.status = Some(crate::repo::Notice::plain(if kept.is_empty() {
+                self.say(crate::repo::Notice::plain(if kept.is_empty() {
                     (
                         "Restack aborted: every branch is back where it was".to_owned(),
                         false,
@@ -169,7 +169,7 @@ impl RepoTab {
                     Some(wt) => format!(" in its worktree at {}", wt.display()),
                     None => String::new(),
                 };
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!(
                         "Restack stopped at {branch} on conflicts: resolve them{place}, then \
                          Continue restack (or Abort restack)"

@@ -52,7 +52,7 @@ impl RepoTab {
 
     pub(super) fn install_hooks(&mut self, ctx: &egui::Context) {
         let repo = self.path.clone();
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             "Installing the agent hooks…".to_owned(),
             false,
         )));
@@ -60,7 +60,7 @@ impl RepoTab {
             ctx,
             move || crate::agent::hooks::install(&repo),
             |tab, result, _| {
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(said) => (said.join(" "), false),
                     Err(e) => (format!("The agent hooks weren't installed: {e}"), true),
                 }));
@@ -76,7 +76,7 @@ impl RepoTab {
             |tab, result, _| {
                 tab.agents.turns_for = None;
                 if let Err(e) = result {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         format!("The turns weren't deleted: {e}"),
                         true,
                     )));

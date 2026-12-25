@@ -77,7 +77,7 @@ impl RepoTab {
                     // Nothing to edit from: closed, with why.
                     Err(e) => {
                         tab.fence.editor = None;
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                     }
                 }
             },

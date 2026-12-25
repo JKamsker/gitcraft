@@ -15,7 +15,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if let Some(problem) = command.problem() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{}: {problem}", command.name.trim()),
                 true,
             )));
@@ -28,7 +28,7 @@ impl RepoTab {
             .map(|(p, a)| (p.variable.clone(), a.clone()))
             .collect();
         if let Some((name, _)) = named.iter().find(|(_, a)| a.contains('\0')) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("${name} can't hold a NUL character"),
                 true,
             )));

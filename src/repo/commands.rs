@@ -8,10 +8,10 @@ use crate::git::{self, Branch, InProgress};
 
 mod plans;
 use plans::{
-    CommitBox, checkout_fast_forward_steps, checkout_remote_steps, checkout_steps, checkout_undo,
-    continue_steps, track_steps,
+    CommitBox, checkout_fast_forward_steps, checkout_remote_steps, checkout_remote_undo,
+    checkout_steps, checkout_undo, continue_steps, track_steps,
 };
-pub(in crate::repo) use plans::{checkout_pull_steps, checkout_pull_undo, checkout_remote_undo};
+pub(in crate::repo) use plans::{checkout_pull_steps, checkout_pull_undo};
 
 impl RepoTab {
     /// The checked-out branch, or HEAD's commit when detached (empty without commits).
@@ -23,7 +23,7 @@ impl RepoTab {
     }
 
     pub(super) fn checkout(&mut self, target: &str, ctx: &egui::Context) {
-        if refuse_option_like(target, &mut self.status) {
+        if self.refuses_option_like(target) {
             return;
         }
         self.run_undoable(
@@ -47,7 +47,7 @@ impl RepoTab {
         else {
             return self.checkout(branch, ctx);
         };
-        if refuse_option_like(branch, &mut self.status) {
+        if self.refuses_option_like(branch) {
             return;
         }
         let run = checkout_pull_steps(branch, &was);
@@ -67,9 +67,7 @@ impl RepoTab {
         let remotes: Vec<&str> = self.remotes.iter().map(|r| r.name.as_str()).collect();
         let local = local_name_of(remote_branch, &remotes);
         // The name comes from the remote (a pull request's branch…).
-        if refuse_option_like(remote_branch, &mut self.status)
-            || refuse_option_like(&local, &mut self.status)
-        {
+        if self.refuses_option_like(remote_branch) || self.refuses_option_like(&local) {
             return;
         }
         if let Some(b) = self.refs.local.iter().find(|b| b.name == local) {
@@ -167,7 +165,7 @@ impl RepoTab {
 
     pub(super) fn commit(&mut self, ctx: &egui::Context) {
         if !self.work.conflicted.is_empty() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0351").to_owned(),
                 true,
             )));
@@ -199,7 +197,7 @@ impl RepoTab {
         }
         let summary = self.commit_editor.summary().trim();
         if summary.is_empty() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0355").to_owned(),
                 true,
             )));
@@ -332,19 +330,6 @@ fn trails_remote(b: &Branch, remote: &str) -> bool {
     let upstream = b.upstream.strip_prefix("remotes/").unwrap_or(&b.upstream);
     remote.strip_prefix("refs/remotes/") == Some(upstream)
         && matches!(b.ahead_behind(), (0, behind) if behind > 0)
-}
-
-/// Refuses (saying so in `status`) a branch or commit name git would read as an option: one
-/// from a remote or a pull request can be anything a ref name may be.
-pub(super) fn refuse_option_like(name: &str, status: &mut Option<super::Notice>) -> bool {
-    let bad = name.is_empty() || name.starts_with('-');
-    if bad {
-        *status = Some(super::Notice::plain((
-            crate::i18n::message("repo-core-0369", &[("name", name.to_string().into())]),
-            true,
-        )));
-    }
-    bad
 }
 
 #[cfg(test)]

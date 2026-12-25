@@ -150,7 +150,7 @@ impl RepoTab {
 
     fn start_bisect(&mut self, bad: String, good: Option<String>, ctx: &egui::Context) {
         if let Some(why) = self.bisect_blocker() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Can't start a bisect: {why}"),
                 true,
             )));
@@ -163,7 +163,7 @@ impl RepoTab {
 
     fn mark_bisect(&mut self, mark: Mark, rev: Option<String>, ctx: &egui::Context) {
         let Some(bisect) = self.bisect.state.clone() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "No bisect is going on".to_owned(),
                 true,
             )));
@@ -191,7 +191,7 @@ impl RepoTab {
             return;
         }
         self.begin_op(label);
-        self.status = None;
+        self.say_nothing();
         let path = self.path.clone();
         let label = label.to_owned();
         let failed = {
@@ -209,7 +209,7 @@ impl RepoTab {
     ) {
         self.end_op();
         let ok = result.is_ok();
-        self.status = Some(crate::repo::Notice::plain(match result {
+        self.say(crate::repo::Notice::plain(match result {
             Ok(said) => (format!("{label}: {}", said_briefly(&said)), false),
             Err(e) => (format!("{label} failed: {e}"), true),
         }));
@@ -270,7 +270,7 @@ impl RepoTab {
             return;
         }
         self.begin_op("Bisect run");
-        self.status = None;
+        self.say_nothing();
         self.bisect.last_command = command.clone();
         let log = RunLog::new(command.clone());
         let (lines, stopper) = (Arc::clone(&log.lines), log.stopper.clone());
@@ -319,7 +319,7 @@ impl RepoTab {
                 failed,
             )));
         }
-        self.status = Some(crate::repo::Notice::plain((message, failed)));
+        self.say(crate::repo::Notice::plain((message, failed)));
         self.reload(ctx);
         self.busy_op_released(!failed, ctx);
     }

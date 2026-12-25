@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::commands::{checkout_remote_undo, local_name_of, refuse_option_like};
+use super::commands::local_name_of;
 use super::operations::{run_steps, stash_push_args};
 use super::toolbar::headline;
 use super::watch::{FsChange, Reread, fs_change, linked_git_dirs};
@@ -140,41 +140,6 @@ fn an_interactive_rebase_does_not_start_once_the_branch_moved() {
 }
 
 #[test]
-fn undoing_a_remote_checkout_keeps_commits_made_on_the_branch_since() {
-    let dir = repo("remote-checkout");
-    let base = git::head(&dir);
-    let setup = [
-        &["remote", "add", "origin", "/nonexistent"][..],
-        &["update-ref", "refs/remotes/origin/feat", &base],
-        &["checkout", "-q", "-B", "main"],
-    ];
-    for args in setup {
-        assert!(git::run(Some(&dir), args).is_ok());
-    }
-    let (undo, redo) = match checkout_remote_undo("main", "feat", "origin/feat") {
-        Undo::Custom { undo, redo } => (undo, redo),
-        _ => (Vec::new(), Vec::new()),
-    };
-    assert!(!undo.is_empty());
-    let run = |steps: &[Vec<String>]| run_steps(&dir, steps, OpKind::plain(), None).0;
-    // Nothing done on it: undoing deletes it.
-    let checked_out = run(&redo);
-    let undone = run(&undo);
-    let gone = git::resolve(&dir, "refs/heads/feat").is_err();
-    // A commit on it, made in the terminal: undoing must not delete the only branch it is on.
-    let again = run(&redo);
-    let work = git::run(Some(&dir), &["commit", "-q", "--allow-empty", "-m", "mine"]);
-    let mine = git::head(&dir);
-    let refused = run(&undo);
-    let kept = git::resolve(&dir, "refs/heads/feat").ok();
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(checked_out.is_ok() && undone.is_ok() && gone);
-    assert!(again.is_ok() && work.is_ok());
-    assert!(refused.is_err());
-    assert_eq!(kept, Some(mine));
-}
-
-#[test]
 fn a_remote_branch_is_checked_out_under_its_name_on_the_remote() {
     let remotes = ["origin", "my", "my/fork"];
     assert_eq!(local_name_of("origin/feature/x", &remotes), "feature/x");
@@ -183,17 +148,6 @@ fn a_remote_branch_is_checked_out_under_its_name_on_the_remote() {
     assert_eq!(local_name_of("remotes/origin/main", &remotes), "main");
     // A remote no longer configured, whose branches are still there.
     assert_eq!(local_name_of("gone/main", &remotes), "main");
-}
-
-#[test]
-fn names_git_would_read_as_options_are_not_checked_out() {
-    let mut status = None;
-    assert!(refuse_option_like("--orphan=x", &mut status));
-    assert!(status.is_some_and(|notice| notice.1));
-    let mut status = None;
-    assert!(!refuse_option_like("feature/-x", &mut status));
-    assert!(!refuse_option_like("refs/tags/v1", &mut status));
-    assert!(status.is_none());
 }
 
 #[test]

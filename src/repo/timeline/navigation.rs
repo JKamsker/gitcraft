@@ -10,7 +10,7 @@ impl RepoTab {
             return;
         }
         let Some(entry) = self.timeline.current_entry().cloned() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Nothing to undo".to_owned(),
                 false,
             )));
@@ -35,7 +35,7 @@ impl RepoTab {
             return;
         }
         let Some(entry) = self.timeline.redo_target().cloned() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Nothing to redo".to_owned(),
                 false,
             )));
@@ -69,7 +69,7 @@ impl RepoTab {
             .timeline
             .command_only_between(self.timeline.current, to)
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!(
                     "{label}: that would skip “{skipped}”, which moved no branch: step through it \
                      with {cmd}+Z / {cmd}+Y instead",
@@ -96,13 +96,13 @@ impl RepoTab {
         if self.loading || !self.timeline.loaded {
             // Asked again on the next frame, until the read under way is in.
             self.queue_action(again);
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{what}: waiting for the repository to be read again…"),
                 false,
             )));
         } else {
             // No read under way (the last one failed): it would wait for good.
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{what}: the repository couldn't be read again; reload it (F5) first"),
                 true,
             )));
@@ -156,9 +156,7 @@ impl RepoTab {
                 self.timeline.jump = Some((label.to_owned(), to));
                 self.run_ops(label, steps, Refresh::All, OpKind::plain(), ctx);
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 
@@ -178,9 +176,7 @@ impl RepoTab {
         let label = format!("Put {branch} back at {}", crate::repo::short(commit));
         match snapshot::restore_steps(&now, &target, &self.other_worktree_branches()) {
             Ok(steps) => self.run_ops(&label, steps, Refresh::All, OpKind::plain(), ctx),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 

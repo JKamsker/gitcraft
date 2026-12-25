@@ -389,7 +389,7 @@ fn interaction_menu_passes_the_full_clicked_ref_to_the_dialog() -> Result<(), St
         .0
         .interaction_act(InteractionAct::Open { other }, &ctx);
     assert!(
-        matches!(&h.state().0.dialog, Some(Dialog::FindInteraction { spec, .. }) if spec.b == "refs/remotes/origin/topic")
+        matches!(&*h.state().0.dialog, Some(Dialog::FindInteraction { spec, .. }) if spec.b == "refs/remotes/origin/topic")
     );
     Ok(())
 }

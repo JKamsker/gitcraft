@@ -45,7 +45,7 @@ impl RepoTab {
             effects::Effect::Preview(editor) => self.remote_config_preview(editor, ctx),
             effects::Effect::Read(read) => {
                 let (owner, ticket) = Owner::open(&read, self.repository_tool_scope(ctx));
-                self.dialog = Some(Dialog::RepositoryTools(Box::new(owner)));
+                self.show_dialog(Dialog::RepositoryTools(Box::new(owner)));
                 let path = self.path.clone();
                 self.then_or(
                     ctx,
@@ -54,7 +54,7 @@ impl RepoTab {
                     move || read.run(&path),
                     move |tab, result, ctx| {
                         let current = tab.repository_tool_scope(ctx);
-                        if let Some(Dialog::RepositoryTools(owner)) = &mut tab.dialog {
+                        if let Some(Dialog::RepositoryTools(owner)) = tab.dialog_mut() {
                             let effect = owner.complete(&ticket, &current, result);
                             settlement(tab, effect);
                         }
@@ -70,14 +70,14 @@ pub(super) fn settlement(tab: &mut RepoTab, effect: owner::Settlement) {
     match effect {
         owner::Settlement::None => {}
         owner::Settlement::ObserveDeferred(id) => {
-            if let Some(Dialog::RepositoryTools(owner)) = &tab.dialog
+            if let Some(Dialog::RepositoryTools(owner)) = &*tab.dialog
                 && let Some(Ok(Data::Deferred(view))) = &owner.result
             {
                 tab.deferred.observe(id, view);
             }
         }
         owner::Settlement::Notice(error) => {
-            tab.status = Some(crate::repo::Notice::plain((error, true)));
+            tab.say(crate::repo::Notice::plain((error, true)));
         }
     }
 }

@@ -91,7 +91,7 @@ impl RepoTab {
         } else {
             ""
         };
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::message(
                 "repo-core-2459",
                 &[
@@ -117,7 +117,7 @@ impl RepoTab {
             move |tab, result: Result<(), String>, ctx| {
                 match result {
                     Ok(()) => tab.clear_waiting(&file),
-                    Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                    Err(e) => tab.say(crate::repo::Notice::plain((e, true))),
                 }
                 tab.reload_status(ctx);
             },
@@ -130,13 +130,13 @@ impl RepoTab {
         let choice = Settings::get(ctx).merge_tool;
         let label = choice.label(Kind::Merge);
         let Some(open) = Merging::register(&self.path, &path) else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message("repo-core-2460", &[("path", path.to_string().into())]),
                 true,
             )));
             return;
         };
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::message(
                 "repo-core-2461",
                 &[
@@ -177,7 +177,7 @@ impl RepoTab {
                 if self.conflict.as_ref().is_some_and(|ed| ed.path == path) {
                     self.conflict = None;
                 }
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-2462",
                         &[
@@ -191,10 +191,8 @@ impl RepoTab {
                     false,
                 )));
             }
-            Ok(MergeOutcome::Unresolved(why)) => {
-                self.status = Some(crate::repo::Notice::plain((why, false)))
-            }
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Ok(MergeOutcome::Unresolved(why)) => self.say(crate::repo::Notice::plain((why, false))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
         }
         self.reload_status(ctx);
     }
@@ -208,7 +206,7 @@ impl RepoTab {
                     &[("file", file.to_string().into())],
                 ))
         }) {
-            self.status = None;
+            self.say_nothing();
         }
     }
 }

@@ -273,7 +273,7 @@ impl RepoTab {
                     Ok(prepared) => prepared,
                     // Without its setup, its hooks and its task, no agent is started.
                     Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             format!("The worktree was made, but nothing was started in it: {e}"),
                             true,
                         )));
@@ -290,7 +290,7 @@ impl RepoTab {
                 });
                 if !failed.is_empty() {
                     let said = (failed.join("\n"), true);
-                    tab.status = Some(crate::repo::Notice::plain(said));
+                    tab.say(crate::repo::Notice::plain(said));
                 }
                 if let Some(listed) = listed {
                     tab.tasks_written(listed);
@@ -319,7 +319,7 @@ impl RepoTab {
 
     fn start_agent_task(&mut self, new: start::NewTask, ctx: &egui::Context) {
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Wait for the running operation to finish".to_owned(),
                 true,
             )));
@@ -385,7 +385,7 @@ impl RepoTab {
             move |tab, result, _| match result {
                 Ok(()) => {
                     tab.agents.dialog = None;
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         "Worktree setup recipe saved".to_owned(),
                         false,
                     )));

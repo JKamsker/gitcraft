@@ -128,7 +128,7 @@ impl RepoTab {
         // Those editors hold choices written nowhere yet, and take the big area until they're
         // done: the pull request waits rather than throwing them away.
         if let Some(why) = editor_in_the_way(self.conflict.is_some(), self.rebase.is_some()) {
-            self.status = Some(crate::repo::Notice::plain((why.to_owned(), true)));
+            self.say(crate::repo::Notice::plain((why.to_owned(), true)));
             return;
         }
         self.take_central_area(CentralPage::Pr);
@@ -263,7 +263,7 @@ impl RepoTab {
                                 Err(e) => {
                                     view.relocated = Default::default();
                                     view.relocated.error = Some(e.clone());
-                                    tab.status = Some(crate::repo::Notice::plain((
+                                    tab.say(crate::repo::Notice::plain((
                                         format!("Comment relocation: {e}"),
                                         true,
                                     )))

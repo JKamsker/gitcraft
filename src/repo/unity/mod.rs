@@ -177,7 +177,7 @@ impl RepoTab {
                     // Not known: what was found before stays. Said once, not at every try.
                     Err(e) => {
                         if state.look_failed.replace(tab.work_read).is_none() {
-                            tab.status = Some(crate::repo::Notice::plain((e, true)));
+                            tab.say(crate::repo::Notice::plain((e, true)));
                         }
                         return;
                     }
