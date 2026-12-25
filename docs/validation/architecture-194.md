@@ -29,11 +29,29 @@ What each one does not say:
   untyped closure parameter (`tab` in a completion) and through a macro body it can't parse,
   and counts some calls of a method that shares a mutating one's name. A pair says a domain
   writes a field, not that the write is wrong. `repo-core` may write everything and isn't
-  counted. 25 of the 108 pairs left are `status` and `dialog`, which every feature sets.
+  counted. 25 of the 108 pairs left were `status` and `dialog`, which every feature sets;
+  [they went later](#the-status-line-and-the-dialog).
 - **Fields** fell because related ones moved into one type. The count says nothing about who
   may change them, and it isn't a goal of its own: `RepoTab` is the coordinator.
 - **Constructor and dispatcher lines** are physical lines, comments included.
 - **Exports** grew by the types `RepoTab` names for its new fields.
+
+### The status line and the dialog
+
+They followed in a change of their own, measured the same way. Before is `ee731202`.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Cross-feature `RepoTab` mutations, (domain, field) pairs | 108 | 83 |
+| Sites of those mutations | 447 | 152 |
+| Domains that make one | 16 | 15 |
+| `RepoTab` fields | 242 | 242 |
+
+Here the count overstates it. Most features still say something and open dialogs as before,
+through a method now. What changed is that nothing new gets in past the methods, also not through
+an untyped closure parameter, that a failure's text is added to in one place, and that
+dropping one's own dialog, but not another's opened since, is one call instead of a check
+and a write.
 
 ## Touches of the central declarations
 

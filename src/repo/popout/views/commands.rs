@@ -112,7 +112,7 @@ impl RepoTab {
                 if self.view_open(panel) {
                     self.popouts.pop_out(panel);
                 } else {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         crate::i18n::message(
                             "repo-core-4225",
                             &[("noun", panel.noun().to_string().into())],
@@ -126,7 +126,7 @@ impl RepoTab {
             }
             Request::DockAll => {
                 if !self.popouts.dock_all() {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         crate::i18n::text("repo-core-4226").to_owned(),
                         true,
                     )));
@@ -144,7 +144,7 @@ impl RepoTab {
                 Ok(panel) => {
                     self.popouts.pop_out(panel);
                 }
-                Err(why) => self.status = Some(crate::repo::Notice::plain((why.to_owned(), true))),
+                Err(why) => self.say(crate::repo::Notice::plain((why.to_owned(), true))),
             },
         }
         ctx.request_repaint();

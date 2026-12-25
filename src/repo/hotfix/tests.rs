@@ -83,13 +83,13 @@ fn a_hotfix_started_from_a_tag_is_finished_pushed_undone_and_redone() -> Result<
         },
         &ctx,
     );
-    let named = match &tab.dialog {
+    let named = match &*tab.dialog {
         Some(Dialog::CreateBranch { name, at, .. }) => Some((name.clone(), at.clone())),
         _ => None,
     };
     run(&dir, &["checkout", "-q", "-b", "hotfix/2.3.2", "v2.3.1"]);
     commit(&dir, "app.txt", "one\nTWO\n", "fix: the crash (#7)");
-    tab.dialog = None;
+    tab.close_dialog();
     tab.reload(&ctx);
     settle(&mut tab, &ctx);
     let main_before = git::resolve(&dir, "refs/heads/main").unwrap_or_default();
@@ -105,9 +105,9 @@ fn a_hotfix_started_from_a_tag_is_finished_pushed_undone_and_redone() -> Result<
     // Automatic atomic multi-ref publication is deliberately refused by this checklist.
     // Complete the existing per-ref review flow for each exact resulting object instead.
     wait(&mut tab, &ctx, |t| {
-        matches!(t.dialog, Some(Dialog::PushError(_)))
+        matches!(*t.dialog, Some(Dialog::PushError(_)))
     });
-    assert!(matches!(&tab.dialog, Some(Dialog::PushError(e)) if e.contains("atomic")));
+    assert!(matches!(&*tab.dialog, Some(Dialog::PushError(e)) if e.contains("atomic")));
     assert_eq!(
         git::resolve(&bare, "refs/heads/main").ok().as_deref(),
         Some(main_before.as_str())
@@ -117,7 +117,7 @@ fn a_hotfix_started_from_a_tag_is_finished_pushed_undone_and_redone() -> Result<
         Some(develop_before.as_str())
     );
     assert!(git::resolve(&bare, "refs/tags/v2.3.2").is_err());
-    tab.dialog = None;
+    tab.close_dialog();
     push_finished_refs(&mut tab, &ctx)?;
     let current = git::run(Some(&dir), &["branch", "--show-current"]).unwrap_or_default();
     let tag_at = git::resolve(&dir, "v2.3.2").ok();

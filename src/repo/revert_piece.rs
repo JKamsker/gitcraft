@@ -41,7 +41,7 @@ impl RepoTab {
         }
         // A submodule's change: `git apply` would say it did it, and change nothing.
         if let Err(e) = git::check_revertable(&data.header, path) {
-            self.status = Some(crate::repo::Notice::plain((e, true)));
+            self.say(crate::repo::Notice::plain((e, true)));
             return;
         }
         let Some(patch) = diff::partial_patch(&data.header, &data.lines, lines, diff::Pick::Revert)
@@ -79,7 +79,7 @@ impl RepoTab {
             return;
         }
         self.begin_op(label.clone());
-        self.status = None;
+        self.say_nothing();
         let repo = self.path.clone();
         // Ended all the same if it panics: the tab stays busy until then.
         let failed = {
@@ -102,10 +102,10 @@ impl RepoTab {
 
     /// Whether another operation is running, which `label` then waits for (the user is told).
     fn refused_while_busy(&mut self, label: &str) -> bool {
-        let Some(busy) = &self.busy_op else {
+        let Some(busy) = self.busy_op.clone() else {
             return false;
         };
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::message(
                 "repo-core-3313",
                 &[
@@ -115,7 +115,7 @@ impl RepoTab {
                     ),
                     (
                         "busy",
-                        crate::repo::messages::display_operation(busy).into(),
+                        crate::repo::messages::display_operation(&busy).into(),
                     ),
                 ],
             ),
@@ -133,7 +133,7 @@ impl RepoTab {
     ) {
         self.end_op();
         let ok = matches!(&outcome, Ok((_, Reverted::Clean | Reverted::Merged)));
-        self.status = Some(crate::repo::Notice::plain(match outcome {
+        let said = match outcome {
             Ok((file, Reverted::Clean)) => {
                 let undo = clean_revert_undo(&file);
                 self.record_undo(label, OpKind::Normal(undo, self.refs.head.clone()), ctx);
@@ -192,7 +192,8 @@ impl RepoTab {
                 ),
                 true,
             ),
-        }));
+        };
+        self.say(crate::repo::Notice::plain(said));
         self.reload_status(ctx);
         self.busy_op_released(ok, ctx);
     }

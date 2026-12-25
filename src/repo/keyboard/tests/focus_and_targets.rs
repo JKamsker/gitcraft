@@ -34,7 +34,7 @@ fn text_terminal_palette_modal_and_context_menu_own_their_keys() -> Result<(), S
             m.surrender_focus(id);
         }
     });
-    t.tab.dialog = Some(Dialog::confirm(
+    t.tab.show_dialog(Dialog::confirm(
         "Test modal",
         "No operation should run".to_owned(),
         "Confirm",
@@ -43,7 +43,7 @@ fn text_terminal_palette_modal_and_context_menu_own_their_keys() -> Result<(), S
     ));
     t.key(Key::Space);
     assert!(t.tab.busy_op.is_none());
-    t.tab.dialog = None;
+    t.tab.close_dialog();
     t.ctx.memory_mut(|m| {
         if let Some(id) = m.focused() {
             m.surrender_focus(id);

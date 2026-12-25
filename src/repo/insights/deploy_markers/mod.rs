@@ -351,7 +351,7 @@ impl RepoTab {
                     return;
                 }
                 let notice = tooltip::reached_notice(&answer, &environment, &deployed);
-                tab.status = Some(crate::repo::Notice::plain((notice, false)));
+                tab.say(crate::repo::Notice::plain((notice, false)));
             },
         );
     }

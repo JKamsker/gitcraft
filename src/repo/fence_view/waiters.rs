@@ -26,7 +26,7 @@ impl RepoTab {
     /// operation's, whatever else ends meanwhile (a background fetch).
     pub(in crate::repo) fn fence_asking(&self) -> bool {
         self.fence.asked.is_some()
-            && matches!(&self.dialog, Some(Dialog::Confirm { title, .. }) if title.ends_with(PAST))
+            && matches!(&*self.dialog, Some(Dialog::Confirm { title, .. }) if title.ends_with(PAST))
     }
 
     /// The operation confirmed (labelled `label`) goes through the gate.
@@ -54,7 +54,7 @@ impl RepoTab {
         }
         // One confirmed that didn't start has said why.
         if !asked.confirmed {
-            self.status = Some(Notice::operation(Status::Cancelled {
+            self.say(Notice::operation(Status::Cancelled {
                 label: asked.label,
                 error: Failure::capture(crate::git::CANCELLED, None),
                 left_locks: false,

@@ -73,7 +73,7 @@ fn alias_authentication_text_cannot_authorize_retry_of_remaining_steps() -> Resu
         &ctx,
     );
     finish(&mut tab, &ctx);
-    let asked = matches!(tab.dialog, Some(crate::repo::Dialog::Credentials { .. }));
+    let asked = matches!(*tab.dialog, Some(crate::repo::Dialog::Credentials { .. }));
     let kept = tab.last_op.as_ref().map(|op| op.ops.clone());
     let creds =
         git::Credentials::for_url("https://fixture.invalid/team/repo", "u".into(), "p".into())?;
@@ -156,9 +156,9 @@ fn unverified_alias_authentication_keeps_undo_without_authorizing_retry() -> Res
     tab.undo(&ctx);
     let running = tab.busy_op.is_some();
     finish(&mut tab, &ctx);
-    let asked = matches!(tab.dialog, Some(crate::repo::Dialog::Credentials { .. }));
+    let asked = matches!(*tab.dialog, Some(crate::repo::Dialog::Credentials { .. }));
     // Cancelled.
-    tab.dialog = None;
+    tab.close_dialog();
     let after_cancel = tab.timeline.current;
     let creds =
         git::Credentials::for_url("https://fixture.invalid/team/repo", "u".into(), "p".into())?;
@@ -202,7 +202,7 @@ fn an_operation_that_panics_leaves_the_tab_idle() {
     finish(&mut tab, &ctx);
     let op_status = tab.status.as_deref().cloned().map(|(s, _)| s);
     // Work nothing waits for says so.
-    tab.status = None;
+    tab.say_nothing();
     spawn_or(&tab.tx, &ctx, Msg::JobPanicked, || {
         std::panic::resume_unwind(Box::new("bang".to_owned()))
     });

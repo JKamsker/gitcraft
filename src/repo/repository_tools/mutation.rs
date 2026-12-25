@@ -11,17 +11,17 @@ impl RepoTab {
         work: impl FnOnce(&guard::Runner<'_>) -> Result<String, String> + Send + 'static,
     ) {
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{busy} is still running"),
                 true,
             )));
             return;
         }
         if network && let Some(why) = crate::network::refused() {
-            self.status = Some(crate::repo::Notice::plain((why.why().to_owned(), true)));
+            self.say(crate::repo::Notice::plain((why.why().to_owned(), true)));
             return;
         }
-        let teardown = match &self.dialog {
+        let teardown = match &*self.dialog {
             Some(Dialog::RepositoryTools(state)) => state.teardown(),
             _ => lifecycle::Teardown::new(None),
         };
@@ -55,7 +55,7 @@ impl RepoTab {
                     ctx,
                 );
                 // Drop snapshots after a mutation. A subsequent action must reread all guards.
-                owner::retire(&mut tab.dialog, teardown);
+                tab.close_dialog_if(|dialog| owner::retires(dialog, teardown));
             },
         );
     }

@@ -151,7 +151,7 @@ impl RepoTab {
                     // Not asked again on every reload: the switch says it.
                     Err(e) => {
                         tab.rerere.setup = Some(Setup::default());
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             crate::i18n::message("repo-core-0671", &[("e", e.to_string().into())]),
                             true,
                         )));
@@ -206,7 +206,7 @@ impl RepoTab {
             }
             Err(e) => {
                 if generation == self.conflict_generation {
-                    self.status = Some(crate::repo::Notice::plain((e, true)));
+                    self.say(crate::repo::Notice::plain((e, true)));
                 }
                 self.rerere.unopenable.insert(path);
             }
@@ -244,13 +244,14 @@ impl RepoTab {
             },
             move |tab, now, _| {
                 tab.rerere.busy = false;
-                tab.status = Some(crate::repo::Notice::plain(match now {
+                let said = match now {
                     Ok(now) => {
                         tab.rerere.setup = Some(now);
                         (switched_message(now).to_owned(), false)
                     }
                     Err(e) => (format!("{failed}: {e}"), true),
-                }));
+                };
+                tab.say(crate::repo::Notice::plain(said));
             },
         );
     }

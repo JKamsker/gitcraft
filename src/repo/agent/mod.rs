@@ -419,7 +419,7 @@ impl RepoTab {
         };
         let reply = match result {
             Ok(_) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("{}: {label}: done", running.agent),
                     false,
                 )));

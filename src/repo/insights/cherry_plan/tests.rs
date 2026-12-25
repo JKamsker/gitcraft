@@ -113,7 +113,7 @@ fn a_choice_is_rehearsed_and_then_offered_for_the_branch_checked_out() -> Result
     tab.busy_op = None;
     tab.loading = false;
     tab.apply(act(Act::Pick), &ctx);
-    assert!(!tab.is_busy() && matches!(tab.dialog, Some(Dialog::Confirm { .. })));
+    assert!(!tab.is_busy() && matches!(*tab.dialog, Some(Dialog::Confirm { .. })));
     assert_eq!(repo.rev("main")?, head);
 
     // Another branch at the same commit isn't the one it was planned for.

@@ -138,14 +138,14 @@ fn commits_on_a_detached_head_are_kept_on_a_branch_before_checking_out() {
     let mut tab = opened(&dir, &ctx);
     tab.apply(Action::Checkout("main".to_owned()), &ctx);
     let asked = wait(&mut tab, &ctx, |t| {
-        matches!(t.dialog, Some(Dialog::KeepDetached(_)))
+        matches!(*t.dialog, Some(Dialog::KeepDetached(_)))
     });
-    let (listed, head) = match &tab.dialog {
+    let (listed, head) = match &*tab.dialog {
         Some(Dialog::KeepDetached(d)) => (d.commits.clone(), d.head.clone()),
         _ => (Vec::new(), String::new()),
     };
     let still = symbolic_head(&dir);
-    tab.dialog = None;
+    tab.close_dialog();
     tab.apply(
         Action::Detached(DetachedAct::Keep {
             name: "saved/ünï".to_owned(),
@@ -176,7 +176,7 @@ fn commits_left_behind_stay_on_no_branch() {
     let mut tab = opened(&dir, &ctx);
     tab.apply(Action::Checkout("feature/ünï".to_owned()), &ctx);
     let asked = wait(&mut tab, &ctx, |t| t.dialog.is_some());
-    tab.dialog = None;
+    tab.close_dialog();
     let leave = Leave::Checkout("feature/ünï".to_owned());
     tab.apply(Action::Detached(DetachedAct::Leave(leave)), &ctx);
     let done = wait(&mut tab, &ctx, |t| t.busy_op.is_none());
@@ -248,7 +248,7 @@ fn a_lost_listing_does_not_hold_checkouts_back() {
         });
         assert_eq!(lost, 1);
         assert!(!tab.detached.checking);
-        assert!(tab.status.take().is_some_and(|s| s.raw().1), "says why");
+        assert!(tab.take_status().is_some_and(|s| s.raw().1), "says why");
         assert!(tab.busy_op.is_none(), "and checks nothing out");
     }
 }

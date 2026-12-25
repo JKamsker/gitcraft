@@ -172,7 +172,7 @@ impl RepoTab {
                 &mut self.pr_view,
                 self.remotes.iter().find(|r| &r.name == remote).cloned(),
             ) else {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     "Choose a configured storyboard sharing remote".into(),
                     true,
                 )));
@@ -184,7 +184,7 @@ impl RepoTab {
             if !current_files(self.pr_focus.read(), v.files_request, &d.head_oid, &f.to)
                 || &d.head_oid != head
             {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     "Pull request changed; refresh the storyboard".into(),
                     true,
                 )));
@@ -197,7 +197,7 @@ impl RepoTab {
                     .as_deref()
                     .is_some_and(|viewer| viewer.eq_ignore_ascii_case(&d.author))
             {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     "Only the pull request author publishes its storyboard".into(),
                     true,
                 )));
@@ -261,7 +261,7 @@ impl RepoTab {
             return;
         };
         if !current_files(self.pr_focus.read(), v.files_request, &d.head_oid, &f.to) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Pull request files are refreshing; wait before arranging its storyboard".into(),
                 true,
             )));
@@ -276,7 +276,7 @@ impl RepoTab {
         v.storyboard.request = request;
         let mutation = !matches!(act, StoryAct::Load);
         if mutation && v.storyboard.imported {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Load your local storyboard before editing".into(),
                 true,
             )));
@@ -290,7 +290,7 @@ impl RepoTab {
                 .as_deref()
                 .is_some_and(|v| v.eq_ignore_ascii_case(&d.author))
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Only the pull request author arranges this storyboard".into(),
                 true,
             )));

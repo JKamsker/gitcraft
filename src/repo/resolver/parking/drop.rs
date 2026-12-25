@@ -6,7 +6,7 @@ impl RepoTab {
     pub(in crate::repo) fn drop_parked(&mut self, id: &str, ctx: &egui::Context) {
         // Never while it is brought back (or anything else runs on the worktree).
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "Wait for the running operation to finish".to_owned(),
                 true,
             )));
@@ -19,7 +19,7 @@ impl RepoTab {
             r.id == id && matches!(r.phase, Phase::Preparing | Phase::Working | Phase::Checking)
         });
         if working {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "Stop the agent first".to_owned(),
                 true,
             )));
@@ -52,7 +52,7 @@ impl RepoTab {
         let (parked, branch) = match dropped {
             Ok(dropped) => dropped,
             Err(e) => {
-                self.status = Some(crate::repo::notice::Notice::plain((
+                self.say(crate::repo::notice::Notice::plain((
                     format!("Not dropped: {e}"),
                     true,
                 )));
@@ -67,7 +67,7 @@ impl RepoTab {
         if self.resolver_owns(&parked.id) {
             self.resolver_act(super::super::ResolverAct::Dismiss, ctx);
         }
-        self.status = Some(crate::repo::notice::Notice::plain((
+        self.say(crate::repo::notice::Notice::plain((
             format!(
                 "The {} was dropped: its files are on {branch}. Original recovery files remain available from its graph row menu.",
                 parked.what()

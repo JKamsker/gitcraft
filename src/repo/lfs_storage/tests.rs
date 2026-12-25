@@ -134,7 +134,7 @@ fn storage_in_the_tab() -> Result<(), String> {
         panel_has(t, |p| p.usage.clone().and_then(Result::ok)).is_some_and(|u| u.objects == 1)
     });
 
-    tab.status = None;
+    tab.say_nothing();
     let folder = git::folder_pattern("art dir").ok_or("no pattern")?;
     tab.apply(Action::LfsStorage(StorageAct::FetchOnly(folder)), &ctx);
     wait(&mut tab, &ctx, |t| t.status.is_some());

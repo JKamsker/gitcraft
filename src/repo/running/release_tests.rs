@@ -6,7 +6,7 @@ fn held_by(holder: &str, ctx: &egui::Context) -> RepoTab {
     let mut tab = RepoTab::new_deferred("/recording-only/busy-op-released".into(), ctx);
     tab.busy_op = Some(holder.to_owned());
     tab.waiting.push_back(Waiter::Fetch);
-    tab.status = Some(crate::repo::Notice::plain((
+    tab.say(crate::repo::Notice::plain((
         "Fold: preparing".into(),
         false,
     )));
@@ -38,7 +38,7 @@ fn a_reported_failure_drops_the_waiters_once_the_slot_is_free() {
     let ctx = egui::Context::default();
     let mut tab = held_by("Fold", &ctx);
     tab.busy_op = None;
-    tab.status = Some(crate::repo::Notice::plain(("Fold: refused".into(), true)));
+    tab.say(crate::repo::Notice::plain(("Fold: refused".into(), true)));
     let (_, jobs) = crate::repo::messages::record_jobs(|| tab.busy_op_released(false, &ctx));
     assert!(jobs.is_empty());
     assert!(tab.waiting.is_empty());

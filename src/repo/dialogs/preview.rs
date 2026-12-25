@@ -80,7 +80,7 @@ impl RepoTab {
         if let Dialog::Confirm { preview, .. } = &mut dialog {
             self.read_preview(preview, ctx);
         }
-        self.dialog = Some(dialog);
+        self.show_dialog(dialog);
     }
 
     /// Reads what `preview` asks for: on a background thread when it takes git (a repository
@@ -133,7 +133,7 @@ impl RepoTab {
 
     /// Puts the preview read as `asked` in the dialog, if it is still the one waiting for it.
     fn preview_read(&mut self, asked: u64, result: Result<Preview, String>) {
-        let Some(Dialog::Confirm { preview, .. }) = &mut self.dialog else {
+        let Some(Dialog::Confirm { preview, .. }) = self.dialog_mut() else {
             return;
         };
         if matches!(preview.state, PreviewState::Loading(n) if n == asked) {

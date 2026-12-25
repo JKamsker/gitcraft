@@ -176,7 +176,7 @@ impl RepoTab {
         };
         if self.symbol_page_covered() {
             let why = crate::i18n::text("symbol-nav-covered").to_owned();
-            self.status = Some(crate::repo::Notice::plain((why, true)));
+            self.say(crate::repo::Notice::plain((why, true)));
             return;
         }
         self.file_comparison = None;

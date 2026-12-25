@@ -370,7 +370,7 @@ impl RepoTab {
                 })
             },
             |tab, result, _| {
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(include) => {
                         let names: Vec<String> =
                             include.iter().map(|p| git::pattern_label(p)).collect();

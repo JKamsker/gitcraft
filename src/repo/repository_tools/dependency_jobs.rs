@@ -13,11 +13,11 @@ impl RepoTab {
             return;
         }
         if let Some(pause) = crate::network::refused() {
-            self.status = Some(crate::repo::Notice::plain((pause.why().into(), true)));
+            self.say(crate::repo::Notice::plain((pause.why().into(), true)));
             return;
         }
         let scope = self.repository_tool_scope(ctx);
-        let Some(Dialog::RepositoryTools(state)) = &mut self.dialog else {
+        let Some(Dialog::RepositoryTools(state)) = self.dialog_mut() else {
             return;
         };
         let ticket = state.restart(scope, owner::Update::Dependencies);
@@ -76,18 +76,18 @@ impl RepoTab {
                     ctx,
                 );
                 let current = tab.repository_tool_scope(ctx);
-                if let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog {
+                if let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() {
                     let effect = state.complete(&ticket, &current, result.map(Data::Dependencies));
                     actions::settlement(tab, effect);
                 }
                 if let Some(parent) = parent
-                    && matches!(&tab.dialog, Some(Dialog::RepositoryTools(state)) if state.id == id)
+                    && matches!(&*tab.dialog, Some(Dialog::RepositoryTools(state)) if state.id == id)
                 {
                     if tab.path != expected_path || crate::settings::Settings::get(ctx).profile() != profile
                         || crate::connections::current() != context || tab.connection_context != context
                         || tab.https_generation != generation
                     {
-                        tab.status = Some(crate::repo::Notice::plain(("Dependencies finished, but the parent repository, profile or sign-in changed. Prepare its push again.".into(), true)));
+                        tab.say(crate::repo::Notice::plain(("Dependencies finished, but the parent repository, profile or sign-in changed. Prepare its push again.".into(), true)));
                         return;
                     }
                     tab.review_prepared_push(parent, ctx);

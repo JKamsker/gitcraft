@@ -58,7 +58,7 @@ impl RepoTab {
             HotfixAct::Start { tag, target } => {
                 let prefix = self.hotfix_prefix();
                 let Some(name) = plan::start_name(&tag, &prefix) else {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         format!("{tag} isn't a version to start a hotfix from"),
                         true,
                     )));
@@ -68,7 +68,7 @@ impl RepoTab {
                 if let Dialog::CreateBranch { name: field, .. } = &mut dialog {
                     *field = name;
                 }
-                self.dialog = Some(dialog);
+                self.show_dialog(dialog);
             }
             HotfixAct::OpenFinish => {
                 if self.busy_op.is_some() {
@@ -249,11 +249,9 @@ impl RepoTab {
                     ctx,
                 );
 
-                if let Some((text, true)) = tab.status.as_mut().map(crate::repo::Notice::edit_raw) {
-                    text.push_str(crate::i18n::text(
-                        "repo-workflows-hotfix-hotfix-op-done-5b11af18",
-                    ));
-                }
+                tab.extend_failure(crate::i18n::text(
+                    "repo-workflows-hotfix-hotfix-op-done-5b11af18",
+                ));
             },
         );
     }

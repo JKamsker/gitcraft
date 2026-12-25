@@ -19,7 +19,7 @@ fn dropped_patches_are_applied() {
     let diff_file = patches.join("change.DIFF");
     let _ = std::fs::write(&diff_file, &diff);
     // Something else on the status line already says it failed: no matter.
-    tab.status = Some(crate::repo::Notice::plain((
+    tab.say(crate::repo::Notice::plain((
         "Fetch failed: offline".to_owned(),
         true,
     )));
@@ -147,7 +147,7 @@ fn feature_failure_continuation_runs_when_a_queued_job_is_cancelled() -> Result<
         Err,
         || Ok::<_, String>(()),
         |tab, found, _| {
-            tab.status = Some(crate::repo::Notice::plain((
+            tab.say(crate::repo::Notice::plain((
                 found.err().unwrap_or_else(|| "cancelled work ran".into()),
                 true,
             )));

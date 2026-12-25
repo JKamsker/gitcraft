@@ -286,7 +286,7 @@ pub struct RepoTab {
     pub(in crate::repo) skip_hooks: hooks::SkipHooks,
     /// HEAD on no branch: its banner, and checkouts that would leave commits behind.
     pub(in crate::repo) detached: detached::Detached,
-    pub(in crate::repo) dialog: Option<Dialog>,
+    pub(in crate::repo) dialog: dialogs::DialogSlot,
     /// The first steps, tips and first-time hints.
     pub(in crate::repo) guide: guide::Guide,
     pub(in crate::repo) search: Search,
@@ -335,7 +335,7 @@ pub struct RepoTab {
     pub(in crate::repo) network_failed: bool,
     /// The running operation moves the checkout: update the submodules after it, if asked to.
     pub(in crate::repo) update_submodules: bool,
-    pub(in crate::repo) status: Option<Notice>,
+    pub(in crate::repo) status: notice::StatusLine,
     pub(in crate::repo) branch_filter: String,
     /// Where a clicked jump mark wants the sidebar scrolled to.
     pub(in crate::repo) sidebar_jump: Option<f32>,

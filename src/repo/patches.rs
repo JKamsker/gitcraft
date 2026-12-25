@@ -34,7 +34,7 @@ impl RepoTab {
     }
 
     pub(super) fn patch_saved(&mut self, file: PathBuf, result: Result<(), String>) {
-        self.status = Some(crate::repo::Notice::plain(match result {
+        self.say(crate::repo::Notice::plain(match result {
             Ok(()) => (
                 crate::i18n::message(
                     "repo-core-3016",
@@ -98,7 +98,7 @@ impl RepoTab {
                 &[("name", self.name.to_string().into())],
             ));
         }
-        self.status = None;
+        self.say_nothing();
         self.dropped_patch = DroppedPatch::Preparing;
         self.apply_patch_from(file, true, ctx);
         Ok(())
@@ -147,7 +147,7 @@ impl RepoTab {
                         ("e", format!("{}", e).into()),
                     ],
                 );
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message("repo-core-3025", &[("why", why.to_string().into())]),
                     true,
                 )));
@@ -208,7 +208,7 @@ impl RepoTab {
             Ok(()) if dropped => self.dropped_patch = DroppedPatch::Running(label),
             Ok(()) => {}
             Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-0270",
                         &[

@@ -11,7 +11,7 @@ impl RepoTab {
         self.worktree_cleanup_window(ctx);
         self.growth_window(ctx);
         self.postcard_window(ctx);
-        if let Some(Dialog::Stash(d)) = &mut self.dialog {
+        if let Some(Dialog::Stash(d)) = self.dialog.open_mut() {
             d.seed(self.stash_picks.picked.iter().cloned());
             d.keep_changed(&self.work);
             if !std::mem::replace(&mut d.opened, true)
@@ -33,7 +33,7 @@ impl RepoTab {
         let is_remote = crate::remote::is_remote(&self.path);
         let current_branch = self.refs.current.clone();
         let working_draft_undo = self.working_draft_undo_available();
-        let Some(dialog) = &mut self.dialog else {
+        let Some(dialog) = self.dialog.open_mut() else {
             return;
         };
         let t = Tokens::get(ctx);
@@ -341,10 +341,10 @@ impl RepoTab {
         match response.inner {
             Outcome::Done(action) => {
                 acts.push(*action);
-                self.dialog = None;
+                self.close_dialog();
             }
-            Outcome::Cancel => self.dialog = None,
-            Outcome::Open if response.should_close() => self.dialog = None,
+            Outcome::Cancel => self.close_dialog(),
+            Outcome::Open if response.should_close() => self.close_dialog(),
             Outcome::Open => {}
         }
     }

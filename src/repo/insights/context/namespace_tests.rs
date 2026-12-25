@@ -54,7 +54,7 @@ fn queued(tab: &RepoTab, ctx: &egui::Context, error: bool) -> Reply {
                 }
             },
             |tab, result, _| {
-                tab.status = Some(crate::repo::Notice::plain((format!("{result:?}"), false)));
+                tab.say(crate::repo::Notice::plain((format!("{result:?}"), false)));
             },
         );
     });
@@ -151,8 +151,7 @@ fn abandoned_first_stages_cannot_start_build_or_layout_work_in_another_namespace
                             ctx,
                             || Ok::<_, String>(()),
                             |tab, _, _| {
-                                tab.status =
-                                    Some(crate::repo::Notice::plain(("old layout".into(), false)));
+                                tab.say(crate::repo::Notice::plain(("old layout".into(), false)));
                             },
                         );
                     },

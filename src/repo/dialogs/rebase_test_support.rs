@@ -21,7 +21,7 @@ impl RepoTab {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
             self.poll(ctx);
-            match &self.dialog {
+            match &*self.dialog {
                 Some(Dialog::Confirm { preview, .. }) => match &preview.state {
                     PreviewState::Ready(_) => break,
                     PreviewState::Failed(error) => {
@@ -44,7 +44,7 @@ impl RepoTab {
             preview,
             undo,
             ..
-        }) = &self.dialog
+        }) = &*self.dialog
         else {
             unreachable!();
         };
@@ -93,7 +93,7 @@ impl RepoTab {
             undo,
             mut preview,
             safe,
-        }) = self.dialog.take()
+        }) = self.take_dialog()
         else {
             unreachable!();
         };

@@ -169,7 +169,7 @@ impl RepoTab {
             Act::Load => self.load_decisions(ctx),
             Act::Sync(remote, send) => {
                 let repo = self.path.clone();
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-0486",
                         &[
@@ -192,7 +192,7 @@ impl RepoTab {
                     ctx,
                     move || store::sync(&repo, &remote, send),
                     |tab, said, _| {
-                        tab.status = Some(crate::repo::Notice::plain(match said {
+                        tab.say(crate::repo::Notice::plain(match said {
                             Ok(text) => (text, false),
                             Err(e) => (e, true),
                         }));
@@ -232,7 +232,7 @@ impl RepoTab {
                         let found = keys.iter().map(|k| found.remove(k)).collect();
                         let applied = ed.take_offers(found);
                         if applied > 0 {
-                            tab.status = Some(crate::repo::Notice::plain((
+                            tab.say(crate::repo::Notice::plain((
                                 match applied {
                                     1 => crate::i18n::text("repo-core-0489").to_owned(),
                                     n => {
@@ -247,7 +247,7 @@ impl RepoTab {
                         // Not read: nothing offered, and not asked again for this editor.
                         ed.memo.offers = Some(Vec::new());
                         ed.memo.reading = false;
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                     }
                 }
             },
@@ -275,7 +275,7 @@ impl RepoTab {
                 decisions,
             }),
             Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((e, true)));
+                self.say(crate::repo::Notice::plain((e, true)));
                 None
             }
         };
@@ -288,7 +288,7 @@ impl RepoTab {
             return;
         };
         if pending.run_tests {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0491").to_owned(),
                 false,
             )));
@@ -321,7 +321,7 @@ impl RepoTab {
                     .map(|(t, _)| t)
                     .collect::<Vec<_>>()
                     .join(" · ");
-                tab.status = Some(crate::repo::Notice::plain((text, failed)));
+                tab.say(crate::repo::Notice::plain((text, failed)));
             },
         );
     }

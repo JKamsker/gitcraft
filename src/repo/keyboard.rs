@@ -411,7 +411,7 @@ impl RepoTab {
                     {
                         *flag = true;
                     }
-                    self.dialog = Some(Dialog::KeyboardDiscard { request: confirmed });
+                    self.show_dialog(Dialog::KeyboardDiscard { request: confirmed });
                 } else {
                     self.apply(
                         Action::PickLines {

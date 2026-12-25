@@ -196,7 +196,7 @@ fn a_plan_with_a_hidden_push_does_not_make_its_tags_first() -> Result<(), String
     }))
     .map_err(|e| e.to_string())?;
     let mut redo = |ops: &[Vec<String>]| {
-        tab.status = None;
+        tab.say_nothing();
         let kind = OpKind::Redo(entry.clone());
         tab.run_ops("Edited", ops.to_vec(), Refresh::All, kind, &ctx);
         let started = tab.busy_op.is_some();

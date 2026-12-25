@@ -150,8 +150,8 @@ fn a_repositorys_commands_wait_for_trust_and_are_asked_again_once_changed() {
     assert_eq!(said(&tab), 1);
     // Reviewing shows the file; trusting it offers its commands where they go.
     tab.apply(Action::Custom(CustomAct::Review), &ctx);
-    assert!(matches!(tab.dialog, Some(Dialog::Custom(_))));
-    tab.dialog = None;
+    assert!(matches!(*tab.dialog, Some(Dialog::Custom(_))));
+    tab.close_dialog();
     tab.apply(Action::Custom(trust_act(&tab)), &ctx);
     assert_eq!(offered(&mut tab, &ctx, Placement::Branch), ["Repo hello"]);
     assert!(offered(&mut tab, &ctx, Placement::Commit).is_empty());
@@ -375,8 +375,8 @@ fn a_command_that_asks_first_opens_its_dialog_and_runs_with_the_answers() {
         }),
         &ctx,
     );
-    let asked = matches!(tab.dialog, Some(Dialog::Custom(_)));
-    tab.dialog = None;
+    let asked = matches!(*tab.dialog, Some(Dialog::Custom(_)));
+    tab.close_dialog();
     // What the dialog's Run gives.
     tab.finished.clear();
     tab.apply(

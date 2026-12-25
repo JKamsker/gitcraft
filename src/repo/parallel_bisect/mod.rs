@@ -230,7 +230,7 @@ impl RepoTab {
                 };
                 let form =
                     ParallelForm::new(&self.path, bad, good, skip, self.parallel.last.as_ref());
-                self.dialog = Some(Dialog::ParallelBisect(Box::new(form)));
+                self.show_dialog(Dialog::ParallelBisect(Box::new(form)));
             }
             ParallelAct::Start(setup) => self.start_parallel(*setup, ctx),
             ParallelAct::Cancel => {
@@ -260,13 +260,13 @@ impl RepoTab {
 
     fn start_parallel(&mut self, setup: pb::Setup, ctx: &egui::Context) {
         if self.parallel.running() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "A parallel bisect is already running in this tab".to_owned(),
                 true,
             )));
             return;
         }
-        self.status = None;
+        self.say_nothing();
         self.parallel.paint = PresentationState::default();
         self.parallel.view = Some(View::new(&setup));
         self.parallel.last = Some(setup.clone());
@@ -303,7 +303,7 @@ impl RepoTab {
         if long {
             self.toast(notice.clone().for_repository(&self.name));
         }
-        self.status = Some(notice);
+        self.say(notice);
         if let Outcome::FirstBad(hash) = &outcome {
             self.goto(&hash.clone(), ctx);
         }
@@ -325,7 +325,7 @@ impl RepoTab {
             return;
         };
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Wait for the operation going on to finish".to_owned(),
                 true,
             )));
@@ -356,7 +356,7 @@ impl RepoTab {
             |tab, result, ctx| {
                 tab.end_op();
                 let ok = result.is_ok();
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(_) => ("Marked in the bisect".to_owned(), false),
                     Err(e) => (format!("Mark in the bisect failed: {e}"), true),
                 }));

@@ -27,7 +27,7 @@ impl RepoTab {
             // Older git ends a push some of whose refs were refused with success all the same.
             Ok(out) if refused(out).is_some() => {
                 let out = out.clone();
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("{label} refused: {}", out.trim()),
                     true,
                 )));
@@ -36,7 +36,7 @@ impl RepoTab {
             Ok(_) => {
                 self.push_flow.banner = None;
                 if let Some(done) = attempt.done {
-                    self.status = Some(crate::repo::Notice::plain((done, false)));
+                    self.say(crate::repo::Notice::plain((done, false)));
                 }
             }
             // Run again once signed in, and then taken in here again. Not a refusal whose
@@ -73,7 +73,7 @@ impl RepoTab {
             Err(e) if git::is_auth_error(e) => self.push_flow.then_push = Some(chain),
             Err(e) => {
                 let what = chain.after;
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("{what} failed, so nothing was pushed: {e}"),
                     true,
                 )));
@@ -136,7 +136,7 @@ impl RepoTab {
         let failed = |e: String| -> Msg {
             Msg::Then(Box::new(move |tab: &mut RepoTab, ctx: &egui::Context| {
                 tab.let_go_busy();
-                tab.status = Some(crate::repo::Notice::plain((e, true)));
+                tab.say(crate::repo::Notice::plain((e, true)));
                 // Only a look at the remote: what waited for it does not build on it.
                 tab.busy_op_released(true, ctx);
             }))
@@ -157,7 +157,7 @@ impl RepoTab {
         self.let_go_busy();
         match checked {
             Ok(Checked::Rejected(r)) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("Push refused: {}", banner::headline(&r)),
                     true,
                 )));
@@ -168,7 +168,7 @@ impl RepoTab {
                 target,
                 publish,
             }) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("Push refused: {} is gone", target.label()),
                     true,
                 )));
@@ -178,12 +178,10 @@ impl RepoTab {
                     publish,
                 });
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    format!("Push refused, and the remote could not be checked: {e}"),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                format!("Push refused, and the remote could not be checked: {e}"),
+                true,
+            ))),
         }
         // The remote branch was fetched.
         self.reload(ctx);

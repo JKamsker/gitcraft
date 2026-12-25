@@ -14,19 +14,19 @@ impl RepoTab {
         // here against the last read, and again on disk right before it runs (that read can
         // lag a commit just made in the terminal by as long as a reload takes).
         if let Some(why) = editor.moved(&self.refs.head) {
-            self.status = Some(crate::repo::Notice::plain((why, true)));
+            self.say(crate::repo::Notice::plain((why, true)));
             return;
         }
         if editor.has_approval() {
             if !editor.approved(&guard, &self.refs.head) {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::text("repo-core-3341").into(),
                     true,
                 )));
                 return;
             }
         } else if let Err(reason) = editor.approve(&guard) {
-            self.status = Some(crate::repo::Notice::plain((reason, true)));
+            self.say(crate::repo::Notice::plain((reason, true)));
             return;
         }
         let label = format!("Interactive rebase onto {}", editor.onto_label);
@@ -69,14 +69,14 @@ impl RepoTab {
         };
         editor.starting = false;
         if !editor.approved(&current_guard, &self.refs.head) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3343").into(),
                 true,
             )));
             return;
         }
         let Some(retained_guard) = editor.branch_guard.clone() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3344").into(),
                 true,
             )));
@@ -85,7 +85,7 @@ impl RepoTab {
         match command {
             // Something else started while the files were written.
             Ok(_) if self.busy_op.is_some() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-3345",
                         &[(
@@ -98,7 +98,7 @@ impl RepoTab {
             }
             Ok((command, head, refs)) => {
                 if head != editor.head {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         crate::i18n::text("repo-core-3346").into(),
                         true,
                     )));
@@ -113,7 +113,7 @@ impl RepoTab {
                 };
                 self.run_undoable(label, steps, Refresh::All, undo, ctx);
             }
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
         }
     }
 }

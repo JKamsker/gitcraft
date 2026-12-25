@@ -17,7 +17,7 @@ impl RepoTab {
         let id = REQUESTS.fetch_add(1, Ordering::Relaxed);
         let token = Arc::new(());
         let alive = Arc::downgrade(&token);
-        self.dialog = Some(Dialog::PushLoading { id, token });
+        self.show_dialog(Dialog::PushLoading { id, token });
         let repo = self.path.clone();
         let path = repo.clone();
         let profile = Settings::get(ctx).profile();
@@ -36,17 +36,17 @@ impl RepoTab {
                 }
             },
             move |tab, result, ctx| {
-                if !matches!(&tab.dialog, Some(Dialog::PushLoading {id: current,..}) if *current == id) { return; }
+                if !matches!(&*tab.dialog, Some(Dialog::PushLoading {id: current,..}) if *current == id) { return; }
                 if tab.path != path || Settings::get(ctx).profile() != profile
                     || crate::connections::current() != context || tab.connection_context != context
                     || tab.https_generation != generation
                 {
-                    tab.dialog = Some(Dialog::PushError(crate::i18n::text("repo-workflows-repository_tools-prepare-branch-review-a89fdaff").into()));
+                    tab.show_dialog(Dialog::PushError(crate::i18n::text("repo-workflows-repository_tools-prepare-branch-review-a89fdaff").into()));
                     return;
                 }
                 match result {
                     Ok(prepared) => tab.review_prepared_push(prepared, ctx),
-                    Err(error) => tab.dialog = Some(Dialog::PushError(error)),
+                    Err(error) => tab.show_dialog(Dialog::PushError(error)),
                 }
             },
         );

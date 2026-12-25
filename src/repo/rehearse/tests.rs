@@ -100,7 +100,7 @@ fn the_dialog_offers_the_test_command() -> Result<(), String> {
         compare,
         command,
         ..
-    }) = &tab.dialog
+    }) = &*tab.dialog
     else {
         return Err("no dialog".to_owned());
     };

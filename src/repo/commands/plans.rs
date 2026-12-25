@@ -39,11 +39,7 @@ pub(super) fn checkout_remote_steps(local: &str, remote_branch: &str) -> Vec<Vec
 /// How checking out `remote_branch` as the new branch `local` from `previous` is undone: back to
 /// `previous`, and the branch deleted. With `-d`, which keeps it if commits were made on it since
 /// (elsewhere: undoing a commit made here comes first), as they are on no other branch.
-pub(in crate::repo) fn checkout_remote_undo(
-    previous: &str,
-    local: &str,
-    remote_branch: &str,
-) -> Undo {
+pub(super) fn checkout_remote_undo(previous: &str, local: &str, remote_branch: &str) -> Undo {
     if previous.is_empty() {
         return Undo::None;
     }

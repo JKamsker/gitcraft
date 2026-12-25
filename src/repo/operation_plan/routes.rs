@@ -108,7 +108,7 @@ fn recording_reviewed_route_is_captured_before_dispatch_and_proves_one_shot_rece
         assert!(!ticket.authorizes_endpoint("https://fetch.invalid/team/repo"));
         assert_eq!(ticket.binding, Some(binding));
         assert!(matches!(
-            tab.dialog,
+            *tab.dialog,
             Some(crate::repo::operations::Dialog::Credentials { .. })
         ));
         Ok::<(), String>(())

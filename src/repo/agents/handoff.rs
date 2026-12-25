@@ -93,7 +93,7 @@ impl RepoTab {
                     // What is kept there isn't known: nothing is written over it.
                     Err(e) => {
                         tray.unreadable = true;
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                         return;
                     }
                 }
@@ -121,7 +121,7 @@ impl RepoTab {
             move || handoff::save_in_order(&repo, &notes, seq),
             |tab, result, _| {
                 if let Err(e) = result {
-                    tab.status = Some(crate::repo::Notice::plain((e, true)));
+                    tab.say(crate::repo::Notice::plain((e, true)));
                 }
             },
         );
@@ -205,7 +205,7 @@ impl RepoTab {
     /// Types `message` (`what` it is) into the agent's terminal of this tab: whether it went.
     pub(super) fn send_to_agent(&mut self, message: &str, what: &str) -> bool {
         let Some(i) = self.agent_terminal() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!(
                     "No agent terminal in this worktree to send {what} to: start the agent \
                      (Start agent task…), or pick its terminal next to Send to agent"
@@ -220,7 +220,7 @@ impl RepoTab {
         let label = term.shell.clone();
         match self.terminals.paste_message(i, message) {
             Ok(()) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-workflows-agent-send-confirmation",
                         &[
@@ -233,7 +233,7 @@ impl RepoTab {
                 true
             }
             Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     format!("Couldn't send {what} to the {label} terminal: {e}"),
                     true,
                 )));

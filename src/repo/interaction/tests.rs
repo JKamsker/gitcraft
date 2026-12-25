@@ -60,7 +60,7 @@ fn dialog_spec(
         }),
         ctx,
     );
-    match tab.dialog.take() {
+    match tab.take_dialog() {
         Some(Dialog::FindInteraction { spec, .. }) => Ok(spec),
         _ => Err("no dialog".to_owned()),
     }

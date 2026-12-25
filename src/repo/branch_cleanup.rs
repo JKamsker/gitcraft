@@ -96,9 +96,9 @@ impl RepoTab {
         if self.branch_health.arrived(result) {
             self.want_health(ctx);
         }
-        let waiting = matches!(&self.dialog, Some(Dialog::Cleanup(d)) if d.is_checking());
+        let waiting = matches!(&*self.dialog, Some(Dialog::Cleanup(d)) if d.is_checking());
         if waiting && !self.branch_health.checking() {
-            self.dialog = Some(self.cleanup_dialog(ctx));
+            self.show_dialog(self.cleanup_dialog(ctx));
         }
     }
 

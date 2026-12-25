@@ -23,7 +23,7 @@ fn abort_is_the_folds_only_while_its_rebase_is_going_on() {
 
     tab.apply(tab.abort_for(InProgress::Rebase), &ctx);
     wait_for(&mut tab, &ctx, "abort confirmation", |t| t.dialog.is_some());
-    let ops = match tab.dialog.take() {
+    let ops = match tab.take_dialog() {
         Some(Dialog::Confirm { ops, .. }) => ops,
         _ => Vec::new(),
     };
@@ -153,7 +153,7 @@ fn an_abort_confirmed_after_the_rebase_was_replaced_resets_no_other_branch() {
     assert!(matches!(result, Some(Err(_))), "{result:?}");
     tab.apply(Action::Rewrite(crate::repo::rewrite::RewriteAct::AbortFold), &ctx);
     wait_for(&mut tab, &ctx, "abort confirmation", |t| t.dialog.is_some());
-    let asked = match tab.dialog.take() {
+    let asked = match tab.take_dialog() {
         Some(Dialog::Confirm { ops, title, .. }) => Some((title, ops)),
         _ => None,
     };

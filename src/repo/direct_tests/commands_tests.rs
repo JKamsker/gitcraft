@@ -229,3 +229,49 @@ fn a_fast_forward_does_not_overwrite_an_ignored_file() -> Result<(), String> {
     assert_eq!(kept.ok().as_deref(), Some("mine"));
     Ok(())
 }
+
+#[test]
+fn undoing_a_remote_checkout_keeps_commits_made_on_the_branch_since() {
+    let dir = std::env::temp_dir().join(format!("gitcraft-remote-checkout-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let start = [
+        &["init", "-q"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@t"],
+        &["commit", "-q", "--allow-empty", "-m", "base"],
+    ];
+    for args in start {
+        assert!(git::run(Some(&dir), args).is_ok());
+    }
+    let base = git::head(&dir);
+    let setup = [
+        &["remote", "add", "origin", "/nonexistent"][..],
+        &["update-ref", "refs/remotes/origin/feat", &base],
+        &["checkout", "-q", "-B", "main"],
+    ];
+    for args in setup {
+        assert!(git::run(Some(&dir), args).is_ok());
+    }
+    let (undo, redo) = match checkout_remote_undo("main", "feat", "origin/feat") {
+        Undo::Custom { undo, redo } => (undo, redo),
+        _ => (Vec::new(), Vec::new()),
+    };
+    assert!(!undo.is_empty());
+    let run = |steps: &[Vec<String>]| run_steps(&dir, steps, OpKind::plain(), None).0;
+    // Nothing done on it: undoing deletes it.
+    let checked_out = run(&redo);
+    let undone = run(&undo);
+    let gone = git::resolve(&dir, "refs/heads/feat").is_err();
+    // A commit on it, made in the terminal: undoing must not delete the only branch it is on.
+    let again = run(&redo);
+    let work = git::run(Some(&dir), &["commit", "-q", "--allow-empty", "-m", "mine"]);
+    let mine = git::head(&dir);
+    let refused = run(&undo);
+    let kept = git::resolve(&dir, "refs/heads/feat").ok();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(checked_out.is_ok() && undone.is_ok() && gone);
+    assert!(again.is_ok() && work.is_ok());
+    assert!(refused.is_err());
+    assert_eq!(kept, Some(mine));
+}

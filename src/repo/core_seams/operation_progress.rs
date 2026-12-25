@@ -6,7 +6,7 @@ impl RepoTab {
     pub(in crate::repo) fn op_status(&self, ui: &mut Ui, acts: &mut Vec<Action>) {
         let t = Tokens::get(ui.ctx());
         // While one runs, only a problem (one that couldn't wait for it) is worth showing.
-        if let Some(notice) = &self.status
+        if let Some(notice) = self.status.as_ref()
             && (self.busy_op.is_none() || notice.1)
         {
             let (msg, is_err) = notice.raw();

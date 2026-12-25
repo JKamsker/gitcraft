@@ -177,15 +177,13 @@ impl RepoTab {
                 Ok(saved) => {
                     tab.run_undoable(&b.label, b.carry(&saved), Refresh::All, b.undo.clone(), ctx)
                 }
-                Err(e) => {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        crate::i18n::message(
-                            "repo-checkout-blocked-save-failed",
-                            &[("label", b.label.as_str().into()), ("error", e.into())],
-                        ),
-                        true,
-                    )))
-                }
+                Err(e) => tab.say(crate::repo::Notice::plain((
+                    crate::i18n::message(
+                        "repo-checkout-blocked-save-failed",
+                        &[("label", b.label.as_str().into()), ("error", e.into())],
+                    ),
+                    true,
+                ))),
             },
         );
     }

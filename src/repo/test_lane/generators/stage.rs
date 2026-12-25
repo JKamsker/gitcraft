@@ -52,7 +52,7 @@ impl RepoTab {
                         return;
                     }
                     Err(error) => {
-                        tab.status = Some(Notice::plain((error, true)));
+                        tab.say(Notice::plain((error, true)));
                         return;
                     }
                 };

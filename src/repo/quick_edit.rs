@@ -271,7 +271,7 @@ impl RepoTab {
         // Confirmed (a drop) while something started meanwhile (the background fetch): said,
         // not dropped without a word.
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-3199",
                     &[
@@ -320,9 +320,7 @@ impl RepoTab {
             Ok(editor) => self.with_rebase_command(editor, ctx, move |tab, command, ctx| {
                 tab.quick_edit_ready(&label, branch_guard, command, ctx);
             }),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 
@@ -337,7 +335,7 @@ impl RepoTab {
         match command {
             // Started while something else ran: say so rather than drop it.
             Ok(_) if self.busy_op.is_some() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-2452",
                         &[
@@ -366,9 +364,7 @@ impl RepoTab {
                 Undo::HeadMove { mode: "--keep" },
                 ctx,
             ),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 }

@@ -79,12 +79,10 @@ impl RepoTab {
             Ok(editor) => self.with_rebase_command(editor, ctx, move |tab, command, ctx| {
                 tab.reword_ready(&hash, command, ctx);
             }),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    crate::i18n::message("repo-core-3322", &[("e", e.to_string().into())]),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                crate::i18n::message("repo-core-3322", &[("e", e.to_string().into())]),
+                true,
+            ))),
         }
     }
 
@@ -112,7 +110,7 @@ impl RepoTab {
         match result {
             // Started while something else ran: say so rather than drop it.
             Ok(_) if self.busy_op.is_some() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-3323",
                         &[(
@@ -135,12 +133,10 @@ impl RepoTab {
                 Undo::HeadMove { mode: "--keep" },
                 ctx,
             ),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    crate::i18n::message("repo-core-3322", &[("e", e.to_string().into())]),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                crate::i18n::message("repo-core-3322", &[("e", e.to_string().into())]),
+                true,
+            ))),
         }
     }
 
@@ -207,7 +203,7 @@ impl RepoTab {
         }
         match result {
             Ok(commits) if commits.is_empty() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-3324",
                         &[(
@@ -224,12 +220,10 @@ impl RepoTab {
                 editor.branch_guard = Some(self.checked_out_ref());
                 self.rebase = Some(editor);
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((
-                    crate::i18n::message("repo-core-3325", &[("e", e.to_string().into())]),
-                    true,
-                )))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((
+                crate::i18n::message("repo-core-3325", &[("e", e.to_string().into())]),
+                true,
+            ))),
         }
     }
 
@@ -274,7 +268,7 @@ impl RepoTab {
                 let pinned = match result {
                     Ok(p) => p,
                     Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             crate::i18n::message("repo-core-3329", &[("e", e.to_string().into())]),
                             true,
                         )));
@@ -283,7 +277,7 @@ impl RepoTab {
                 };
                 if tab.busy_op.is_some() || tab.refs.head != head || tab.checked_out_ref() != guard
                 {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         crate::i18n::text("repo-core-3330").into(),
                         true,
                     )));
@@ -322,11 +316,11 @@ impl RepoTab {
             return;
         }
         if let Some(reason) = editor.moved(&self.refs.head) {
-            self.status = Some(crate::repo::Notice::plain((reason, true)));
+            self.say(crate::repo::Notice::plain((reason, true)));
             return;
         }
         if let Err(reason) = editor.approve(&guard) {
-            self.status = Some(crate::repo::Notice::plain((reason, true)));
+            self.say(crate::repo::Notice::plain((reason, true)));
             return;
         }
         let id = editor.id;
@@ -388,7 +382,7 @@ impl RepoTab {
             .as_ref()
             .is_some_and(|editor| editor.id == id && editor.approved(&guard, &self.refs.head))
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3340").into(),
                 true,
             )));

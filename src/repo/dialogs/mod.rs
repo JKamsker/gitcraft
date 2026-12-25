@@ -24,6 +24,7 @@ mod push_error;
 mod rebase_test_support;
 mod rehearse;
 mod remote;
+mod slot;
 mod stash;
 mod test_commits;
 mod window;
@@ -38,6 +39,7 @@ pub(crate) use cleanup::CleanupAct;
 pub(crate) use preview::WhatItDoes;
 
 pub use custom::CustomDialog;
+pub(super) use slot::DialogSlot;
 
 pub use self::stash::Choice as StashChoice;
 pub(crate) use self::stash::sentence;

@@ -84,7 +84,7 @@ fn toolbar_refusal_preserves_remote_and_offers_explicit_force_review() -> Result
                 &ctx,
             );
             assert!(matches!(
-                tab.dialog,
+                *tab.dialog,
                 Some(crate::repo::Dialog::Confirm { .. })
             ));
             assert_eq!(remote_main(&w), theirs);

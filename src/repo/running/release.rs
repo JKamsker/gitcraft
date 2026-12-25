@@ -38,7 +38,7 @@ impl RepoTab {
         self.end_op();
         self.running = None;
         let notice = Notice::plain(("The operation on the previous primary forge finished; refresh that repository to check its result".into(), true));
-        self.status = Some(notice.clone());
+        self.say(notice.clone());
         self.reload(ctx);
         // The same order as `op_done`, which also starts what waited before its reload lands.
         // That is safe for Fetch, Pull and Push: they work out what they run when they start,

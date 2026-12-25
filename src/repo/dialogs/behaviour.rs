@@ -53,7 +53,7 @@ impl RepoTab {
             .selected_hash()
             .filter(|s| !s.contains('\0'))
             .unwrap_or_else(|| "HEAD".into());
-        self.dialog = Some(super::Dialog::Behaviour(Box::new(Form::new(
+        self.show_dialog(super::Dialog::Behaviour(Box::new(Form::new(
             self.path.clone(),
             self._jobs.0.child(),
             self.behaviour_cache.clone(),

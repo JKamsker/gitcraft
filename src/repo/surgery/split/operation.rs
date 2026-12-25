@@ -67,20 +67,20 @@ impl RepoTab {
     /// Reads commit `hash` and opens the split editor on it.
     pub(in crate::repo) fn open_split(&mut self, hash: String, ctx: &egui::Context) {
         if let Some(why) = self.surgery_refusal(&hash) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Split commit: {why}"),
                 true,
             )));
             return;
         }
         if self.absorb.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Split commit: close the staged fixes editor first".to_owned(),
                 true,
             )));
             return;
         }
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             format!("Split commit: reading {}…", short(&hash)),
             false,
         )));
@@ -90,18 +90,16 @@ impl RepoTab {
             move || read(&path, &hash),
             |tab, result, _| match result {
                 // Another editor opened meanwhile is left alone.
-                Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.status = None,
+                Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.say_nothing(),
                 Ok(read) => {
-                    tab.status = None;
+                    tab.say_nothing();
                     tab.take_central_area(CentralPage::CommitEditor);
                     tab.split = Some(Box::new(SplitEditor::new(read)));
                 }
-                Err(e) => {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        format!("Split commit: {e}"),
-                        true,
-                    )))
-                }
+                Err(e) => tab.say(crate::repo::Notice::plain((
+                    format!("Split commit: {e}"),
+                    true,
+                ))),
             },
         );
     }

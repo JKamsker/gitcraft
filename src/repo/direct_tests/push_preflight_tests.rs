@@ -47,7 +47,7 @@ fn reviewed_auth_dialog_uses_failed_push_endpoint_and_never_rebinds_an_expired_r
         false,
         &ctx,
     );
-    assert!(matches!(&tab.dialog, Some(Dialog::Credentials { url, .. }) if url == actual));
+    assert!(matches!(&*tab.dialog, Some(Dialog::Credentials { url, .. }) if url == actual));
     let ticket = tab
         .https_challenge
         .as_ref()
@@ -82,7 +82,7 @@ fn receive(tab: &mut RepoTab, ctx: &egui::Context) -> Result<(), String> {
         };
         if let Msg::Then(next) = msg {
             next(tab, ctx);
-            if matches!(tab.dialog, Some(Dialog::PushLoading { .. })) {
+            if matches!(*tab.dialog, Some(Dialog::PushLoading { .. })) {
                 continue;
             }
             return Ok(());
@@ -111,9 +111,9 @@ fn pushing_opens_a_deliberate_checklist_without_sending_and_cancelled_workers_st
         &ctx,
     );
     assert!(tab.busy_op.is_none());
-    assert!(matches!(tab.dialog, Some(Dialog::PushLoading { .. })));
+    assert!(matches!(*tab.dialog, Some(Dialog::PushLoading { .. })));
     receive(&mut tab, &ctx)?;
-    let Some(Dialog::PushPreflight { plan, acknowledge }) = &mut tab.dialog else {
+    let Some(Dialog::PushPreflight { plan, acknowledge }) = tab.dialog_mut() else {
         return Err("No checklist arrived".into());
     };
     assert!(!*acknowledge);
@@ -125,7 +125,7 @@ fn pushing_opens_a_deliberate_checklist_without_sending_and_cancelled_workers_st
     .drop_without_applying_deltas();
     assert_eq!(f.receiver_head()?, before);
     tab.begin_push_preflight(vec![vec!["push".into()]], &ctx);
-    tab.dialog = None;
+    tab.close_dialog();
     receive(&mut tab, &ctx)?;
     assert!(tab.dialog.is_none());
     assert_eq!(f.receiver_head()?, before);
@@ -161,7 +161,7 @@ fn cancelling_a_push_preview_keeps_undo_and_redo_entries_available() -> Result<(
         );
         assert_eq!(tab.timeline.current, current);
         receive(&mut tab, &ctx)?;
-        tab.dialog = None;
+        tab.close_dialog();
         assert_eq!(tab.timeline.current, current);
         assert!(tab.preflight_pending.is_some());
     }
@@ -362,7 +362,7 @@ fn existing_delete_restore_tag_and_push_dispatch_matrix() -> Result<(), String> 
             }
         }
         receive(&mut tab, &ctx)?;
-        let dialog = tab.dialog.take();
+        let dialog = tab.take_dialog();
         let (preview, error, control) = match dialog {
             Some(Dialog::PushPreflight { plan, .. }) => {
                 let approved = check::approved_ops(*plan);

@@ -37,7 +37,7 @@ impl RepoTab {
         form.submit(ctx, false, move || {
             Event::Links(git::linked_repositories(&repo))
         });
-        self.dialog = Some(super::Dialog::LinkedMachines(Box::new(form)));
+        self.show_dialog(super::Dialog::LinkedMachines(Box::new(form)));
     }
 }
 impl Form {
