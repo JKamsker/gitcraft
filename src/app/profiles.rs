@@ -273,6 +273,8 @@ impl App {
         self.profile_states.remove(&id);
         self.library.forget_profile(id);
         settings::profiles::forget(id);
+        // Its number is given out again, and with it the reference to its token.
+        crate::analysis::cache::Store::user().clear_soon();
         self.settings.set(ctx);
     }
 

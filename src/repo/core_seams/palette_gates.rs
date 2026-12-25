@@ -131,3 +131,60 @@ fn closed_gates_offer_nothing() {
         assert!(!names.iter().any(|n| n == gated), "{gated} offered");
     }
 }
+
+/// The same gates among the everyday commands, where these entries are shown: dropped from
+/// there, they would only move down to their slot of `additional_palette_items`.
+#[test]
+fn gated_everyday_commands_keep_their_slots() {
+    let ctx = egui::Context::default();
+    let mut tab = gated_tab(&ctx, true);
+    tab.remotes = vec![crate::git::Remote {
+        name: "origin".into(),
+        url: "https://github.com/o/r.git".into(),
+    }];
+    tab.forge_remotes = vec![(
+        "origin".into(),
+        crate::forge::Hosting {
+            forge: crate::forge::Forge::GitHub,
+            host: "github.com".into(),
+            path: "o/r".into(),
+            web: "https://github.com".into(),
+        },
+    )];
+    crate::repo::messages::record_jobs(|| tab.take_forge_selection(false, &ctx));
+    let items = tab.palette_items(&ctx);
+    let ordered = [
+        "Open in editor",
+        "Open in browser",
+        "Update submodules",
+        "LFS: Fetch",
+        "Run Actions locally\u{2026}",
+        "Show CI for HEAD",
+        "Create branch\u{2026}",
+    ];
+    let positions: Vec<_> = ordered
+        .iter()
+        .map(|name| items.iter().position(|item| item.key == *name))
+        .collect();
+    assert!(
+        positions.iter().all(Option::is_some) && positions.is_sorted(),
+        "{positions:?} of {:#?}",
+        items.iter().map(|item| &item.key).collect::<Vec<_>>()
+    );
+}
+
+/// An entry two lists contribute is offered once, in German as in English.
+#[test]
+fn german_offers_no_entry_twice() {
+    let ctx = egui::Context::default();
+    let tab = gated_tab(&ctx, true);
+    let english = tab.palette_items(&ctx).len();
+    crate::i18n::set_language("de");
+    let german: Vec<String> = tab
+        .palette_items(&ctx)
+        .into_iter()
+        .map(|item| item.label)
+        .collect();
+    crate::i18n::set_language("en-US");
+    assert_eq!(german.len(), english, "{german:#?}");
+}

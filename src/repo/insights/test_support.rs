@@ -84,7 +84,7 @@ pub(super) fn transition(tab: &mut RepoTab, ctx: &egui::Context, how: &str) {
 }
 
 /// Exercise the real forge+shared-clock completion wrapper without invoking Git/forge tools.
-pub(super) fn reply<T: Send + 'static>(
+pub(super) fn reply<T: messages::LostAnswer + Send + 'static>(
     tab: &RepoTab,
     ctx: &egui::Context,
     value: T,

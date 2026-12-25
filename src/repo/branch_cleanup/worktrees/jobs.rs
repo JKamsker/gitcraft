@@ -2,6 +2,8 @@
 //! archive by hand, and restoring archives by themselves when the settings ask for it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::git::worktree_cleanup::Outcome;
 use crate::git::worktree_cleanup::archive::{Listed, RestoreReport, Store};
@@ -114,11 +116,30 @@ impl RepoTab {
         self.worktree_cleanup.auto_seen = Some(worktrees.clone());
         self.worktree_cleanup.auto_running = true;
         let repo = self.path.clone();
+        let started = Arc::new(AtomicBool::new(false));
+        let starts = started.clone();
         self.then(
             ctx,
-            move || auto_restore(&repo, &store, &worktrees),
-            |tab, done, ctx| {
+            move || {
+                starts.store(true, Ordering::Release);
+                Ok(auto_restore(&repo, &store, &worktrees))
+            },
+            move |tab, done, ctx| {
                 tab.worktree_cleanup.auto_running = false;
+                let done = match done {
+                    Ok(done) => done,
+                    Err(e) => {
+                        tab.status = Some(Notice::plain((e, true)));
+                        if started.load(Ordering::Acquire) {
+                            // Some may be back all the same. Not looked at again before the
+                            // worktrees change: it would end the same way.
+                            tab.reload_status(ctx);
+                        } else {
+                            tab.worktree_cleanup.auto_seen = None;
+                        }
+                        return;
+                    }
+                };
                 let said: Vec<String> = done
                     .iter()
                     .map(|(into, report)| describe_restore(into, report))

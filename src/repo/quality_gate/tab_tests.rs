@@ -5,7 +5,7 @@ use std::time::Instant;
 use super::binding::Binding;
 use super::*;
 use crate::analysis::Target;
-use crate::analysis::gate::{Analysis, ServerGate, Stale};
+use crate::analysis::gate::{Analysis, Observation, ServerGate, Stale};
 use crate::analysis::sonar::Account;
 use crate::connections::{Choices, Context};
 
@@ -20,6 +20,12 @@ pub(super) fn connected() -> Context {
         },
         ..Context::default()
     }
+}
+
+/// The key of results read over `connection`.
+pub(super) fn reads_as(connection: &Context) -> String {
+    let account = &connection.choices.sonar;
+    reader(&account.identity(), account)
 }
 
 pub(super) fn tab(ctx: &egui::Context, connection: &Context) -> RepoTab {
@@ -44,7 +50,7 @@ pub(super) fn passed_answer(connection: &Context) -> Answer {
             project: "my:project".into(),
             target: Target::Branch("main".into()),
         },
-        connection: connection.choices.sonar.identity(),
+        connection: reads_as(connection),
         head: HEAD.into(),
         result: Ok(Observation {
             target: Target::Branch("main".into()),
@@ -227,10 +233,13 @@ fn findings_show_only_while_the_gate_is_verified_for_the_open_commit() {
             badge.map_or_else(String::new, |b| format!("{:?}", shown(&b, answer)))
         };
         tab.quality_gate.answer = Some(Answer {
-            report: Some(Ok(report.clone())),
+            report: Some(Ok(report.clone().into())),
             ..passed_answer(&connection)
         });
-        assert_eq!(view(&tab), format!("{:?}", Shown::Verified(&report)));
+        assert_eq!(
+            view(&tab),
+            format!("{:?}", Shown::Verified(&report.clone().into()))
+        );
         // A new commit: the same results are stale at once and hidden.
         tab.refs.head = NEXT.into();
         assert_eq!(view(&tab), format!("{:?}", Shown::Stale));
@@ -247,7 +256,8 @@ fn findings_show_only_while_the_gate_is_verified_for_the_open_commit() {
             report: Some(Ok(Report {
                 consistent: false,
                 ..report.clone()
-            })),
+            }
+            .into())),
             ..passed_answer(&connection)
         });
         assert_eq!(view(&tab), format!("{:?}", Shown::Changed));

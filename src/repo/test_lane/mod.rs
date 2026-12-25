@@ -3,7 +3,10 @@
 //! background, in scratch worktrees on the repository's machine, while the tab stays usable.
 //! Results are git-test's notes, kept by tree, read again after every reload.
 
+mod entries;
+mod generators;
 mod read_error;
+use generators::GeneratorAct;
 use read_error::*;
 mod staged;
 mod worker;
@@ -40,6 +43,8 @@ pub(crate) const DEFAULT_WORKERS: usize = 2;
 pub(crate) enum LaneAct {
     StagedStart,
     StagedStop,
+    /// The staged files that generators write.
+    Generators(GeneratorAct),
     /// Test the commits of `range` with `command`.
     Start(StartTests),
     /// Stop the run going on.
@@ -89,6 +94,7 @@ pub(super) struct Kept {
 #[derive(Default)]
 pub(crate) struct TestLane {
     staged: staged::Staged,
+    generators: generators::Generators,
     /// It shows (from the settings, as of the last frame).
     pub(super) visible: bool,
     /// The repository's test command, as last read.
@@ -195,6 +201,7 @@ impl RepoTab {
         match act {
             LaneAct::StagedStart => self.staged_start(ctx),
             LaneAct::StagedStop => self.staged_stop(),
+            LaneAct::Generators(act) => self.generator_act(act, ctx),
             LaneAct::Start(start) => self.start_tests(start, ctx),
             LaneAct::Stop => {
                 if let Some(run) = &self.test_lane.run {
@@ -436,55 +443,6 @@ impl RepoTab {
         self.status = Some(crate::repo::Notice::plain((message, failed)));
         // What the run stored, and what the CLI may have meanwhile.
         self.read_test_lane(ctx);
-    }
-
-    /// The palette's entries for the lane.
-    pub(super) fn test_palette_items(&self) -> Vec<(String, String, Action)> {
-        let item = |label: &str, action| {
-            (
-                label.to_owned(),
-                crate::i18n::text("repo-workflows-test_lane-test-palette-items-a7530fc4")
-                    .to_owned(),
-                action,
-            )
-        };
-        let mut items = Vec::new();
-        if self.test_lane.running() {
-            items.push(item(
-                crate::i18n::text("repo-workflows-test_lane-test-palette-items-e30e705a"),
-                Action::TestLane(LaneAct::Stop),
-            ));
-        } else if !self.refs.head.is_empty() {
-            items.push(item(
-                crate::i18n::text("repo-workflows-test_lane-test-palette-items-8e8e56f9"),
-                self.test_dialog(None),
-            ));
-        }
-        items
-    }
-
-    /// The commit menu's entry: test the commits up to `hash`.
-    pub(super) fn test_menu_items(&self, ui: &mut egui::Ui, hash: &str, acts: &mut Vec<Action>) {
-        let running = self.test_lane.running();
-        if crate::menu_item::MenuItem::new(crate::i18n::text(
-            "repo-workflows-test_lane-test-menu-items-8bbd923c",
-        ))
-        .icon("command")
-        .refused(running.then_some(crate::i18n::text(
-            "repo-workflows-test_lane-test-menu-items-d589fd6f",
-        )))
-        .show(ui)
-        .on_hover_text(crate::i18n::text(
-            "repo-workflows-test_lane-test-menu-items-fff40573",
-        ))
-        .on_disabled_hover_text(crate::i18n::text(
-            "repo-workflows-test_lane-test-menu-items-d589fd6f",
-        ))
-        .clicked()
-        {
-            acts.push(self.test_dialog(Some(hash)));
-            ui.close();
-        }
     }
 }
 

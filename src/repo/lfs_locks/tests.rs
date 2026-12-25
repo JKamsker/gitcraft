@@ -359,3 +359,24 @@ fn no_lfs_no_locks_read() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(tab.lfs_locks.reading.is_none());
 }
+
+/// A lock, or a read of the locks, lost before it ran gives the buttons back and says why.
+#[test]
+fn lost_answers_give_the_locks_back() {
+    use crate::repo::messages::lose_jobs;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/locks-lost".into(), &ctx);
+    let read = |tab: &mut RepoTab, ctx: &egui::Context| tab.read_locks(git::Asked::ByUser, ctx);
+    for _ in 0..2 {
+        assert_eq!(lose_jobs(&mut tab, &ctx, read), 1);
+        assert!(tab.lfs_locks.reading.is_none());
+    }
+    // A lock that failed reads the locks anew, whichever round it is.
+    for _ in 0..2 {
+        lose_jobs(&mut tab, &ctx, |tab: &mut RepoTab, ctx| {
+            tab.lock_job("Lock a".into(), ctx, |_, _| Ok(()));
+            assert!(tab.lfs_locks.busy.is_some());
+        });
+        assert!(tab.lfs_locks.busy.is_none() && tab.lfs_locks.job_error.is_some());
+    }
+}

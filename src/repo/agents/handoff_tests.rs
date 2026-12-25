@@ -207,3 +207,44 @@ fn a_note_added_while_the_tray_is_read_joins_it_and_clear_asks_twice() {
     assert!(both);
     assert_eq!((after_one, after_two), (2, 0));
 }
+
+/// The tray that couldn't be read is not written over: a note added since is saved after what is
+/// kept there, once that was read.
+#[test]
+fn a_tray_not_read_is_not_written_over() -> Result<(), String> {
+    use crate::repo::messages::{lose_jobs, record_jobs};
+    let dir = repo("lost-read");
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
+    add_note(&mut tab, &ctx, "a.rs", 1, "from before");
+    let kept = tab.agents.tray.notes.clone();
+    crate::agent::handoff::save(&dir, &kept)?;
+    tab.agents.tray = Default::default();
+    assert_eq!(lose_jobs(&mut tab, &ctx, RepoTab::load_tray), 1);
+    let ((), saves) = record_jobs(|| {
+        tab.load_tray(&ctx);
+        add_note(&mut tab, &ctx, "b.rs", 2, "since");
+    });
+    assert!(
+        saves.is_empty(),
+        "nothing is written, nor read in every frame"
+    );
+    let ((), reads) = record_jobs(|| tab.load_tray(&ctx));
+    assert_eq!(reads.len(), 1);
+    let mut saves = Vec::new();
+    for read in reads {
+        let answer = read();
+        saves.extend(record_jobs(|| tab.handle(answer, &ctx)).1);
+    }
+    assert_eq!(saves.len(), 1);
+    for save in saves {
+        tab.handle(save(), &ctx);
+    }
+    let texts: Vec<String> = crate::agent::handoff::load(&dir)?
+        .into_iter()
+        .map(|note| note.text)
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(texts, ["from before", "since"]);
+    Ok(())
+}

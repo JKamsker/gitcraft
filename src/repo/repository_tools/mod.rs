@@ -241,3 +241,5 @@ mod dependency_jobs;
 mod publication_jobs;
 
 mod context;
+#[cfg(test)]
+mod lifetime_checks;

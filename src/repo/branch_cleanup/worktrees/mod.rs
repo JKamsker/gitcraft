@@ -207,8 +207,15 @@ impl RepoTab {
             })
             .collect();
         let repo = self.path.clone();
-        self.then(
+        let lost: Vec<PathBuf> = targets.iter().map(|t| t.path.clone()).collect();
+        self.then_or(
             ctx,
+            false,
+            move |e| {
+                lost.into_iter()
+                    .map(|path| (path, Err(e.clone())))
+                    .collect()
+            },
             move || {
                 targets
                     .iter()

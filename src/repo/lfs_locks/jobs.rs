@@ -57,7 +57,11 @@ impl RepoTab {
                 })
             },
             move |tab, answer, ctx| {
-                let (locks, patterns) = answer.unwrap_or_else(|e| (Err(e), Vec::new()));
+                let (locks, patterns) = match answer {
+                    Ok(answer) => answer,
+                    // The patterns known stay: `.gitattributes` wasn't read.
+                    Err(e) => (Err(e), tab.lfs_locks.patterns.clone()),
+                };
                 tab.locks_read(read, locks, patterns);
                 if let Some(again) = tab.lfs_locks.read_again.take() {
                     tab.read_locks(again, ctx);
@@ -209,7 +213,7 @@ impl RepoTab {
     }
 
     /// Runs `work` in the background, then says how it went and reads the locks again.
-    fn lock_job(
+    pub(super) fn lock_job(
         &mut self,
         label: String,
         ctx: &egui::Context,

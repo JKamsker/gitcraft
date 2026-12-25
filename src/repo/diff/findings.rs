@@ -154,6 +154,12 @@ impl Overlay {
         self.asked = None;
     }
 
+    /// Whether nothing asks for the marks to be worked out again.
+    #[cfg(test)]
+    pub(in crate::repo) fn settled(&self) -> bool {
+        self.asked.is_some()
+    }
+
     /// Whether the overlay was worked out for `reading` of the diff at `head`.
     fn asked_for(&self, reading: u64, head: &str) -> bool {
         self.asked

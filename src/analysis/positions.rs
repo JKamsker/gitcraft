@@ -9,6 +9,8 @@
 //! and removed. Whatever cannot be shown in the diff is listed as [`Unplaced`] with its
 //! [`Reason`], never dropped.
 
+use std::collections::HashMap;
+
 use super::findings::Finding;
 use super::gate::{Analysis, is_object_id};
 use crate::git::changed_lines::{FileHunks, Hunk};
@@ -125,8 +127,9 @@ pub(crate) fn place(
         }
     };
     out.side = Some(side);
+    let names = named(diff, side);
     for (index, finding) in findings.iter().enumerate() {
-        match spot(finding, project, diff, side, scope) {
+        match spot(finding, project, (diff, &names), side, scope) {
             Ok((file, spot)) => out.placed.push(Placed {
                 finding: index,
                 file,
@@ -163,12 +166,12 @@ fn side_of(analysis: &Analysis, revisions: Revisions<'_>) -> Result<Side, Reason
 fn spot(
     finding: &Finding,
     project: &str,
-    diff: &[FileHunks],
+    (diff, names): (&[FileHunks], &HashMap<&str, usize>),
     side: Side,
     scope: Scope,
 ) -> Result<(usize, Spot), Reason> {
     let path = finding.path.as_deref().ok_or(Reason::ProjectLevel)?;
-    let file = find(diff, path, project, side).ok_or(Reason::NotInDiff)?;
+    let file = find(names, path, project).ok_or(Reason::NotInDiff)?;
     let entry = &diff[file];
     if entry.deleted {
         return Err(Reason::FileDeleted);
@@ -233,19 +236,32 @@ fn old_side(hunks: &[Hunk], line: u32) -> Spot {
     }
 }
 
-/// The changed file `path` names on `side`: the exact name first, then the name normalized
-/// from a SonarQube component key. A copy's source is not the copy, and a file a side does not
-/// have (added, or deleted) is not looked for there.
-fn find(diff: &[FileHunks], path: &str, project: &str, side: Side) -> Option<usize> {
-    let named = |name: &str| {
-        diff.iter().position(|f| match side {
-            Side::New => !f.deleted && f.path == name,
-            Side::Old => !f.added && !f.copied && f.old_path.as_deref().unwrap_or(&f.path) == name,
-        })
-    };
-    named(path).or_else(|| {
+/// The changed files by the name they have on `side` (the first of a name). A copy's source is
+/// not the copy, and a file a side does not have (added, or deleted) has no name there. Looked
+/// up once per finding, so that a large change with many findings stays linear.
+fn named(diff: &[FileHunks], side: Side) -> HashMap<&str, usize> {
+    let mut names = HashMap::with_capacity(diff.len());
+    for (index, file) in diff.iter().enumerate() {
+        let name = match side {
+            Side::New if !file.deleted => file.path.as_str(),
+            Side::Old if !file.added && !file.copied => {
+                file.old_path.as_deref().unwrap_or(&file.path)
+            }
+            _ => continue,
+        };
+        names.entry(name).or_insert(index);
+    }
+    names
+}
+
+/// The changed file `path` names: the exact name first, then the name normalized from a
+/// SonarQube component key.
+fn find(names: &HashMap<&str, usize>, path: &str, project: &str) -> Option<usize> {
+    names.get(path).copied().or_else(|| {
         let normal = normalize(path, project);
-        (normal != path).then(|| named(&normal)).flatten()
+        (normal != path)
+            .then(|| names.get(normal.as_str()).copied())
+            .flatten()
     })
 }
 

@@ -54,6 +54,8 @@ pub fn parse_numstat(out: &str) -> Vec<Listed> {
 pub struct Hunk {
     /// The file it is in (its new name; its old one when it was deleted).
     pub path: String,
+    /// Its name before the change (another one when it was renamed); empty when it was added.
+    pub old_path: String,
     pub old_start: u32,
     pub old_len: u32,
     pub new_start: u32,
@@ -117,6 +119,7 @@ pub fn parse_patch(text: &str, max: usize) -> (Vec<Hunk>, bool) {
             };
             current = Some(Hunk {
                 path: path.clone(),
+                old_path: old_path.clone(),
                 old_start,
                 old_len,
                 new_start,
@@ -166,6 +169,8 @@ pub struct Read {
     /// Files listed, binaries included.
     pub listed: usize,
     pub binary: usize,
+    /// The binary ones, as they were named before the change.
+    pub binaries: Vec<String>,
     /// Files not read: too many lines changed, or beyond the file limit.
     pub too_large: Vec<String>,
     pub beyond: usize,
@@ -174,10 +179,15 @@ pub struct Read {
 }
 
 /// What makes git print a plain patch whatever its configuration says.
-const PLAIN: [&str; 6] = [
+pub(in crate::insights) const PLAIN: [&str; 10] = [
     "--no-color",
     "--no-ext-diff",
+    // Lines are numbered as they are in the file.
+    "--no-textconv",
     "--no-relative",
+    "--inter-hunk-context=0",
+    "--submodule=short",
+    "--ignore-submodules=none",
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "-M",
@@ -204,6 +214,8 @@ pub fn read(repo: &Path, base: &str, head: &str, limits: &Limits) -> Result<Read
     for file in &listed {
         let Some(lines) = file.lines else {
             out.binary += 1;
+            let before = file.old_path.as_ref().unwrap_or(&file.path);
+            out.binaries.push(before.clone());
             continue;
         };
         if lines > limits.max_file_lines {

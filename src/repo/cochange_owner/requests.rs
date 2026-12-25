@@ -57,4 +57,22 @@ mod tests {
         assert!(requests.finish(reopened));
         Ok(())
     }
+
+    /// Out of identities, no read starts: one that reused an identity could be taken for an
+    /// older one. The read before it is retired all the same, and nothing stays pending.
+    #[test]
+    fn no_request_starts_once_the_identities_are_used_up() -> Result<(), String> {
+        let mut requests = Requests {
+            generation: u64::MAX - 1,
+            pending: None,
+        };
+        let last = requests.start().ok_or("one identity was left")?;
+        assert_eq!(requests.pending(), Some(last));
+        for _ in 0..2 {
+            assert_eq!(requests.start(), None);
+            assert_eq!(requests.pending(), None);
+            assert!(!requests.finish(last));
+        }
+        Ok(())
+    }
 }

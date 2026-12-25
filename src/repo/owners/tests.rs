@@ -222,3 +222,19 @@ fn the_check_lists_patterns_matching_nothing_and_files_without_an_owner() {
     assert_eq!(lint.unmatched, [(3, "/gone/".to_owned())]);
     assert_eq!(lint.unowned, [".github/CODEOWNERS", "README.md"]);
 }
+
+/// CODEOWNERS, lost before it was read, says why and is read again once HEAD moves.
+#[test]
+fn a_lost_read_is_asked_again_for_the_next_head() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/owners-lost".into(), &ctx);
+    tab.history_gen = 1;
+    for head in ["a", "b"] {
+        tab.refs.head = head.repeat(40);
+        let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, |tab, ctx| {
+            tab.owners_frame(ctx);
+        });
+        assert_eq!(lost, 1, "{head}");
+        assert!(!tab.owners.reading && tab.owners.error.is_some());
+    }
+}

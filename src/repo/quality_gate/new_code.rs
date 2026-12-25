@@ -3,6 +3,8 @@
 //! be of the open commit (the rule that allows "Passed"); otherwise the block says they are
 //! stale and shows none of them.
 
+use std::sync::Arc;
+
 use egui::{Color32, RichText, Ui};
 
 use super::{Answer, Badge, RepoTab};
@@ -30,7 +32,7 @@ pub(super) enum Shown<'a> {
     /// Another analysis landed while the results were read: hidden until read again.
     Changed,
     Failed(&'a Failure),
-    Verified(&'a Report),
+    Verified(&'a Arc<Report>),
 }
 
 pub(super) fn shown<'a>(badge: &Badge, answer: Option<&'a Answer>) -> Shown<'a> {
@@ -89,6 +91,11 @@ fn severity_color(tokens: &Tokens, severity: Option<Severity>) -> Color32 {
         Some(Severity::Medium) => tokens.warning,
         _ => tokens.text_faint,
     }
+}
+
+/// How long ago gitcraft read something, from Unix seconds.
+pub(super) fn ago(read: i64) -> String {
+    crate::git::relative_time(read, crate::git::now())
 }
 
 /// `path:line`, the path alone, or the project for findings without a file.
@@ -227,6 +234,15 @@ impl RepoTab {
                 ui.label(failure.text());
             }
             Shown::Verified(report) => {
+                if crate::git::now().saturating_sub(report.read) >= 60 {
+                    ui.label(
+                        RichText::new(crate::i18n::message(
+                            "analysis-findings-read",
+                            &[("when", ago(report.read).into())],
+                        ))
+                        .small(),
+                    );
+                }
                 measures(ui, report);
                 self.findings_list(ui, report, answer.map(Opener::of), acts);
             }

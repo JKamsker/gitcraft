@@ -111,13 +111,11 @@ impl RepoTab {
         let path = self.path.clone();
         let context = crate::connections::current();
         let asked = self.prs_loaded;
+        let asked_of = hosting.clone();
         self.forge_then(
             ctx,
-            move || {
-                let merged = hosting.forge.provider().merged(&path, &hosting);
-                (hosting, merged, context)
-            },
-            move |tab, (hosting, merged, context), ctx| {
+            move || asked_of.forge.provider().merged(&path, &asked_of),
+            move |tab, merged, ctx| {
                 if crate::connections::current() != context {
                     return;
                 }

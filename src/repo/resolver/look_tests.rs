@@ -350,3 +350,44 @@ fn the_card_in_each_state() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A check of the agent's work that was lost says so, below what went wrong before, and lets go
+/// of the only copy of that work, which closing the card would remove.
+#[test]
+fn a_lost_check_keeps_the_agents_work() -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let path = dir.path();
+    crate::git::run(Some(path), &["init", "-q", "-b", "main"])?;
+    let commit = |file: &str, text: &str| {
+        std::fs::write(path.join(file), text).map_err(|e| e.to_string())?;
+        crate::git::run(Some(path), &["add", "-A"])?;
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let args = [&who[..], &["commit", "-q", "-m", text]].concat();
+        crate::git::run(Some(path), &args)
+    };
+    commit("f", "base")?;
+    crate::git::run(Some(path), &["checkout", "-q", "-b", "side"])?;
+    commit("f", "theirs")?;
+    crate::git::run(Some(path), &["checkout", "-q", "main"])?;
+    commit("f", "ours")?;
+    assert!(crate::git::run(Some(path), &["merge", "side"]).is_err());
+    let work = std::sync::Arc::new(crate::resolver::workspace::Workspace::prepare(
+        path,
+        &["f".to_owned()],
+    )?);
+    let at = work.dir().to_owned();
+    let mut run = run(Phase::Checking, Instant::now());
+    run.workspace = Some(work);
+    run.error = Some("The agent stopped early".into());
+    run.checked(Err("the queue is full".into()));
+    assert!(run.phase == Phase::Failed && run.workspace.is_none());
+    let said = run.error.take().unwrap_or_default();
+    for part in ["stopped early", "queue is full", &at.display().to_string()] {
+        assert!(said.contains(part), "{said}");
+    }
+    super::lifecycle::clean_up(&mut run);
+    let kept = at.exists();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(kept, "the agent's work is gone");
+    Ok(())
+}

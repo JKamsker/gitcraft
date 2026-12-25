@@ -38,6 +38,10 @@ pub(crate) struct Lifecycle {
     pub phase: Phase,
     /// When the tab was last shown (or made).
     shown_at: Instant,
+    /// How many of its jobs' answers the tab has taken in (see `JobSender::answered`).
+    pub(super) taken: u64,
+    /// Idle but for answers still on their way, since when.
+    awaiting: Option<Instant>,
 }
 
 impl Lifecycle {
@@ -45,12 +49,15 @@ impl Lifecycle {
         Self {
             phase: Phase::Deferred,
             shown_at: now,
+            taken: 0,
+            awaiting: None,
         }
     }
 
     /// The tab is shown (or something asked for it to be read, as shown).
     pub fn shown(&mut self, now: Instant) -> Step {
         self.shown_at = now;
+        self.awaiting = None;
         let step = match self.phase {
             Phase::Deferred => Step::Start,
             Phase::Suspended => Step::Resume,
@@ -128,8 +135,19 @@ impl super::RepoTab {
 
     /// The tab is in the background: suspends it once it has been idle long enough.
     pub(crate) fn background_tick(&mut self) {
-        let mut life = self.life;
-        let step = life.background(Instant::now(), || self.idle());
+        let now = Instant::now();
+        let (mut life, mut awaiting) = (self.life, self.life.awaiting);
+        let step = life.background(now, || {
+            let idle = self.idle();
+            if !idle || self.tx.all_answered(self.life.taken) {
+                awaiting = None;
+                return idle;
+            }
+            // An answer on its way would be lost, and what waits for it would wait for good:
+            // the tab stays until it is in. One that never comes doesn't keep it forever.
+            now.saturating_duration_since(*awaiting.get_or_insert(now)) >= IDLE_AFTER
+        });
+        life.awaiting = awaiting;
         self.life = life;
         if step == Step::Suspend {
             self.suspend();
@@ -145,11 +163,10 @@ impl super::RepoTab {
         if let Some(hash) = hash
             && let Some(&row) = self.index.get(&hash)
         {
-            self.selected = Some(row);
+            // As a click: a stash or a merge put aside has its detail read in its own way.
+            self.selected = None;
+            self.select(row, ctx);
             self.scroll_to = Some(row);
-            if hash != super::WIP_HASH && self.stash_view.is_none() {
-                self.load_detail(hash, ctx);
-            }
         }
         if let Some(key) = diff {
             self.open_diff(key, ctx);
@@ -164,12 +181,19 @@ impl super::RepoTab {
     /// Nothing goes on that suspending would end or lose.
     fn idle(&mut self) -> bool {
         !self.local_ci.busy()
+            // Runs of their own, which answer the tab for as long as they take.
+            && !self.test_lane.running()
+            && !self.rehearsing.going()
+            && !self.interactions.going()
+            && !self.external_tool_open()
             && !self.task_context.busy()
             && !self.worktree_storage_reads()
             && !self.is_busy()
             && !self.loading_more
             && !self.counting_worktrees
             && self.queued.is_empty()
+            // A cherry-pick being rehearsed, whose test command suspending would stop.
+            && !self.rehearsing_picks()
             // A pull request or the builds being followed.
             && self.pr_view.is_none()
             && self.ci_view.is_none()
@@ -186,18 +210,12 @@ impl super::RepoTab {
         if let Some(view) = &mut self.file_view {
             view.retire_reads();
         }
-        let (sender, receiver) = std::sync::mpsc::channel();
         self._jobs = crate::tasks::Scope::default();
-        self.tx = super::messages::JobSender {
-            sender,
-            forge_generation: None,
-            forge_operation: false,
-            cancel: self._jobs.0.clone(),
-            repo: super::messages::mutation_key(&self.path),
-        };
-        self.rx = receiver;
-        // The reads on their way answered to the channel just dropped: what waits for them
-        // (one read at a time) is let go of, and asks again when it is next wanted.
+        (self.tx, self.rx) = super::messages::JobSender::channel(&self.path, &self._jobs);
+        (self.life.taken, self.life.awaiting) = (0, None);
+        // A read still on its way (see `background_tick`: one that took too long) answers to the
+        // channel just dropped: what waits for it (one read at a time) is let go of, and asks
+        // again when it is next wanted.
         self.ci.answer_lost();
         self.issue_work.answers_lost();
         self.structural_running = None;

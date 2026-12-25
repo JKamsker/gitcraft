@@ -45,7 +45,11 @@ pub(super) struct Poller {
     running: Arc<AtomicBool>,
     next: Instant,
     scope: crate::tasks::Scope,
+    look: LookAt,
 }
+
+/// What takes one look: [`look_at`], but in tests.
+type LookAt = Arc<dyn Fn(&Target) -> Option<Look> + Send + Sync>;
 
 impl Poller {
     pub(super) fn new(
@@ -63,6 +67,7 @@ impl Poller {
             last: Arc::new(Mutex::new(None)),
             running: Arc::new(AtomicBool::new(false)),
             next: Instant::now(),
+            look: Arc::new(look_at),
         }
     }
 
@@ -88,6 +93,7 @@ impl Poller {
             self.arrived.clone(),
             self.watch,
         );
+        let look = Arc::clone(&self.look);
         let (last, running, repaint) = (
             Arc::clone(&self.last),
             Arc::clone(&self.running),
@@ -103,7 +109,7 @@ impl Poller {
                 None,
                 Box::new(move || {
                     let finished = finished;
-                    if let Some(look) = look_at(&target) {
+                    if let Some(look) = look(&target) {
                         let mut last = last
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -252,6 +258,10 @@ fn compare(before: &Look, now: &Look) -> Option<FsChange> {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests/poller_tests.rs"]
+mod poller_tests;
 
 #[cfg(test)]
 mod tests {

@@ -355,6 +355,31 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-staged-generators-api": {
+    "changes": [
+      "budget/git/exported=1025"
+    ],
+    "reason": "Issue #173 item 11 runs a repository's generators in the staged snapshot of git::testlane::staged. Its window is in the bisect domain (repo::test_lane::generators), so what it shows and calls crosses the boundary: the definitions and their file name, the run and its report types, the diff and freshness reads, the patch to stage, and the consent record that the settings keep. The snapshot, index parsing, digest and comparison stay private to git::testlane::staged.",
+    "owner": "@JKamsker",
+    "remediation": "Move the staged test lane and its generators behind one narrower facade when git::testlane is split from its views, then ratchet the budget."
+  },
+  "173-staged-generators-consent-setting": {
+    "changes": [
+      "budget/settings/symbols=183"
+    ],
+    "reason": "Issue #173 item 11 keeps the user's consent to run a repository's generators in the settings, outside the repository whose authors write them: one field of type git::AllowedGenerators, next to trusted_command_files. No new domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Keep per-repository consents in one settings-owned record type shared by custom commands and generators, then ratchet the budget."
+  },
+  "173-cherry-plan-patch-ledger": {
+    "changes": [
+      "budget/insights/exported=371",
+      "budget/repo-core/symbols=643"
+    ],
+    "reason": "Issue #173 items 14 and 16 add the cherry-pick planner and the patch ledger. insights (+30): its data lives in gitcraft::insights and its views in gitcraft::repo::insights, which share only the crate root, so what the views read (the plan with its clues and gaps, the rehearsal and its outcome, the ledger's entries, changes and report) must be pub; most of it is enums and structs drawn field by field. git is unchanged: blame_ranges is new, and dossier::quoted_path is private again, as blame gives names unquoted. repo-core (+1): the RepoTab field insight_drafts: insights::drafts::Drafts, which keeps what was written or ticked while the page is closed (opening a commit from it closes it), as review_purpose does. No new domain edge or RepoTab mutation pair: the graph's menu and the lifecycle call RepoTab methods, and dialogs open through open_dialog.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain a single module root for data and views, then narrow these to pub(in that root) and ratchet the budget; fold blame_ranges into blame_plain when its callers take several ranges."
+  },
   "173-file-metadata-backend-api": {
     "changes": [
       "budget/git/exported=1008"
@@ -528,6 +553,25 @@
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
+  "178-palette-command-contributors": {
+    "changes": [
+      "budget/bisect/exported=63",
+      "budget/repo-core/symbols=645",
+      "budget/sync/exported=53",
+      "budget/terminal/exported=38"
+    ],
+    "reason": "Issue #178 §4: the palette's fixed command list (RepoTab::command_items) composes feature contributors too. Local CI (bisect), dev containers (terminal) and fetch/pull/push (sync) each expose one palette function for the entries the core built inline; the core names those and the ones for patches and email. The reflog, submodule, LFS and CI entries reuse contributors that already existed. The composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "As in 178-palette-contributors: merge contributors that can share a palette position, or narrow the composition once the palette no longer needs a fixed cross-feature order."
+  },
+  "173-178-combined-repo-core-symbols-646": {
+    "changes": [
+      "budget/repo-core/symbols=646"
+    ],
+    "reason": "Plain merge combines #178's palette command contributors (642 -> 645) with #173's cherry-pick planner and patch ledger, whose RepoTab field insight_drafts adds one (642 -> 643): 646 combined. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "Follow 178-palette-command-contributors and 173-cherry-plan-patch-ledger; each removal lowers the combined budget."
+  },
   "203-sonar-findings-overlay": {
     "changes": [
       "budget/diff/exported=150",
@@ -538,6 +582,14 @@
     "reason": "Issue #203 slice 3 part 2 shows SonarQube findings in the diff gutter. forge (+10): the placement of gitcraft::analysis::positions that 203-1 kept pub(in crate::analysis) is used by the quality-gate overlay (review) and the diff gutter: place, Revisions, Scope, Placement with its Placed/Unplaced entries, Spot, Side, Reason and normalize (also used to open a finding's file). diff (+8): like the coverage gutter, the diff owns and paints the overlay types the review side fills (FindingsAct, Overlay, Gutter, Why, Stale, Status) and open_at, which the popup's findings list uses to open a file at a line. git (+2): changed_lines::of_commit (a commit against its first parent, root commits against the empty tree) and read_staged (HEAD against the index). repo-core (+2): DiffAct::Findings carries FindingsAct and DiffView holds diff::findings::Overlay. No new domain edge or RepoTab mutation pair; review -> diff and review's diff mutation are baselined.",
     "owner": "@JKamsker",
     "remediation": "When the diff gains a generic gutter-annotation interface, express coverage and findings marks through it, put one facade in front of analysis gate/findings/positions, and ratchet the budgets."
+  },
+  "203-sonar-result-cache": {
+    "changes": [
+      "budget/forge/exported=261"
+    ],
+    "reason": "Issue #203 slice 4 keeps the last SonarQube results on this computer (gitcraft::analysis::cache). forge (+2): the quality gate (review) reads and shows cache::Saved and hands cache::Store to its background jobs. File names, bounds, atomic writes and cleanup stay private to the module. No new domain edge, RepoTab field or mutation pair. 259 -> 261.",
+    "owner": "@JKamsker",
+    "remediation": "As in 203-sonar-findings-overlay: put one facade in front of analysis gate/findings/positions/cache, then ratchet the budget."
   },
   "205-run-record-reachable-109": {
     "changes": [
@@ -557,16 +609,16 @@
   },
   "173-worktree-storage-backend-api": {
     "changes": [
-      "budget/git/exported=1027"
+      "budget/git/exported=1042"
     ],
-    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, purge, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1010 -> 1027.",
+    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, purge, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1025 -> 1042.",
     "owner": "@JKamsker",
     "remediation": "Give worktree cleanup, archive, recovery, build output and hibernation one typed facade, then ratchet the budget."
   },
   "173-worktree-storage-state": {
     "changes": [
       "budget/worktrees/exported=74",
-      "budget/repo-core/symbols=644"
+      "budget/repo-core/symbols=648"
     ],
     "reason": "Issue #173 item 5's window adds the RepoTab field type worktree_tab::Storage and its typed action StorageAct, nested in the root Action like the task context's: two exports and two coordinator references. The sidebar, the palette and the constellation reach it through RepoTab methods; no domain edge or cross-feature RepoTab mutation is added.",
     "owner": "@JKamsker",
@@ -574,7 +626,7 @@
   },
   "173-workspace-manifest-api": {
     "changes": [
-      "budget/git/exported=1029",
+      "budget/git/exported=1044",
       "budget/worktrees/exported=89"
     ],
     "reason": "Issue #173 item 10 adds workspace manifests to the worktrees domain (across::manifest), beside the workspaces they are made of. Its dialogs are in the application shell like the workspaces' cards, so the model they draw (Manifest, Repository, Address, Submodule, Pinned, Found, LABELS, FILE_NAME) and the steps they run (read, write, pin, assemble, resolve, check, create) cross the boundary; parsing, validation and URL handling stay private. git (+2): recorded_submodules, the submodule commits a commit's tree records, and add_detached_worktree, a checkout that may get what a partial clone lacks. No domain edge is added.",

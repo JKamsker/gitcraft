@@ -140,6 +140,7 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             findings,
             total,
             consistent: unchanged && !foreign,
+            ..Report::default()
         };
         report.sort();
         Ok(Some(report))

@@ -197,6 +197,7 @@ impl RepoTab {
         self.unity_ui(&ctx, &mut acts);
         self.drift_window(&ctx, &mut acts);
         self.test_output_window(&ctx, &mut acts);
+        self.generators_window(&ctx, &mut acts);
         self.rehearse_window(&ctx, &mut acts);
         self.interaction_window(&ctx, &mut acts);
         self.stack_dialogs(&ctx, &mut acts);

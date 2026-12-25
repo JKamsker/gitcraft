@@ -234,3 +234,21 @@ fn a_listing_that_answers_while_busy_does_nothing() {
     assert_eq!(head, "");
     assert!(status.contains("Commit started meanwhile"), "{status}");
 }
+
+/// The commits a checkout would leave behind, never listed: the next checkout isn't held back.
+#[test]
+fn a_lost_listing_does_not_hold_checkouts_back() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/detached-lost".into(), &ctx);
+    tab.refs.head = "a".repeat(40);
+    assert!(tab.is_detached());
+    for _ in 0..2 {
+        let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, |tab, ctx| {
+            tab.leave_to(Leave::Checkout("main".into()), ctx);
+        });
+        assert_eq!(lost, 1);
+        assert!(!tab.detached.checking);
+        assert!(tab.status.take().is_some_and(|s| s.raw().1), "says why");
+        assert!(tab.busy_op.is_none(), "and checks nothing out");
+    }
+}

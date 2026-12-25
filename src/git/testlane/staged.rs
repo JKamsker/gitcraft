@@ -4,9 +4,12 @@
 use super::run_command;
 use super::{RunStop, Scratch};
 mod bounded;
+mod generators;
 mod preflight;
 use crate::git::{self, Ended};
 use bounded::read as read_bounded;
+pub use generators::AllowedGenerators;
+pub(crate) use generators::*;
 use sha2::{Digest, Sha256};
 use std::{
     path::Path,
@@ -188,21 +191,30 @@ pub(crate) fn test_staged(
     command: &str,
     stop: &RunStop,
 ) -> Result<StagedResult, String> {
+    bounded_run(stop, Duration::from_secs(20 * 60), || {
+        verify(repo, command, stop)
+    })
+}
+
+/// Runs `work` on a snapshot: without the repository's hooks, for `limit` at most, and until
+/// `stop` stops it.
+fn bounded_run<T>(
+    stop: &RunStop,
+    limit: Duration,
+    work: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
     let lifetime = stop.command_stopper();
     lifetime
         .with_scope(|| {
             crate::git::command::snapshot_policy::without_hooks(|| {
-                crate::processes::deadline::within(
-                    Instant::now() + Duration::from_secs(20 * 60),
-                    || verify(repo, command, stop),
-                )
+                crate::processes::deadline::within(Instant::now() + limit, work)
             })
         })
         .map_err(|error| scrub(&error))
 }
 
-fn verify(repo: &Path, command: &str, stop: &RunStop) -> Result<StagedResult, String> {
-    let started = Instant::now();
+/// A snapshot of the index as it is, keyed for `command`.
+fn prepare(repo: &Path, command: &str, stop: &RunStop) -> Result<(Scratch, StagedKey), String> {
     if stop.stopped() {
         return Err(crate::i18n::text("staged-cancelled").into());
     }
@@ -214,6 +226,12 @@ fn verify(repo: &Path, command: &str, stop: &RunStop) -> Result<StagedResult, St
     if staged_fingerprint(repo, command)? != fingerprint {
         return Err(crate::i18n::text("staged-stale").into());
     }
+    Ok((scratch, StagedKey { tree, fingerprint }))
+}
+
+fn verify(repo: &Path, command: &str, stop: &RunStop) -> Result<StagedResult, String> {
+    let started = Instant::now();
+    let (scratch, key) = prepare(repo, command, stop)?;
     let ran = super::runner::run_command_timed(
         &scratch.path,
         command,
@@ -225,7 +243,7 @@ fn verify(repo: &Path, command: &str, stop: &RunStop) -> Result<StagedResult, St
     let (ended, lines) = ran;
     let (ended, error) = command_end(ended);
     Ok(StagedResult {
-        key: StagedKey { tree, fingerprint },
+        key,
         command: scrub(command),
         ended,
         lines: lines.into_iter().map(|s| scrub(&s)).collect(),

@@ -1,5 +1,6 @@
 //! Per-worktree environments. Workers own CLI/PTY starts; UI owns selections and confirmation.
 mod model;
+pub(super) mod palette;
 mod run;
 #[cfg(test)]
 mod tests;
