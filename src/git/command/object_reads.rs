@@ -66,6 +66,7 @@ pub(in crate::git) fn comparison_output(
                 timeout: Some(std::time::Duration::from_secs(20)),
                 output_limit: 8 * 1024 * 1024,
                 stderr_limit: Some(64 * 1024),
+                leaves_nothing: super::super::hooks::leaves_nothing(&guarded),
                 ..Default::default()
             },
             active,
@@ -172,6 +173,7 @@ pub(crate) fn draft_bytes(
                 timeout: extra.timeout,
                 output_limit: 64 << 20,
                 stderr_limit: Some(64 << 10),
+                leaves_nothing: super::super::hooks::leaves_nothing(args),
                 ..Default::default()
             },
         )?
@@ -293,6 +295,7 @@ pub(in crate::git) fn recovery_output(
                 timeout: Some(timeout),
                 output_limit: MAX,
                 stderr_limit: Some(MAX),
+                leaves_nothing: super::super::hooks::leaves_nothing(args),
                 ..Default::default()
             },
         )?

@@ -35,6 +35,7 @@ pub(in crate::git) fn local(
             timeout: Some(timeout),
             output_limit: limit,
             stderr_limit: Some(ERROR_LIMIT),
+            leaves_nothing: super::super::hooks::leaves_nothing(args),
             ..Default::default()
         },
     )?

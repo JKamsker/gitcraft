@@ -26,6 +26,40 @@ const HOOKED: [&str; 10] = [
     "switch",
 ];
 
+/// The subcommands that run no hook of their own (`config` may write, the others only read).
+/// What they may start (a textconv filter, the file system monitor's query) they wait for.
+/// `diff` is not one of them, see [`index_is_left_alone`].
+const READS: [&str; 28] = [
+    "blame",
+    "cat-file",
+    "check-attr",
+    "check-ignore",
+    "check-ref-format",
+    "cherry",
+    "config",
+    "count-objects",
+    "describe",
+    "diff-files",
+    "diff-index",
+    "diff-tree",
+    "for-each-ref",
+    "grep",
+    "log",
+    "ls-files",
+    "ls-tree",
+    "merge-base",
+    "merge-tree",
+    "name-rev",
+    "range-diff",
+    "rev-list",
+    "rev-parse",
+    "shortlog",
+    "show",
+    "show-ref",
+    "status",
+    "var",
+];
+
 /// The hooks whose failure stops the command running them. git goes on whatever the others
 /// (`post-commit`, `post-merge`, `post-rewrite`…) exit with, so they never are why it failed.
 const STOPPING: [&str; 8] = [
@@ -139,6 +173,43 @@ pub(super) fn display_failure(error: &str) -> Option<String> {
 /// are traced.
 pub(super) fn wants_trace(args: &[&str]) -> bool {
     subcommand(args).is_some_and(|sub| HOOKED.contains(&sub))
+}
+
+/// Whether the git command `args` starts nothing that outlives it, for
+/// [`crate::processes::Options::leaves_nothing`]. Anything not known to is `false`.
+pub(super) fn leaves_nothing(args: &[&str]) -> bool {
+    match super::command::after_options(args) {
+        ["remote"]
+        | ["remote", "-v"]
+        | ["remote", "get-url", ..]
+        | ["worktree" | "stash", "list", ..] => true,
+        // With a second name it writes the first.
+        ["symbolic-ref", rest @ ..] => {
+            !rest.iter().any(|a| matches!(*a, "-d" | "--delete"))
+                && rest.iter().filter(|a| !a.starts_with('-')).count() == 1
+        }
+        ["diff", rest @ ..] => index_is_left_alone(rest),
+        ["describe", rest @ ..] => !rest.iter().any(|a| a.starts_with("--dirty")),
+        [sub, ..] => READS.contains(sub),
+        [] => false,
+    }
+}
+
+/// Whether the `git diff` with these arguments never compares with the working tree. One that
+/// does writes the index again when a file was only touched, whatever `GIT_OPTIONAL_LOCKS`
+/// says, and that runs the `post-index-change` hook.
+fn index_is_left_alone(rest: &[&str]) -> bool {
+    let options = rest.iter().take_while(|a| **a != "--");
+    let two_revisions = options
+        .clone()
+        .skip_while(|a| **a != super::END_OPTS)
+        .skip(1)
+        .count()
+        == 2;
+    two_revisions
+        || options
+            .into_iter()
+            .any(|a| matches!(*a, "--cached" | "--staged" | "--no-index"))
 }
 
 /// The subcommand of `args`: the first word that isn't an option before it (`-c x=y` and

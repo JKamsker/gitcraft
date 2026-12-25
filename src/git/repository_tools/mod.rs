@@ -148,6 +148,7 @@ pub(super) fn capture_with_timeout(
             stderr_limit: Some(65536),
             timeout: Some(timeout),
             background: true,
+            leaves_nothing: super::hooks::leaves_nothing(args),
             ..Default::default()
         },
     )?

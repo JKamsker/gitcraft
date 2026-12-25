@@ -1,5 +1,6 @@
 //! Retry only a failed exec of our packaged helper, before any target can start.
 use std::io;
+use std::os::fd::AsRawFd;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,24 @@ pub(super) fn spawn(command: &mut Command, deadline: Instant) -> io::Result<Chil
             Instant::now() < deadline
         },
     )
+}
+
+/// Returns once `pipe` has something to read or was closed, or after 50 ms (or `left`, if that
+/// is less) so that the caller looks at its deadline and its child again. Every process
+/// started waits for this, so it doesn't sleep through a fixed interval.
+pub(super) fn wait_readable(pipe: &impl AsRawFd, left: Duration) {
+    let mut fd = libc::pollfd {
+        fd: pipe.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let wait = i32::try_from(left.as_millis()).unwrap_or(50).clamp(1, 50);
+    // SAFETY: one initialized pollfd whose descriptor the borrowed pipe keeps open. A failure
+    // needs no handling: the caller reads the pipe next and reports what is wrong with it.
+    if unsafe { libc::poll(&raw mut fd, 1, wait) } < 0 {
+        // Interrupted or refused at once: never spin until the deadline.
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn retry_text_busy<T>(
@@ -77,6 +96,36 @@ mod tests {
         )?;
         assert_eq!(result, "exact child");
         assert_eq!((attempts.get(), waits.get()), (3, 2));
+        Ok(())
+    }
+
+    /// The quickest of several waits: a busy machine can hold up any of them, but none is
+    /// this quick if it sleeps for a fixed time.
+    fn quickest_wait(pipe: &impl AsRawFd) -> Duration {
+        (0..50)
+            .map(|_| {
+                let began = Instant::now();
+                wait_readable(pipe, Duration::from_secs(3600));
+                began.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn waiting_for_a_pipe_ends_with_its_data_and_with_its_end() -> io::Result<()> {
+        use std::io::{Read, Write};
+        let (mut reader, mut writer) = io::pipe()?;
+        // Nothing to read: it comes back by itself, long before the hour is over.
+        wait_readable(&reader, Duration::from_secs(3600));
+        writer.write_all(b"R1\n")?;
+        assert!(quickest_wait(&reader) < Duration::from_millis(1));
+        let mut got = [0; 3];
+        reader.read_exact(&mut got)?;
+        assert_eq!(&got, b"R1\n");
+        drop(writer);
+        assert!(quickest_wait(&reader) < Duration::from_millis(1));
+        assert_eq!(reader.read(&mut got)?, 0);
         Ok(())
     }
 

@@ -111,13 +111,14 @@ impl Anchor {
                         || e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
-            if std::time::Instant::now() >= deadline {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     "group anchor readiness timed out",
                 ));
             }
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            startup::wait_readable(&pipe, left);
         }
     }
     fn confirm_running(&mut self) -> io::Result<()> {

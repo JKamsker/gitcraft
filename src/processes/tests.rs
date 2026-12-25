@@ -2,6 +2,8 @@ use super::*;
 use std::io::{Read, Write};
 
 mod drain;
+#[cfg(unix)]
+mod short_commands;
 
 #[test]
 fn final_buffered_stdin_write_is_flushed_and_its_error_is_observed() -> io::Result<()> {

@@ -87,6 +87,9 @@ pub(super) fn execute_git(dir: Option<&Path>, extra: &Extra, args: &[&str]) -> R
             output_limit: extra.output_limit.unwrap_or(64 << 20),
             background: extra.long || extra.tool || extra.test.is_some() || goes_over_network(args),
             timeout: extra.timeout,
+            leaves_nothing: extra.test.is_none()
+                && !extra.tool
+                && super::super::hooks::leaves_nothing(args),
             ..Default::default()
         },
     )?
