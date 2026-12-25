@@ -45,6 +45,9 @@ impl eframe::App for App {
             self.in_window(owner, Self::stop_teleport);
         }
         self.close_drafts();
+        // Here too, not only in `after_exit`: quitting with Cmd+Q on macOS ends the process
+        // without returning from the event loop.
+        crate::repo::RepoTab::finish_timelines();
         crate::instance::closing();
     }
 }
@@ -188,6 +191,7 @@ pub(super) fn on_path(name: &str) -> bool {
 /// version an update put in place, if it did.
 pub fn after_exit() {
     crate::tasks::shutdown();
+    crate::repo::RepoTab::finish_timelines();
     crate::parallel_bisect::shutdown();
     crate::processes::shutdown_leases();
     crate::processes::shutdown();

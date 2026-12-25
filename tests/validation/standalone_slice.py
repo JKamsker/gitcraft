@@ -8,9 +8,11 @@ import hashlib
 import importlib.util
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 BASE = "a4d841713af3d31178a3b9212fd3c5adcb4172dc"
+sys.path.insert(0, "ci")  # architecture.py imports its helper from beside it
 spec = importlib.util.spec_from_file_location("architecture", "ci/architecture.py")
 architecture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(architecture)

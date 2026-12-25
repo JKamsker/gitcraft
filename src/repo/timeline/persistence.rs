@@ -8,18 +8,31 @@ impl RepoTab {
         if !self.timeline.loaded || self.timeline.read_only {
             return;
         }
-        let saved = Saved::of(&self.timeline, &self.path);
-        let generation = store::next_generation();
-        let folder = self.path.clone();
-        self.then(
+        let Some(file) = store::ask(&self.path, Saved::of(&self.timeline, &self.path)) else {
+            return;
+        };
+        // Not in the tab's scope: closing or suspending the tab now would drop a write still
+        // queued, and the undo of the operation just recorded with it.
+        let mut tx = self.tx.clone();
+        tx.cancel = crate::tasks::Cancellation::default();
+        self.then_or_on(
+            Some(tx),
             ctx,
-            move || store::save(&folder, &saved, generation),
+            false,
+            Err,
+            move || store::write_asked(&file),
             |tab, result, _| {
                 if let Err(e) = result {
                     tab.timeline_error = Some(e);
                 }
             },
         );
+    }
+
+    /// Writes the timelines still asked for when gitcraft quits. Called as the window closes and
+    /// again once the workers have ended, for a write asked for in between.
+    pub(crate) fn finish_timelines() {
+        store::write_all_asked();
     }
 
     /// Lets go, in the background, of the commits of the entries forgotten.
@@ -43,14 +56,28 @@ impl RepoTab {
         );
     }
 
-    /// Lets go of refs kept for entries no longer in the timeline.
-    pub(in crate::repo::timeline::tab) fn release_stale_refs(&mut self, ctx: &egui::Context) {
-        let ids: HashSet<u64> = self.timeline.entries.iter().map(|e| e.id).collect();
+    /// Lets go of refs kept for entries no longer in the timeline, and keeps the commits of
+    /// those that have none yet.
+    pub(in crate::repo::timeline::tab) fn match_kept_refs(&mut self, ctx: &egui::Context) {
+        let (entries, newest) = (self.timeline.entries.clone(), self.timeline.next_id);
         let (path, key) = (self.path.clone(), store::key(&self.path));
-        self.then(
+        // Lost, no ref was made; they are matched again when the timeline is next loaded.
+        self.then_or(
             ctx,
-            move || snapshot::release_others(&path, &key, &ids),
-            |_, _, _| {},
+            false,
+            |_| Vec::new(),
+            move || {
+                let _ = snapshot::match_refs(&path, &key, &entries, newest);
+                entries.into_iter().map(|e| e.id).collect::<Vec<_>>()
+            },
+            |tab, ids, ctx| {
+                // Forgotten meanwhile: its ref may have been made after it was let go of.
+                let timeline = &mut tab.timeline;
+                let gone = ids.into_iter().filter(|id| timeline.get(*id).is_none());
+                let gone: Vec<u64> = gone.collect();
+                timeline.dropped.extend(gone);
+                tab.release_dropped(ctx);
+            },
         );
     }
 }

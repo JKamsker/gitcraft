@@ -14,7 +14,7 @@ fn operations_are_kept_across_a_restart_and_undo_still_works() {
     });
     let kept = keeper_exists(&dir, id);
     let on_disk = wait(&mut tab, &ctx, |t| {
-        store::load(&t.path).is_ok_and(|s| s.entries.first().is_some_and(|e| !e.files.is_empty()))
+        store::on_disk(&t.path).is_ok_and(|s| s.entries.first().is_some_and(|e| !e.files.is_empty()))
     });
     // Snapshot after enrichment: the worker may already finish during commit's
     // reload, so observing its temporary "Commit" label is not deterministic.
@@ -136,7 +136,7 @@ fn a_rebase_gives_its_old_tip_back_after_a_restart_and_a_gc() {
     let id = entry.as_ref().map_or(0, |e| e.id);
     let kept = wait(&mut tab, &ctx, |t| keeper_exists(&t.path, id));
     let saved = wait(&mut tab, &ctx, |t| {
-        store::load(&t.path).is_ok_and(|s| s.entries.iter().any(|e| e.id == id))
+        store::on_disk(&t.path).is_ok_and(|s| s.entries.iter().any(|e| e.id == id))
     });
     drop(tab);
     // Nothing but the timeline keeps the old commits now.
