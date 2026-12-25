@@ -119,7 +119,11 @@ fn may_convert(command: &[&str]) -> bool {
     match *sub {
         "blame" => true,
         "diff" => shown || compared || !list,
-        "show" => shown || compared || !(list || options(rest).any(names_a_file)),
+        "show" => {
+            let mut objects = options(rest).filter(|a| !a.starts_with('-')).peekable();
+            let files = objects.peek().is_some() && objects.all(names_a_file);
+            shown || compared || !(list || files)
+        }
         "log" | "stash" => shown || (compared && list),
         "status" => begins(&["-v", "--verbose"]),
         _ => false,
@@ -129,5 +133,5 @@ fn may_convert(command: &[&str]) -> bool {
 /// Whether `git show` prints this as it is: `<revision>:<path>`, not the `:/<text>` that
 /// searches for a commit.
 fn names_a_file(arg: &str) -> bool {
-    !arg.starts_with('-') && arg.contains(':') && !arg.contains(":/") && !arg.contains("{/")
+    arg.contains(':') && !arg.contains(":/") && !arg.contains("{/")
 }

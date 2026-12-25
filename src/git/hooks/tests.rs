@@ -262,6 +262,7 @@ fn only_reads_are_known_to_leave_nothing_running() {
         &["show", "--format=%B", "a", "--", "b:c"],
         &["show", "--numstat", "-p", "a"],
         &["show", ":/a: b"],
+        &["show", "a:b", "a"],
         &["diff", "--cached", "--name-only", "-w"],
         &["log", "-p"],
         &["log", "--binary"],
