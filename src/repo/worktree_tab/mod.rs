@@ -2,6 +2,7 @@
 //! on parked in the background, so that coming back finds everything as it was: terminals keep
 //! running, operations finish, a half-written commit message stays.
 
+mod storage;
 mod switcher;
 mod task_context;
 #[cfg(test)]
@@ -12,6 +13,7 @@ use std::path::{Path, PathBuf};
 use super::RepoTab;
 use crate::git::Worktree;
 
+pub(super) use storage::{State as Storage, StorageAct};
 pub(crate) use switcher::{CHIP_CLOSE_W, Chip, Pick, SWITCHER_W, chip_for, paint_chip, switcher};
 pub(super) use switcher::{changes_elsewhere, changes_line, paint_dirty};
 pub(super) use task_context::{State as TaskContext, TaskAct};
@@ -170,6 +172,7 @@ impl RepoTab {
         Unfinished {
             operation: self.busy_op.is_some()
                 || self.resolver.running()
+                || self.worktree_storage_runs()
                 || self.ssh_setup.as_ref().is_some_and(|s| s.running()),
             terminal: self.terminals.has_running(),
             commit_message: self.commit_editor.has_text()

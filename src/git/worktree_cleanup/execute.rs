@@ -112,6 +112,10 @@ fn finish(
     } else {
         None
     };
+    // What its reflog got since it was pinned is lost to git too, once that is put away.
+    if let Some(id) = &target.hibernated {
+        super::hibernation::pin_own(repo, &tree, id, &now.head)?;
+    }
     // No classify-then-unlink. Even writes through descriptors opened before rename remain
     // in the retained tree, whether they precede or follow archive verification.
     captured.unregister()?;

@@ -43,6 +43,7 @@ impl App {
             || self.repo_scan.is_some()
             || self.library_open
             || self.my_work.open
+            || self.manifest_shown()
             || self.askpass_open()
     }
 
@@ -75,6 +76,7 @@ impl App {
                 app.poll_repo_scan();
                 app.poll_repo_browser();
                 app.poll_my_work(ctx);
+                app.poll_manifest(ctx);
             });
         }
     }

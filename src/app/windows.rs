@@ -37,6 +37,7 @@ pub(super) struct Window {
     repo_scan: Option<super::repo_scan::RepoScan>,
     library_open: bool,
     my_work: super::my_work::MyWork,
+    pub(super) manifest: Option<super::workspace_manifest::ManifestDialog>,
     pick_on_start: bool,
     error: Option<super::AppError>,
     error_card: Option<crate::error_card::ErrorCard>,
@@ -72,6 +73,7 @@ impl Window {
             repo_scan: None,
             library_open: false,
             my_work: Default::default(),
+            manifest: None,
             pick_on_start: false,
             error: None,
             error_card: None,
@@ -108,6 +110,7 @@ impl Window {
         std::mem::swap(&mut self.repo_scan, &mut app.repo_scan);
         std::mem::swap(&mut self.library_open, &mut app.library_open);
         std::mem::swap(&mut self.my_work, &mut app.my_work);
+        std::mem::swap(&mut self.manifest, &mut app.manifest);
         std::mem::swap(&mut self.pick_on_start, &mut app.pick_on_start);
         std::mem::swap(&mut self.error, &mut app.error);
         std::mem::swap(&mut self.error_card, &mut app.error_card);
@@ -207,9 +210,11 @@ impl App {
     }
 
     fn root_close_request(&mut self, ctx: &egui::Context, requested: bool) -> bool {
+        let making = requested && self.manifest_being_made();
         if !self.windows.quit_requested
             && self.windows.current == ViewportId::ROOT
-            && (self.settings.keep_running_in_tray
+            && (making
+                || self.settings.keep_running_in_tray
                 || !self.windows.parked.is_empty()
                 || self.window_has_dialog())
             && requested

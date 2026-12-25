@@ -7,7 +7,11 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 #[cfg(unix)]
+pub(in crate::git::worktree_cleanup) use unix::Folder;
+#[cfg(unix)]
 pub(super) use unix::Purge;
+#[cfg(windows)]
+pub(in crate::git::worktree_cleanup) use windows::Folder;
 #[cfg(windows)]
 pub(super) use windows::Purge;
 

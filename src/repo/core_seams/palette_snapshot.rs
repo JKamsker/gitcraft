@@ -113,6 +113,7 @@ fn root(action: &Action) -> String {
         Action::Email(_) => "Email(..)".into(),
         Action::Devcontainer(_) => "Devcontainer(..)".into(),
         Action::TaskContext(_) => "TaskContext(..)".into(),
+        Action::WorktreeStorage(_) => "WorktreeStorage(..)".into(),
         Action::Symbols(_) => "Symbols(..)".into(),
         Action::Stash(_) => "Stash(..)".into(),
         Action::Timeline(_) => "Timeline(..)".into(),

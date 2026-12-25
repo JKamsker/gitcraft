@@ -2848,7 +2848,7 @@
     },
     "git": {
       "domains": 12,
-      "exported": 1040
+      "exported": 1059
     },
     "graph": {
       "domains": 18,
@@ -2876,7 +2876,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 644,
+      "symbols": 646,
       "exported": 179
     },
     "review": {
@@ -2922,7 +2922,7 @@
     },
     "worktrees": {
       "domains": 5,
-      "exported": 72
+      "exported": 89
     }
   }
 }

@@ -99,6 +99,7 @@ pub(super) fn retained(
             describe: "merged".into(),
         },
         in_use: None,
+        hibernated: None,
     };
     let preview = inspect(repo.path(), &target)?;
     let outcome = remove(repo.path(), &target, &preview, None, false);

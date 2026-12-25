@@ -119,6 +119,7 @@ impl App {
             workspaces_view: Default::default(),
             found_repos: saved.found_repos,
             my_work: Default::default(),
+            manifest: None,
             inbox: Default::default(),
             inbox_seen: saved.inbox_seen,
         };

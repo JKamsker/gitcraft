@@ -48,6 +48,7 @@ mod tests;
 pub(crate) mod title_bar;
 mod update_banner;
 mod windows;
+mod workspace_manifest;
 mod workspaces;
 mod worktrees;
 pub use windows::DesktopApp;
@@ -227,6 +228,8 @@ pub struct App {
     /// Repositories found on a machine by "Where's my work?", looked at with the others.
     found_repos: Vec<PathBuf>,
     my_work: my_work::MyWork,
+    /// A workspace's manifest being made, or one being opened.
+    manifest: Option<workspace_manifest::ManifestDialog>,
     inbox: inbox::Inbox,
     inbox_seen: BTreeMap<String, crate::forge::inbox::Seen>,
     /// What gitcraft was started for, being carried out.

@@ -191,6 +191,7 @@ impl RepoTab {
         self.email_window(&ctx, &mut acts);
         self.devcontainer_window(&ctx, &mut acts);
         self.task_context_window(&ctx, &mut acts);
+        self.worktree_storage_window(&ctx, &mut acts);
         self.owners_lint_window(&ctx, &mut acts);
         self.fence_window(&ctx, &mut acts);
         self.unity_ui(&ctx, &mut acts);

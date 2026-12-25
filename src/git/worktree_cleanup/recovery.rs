@@ -1,6 +1,7 @@
 //! Whole-tree recovery. Cleanup renames; only an explicit purge deletes content. The
 //! worktree's private Git metadata (including its index) is retained beside the tree.
 mod lock;
+mod place;
 mod purge;
 
 use std::path::{Path, PathBuf};
@@ -9,12 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use super::Target;
 use super::archive::{self, Store};
+pub(super) use purge::Folder;
 
 #[derive(Serialize, Deserialize)]
 struct Record {
     original: PathBuf,
     admin: PathBuf,
     branch: String,
+    /// The hibernated worktree it is of, by its record's id.
+    #[serde(default)]
+    hibernated: Option<String>,
 }
 
 pub(super) struct Capture {
@@ -24,7 +29,7 @@ pub(super) struct Capture {
     _operation: lock::Operation,
 }
 
-fn root(repo: &Path) -> Result<PathBuf, String> {
+pub(super) fn root(repo: &Path) -> Result<PathBuf, String> {
     let common = archive::repository(repo)?.common_dir;
     let common = PathBuf::from(common);
     let root = common.join("gitcraft/recovery");
@@ -38,12 +43,12 @@ fn root(repo: &Path) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn vacant(path: &Path) -> bool {
+pub(super) fn vacant(path: &Path) -> bool {
     path.symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
-fn plain_dir(path: &Path) -> bool {
+pub(super) fn plain_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
@@ -63,14 +68,14 @@ impl Capture {
             .find(|wt| crate::remote::same_dir(&target.path, &wt.path))
             .ok_or("Worktree registration disappeared before capture")?
             .path;
-        let admin = crate::git::run(Some(&target.path), &["rev-parse", "--absolute-git-dir"])?;
-        let admin = PathBuf::from(admin.trim())
+        let admin = super::unseen::git_dir(&target.path)?
             .canonicalize()
             .map_err(|e| e.to_string())?;
         let common = PathBuf::from(archive::repository(repo)?.common_dir);
         if admin.parent() != Some(common.join("worktrees").as_path()) || !plain_dir(&admin) {
             return Err("Not a linked worktree's private Git directory".into());
         }
+        place::belongs(&admin, &target.path)?;
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let directory = tempfile::Builder::new()
             .prefix("tree-")
@@ -86,18 +91,22 @@ impl Capture {
             original: target.path.clone(),
             admin,
             branch: target.branch.clone(),
+            hibernated: target.hibernated.clone(),
         };
         let json = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
         std::fs::write(directory.join("record.json"), json).map_err(|e| e.to_string())?;
         // No copy/delete fallback, including across devices. No TempDir destructor may
         // recursively delete this directory once it can contain user content.
-        std::fs::rename(&target.path, directory.join("tree")).map_err(|e| e.to_string())?;
-        Ok(Self {
+        rename(&target.path, &directory.join("tree")).map_err(|e| e.to_string())?;
+        let captured = Self {
             directory,
             registered,
             record,
             _operation: operation,
-        })
+        };
+        // A relative link (`worktree.useRelativePaths`) leads nowhere from there.
+        place::link(&captured.tree(), &captured.record.admin).map_err(|e| captured.rollback(&e))?;
+        Ok(captured)
     }
 
     pub fn tree(&self) -> PathBuf {
@@ -123,6 +132,19 @@ impl Capture {
     }
 }
 
+/// A rename, tried for a while on Windows, where a program that is just ending or a scanner can
+/// keep a folder from being moved for a moment.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries > 0 && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => tries -= 1,
+            other => return other,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 fn record(repo: &Path, directory: &Path) -> Result<Record, String> {
     let root = root(repo)?;
     if directory.parent() != Some(root.as_path())
@@ -135,24 +157,51 @@ fn record(repo: &Path, directory: &Path) -> Result<Record, String> {
     }
     let bytes = crate::safe_read::read_inside(directory, "record.json", 64 << 10)
         .ok_or("Unreadable recovery record")?;
-    let record: Record = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut record: Record = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let parent = record.admin.parent().and_then(Path::file_name);
+    let (Some(name), true) = (
+        record.admin.file_name(),
+        parent == Some("worktrees".as_ref()),
+    ) else {
+        return Err("Invalid recovery metadata".into());
+    };
+    // The item is in this repository's own Git directory, which may have been moved or renamed
+    // since: only the name counts.
     let common = PathBuf::from(archive::repository(repo)?.common_dir);
-    if record.admin.parent() != Some(common.join("worktrees").as_path()) {
-        return Err("Recovery metadata belongs to another repository".into());
-    }
+    record.admin = common.join("worktrees").join(name);
     Ok(record)
 }
 
+/// The name of the whole folder in recovery that was put away for the hibernated worktree `id`,
+/// whose record may not say so yet: it is noted there last.
+pub(super) fn of_hibernated(repo: &Path, id: &str) -> Option<String> {
+    let entries = std::fs::read_dir(root(repo).ok()?).ok()?.flatten();
+    let mut found = entries.filter(|entry| {
+        plain_dir(&entry.path().join("tree"))
+            && record(repo, &entry.path()).is_ok_and(|r| r.hibernated.as_deref() == Some(id))
+    });
+    found.next()?.file_name().into_string().ok()
+}
+
 impl Store {
-    /// Retained full trees, independent of the configurable ZIP location and quota.
+    /// Retained full trees, independent of the configurable ZIP location and quota. Those of
+    /// hibernated worktrees are listed with them (see [`super::hibernation`]).
     pub fn recoveries(repo: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         let root = root(repo)?;
         let mut out = Vec::new();
         if !root.exists() {
             return Ok(out);
         }
+        let hibernated = super::hibernation::retained(repo)?;
         for entry in std::fs::read_dir(root).map_err(|e| e.to_string())? {
-            let directory = entry.map_err(|e| e.to_string())?.path();
+            let entry = entry.map_err(|e| e.to_string())?;
+            if hibernated
+                .iter()
+                .any(|name| entry.file_name() == name.as_str())
+            {
+                continue;
+            }
+            let directory = entry.path();
             if let Ok(record) = record(repo, &directory)
                 && (plain_dir(&directory.join("tree")) || plain_dir(&directory.join("git-state")))
             {
@@ -169,8 +218,18 @@ impl Store {
     /// Restore the full tree and its index, refusing an occupied original path. The record
     /// stays behind on partial failure; no registration is restored without a retained tree.
     pub fn restore_recovery(repo: &Path, directory: &Path) -> Result<(), String> {
+        Self::restore_marked(repo, directory, |_| Ok(()))
+    }
+
+    /// [`Self::restore_recovery`], with `mark` given the worktree's private Git metadata, wherever
+    /// that is, before the tree moves. Where it fails, nothing moves.
+    pub fn restore_marked(
+        repo: &Path,
+        directory: &Path,
+        mark: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
         let _operation = lock::acquire(&root(repo)?, directory)?;
-        let record = record(repo, directory)?;
+        let mut record = record(repo, directory)?;
         let tree = directory.join("tree");
         if !plain_dir(&tree) || !vacant(&record.original) {
             return Err(
@@ -178,8 +237,27 @@ impl Store {
                     .into(),
             );
         }
-        std::fs::rename(&tree, &record.original).map_err(|e| e.to_string())?;
         let state = directory.join("git-state");
+        if plain_dir(&state) {
+            // Git removes the folder of the registrations with the last of them.
+            if let Some(registrations) = record.admin.parent() {
+                std::fs::create_dir_all(registrations).map_err(|e| e.to_string())?;
+            }
+            place::register(directory, &mut record)?;
+            mark(&state)?;
+        } else {
+            // Git still has the metadata: putting it away stopped half way.
+            if !plain_dir(&record.admin) {
+                return Err("Worktree metadata is unavailable; full tree retained".into());
+            }
+            place::belongs(&record.admin, &record.original)?;
+            place::link(&tree, &record.admin)?;
+            mark(&record.admin)?;
+        }
+        if let Some(parent) = record.original.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        rename(&tree, &record.original).map_err(|e| e.to_string())?;
         if plain_dir(&state) {
             if record.admin.symlink_metadata().is_ok() {
                 // Put the tree back in recovery if registration cannot be restored.

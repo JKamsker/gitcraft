@@ -69,6 +69,12 @@ pub(super) fn at(
         merge_blockers(repo, &target.branch, &target.evidence, &mut found.blockers);
     }
     operation_blockers(path, &mut found.blockers);
+    if !wt.main {
+        super::unseen::blockers(path, &mut found.blockers)?;
+    }
+    if !captured && let Some(inside) = super::unseen::nested(path, &listed) {
+        found.blockers.push(Blocker::HoldsWorktree(inside));
+    }
     let ignored = read_files(path, &mut found)?;
     if !found.changed.is_empty() {
         found.blockers.push(Blocker::Changed(found.changed.len()));
@@ -82,6 +88,14 @@ pub(super) fn at(
 
 /// What the worktree list says keeps it.
 fn listed_blockers(wt: &Worktree, target: &Target, out: &mut Vec<Blocker>) {
+    registration_blockers(wt, target.in_use.as_deref(), out);
+    if wt.branch.as_deref() != Some(target.branch.as_str()) {
+        out.push(Blocker::BranchChanged);
+    }
+}
+
+/// What keeps a worktree whatever is asked of it: which one it is, and what uses it.
+pub(super) fn registration_blockers(wt: &Worktree, in_use: Option<&str>, out: &mut Vec<Blocker>) {
     if wt.main {
         out.push(Blocker::Primary);
     }
@@ -99,15 +113,12 @@ fn listed_blockers(wt: &Worktree, target: &Target, out: &mut Vec<Blocker>) {
             crate::i18n::text("worktree-cleanup-in-use-this-tab").to_owned(),
         ));
     }
-    if let Some(why) = &target.in_use {
-        out.push(Blocker::InUse(why.clone()));
-    }
-    if wt.branch.as_deref() != Some(target.branch.as_str()) {
-        out.push(Blocker::BranchChanged);
+    if let Some(why) = in_use {
+        out.push(Blocker::InUse(why.to_owned()));
     }
 }
 
-fn branch_tip(repo: &Path, branch: &str) -> Option<String> {
+pub(super) fn branch_tip(repo: &Path, branch: &str) -> Option<String> {
     let rev = format!("refs/heads/{branch}^{{commit}}");
     git::run(Some(repo), &["rev-parse", "--verify", "--quiet", &rev])
         .ok()
@@ -125,6 +136,8 @@ fn merge_blockers(repo: &Path, branch: &str, evidence: &super::Evidence, out: &m
         }
         // Read from the forge with the tip it was found at, which is checked above.
         Proof::PullRequest(_) => true,
+        // Nothing is claimed about the base: the branch itself stays, with every commit.
+        Proof::BranchKept => true,
     };
     if !holds {
         out.push(Blocker::NotMerged);
@@ -153,11 +166,10 @@ fn merge_blockers(repo: &Path, branch: &str, evidence: &super::Evidence, out: &m
 
 /// An operation in progress, or git busy (its index locked), in the worktree.
 fn operation_blockers(path: &Path, out: &mut Vec<Blocker>) {
-    let Ok(dir) = git::run(Some(path), &["rev-parse", "--absolute-git-dir"]) else {
+    let Ok(dir) = super::unseen::git_dir(path) else {
         out.push(Blocker::Missing);
         return;
     };
-    let dir = Path::new(dir.trim());
     if OPERATIONS.iter().any(|name| dir.join(name).exists()) {
         out.push(Blocker::Operation);
     }

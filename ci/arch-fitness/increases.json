@@ -636,6 +636,32 @@
     "owner": "@JKamsker",
     "remediation": "As in 205-run-record-reachable-109 and 178-palette-contributors: narrow either export, then ratchet the budget."
   },
+  "173-worktree-storage-backend-api": {
+    "changes": [
+      "budget/git/exported=1056"
+    ],
+    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, purge, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1039 -> 1056.",
+    "owner": "@JKamsker",
+    "remediation": "Give worktree cleanup, archive, recovery, build output and hibernation one typed facade, then ratchet the budget."
+  },
+  "173-worktree-storage-state": {
+    "changes": [
+      "budget/worktrees/exported=74",
+      "budget/repo-core/symbols=644"
+    ],
+    "reason": "Issue #173 item 5's window adds the RepoTab field type worktree_tab::Storage and its typed action StorageAct, nested in the root Action like the task context's: two exports and two coordinator references. The sidebar, the palette and the constellation reach it through RepoTab methods; no domain edge or cross-feature RepoTab mutation is added.",
+    "owner": "@JKamsker",
+    "remediation": "Hold feature tab state and actions behind one coordinator interface when RepoTab composition is decomposed, then ratchet the budgets."
+  },
+  "173-workspace-manifest-api": {
+    "changes": [
+      "budget/git/exported=1058",
+      "budget/worktrees/exported=89"
+    ],
+    "reason": "Issue #173 item 10 adds workspace manifests to the worktrees domain (across::manifest), beside the workspaces they are made of. Its dialogs are in the application shell like the workspaces' cards, so the model they draw (Manifest, Repository, Address, Submodule, Pinned, Found, LABELS, FILE_NAME) and the steps they run (read, write, pin, assemble, resolve, check, create) cross the boundary; parsing, validation and URL handling stay private. git (+2): recorded_submodules, the submodule commits a commit's tree records, and add_detached_worktree, a checkout that may get what a partial clone lacks. No domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Move the start page's workspaces and manifest dialogs beside their model once the shell can host a feature's own dialogs, then ratchet the budgets."
+  },
   "173-6-clone-free-review": {
     "changes": [
       "budget/app/domains=18",
@@ -652,7 +678,7 @@
   "173-coverage-ci-import": {
     "changes": [
       "budget/insights/exported=374",
-      "budget/repo-core/symbols=644"
+      "budget/repo-core/symbols=646"
     ],
     "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
     "owner": "@JKamsker",
@@ -662,7 +688,7 @@
     "changes": [
       "budget/diff/exported=178",
       "budget/forge/exported=280",
-      "budget/git/exported=1040"
+      "budget/git/exported=1059"
     ],
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+1, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
     "owner": "@JKamsker",

@@ -309,6 +309,7 @@ fn worktree_menu_items(
         acts.push(Action::OpenDrift(wt.path.clone()));
     }
     if !wt.main {
+        crate::repo::RepoTab::worktree_storage_menu_item(ui, acts, &wt.path);
         ui.separator();
         let locked = wt.locked.is_some();
         let label = if locked { "Unlock" } else { "Lock" };
