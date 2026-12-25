@@ -302,3 +302,29 @@ fn local_writers_share_a_bucket_while_remote_work_can_run() -> Result<(), String
     pool.shutdown();
     Ok(())
 }
+
+/// As many reads as every worker's reload asks for at once, with none of them done yet.
+#[test]
+fn reloads_on_every_worker_get_all_their_reads() -> Result<(), String> {
+    const READS: usize = 20;
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let reads: Vec<_> = (0..WORKERS * READS)
+        .map(|n| {
+            let gate = Arc::clone(&gate);
+            read(move || {
+                let (open, ready) = &*gate;
+                let _open = ready
+                    .wait_while(open.lock().unwrap(), |open| !*open)
+                    .unwrap();
+                n
+            })
+        })
+        .collect();
+    // Opened before anything can fail: the pool is shared with the other tests.
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+    for (n, read) in reads.into_iter().enumerate() {
+        assert_eq!(read?.join()?, n);
+    }
+    Ok(())
+}
