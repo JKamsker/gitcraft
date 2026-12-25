@@ -146,3 +146,20 @@ fn another_worktree_at_its_place_is_not_taken_for_it() -> Result<(), String> {
     assert!(restore(f.repo.path(), &listed.record.id).is_err());
     is_clean_on(&f, &wt, "topic")
 }
+
+#[test]
+fn nothing_moves_when_it_could_not_be_finished_later() -> Result<(), String> {
+    let f = Fixture::new("settle unmarked")?;
+    let wt = f.open_worktree("topic")?;
+    let listed = put_away(&f, &wt)?;
+    let kept = listed.retained.as_ref().ok_or("not retained")?;
+    // As on a full disk: neither the mark nor `HEAD` can be written.
+    let mark = kept.join("git-state/gitcraft-hibernated");
+    std::fs::create_dir(&mark).map_err(text)?;
+    assert!(restore(f.repo.path(), &listed.record.id).is_err());
+    assert!(!wt.exists());
+    assert_eq!(list(f.repo.path())?, std::slice::from_ref(&listed));
+    std::fs::remove_dir(&mark).map_err(text)?;
+    assert!(restore(f.repo.path(), &listed.record.id)?.whole);
+    is_clean_on(&f, &wt, "topic")
+}

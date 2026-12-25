@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use super::super::archive::Store;
-use super::super::recovery::root;
+use super::super::recovery::{plain_dir, root};
 use super::super::unseen::git_dir;
 use super::{Detached, Record, off_branch, stand, store};
 use crate::git;
@@ -59,14 +59,22 @@ fn back(repo: &Path, id: &str) -> Result<Back, String> {
     let complaint = match &now.retained {
         _ if before.is_some() => None,
         Some(directory) => {
+            // Before anything moves: where this can't be written, what comes after can't either.
+            let state = directory.join("git-state");
+            if plain_dir(&state) {
+                let mark = state.join(MARK);
+                std::fs::write(&mark, format!("{id} whole"))
+                    .map_err(|e| format!("{}: {e}", mark.display()))?;
+            }
             Store::restore_recovery(repo, directory)?;
             None
         }
         None => check_out(repo, &now.record)?,
     };
     let mark = git_dir(&now.record.path)?.join(MARK);
-    if before.is_none() {
-        // Without it, what fails from here on can't be asked for again; no more than that.
+    if returned(&now.record).is_none() {
+        // A new checkout is detached at its commit already: without the mark, what fails from
+        // here on leaves no more than an entry to forget.
         let how = if whole { "whole" } else { "new" };
         let _ = std::fs::write(&mark, format!("{id} {how}"));
     }
