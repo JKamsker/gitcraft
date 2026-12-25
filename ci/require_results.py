@@ -2,7 +2,8 @@
 """Fail unless every needed job succeeded: the one required check of CI (issue #211).
 
 Branch protection and merge queues treat a *skipped* required check as passing,
-so the aggregate job runs with `if: always()` and decides here instead:
+so the aggregate job also runs after a failed, skipped or cancelled dependency and
+decides here instead (only a cancelled pull request run leaves it out, see docs/ci.md):
 
 - success passes;
 - skipped passes only for jobs named with --allow-skipped (conditional lanes);

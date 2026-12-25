@@ -273,4 +273,5 @@ use history::normal;
 use history::one_line;
 use history::path_ok;
 use history::previous_line;
-pub(crate) use history::quoted_path;
+#[cfg(test)]
+use history::quoted_path;

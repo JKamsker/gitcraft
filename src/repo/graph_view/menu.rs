@@ -203,6 +203,7 @@ impl RepoTab {
                 );
                 self.fold_item(ui, &hash, idle, acts);
                 rewrite_items(ui, &rewrite, idle, is_head, acts);
+                self.cherry_plan_item(ui, &hash, commit.parents.len() > 1, acts);
                 if options.surgery {
                     crate::menu_item::group_named(
                         ui,
@@ -246,6 +247,7 @@ impl RepoTab {
                         summary: summary.clone(),
                     }));
                 }
+                self.patch_ledger_item(ui, &hash, &summary, acts);
                 if is_head {
                     apply_patch_item(ui, idle, acts);
                 }

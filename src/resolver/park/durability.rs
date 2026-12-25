@@ -82,7 +82,15 @@ fn windows_identity(
         )
     } == 0
     {
-        return Err(std::io::Error::last_os_error().to_string());
+        let e = std::io::Error::last_os_error();
+        // What a filesystem without such an ID answers: ERROR_INVALID_PARAMETER.
+        return Err(match e.raw_os_error() {
+            Some(87) => format!(
+                "this filesystem (FAT32 or exFAT, say) gives files no lasting identity, which \
+                 recovery after a crash relies on ({e})"
+            ),
+            _ => e.to_string(),
+        });
     }
     // Use the full 128-bit ID (ReFS does not guarantee unique 64-bit IDs).
     if info.FileId.Identifier == [0; 16] {

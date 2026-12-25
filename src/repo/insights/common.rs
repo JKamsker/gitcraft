@@ -52,6 +52,14 @@ impl<T> Slot<T> {
         self.start()
     }
 
+    /// What was read, to be shown until it is read again; an answer still coming isn't taken.
+    pub(super) fn kept(&mut self) -> Self {
+        Self {
+            value: self.value.take(),
+            ..Self::default()
+        }
+    }
+
     /// The answer to read `request`, taken when it is the latest. Whether it was.
     pub(crate) fn accept(&mut self, request: u64, value: Result<T, String>) -> bool {
         if request != self.request {

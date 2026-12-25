@@ -13,16 +13,28 @@ pull requests (the merge commit), merge-queue candidates (`merge_group`), pushes
 | Stage | Jobs |
 | --- | --- |
 | Fast preflight | `rust-file-size / check` (tooling tests, file-size, complexity-policy, and architecture fitness gates), `lint` (rustfmt, strict Clippy for every package), `windows-clippy` (strict Windows Clippy for every package, parallel with the test build) |
-| Correctness matrix | `test (ubuntu-22.04)`, `test (ubuntu-latest)`, the Windows build plus ten complete, disjoint shards (`windows-tests.yml`) aggregated as `test (windows-latest)`, and `recovery recording (ubuntu-latest | windows-latest)`: the parking recovery harness (`src/resolver/park/checks/`, built with `--cfg recovery_recording`, own cache) with real kill-and-restart of an owned child (#205) |
+| Correctness matrix | `test (ubuntu-22.04)`, `test (ubuntu-latest)`, the Windows build plus ten complete, disjoint shards (`windows-tests.yml`) aggregated as `test (windows-latest)`, and `recovery recording (ubuntu-latest | windows-latest)`: the parking recovery harness (`src/resolver/park/checks/`, built with `--cfg recovery_recording`, own cache) with real kill-and-restart of an owned child (#205). The Ubuntu `test` jobs also run `ci/power_cut.py`: parked merges on an ext4 image that loses power at each kind of step. The Windows `recovery recording` job also runs `ci/windows_volumes.py`: parked merges on ReFS, FAT32 and exFAT virtual disks |
 | Release smoke | `package-version` computes a dev prerelease version the way Release does. `package-smoke` builds the Windows zip and installer, the tarball, AppImage, `.deb` and `.rpm` through `package.yml`, the workflow Release builds with. |
 | Live services | `forges`: real Forgejo and Gitea, run for changes to `src/forge/`, `ci/forge-server.sh`, `Cargo.lock` or `ci.yml` (`ci/changed_paths.py`), nightly, and by hand |
 | Required check | `CI result`: fails unless every job succeeded. Only `forges` may be skipped. |
 
-`CI result` and `test (windows-latest)` always run (`if: always()`). A required
-check that is *skipped* counts as passing, so these jobs fail on a failed, skipped
-or cancelled dependency instead of being skipped. A cancelled job is reported as
-cancelled, not as a test failure, and never as green. `ci/require_results.py`
-implements this and `ci/test_ci_gates.py` tests it.
+`CI result` and `test (windows-latest)` also run after a failed, skipped or cancelled
+dependency, and fail on it: a required check that is *skipped* counts as passing. A
+cancelled job is reported as cancelled, not as a test failure, and never as green.
+`ci/require_results.py` implements this and `ci/test_ci_gates.py` tests it.
+
+There is one exception. When a pull request's run is cancelled before the jobs they need
+have finished, these two jobs do not start, because a job that waits for a runner keeps
+the run of the newer push waiting too. GitHub then lists them as cancelled, with the
+unevaluated `name:` expression as their name. That looks odd, but it is intended: the
+cancelled run reports no `CI result`, neither passed nor skipped, so the commit cannot
+be merged on the strength of it. If an earlier run of the same commit was green, that
+run's `CI result` still counts, as it does for any commit that was tested against an
+older `dev`. The merge queue or "require branches to be up to date" covers that.
+
+A job that hits its time limit also counts as cancelled. On a pull request,
+`CI result (cancelled)` then runs and fails. Push again or re-run the jobs to get
+`CI result`.
 
 A newer push to a pull request cancels the older commit's run. Merge-queue
 candidates, pushes, nightlies and manual runs each get their own concurrency group

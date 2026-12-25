@@ -3520,7 +3520,7 @@
     },
     "bisect": {
       "domains": 10,
-      "exported": 62
+      "exported": 63
     },
     "changes": {
       "domains": 14,
@@ -3544,7 +3544,7 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 259
+      "exported": 261
     },
     "git": {
       "domains": 12,
@@ -3560,7 +3560,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 341
+      "exported": 371
     },
     "os": {
       "domains": 4,
@@ -3576,7 +3576,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 644,
+      "symbols": 648,
       "exported": 181
     },
     "review": {
@@ -3602,11 +3602,11 @@
     },
     "sync": {
       "domains": 13,
-      "exported": 52
+      "exported": 53
     },
     "terminal": {
       "domains": 9,
-      "exported": 37
+      "exported": 38
     },
     "tooling": {
       "domains": 0,

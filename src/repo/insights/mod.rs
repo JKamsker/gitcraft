@@ -2,7 +2,8 @@
 //! spends its time, what the worktrees and agents are doing, how a review stands and what is
 //! deployed. Each is read in the background, says where its data came from and how complete it
 //! is, has a table beside its picture, and opens the commit, diff, file, pull request, run or
-//! worktree behind what is clicked. None changes anything.
+//! worktree behind what is clicked. Reading changes nothing; what the user picks or writes down in
+//! the cherry-pick planner and the patch ledger is done only when they ask for it.
 
 pub(crate) mod common;
 mod context;
@@ -14,6 +15,7 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
+mod cherry_plan;
 mod churn;
 mod ci_path;
 mod conflict_radar;
@@ -22,9 +24,12 @@ mod coupling;
 mod coverage;
 mod deploy;
 pub(in crate::repo) mod deploy_markers;
+pub(in crate::repo) mod drafts;
 mod evolution;
 mod impact;
+mod patch_ledger;
 pub(super) mod purpose;
+mod refs;
 mod review_heat;
 mod ribbons;
 mod transform;
@@ -49,10 +54,12 @@ pub(crate) enum Kind {
     Ribbons,
     Coverage,
     Churn,
+    CherryPlan,
+    PatchLedger,
 }
 
 impl Kind {
-    pub(crate) const ALL: [Kind; 12] = [
+    pub(crate) const ALL: [Kind; 14] = [
         Kind::Impact,
         Kind::CiPath,
         Kind::Constellation,
@@ -65,6 +72,8 @@ impl Kind {
         Kind::Ribbons,
         Kind::Coverage,
         Kind::Churn,
+        Kind::CherryPlan,
+        Kind::PatchLedger,
     ];
 
     pub(crate) fn title(self) -> &'static str {
@@ -81,6 +90,8 @@ impl Kind {
             Kind::Ribbons => "Rebase ribbons",
             Kind::Coverage => "Test coverage",
             Kind::Churn => "Churn and complexity",
+            Kind::CherryPlan => crate::i18n::text("cherry-plan-title"),
+            Kind::PatchLedger => crate::i18n::text("patch-ledger-title"),
         }
     }
 
@@ -109,6 +120,8 @@ impl Kind {
                 "What coverage reports say of the lines a change touched, for that revision"
             }
             Kind::Churn => "Size, churn and complexity of files over time, and rising hotspots",
+            Kind::CherryPlan => crate::i18n::text("cherry-plan-blurb"),
+            Kind::PatchLedger => crate::i18n::text("patch-ledger-blurb"),
         }
     }
 
@@ -126,6 +139,8 @@ impl Kind {
             Kind::Ribbons => "arrow-down-up",
             Kind::Coverage => "flask-conical",
             Kind::Churn => "chart-column",
+            Kind::CherryPlan => "git-branch-plus",
+            Kind::PatchLedger => "book-open",
         }
     }
 
@@ -134,7 +149,11 @@ impl Kind {
         match self {
             Kind::Impact | Kind::ReviewHeat | Kind::Transform | Kind::Coverage => "Review",
             Kind::CiPath | Kind::Deploy => "CI and delivery",
-            Kind::Constellation | Kind::ConflictRadar | Kind::Ribbons => "Branches and agents",
+            Kind::Constellation
+            | Kind::ConflictRadar
+            | Kind::Ribbons
+            | Kind::CherryPlan
+            | Kind::PatchLedger => "Branches and agents",
             Kind::Evolution | Kind::Coupling | Kind::Churn => "History",
         }
     }
@@ -145,6 +164,8 @@ pub(crate) struct InsightsView {
     pub(crate) kind: Kind,
     /// Tables in place of the pictures (for reading, copying, a screen reader).
     pub(crate) table: bool,
+    /// See [`RepoTab::insights_back`].
+    holds_keys: bool,
     /// The views read once already: showing one again doesn't read it again.
     loaded: HashSet<Kind>,
     /// Shared preference lifetime last observed, including another tab's A→B→A.
@@ -166,6 +187,8 @@ pub(crate) struct InsightsView {
     pub(super) ribbons: ribbons::State,
     pub(super) coverage: coverage::State,
     pub(super) churn: churn::State,
+    pub(super) cherry_plan: cherry_plan::State,
+    pub(super) patch_ledger: patch_ledger::State,
 }
 
 impl InsightsView {
@@ -173,6 +196,7 @@ impl InsightsView {
         Self {
             kind,
             table: false,
+            holds_keys: false,
             loaded: HashSet::new(),
             forge_epoch: None,
             namespace: None,
@@ -190,6 +214,8 @@ impl InsightsView {
             ribbons: Default::default(),
             coverage: Default::default(),
             churn: Default::default(),
+            cherry_plan: Default::default(),
+            patch_ledger: Default::default(),
         }
     }
 }
@@ -219,6 +245,8 @@ pub(crate) enum InsightsAct {
     Ribbons(ribbons::Act),
     Coverage(coverage::Act),
     Churn(churn::Act),
+    CherryPlan(cherry_plan::Act),
+    PatchLedger(patch_ledger::Act),
     /// The files of the pull request shown, by purpose (#191).
     Purpose(purpose::Act),
 }
@@ -262,6 +290,8 @@ impl RepoTab {
             InsightsAct::Ribbons(act) => self.ribbons_act(act, ctx),
             InsightsAct::Coverage(act) => self.coverage_act(act, ctx),
             InsightsAct::Churn(act) => self.churn_act(act, ctx),
+            InsightsAct::CherryPlan(act) => self.cherry_plan_act(act, ctx),
+            InsightsAct::PatchLedger(act) => self.patch_ledger_act(act, ctx),
             InsightsAct::Purpose(act) => self.purpose_act(act, ctx),
         }
     }
@@ -307,6 +337,26 @@ impl RepoTab {
         }
     }
 
+    /// [`Self::open_insights`] at `kind`, read anew with what `set` asks of it.
+    fn open_insights_at(
+        &mut self,
+        kind: Kind,
+        ctx: &egui::Context,
+        set: impl FnOnce(&mut InsightsView),
+    ) {
+        let closed = self.insights.is_none();
+        let view = self
+            .insights
+            .get_or_insert_with(|| Box::new(InsightsView::new(kind)));
+        set(view);
+        view.loaded.remove(&kind);
+        self.open_insights(kind, ctx);
+        // Refused: an editor that holds the big area stays.
+        if closed && self.insights.as_ref().is_some_and(|v| v.loaded.is_empty()) {
+            self.insights = None;
+        }
+    }
+
     /// Reads view `kind` (again).
     fn load_insight(&mut self, kind: Kind, ctx: &egui::Context) {
         self.sync_insights_context(ctx);
@@ -326,6 +376,8 @@ impl RepoTab {
             Kind::Ribbons => self.ribbons_load(ctx),
             Kind::Coverage => self.coverage_load(ctx),
             Kind::Churn => self.churn_load(ctx),
+            Kind::CherryPlan => self.cherry_plan_load(ctx),
+            Kind::PatchLedger => self.patch_ledger_load(ctx),
         }
     }
 
@@ -347,6 +399,8 @@ impl RepoTab {
             Kind::Ribbons => self.ribbons_back(),
             Kind::Coverage => self.coverage_back(),
             Kind::Churn => self.churn_back(),
+            Kind::CherryPlan => self.cherry_plan_back(),
+            Kind::PatchLedger => self.patch_ledger_back(),
         }
     }
 
@@ -365,6 +419,8 @@ impl RepoTab {
             Kind::Ribbons => self.ribbons_ui(ui, acts),
             Kind::Coverage => self.coverage_ui(ui, acts),
             Kind::Churn => self.churn_ui(ui, acts),
+            Kind::CherryPlan => self.cherry_plan_ui(ui, acts),
+            Kind::PatchLedger => self.patch_ledger_ui(ui, acts),
         }
     }
 
@@ -377,16 +433,13 @@ impl RepoTab {
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
         let request = context::Read::capture(self);
-        self.then(
-            ctx,
-            move || crate::git::offline(work),
-            move |tab, result, ctx| {
-                tab.sync_insights_context(ctx);
-                if request.current(tab) {
-                    then(tab, result, ctx);
-                }
-            },
-        );
+        let work = move || crate::git::offline(work);
+        self.then(ctx, work, move |tab, result, ctx| {
+            tab.sync_insights_context(ctx);
+            if request.current(tab) {
+                then(tab, result, ctx);
+            }
+        });
     }
 
     /// [`RepoTab::forge_then`] for a view's read of the forge and the repository: the git it
