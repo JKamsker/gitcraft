@@ -22,9 +22,16 @@ TOOLING_CHECK = "python3 -m unittest discover -s ci -p 'test_*.py' -v"
 CLIPPY_CHECK = "python ci/clippy_packages.py"
 AGGREGATE = "ci-result"
 AGGREGATE_CHECK = "python3 ci/require_results.py --allow-skipped forges"
-# A required check that is skipped counts as passing, so status jobs must run even
-# after a cancellation: `!cancelled()` would let a cancelled run skip them.
-STATUS_CONDITION = "${{ always() }}"
+# A required check that is skipped counts as passing, so status jobs run after a failed,
+# skipped or cancelled dependency. Only a cancelled pull request run skips them, so that the
+# newer push's run does not wait for them, and only under a name that is not the required one:
+# a plain `!cancelled()` would report the required check as skipped, which passes.
+STATUS_CONDITION = ("${{ !cancelled() || github.event_name != 'pull_request' "
+                    "|| !contains(needs.*.result, 'cancelled') }}")
+STATUS_NAMES = {
+    job: ("${{ (github.event_name != 'pull_request' || needs.rust-file-size.result && "
+          f"!contains(needs.*.result, 'cancelled')) && '{check}' || '{check} (cancelled)' }}}}")
+    for job, check in (("windows-test-result", "test (windows-latest)"), (AGGREGATE, "CI result"))}
 BASELINE_CHECK = 'python3 ci/arch_baseline.py --event-range --revision HEAD'
 ARCH_TESTS = "cargo test --locked --manifest-path ci/arch-fitness/Cargo.toml"
 ARCH_CHECK = ('cargo run --locked --release --manifest-path ci/arch-fitness/Cargo.toml -- '
@@ -183,10 +190,11 @@ def verify_callers(text):
             # Status-only jobs run after a failed/skipped/cancelled dependency
             # and fail on it, preserving the branch-protection result.
             body = "\n".join(line for line in jobs[name][1].splitlines() if not line.lstrip().startswith("#"))
-            status_only = (name == "windows-test-result" and edges[name] == {"windows-tests"}
+            status_only = (name == "windows-test-result" and edges[name] == {GATE, "windows-tests"}
                            and not re.search(r"^\s+(?:- )?uses:", body, re.M)
                            and re.search(r'run: \|\n          test "\$TESTS_RESULT" = success\s*$', body))
-            require(condition == STATUS_CONDITION and (status_only or (name == AGGREGATE and aggregate_step(body))),
+            require(condition == STATUS_CONDITION and job.get("name", ("",))[0] == STATUS_NAMES.get(name)
+                    and (status_only or (name == AGGREGATE and aggregate_step(body))),
                     f"job {name} bypasses dependency status")
 
     def reaches_gate(name, visiting):
@@ -405,7 +413,10 @@ class WorkflowGateTests(unittest.TestCase):
                         verify_callers(text.replace("    needs: rust-file-size\n", f"    needs: rust-file-size\n    {field}\n", 1))
         ci = self.callers["ci.yml"]
         for old, new in (('test "$TESTS_RESULT" = success', 'echo ignored'),
-                         ("if: ${{ always() }}", "if: ${{ always() && !cancelled() }}"),
+                         ("if: " + STATUS_CONDITION, "if: ${{ !cancelled() }}"),
+                         (" || github.event_name != 'pull_request' ||", " ||"),
+                         ("name: " + STATUS_NAMES[AGGREGATE], "name: CI result"),
+                         ("name: " + STATUS_NAMES["windows-test-result"], "name: test (windows-latest)"),
                          (AGGREGATE_CHECK, AGGREGATE_CHECK + " || true"),
                          (AGGREGATE_CHECK, AGGREGATE_CHECK + " --allow-skipped test"),
                          (AGGREGATE_CHECK, AGGREGATE_CHECK + "\n          || true"),
@@ -420,8 +431,10 @@ class WorkflowGateTests(unittest.TestCase):
     def test_every_ci_job_is_required_by_the_aggregate(self):
         ci = self.callers["ci.yml"]
         for job in ("lint", "test", "recovery-recording", "windows-clippy", "windows-tests", "package-smoke", "forges"):
-            changed = re.sub(rf"(    needs: \[[^\]]*?)\b{job}, ", r"\1", ci, count=1)
-            changed = re.sub(rf"(    needs: \[[^\]]*?), {job}\]", r"\1]", changed, count=1)
+            before, aggregate = ci.split(f"\n  {AGGREGATE}:\n")
+            aggregate = re.sub(rf"(    needs: \[[^\]]*?)\b{job}, ", r"\1", aggregate, count=1)
+            aggregate = re.sub(rf"(    needs: \[[^\]]*?), {job}\]", r"\1]", aggregate, count=1)
+            changed = f"{before}\n  {AGGREGATE}:\n{aggregate}"
             self.assertNotEqual(changed, ci, job)
             with self.subTest(job=job), self.assertRaisesRegex(ValueError, "bypass the required"):
                 verify_callers(changed)

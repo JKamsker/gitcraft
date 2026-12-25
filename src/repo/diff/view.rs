@@ -264,6 +264,9 @@ use controls::{change_steps, lines_chip, sides, syntax_control, view_options, wr
 mod header;
 
 #[cfg(test)]
+#[path = "header_menu_tests.rs"]
+mod header_menu_tests;
+#[cfg(test)]
 #[path = "header_tests.rs"]
 mod header_tests;
 

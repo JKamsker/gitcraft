@@ -8,9 +8,19 @@
 mod binding;
 mod chip;
 mod external;
+#[cfg(test)]
+mod fake_server;
 mod new_code;
 mod overlay;
+#[cfg(test)]
+mod performance_tests;
+#[cfg(test)]
+mod popup_tests;
+mod read;
+#[cfg(test)]
+mod refresh_tests;
 mod schedule;
+mod state;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
@@ -18,80 +28,19 @@ mod tests;
 
 use std::time::{Duration, Instant};
 
-use super::RepoTab;
-use crate::analysis::findings::Report;
-use crate::analysis::gate::{Observation, Verdict};
-use crate::analysis::{Failure, Provider, Query};
+use super::messages::spawn_selection;
+use super::{Msg, RepoTab};
+use crate::analysis::cache::Store;
+use crate::analysis::gate::Verdict;
+use crate::analysis::sonar::Account;
+use crate::analysis::{Failure, Query};
 use binding::Binding;
-use schedule::Schedule;
+use read::{Answer, Request, Wanted, read, server};
 
-/// A request whose answer never came (the tab was suspended) frees its slot after this; the
-/// requests themselves time out much sooner.
-const LOST_AFTER: Duration = Duration::from_secs(180);
+pub(super) use state::State;
+
 /// How often a paused network (offline, metered) is looked at again.
 const PAUSED_POLL: Duration = Duration::from_secs(30);
-
-/// One answer, with what it was asked for.
-#[derive(Clone, Debug)]
-struct Answer {
-    query: Query,
-    connection: String,
-    /// HEAD when it was asked; a moved HEAD asks again (the badge re-evaluates at once).
-    head: String,
-    result: Result<Observation, Failure>,
-    /// New-code metrics and findings, read only for an analysis that was verified for `head`
-    /// when it was read; `None` when they were not read.
-    report: Option<Result<Report, Failure>>,
-    at: Instant,
-}
-
-/// The gate, then (only when it is of `head`) the new-code results of the same analysis.
-fn read(
-    query: &Query,
-    head: &str,
-) -> (
-    Result<Observation, Failure>,
-    Option<Result<Report, Failure>>,
-) {
-    let observation = crate::analysis::sonar::live().and_then(|mut client| {
-        let observation = client.quality_gate(query)?;
-        Ok((observation, client))
-    });
-    let (observation, mut client) = match observation {
-        Ok(found) => found,
-        Err(failure) => return (Err(failure), None),
-    };
-    let head = Some(head).filter(|h| !h.is_empty());
-    let verified = matches!(
-        crate::analysis::gate::evaluate(&observation, head),
-        Verdict::Passed | Verdict::Failed
-    );
-    let report = match &observation.analysis {
-        // Results that could only be shown as stale are not read at all.
-        Some(analysis) if verified => client.new_code(query, analysis).transpose(),
-        _ => None,
-    };
-    (Ok(observation), report)
-}
-
-#[derive(Default)]
-pub(super) struct State {
-    answer: Option<Answer>,
-    /// The request on its way: its number and when it started.
-    loading: Option<(u64, Instant)>,
-    requests: u64,
-    /// When to read again, with backoff after failures and while pending.
-    schedule: Schedule,
-    /// The repository's own analyzers, which have nothing to do with the server.
-    external: external::State,
-}
-
-impl State {
-    /// Whether the repository's analyzers run, or are about to.
-    pub(super) fn analyzing(&self) -> bool {
-        self.external.busy()
-    }
-}
 
 /// What the toolbar shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,28 +56,15 @@ enum Badge {
     Verdict(Verdict),
 }
 
-impl State {
-    fn arrived(&mut self, number: u64, answer: Answer) {
-        if self.loading.is_none_or(|(n, _)| n != number) {
-            return;
-        }
-        self.loading = None;
-        match &answer.report {
-            // A rate limit while reading findings holds off the next read like one of the gate.
-            Some(Err(limited @ Failure::RateLimited(_))) => {
-                self.schedule.answered(answer.at, &Err(limited.clone()));
-            }
-            _ => self.schedule.answered(answer.at, &answer.result),
-        }
-        self.answer = Some(answer);
-    }
+/// Whose results these are: the connection `identity` as the profile's saved token reads it.
+/// Another profile's token may not see the same projects, so results are never shared.
+fn reader(identity: &str, account: &Account) -> String {
+    serde_json::json!([identity, account.secret_ref]).to_string()
+}
 
-    /// The answer for exactly this query and connection; anything else is not shown.
-    fn current(&self, query: &Query, connection: &str) -> Option<&Answer> {
-        self.answer
-            .as_ref()
-            .filter(|a| &a.query == query && a.connection == connection)
-    }
+/// Whether `binding` was made for the connection of the profile in use.
+fn bound_here(binding: &Binding) -> bool {
+    binding.connection == crate::connections::current().choices.sonar.identity()
 }
 
 impl RepoTab {
@@ -144,7 +80,8 @@ impl RepoTab {
         let query = binding
             .query(self.refs.current.as_deref(), &self.prs)
             .ok_or(Some(Badge::NoTarget))?;
-        Ok((binding, query, account.identity()))
+        let connection = reader(&account.identity(), &account);
+        Ok((binding, query, connection))
     }
 
     fn quality_gate_badge(&self, ctx: &egui::Context) -> Option<Badge> {
@@ -152,17 +89,27 @@ impl RepoTab {
             Ok(found) => found,
             Err(badge) => return badge,
         };
-        if binding.connection != connection {
+        if !bound_here(&binding) {
             return Some(Badge::Failed(Failure::BindingMismatch));
         }
         let head = Some(self.refs.head.as_str()).filter(|h| !h.is_empty());
-        Some(match self.quality_gate.current(&query, &connection) {
-            None if self.quality_gate.loading.is_none()
-                && !crate::network::background_may_run() =>
-            {
+        let wanted = self.gate_wanted(query, connection);
+        let gate = &self.quality_gate;
+        Some(match gate.current(&wanted.query, &wanted.connection) {
+            None if gate.reading() => Badge::Checking,
+            None if gate.held(&wanted, Instant::now()).is_some() => {
+                Badge::Failed(Failure::Cancelled)
+            }
+            None if gate.loading.is_none() && !crate::network::background_may_run() => {
                 Badge::Failed(Failure::Offline)
             }
-            None => Badge::Checking,
+            // Nothing is read before the backoff or the server's `Retry-After` ends, not for
+            // this branch either.
+            None => match gate.waiting(Instant::now()) {
+                Some(Failure::RateLimited(_)) => Badge::Failed(Failure::RateLimited(None)),
+                Some(failure) => Badge::Failed(failure.clone()),
+                None => Badge::Checking,
+            },
             Some(Answer { result: Err(f), .. }) => Badge::Failed(f.clone()),
             Some(Answer { result: Ok(o), .. }) => {
                 Badge::Verdict(crate::analysis::gate::evaluate(o, head))
@@ -170,80 +117,166 @@ impl RepoTab {
         })
     }
 
-    /// Starts a read when one is due and allowed; called while the toolbar is painted.
-    fn poll_quality_gate(&mut self, ctx: &egui::Context, asked: bool) {
-        if let Some((_, started)) = self.quality_gate.loading {
-            if started.elapsed() < LOST_AFTER {
-                return;
-            }
-            self.quality_gate.loading = None;
+    /// What the checkout wants to know: `query` over `connection`, at HEAD.
+    fn gate_wanted(&self, query: Query, connection: String) -> Wanted {
+        Wanted {
+            query,
+            connection,
+            head: self.refs.head.clone(),
         }
-        let Ok((binding, query, connection)) = self.gate_context(ctx) else {
+    }
+
+    /// Starts a read when one is due and allowed, and stops one the checkout has moved on
+    /// from; called while the toolbar is painted.
+    fn poll_quality_gate(&mut self, ctx: &egui::Context, asked: bool) {
+        let wanted = match self.gate_context(ctx) {
+            Ok((binding, query, connection)) if bound_here(&binding) => {
+                Some(self.gate_wanted(query, connection))
+            }
+            _ => None,
+        };
+        let tokens = Store::tokens();
+        if std::mem::replace(&mut self.quality_gate.tokens, tokens) != tokens {
+            // Another token may not see what the one before saw.
+            self.quality_gate.reset();
+            self.gate_target_changed();
+        }
+        let target = wanted.as_ref().map(|w| (&w.query, w.connection.as_str()));
+        if self.quality_gate.follow(target) {
+            // Marks of another branch's analysis must not stay, not even of the same commit.
+            self.gate_target_changed();
+            self.restore_quality_gate(ctx, wanted.as_ref());
+        }
+        if !std::mem::replace(&mut self.quality_gate.tidied, true) {
+            // Also without a connection or binding: results nobody reads any more expire.
+            let store = Store::user();
+            if store.keeps() {
+                self.then(ctx, move || store.tidy(), |_, (), _| {});
+            }
+        }
+        if self.quality_gate.give_up_lost() {
+            self.gate_answer_changed();
+        }
+        let free = self.quality_gate.slot(wanted.as_ref());
+        let Some(wanted) = wanted else {
+            self.quality_gate.asked = false;
             return;
         };
-        if binding.connection != connection {
-            return;
-        }
-        // Unknown for this query, or asked while HEAD was elsewhere (a commit, a pull).
-        let stale = !self
-            .quality_gate
-            .current(&query, &connection)
-            .is_some_and(|a| a.head == self.refs.head);
-        let now = Instant::now();
-        let due = self.quality_gate.schedule.due(now, asked, stale);
+        let asked = asked || self.quality_gate.asked;
         let allowed = if asked {
             crate::network::refused().is_none()
         } else {
             crate::network::background_may_run()
         };
+        self.quality_gate.ask(asked && allowed);
+        if !free {
+            return;
+        }
         if !allowed {
             // Offline or metered: looked at again later, without repainting every frame.
             ctx.request_repaint_after(PAUSED_POLL);
             return;
         }
-        if !due {
-            if let Some(next) = self.quality_gate.schedule.next {
+        let gate = &self.quality_gate;
+        let now = Instant::now();
+        let held = gate.held(&wanted, now).filter(|_| !asked);
+        let stale = gate.outdated(&wanted, now);
+        if held.is_some() || !gate.schedule.due(now, asked, stale) {
+            if let Some(next) = held.or_else(|| gate.next_look(&wanted)) {
                 ctx.request_repaint_after(next.saturating_duration_since(now));
             }
             return;
         }
-        self.read_quality_gate(ctx, query, connection);
+        self.read_quality_gate(ctx, wanted, asked);
     }
 
-    fn read_quality_gate(&mut self, ctx: &egui::Context, query: Query, connection: String) {
-        self.quality_gate.requests += 1;
-        let number = self.quality_gate.requests;
-        self.quality_gate.loading = Some((number, Instant::now()));
-        let head = self.refs.head.clone();
-        let (failed_query, failed_connection, failed_head) =
-            (query.clone(), connection.clone(), head.clone());
-        let failed = move |_: String| Answer {
-            query: failed_query,
-            connection: failed_connection,
-            head: failed_head,
-            result: Err(Failure::Busy),
-            report: None,
-            at: Instant::now(),
+    /// Looks for results of an earlier run on this computer, to show as the last known ones
+    /// until the server answers.
+    fn restore_quality_gate(&self, ctx: &egui::Context, wanted: Option<&Wanted>) {
+        let store = Store::user();
+        let Some(Wanted {
+            query, connection, ..
+        }) = wanted.filter(|w| {
+            store.keeps() && self.quality_gate.known(&w.query, &w.connection).is_none()
+        })
+        else {
+            return;
+        };
+        let (query, connection) = (query.clone(), connection.clone());
+        let tokens = Store::tokens();
+        self.then(
+            ctx,
+            move || store.load(&connection, &query),
+            move |tab, saved, _| {
+                if let Some(saved) = saved
+                    && tokens == Store::tokens()
+                {
+                    tab.quality_gate.restore(saved);
+                }
+            },
+        );
+    }
+
+    fn read_quality_gate(&mut self, ctx: &egui::Context, wanted: Wanted, asked: bool) {
+        // Ends with the tab, and before that when it is cancelled or the checkout moves on.
+        let tab = self.tx.cancel.clone();
+        let cancel = tab.child();
+        let number = self.quality_gate.start(wanted.clone(), cancel.clone(), tab);
+        let known = self
+            .quality_gate
+            .known(&wanted.query, &wanted.connection)
+            .cloned();
+        let lost = wanted.clone();
+        let failed = move |_: String| Answer::failed(lost, Failure::Busy);
+        let request = Request {
+            wanted,
+            asked,
+            known,
+            store: Store::user(),
         };
         self.then_or(
             ctx,
             false,
             failed,
             move || {
-                let (result, report) = read(&query, &head);
-                Answer {
-                    query,
-                    connection,
-                    head,
-                    result,
-                    report,
-                    at: Instant::now(),
-                }
+                crate::tasks::with_cancellation(cancel, || {
+                    read(server(), request, crate::git::now())
+                })
             },
             move |tab, answer, _| {
-                tab.quality_gate.arrived(number, answer);
-                tab.gate_answer_changed();
+                if tab.quality_gate.arrived(number, answer) {
+                    tab.gate_answer_changed();
+                }
             },
         );
+    }
+
+    /// The user stops the read on its way; the last answer stays.
+    fn cancel_quality_gate(&mut self, ctx: &egui::Context) {
+        if let Ok((_, query, connection)) = self.gate_context(ctx) {
+            let wanted = self.gate_wanted(query, connection);
+            self.quality_gate.cancel(wanted);
+            self.gate_answer_changed();
+        }
+    }
+
+    /// The binding `old` was removed or replaced: what was read for it goes, also from this
+    /// computer.
+    fn forget_quality_gate(&mut self, ctx: &egui::Context, old: Binding) {
+        self.quality_gate.reset();
+        self.gate_target_changed();
+        let store = Store::user();
+        let connection = reader(
+            &old.connection,
+            &crate::connections::current().choices.sonar,
+        );
+        if store.keeps() {
+            // Also when the tab is closed before a worker gets to it.
+            let cancel = crate::tasks::Cancellation::default();
+            spawn_selection(&self.tx, ctx, cancel, false, Msg::JobPanicked, move || {
+                store.forget_project(&connection, &old.project);
+                Msg::Then(Box::new(|_, _| {}))
+            });
+        }
     }
 }

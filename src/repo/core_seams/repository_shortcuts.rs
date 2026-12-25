@@ -107,8 +107,7 @@ impl RepoTab {
             acts.extend(self.close_pr_layer());
         } else if self.timeline_view.is_some() {
             acts.push(Action::ToggleTimeline);
-        } else if self.insights.is_some() {
-            acts.push(Action::Insights(crate::repo::insights::InsightsAct::Back));
+        } else if self.insights_back(acts) {
         } else if self.doctor.as_ref().is_some_and(|d| !d.asking()) {
             acts.push(Action::CloseDoctor);
         } else if self.compare.is_some() {

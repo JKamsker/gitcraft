@@ -355,6 +355,15 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-cherry-plan-patch-ledger": {
+    "changes": [
+      "budget/insights/exported=371",
+      "budget/repo-core/symbols=643"
+    ],
+    "reason": "Issue #173 items 14 and 16 add the cherry-pick planner and the patch ledger. insights (+30): its data lives in gitcraft::insights and its views in gitcraft::repo::insights, which share only the crate root, so what the views read (the plan with its clues and gaps, the rehearsal and its outcome, the ledger's entries, changes and report) must be pub; most of it is enums and structs drawn field by field. git is unchanged: blame_ranges is new, and dossier::quoted_path is private again, as blame gives names unquoted. repo-core (+1): the RepoTab field insight_drafts: insights::drafts::Drafts, which keeps what was written or ticked while the page is closed (opening a commit from it closes it), as review_purpose does. No new domain edge or RepoTab mutation pair: the graph's menu and the lifecycle call RepoTab methods, and dialogs open through open_dialog.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain a single module root for data and views, then narrow these to pub(in that root) and ratchet the budget; fold blame_ranges into blame_plain when its callers take several ranges."
+  },
   "173-file-metadata-backend-api": {
     "changes": [
       "budget/git/exported=1008"
@@ -539,6 +548,14 @@
     "owner": "@JKamsker",
     "remediation": "When the diff gains a generic gutter-annotation interface, express coverage and findings marks through it, put one facade in front of analysis gate/findings/positions, and ratchet the budgets."
   },
+  "203-sonar-result-cache": {
+    "changes": [
+      "budget/forge/exported=261"
+    ],
+    "reason": "Issue #203 slice 4 keeps the last SonarQube results on this computer (gitcraft::analysis::cache). forge (+2): the quality gate (review) reads and shows cache::Saved and hands cache::Store to its background jobs. File names, bounds, atomic writes and cleanup stay private to the module. No new domain edge, RepoTab field or mutation pair. 259 -> 261.",
+    "owner": "@JKamsker",
+    "remediation": "As in 203-sonar-findings-overlay: put one facade in front of analysis gate/findings/positions/cache, then ratchet the budget."
+  },
   "205-run-record-reachable-109": {
     "changes": [
       "budget/conflicts/exported=109"
@@ -570,8 +587,8 @@
   },
   "173-coverage-ci-import": {
     "changes": [
-      "budget/insights/exported=344",
-      "budget/repo-core/symbols=645"
+      "budget/insights/exported=374",
+      "budget/repo-core/symbols=646"
     ],
     "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
     "owner": "@JKamsker",
@@ -580,7 +597,7 @@
   "173-analyzer-protocol": {
     "changes": [
       "budget/diff/exported=163",
-      "budget/forge/exported=278",
+      "budget/forge/exported=280",
       "budget/git/exported=1011"
     ],
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+2, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct and DiffView holds diff::annotations::Overlay. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",

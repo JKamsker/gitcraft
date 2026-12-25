@@ -42,7 +42,8 @@ repository/config overrides uses the installed Git, so its exact effective conte
 Non-UTF8 reference/config values, local (`remote = .`) upstreams, ambiguous upstream
 abbreviations, symbolic refs requiring Git's resolution rules, shallow/replacement/graft
 histories, and upstream graph comparisons exceeding 100,000 aggregate commit visits per
-refs read also fall back. Repeated visits to shared history count toward that total budget. Each operation reopens the
+refs read also fall back. So does every read of a repository that keeps its refs in a reftable
+(`extensions.refStorage`), which gitoxide doesn't read. Repeated visits to shared history count toward that total budget. Each operation reopens the
 repository/config: branch changes and edited configuration are visible on the next read.
 No global mutable repository object or credential session is shared between repositories.
 

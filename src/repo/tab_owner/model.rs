@@ -191,6 +191,7 @@ pub struct RepoTab {
     pub(in crate::repo) ssh_setup: Option<ssh_setup::State>,
     /// The insights page, when the big area shows it.
     pub(in crate::repo) insights: Option<Box<insights::InsightsView>>,
+    pub(in crate::repo) insight_drafts: insights::drafts::Drafts,
     /// A pull request's files by purpose, kept while other pages take the big area.
     pub(in crate::repo) review_purpose: insights::purpose::State,
     /// The environments' deployed commits, marked on the graph.

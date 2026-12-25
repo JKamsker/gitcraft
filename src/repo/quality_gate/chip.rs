@@ -4,9 +4,12 @@
 use egui::{Color32, RichText, Ui};
 
 use super::binding::Binding;
-use super::{Answer, Badge, RepoTab};
-use crate::analysis::Target;
+use super::new_code::ago;
+use super::read::Answer;
+use super::{Badge, RepoTab};
+use crate::analysis::cache::Saved;
 use crate::analysis::gate::{ServerGate, Stale, Unavailable, Verdict};
+use crate::analysis::{Failure, Target};
 use crate::repo::Action;
 use crate::theme::Tokens;
 
@@ -71,11 +74,7 @@ fn stale_text(stale: &Stale, gate: ServerGate) -> String {
             ],
         ),
     };
-    let reported = t(match gate {
-        ServerGate::Ok => "analysis-gate-passed",
-        ServerGate::Error | ServerGate::Warn => "analysis-gate-failed",
-        ServerGate::None | ServerGate::Unknown => "analysis-gate-unavailable",
-    });
+    let reported = reported(gate);
     crate::i18n::message(
         "analysis-stale-reported",
         &[("reason", reason.into()), ("reported", reported.into())],
@@ -90,6 +89,48 @@ fn when(raw: &str) -> String {
         }
         _ => raw.to_owned(),
     }
+}
+
+/// What the user asked for in the popup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    Nothing,
+    Refresh,
+    Cancel,
+}
+
+/// The gate as the server reported it, regardless of the open commit.
+fn reported(gate: ServerGate) -> &'static str {
+    t(match gate {
+        ServerGate::Ok => "analysis-gate-passed",
+        ServerGate::Error | ServerGate::Warn => "analysis-gate-failed",
+        ServerGate::None | ServerGate::Unknown => "analysis-gate-unavailable",
+    })
+}
+
+/// The last result read, with when and of which commit: context only, never a verdict.
+fn last_known(saved: &Saved) -> String {
+    let revision = saved
+        .observation
+        .analysis
+        .as_ref()
+        .and_then(|a| a.revision.as_deref());
+    crate::i18n::message(
+        "analysis-gate-last-known",
+        &[
+            ("when", ago(saved.read).into()),
+            ("reported", reported(saved.observation.gate).into()),
+            ("commit", commit(revision).into()),
+        ],
+    )
+}
+
+/// The analyzed commit in short, or that it is unknown.
+fn commit(revision: Option<&str>) -> String {
+    revision.map_or_else(
+        || t("analysis-gate-revision-unknown").to_owned(),
+        |r| super::super::short(r).to_owned(),
+    )
 }
 
 impl RepoTab {
@@ -109,53 +150,78 @@ impl RepoTab {
         let button = ui
             .add(egui::Button::new(label).frame(false))
             .on_hover_text(detail(&badge).unwrap_or_else(|| word(&badge).to_owned()));
-        let mut refresh = false;
+        let mut asked = Asked::Nothing;
         egui::Popup::menu(&button)
             .width(420.0)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                refresh = self.gate_details(ui, &badge, acts);
+                asked = self.gate_details(ui, &badge, acts);
                 ui.separator();
                 self.binding_editor(ui);
             });
-        if refresh {
-            self.poll_quality_gate(ui.ctx(), true);
+        match asked {
+            Asked::Nothing => {}
+            Asked::Refresh => self.poll_quality_gate(ui.ctx(), true),
+            Asked::Cancel => self.cancel_quality_gate(ui.ctx()),
         }
     }
 
-    /// Returns whether a refresh was asked for.
-    fn gate_details(&self, ui: &mut Ui, badge: &Badge, acts: &mut Vec<Action>) -> bool {
+    fn gate_details(&self, ui: &mut Ui, badge: &Badge, acts: &mut Vec<Action>) -> Asked {
         ui.strong(word(badge));
         if let Some(text) = detail(badge) {
             ui.label(text);
         }
-        let answer = self
-            .gate_context(ui.ctx())
-            .ok()
-            .and_then(|(_, q, c)| self.quality_gate.current(&q, &c).cloned());
-        if let Some(answer) = &answer {
+        let wanted = self.gate_context(ui.ctx()).ok();
+        let answer = wanted
+            .as_ref()
+            .and_then(|(_, q, c)| self.quality_gate.current(q, c));
+        if let Some(answer) = answer {
             self.answer_details(ui, answer);
         }
-        let mut refresh = false;
+        // Without a current answer (not read yet, or the read failed), what the server last said.
+        if matches!(badge, Badge::Checking | Badge::Failed(_))
+            && let Some((_, q, c)) = &wanted
+            && let Some(saved) = self.quality_gate.known(q, c)
+        {
+            ui.label(RichText::new(last_known(saved)).small());
+        }
+        let mut asked = Asked::Nothing;
         ui.horizontal(|ui| {
-            if let Some(Answer { result: Ok(o), .. }) = &answer
+            if let Some(Answer { result: Ok(o), .. }) = answer
                 && ui.button(t("analysis-gate-open-dashboard")).clicked()
             {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(&o.dashboard));
             }
-            let busy = self.quality_gate.loading.is_some();
-            if matches!(
+            if !matches!(
                 badge,
                 Badge::Checking | Badge::Failed(_) | Badge::Verdict(_)
-            ) && ui
-                .add_enabled(!busy, egui::Button::new(t("analysis-gate-refresh")))
-                .clicked()
-            {
-                refresh = true;
+            ) {
+                return;
+            }
+            // Refresh keeps its place while a read runs, so that a double click doesn't cancel.
+            let reading = self.quality_gate.reading();
+            let refused = if matches!(badge, Badge::Failed(Failure::BindingMismatch)) {
+                Some(Failure::BindingMismatch)
+            } else {
+                crate::network::refused().map(|_| Failure::Offline)
+            };
+            let refresh = egui::Button::new(t("analysis-gate-refresh"));
+            let mut refresh = ui.add_enabled(!reading && refused.is_none(), refresh);
+            if let Some(refused) = refused {
+                refresh = refresh.on_disabled_hover_text(refused.text());
+            }
+            if refresh.clicked() {
+                asked = Asked::Refresh;
+            }
+            if reading {
+                if ui.button(t("analysis-gate-cancel")).clicked() {
+                    asked = Asked::Cancel;
+                }
+                ui.label(RichText::new(t("analysis-gate-reading")).small());
             }
         });
-        self.new_code_details(ui, badge, answer.as_ref(), acts);
-        refresh
+        self.new_code_details(ui, badge, answer, acts);
+        asked
     }
 
     fn answer_details(&self, ui: &mut Ui, answer: &Answer) {
@@ -186,11 +252,7 @@ impl RepoTab {
             && let Some(analysis) = &observation.analysis
         {
             let date = analysis.date.as_deref().map(when).unwrap_or_default();
-            let revision = analysis
-                .revision
-                .as_deref()
-                .map(|r| super::super::short(r).to_owned())
-                .unwrap_or_else(|| t("analysis-gate-revision-unknown").to_owned());
+            let revision = commit(analysis.revision.as_deref());
             line(
                 ui,
                 crate::i18n::message(
@@ -212,13 +274,15 @@ impl RepoTab {
                 )],
             ),
         );
-        line(
-            ui,
-            crate::i18n::message(
-                "analysis-gate-refreshed",
-                &[("minutes", (answer.at.elapsed().as_secs() / 60).into())],
-            ),
-        );
+        if answer.result.is_ok() {
+            line(
+                ui,
+                crate::i18n::message(
+                    "analysis-gate-refreshed",
+                    &[("minutes", (answer.at.elapsed().as_secs() / 60).into())],
+                ),
+            );
+        }
     }
 
     /// Edits the repository's binding; saved only when valid.
@@ -263,17 +327,22 @@ impl RepoTab {
                 draft.connection = account.identity();
                 draft.project = draft.project.trim().to_owned();
                 Binding::store(ui.ctx(), &self.path, Some(&draft));
-                self.quality_gate.schedule = super::schedule::Schedule::default();
+                match saved.clone() {
+                    Some(old)
+                        if (&old.project, &old.connection)
+                            != (&draft.project, &draft.connection) =>
+                    {
+                        self.forget_quality_gate(ui.ctx(), old);
+                    }
+                    _ => self.quality_gate.schedule = super::schedule::Schedule::default(),
+                }
                 keep = false;
             }
-            if saved.is_some() && ui.button(t("analysis-binding-remove")).clicked() {
+            if let Some(old) = &saved
+                && ui.button(t("analysis-binding-remove")).clicked()
+            {
                 Binding::store(ui.ctx(), &self.path, None);
-                // The repository's own analyzers aren't the server's.
-                let external = std::mem::take(&mut self.quality_gate.external);
-                self.quality_gate = super::State {
-                    external,
-                    ..Default::default()
-                };
+                self.forget_quality_gate(ui.ctx(), old.clone());
                 keep = false;
             }
         });

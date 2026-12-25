@@ -5,6 +5,7 @@ closed. Concurrency and `if:` expressions are evaluated for concrete events by a
 small evaluator of the expression subset these workflows use.
 """
 
+import itertools
 from pathlib import Path
 import re
 import sys
@@ -17,6 +18,7 @@ import stress  # noqa: E402
 from test_workflow_gates import dependencies, mapping, nested  # noqa: E402
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
+EVENTS = ("pull_request", "merge_group", "push", "schedule", "workflow_dispatch")
 SHA_A, SHA_B = "a" * 40, "b" * 40
 
 
@@ -32,7 +34,7 @@ def scalar(fields, key):
     return fields.get(key, ("",))[0]
 
 
-def evaluate(expression, github, needs=None):
+def evaluate(expression, github, needs=None, cancelled=False):
     """Evaluate `${{ … }}` templates (or a bare `if:` expression) for one event."""
     def value(source):
         source = source.strip()
@@ -42,11 +44,16 @@ def evaluate(expression, github, needs=None):
         python = re.sub(r"\bgithub\.([A-Za-z_.]+)", lambda m: f"_github({m.group(1)!r})", python)
         python = re.sub(r"\bneeds\.([A-Za-z_-]+)\.outputs\.([A-Za-z_-]+)",
                         lambda m: f"_needs({m.group(1)!r}, {m.group(2)!r})", python)
+        python = re.sub(r"\bneeds\.([A-Za-z_-]+)\.result\b", lambda m: f"_needs({m.group(1)!r}, 'result')", python)
+        python = python.replace("needs.*.result", "_results")
         python = re.sub(r"\bstartsWith\(", "_starts(", python)
         require = {"_format": lambda text, *args: text.format(*args),
                    "_github": lambda path: github.get(path, ""),
                    "_needs": lambda job, key: (needs or {}).get(job, {}).get(key, ""),
-                   "_starts": lambda text, prefix: str(text).startswith(prefix), "true": True, "false": False}
+                   "_starts": lambda text, prefix: str(text).startswith(prefix),
+                   "_results": [job.get("result") for job in (needs or {}).values()],
+                   "contains": lambda items, item: item in items, "cancelled": lambda: cancelled,
+                   "true": True, "false": False}
         return eval(python, {"__builtins__": {}}, require)  # noqa: S307 - fixed workflow text only
 
     if "${{" not in expression:
@@ -132,8 +139,44 @@ class CiJobTests(unittest.TestCase):
         self.assertIn("os: ubuntu-22.04", package["strategy"][1])
 
     def test_the_stable_windows_and_aggregate_check_names_are_kept(self):
-        self.assertEqual(scalar(self.jobs["windows-test-result"], "name"), "test (windows-latest)")
-        self.assertEqual(scalar(self.jobs["ci-result"], "name"), await_ci.REQUIRED_JOB)
+        for job, check_name in self.STATUS_JOBS.items():
+            green = dict.fromkeys(dependencies(self.jobs[job]), {"result": "success"})
+            for name in EVENTS:
+                with self.subTest(job=job, event=name):
+                    self.assertEqual(self.status(job, name, green), (True, check_name))
+
+    STATUS_JOBS = {"windows-test-result": "test (windows-latest)", "ci-result": await_ci.REQUIRED_JOB}
+
+    def status(self, job, event_name, needs, cancelled=False):
+        """Whether the status job runs, and the name of its check."""
+        github = event(event_name, "refs/heads/dev")
+        return (bool(evaluate(scalar(self.jobs[job], "if"), github, needs, cancelled)),
+                evaluate(scalar(self.jobs[job], "name"), github, needs))
+
+    def test_a_skipped_status_job_never_has_the_required_name(self):
+        for job, check_name in self.STATUS_JOBS.items():
+            names = sorted(dependencies(self.jobs[job]))
+            # The gate and one other job stand for all: the expressions only ask whether any was cancelled.
+            for gate, other in itertools.product(("success", "failure", "cancelled", "skipped"), repeat=2):
+                needs = {name: {"result": gate if name == "rust-file-size" else other} for name in names}
+                for name, cancelled in itertools.product(EVENTS, (False, True)):
+                    runs, shown = self.status(job, name, needs, cancelled)
+                    with self.subTest(job=job, event=name, gate=gate, other=other, cancelled=cancelled):
+                        superseded = name == "pull_request" and cancelled and "cancelled" in (gate, other)
+                        self.assertEqual(runs, not superseded)
+                        if not runs:
+                            self.assertNotEqual(shown, check_name)
+                        elif "cancelled" not in (gate, other):
+                            self.assertEqual(shown, check_name)
+            # Were GitHub to name a skipped job without its needs, the name must not be the required one either.
+            self.assertNotEqual(self.status(job, "pull_request", {}, True)[1], check_name)
+
+    def test_only_pull_requests_can_miss_the_required_check(self):
+        for job, check_name in self.STATUS_JOBS.items():
+            needs = dict.fromkeys(dependencies(self.jobs[job]), {"result": "cancelled"})
+            for name in set(EVENTS) - {"pull_request"}:
+                with self.subTest(job=job, event=name):
+                    self.assertEqual(self.status(job, name, needs, True), (True, check_name))
 
     def test_windows_clippy_is_native_required_and_parallel_with_the_build(self):
         clippy = self.jobs["windows-clippy"]
@@ -167,6 +210,7 @@ class CiJobTests(unittest.TestCase):
         harness = steps[steps.index("- name: Recovery recording harness"):steps.index(run)]
         self.assertIn("TEMP: ${{ runner.temp }}\n", harness)
         self.assertIn("TMP: ${{ runner.temp }}\n", harness)
+        self.assertIn("run: python ci/windows_volumes.py\n", steps)
         # Its own target directory and cache: the cfg never thrashes the main crate's.
         self.assertIn("workspaces: src/resolver/park/checks -> target", steps)
         self.assertIn("shared-key: recovery-recording-v1", steps)
@@ -174,6 +218,12 @@ class CiJobTests(unittest.TestCase):
         self.assertIn("if: always()", upload)
         self.assertIn("path: ci-reports/", upload)
         self.assertIn("test-report-recovery-recording-${{ matrix.os }}-attempt-${{ github.run_attempt }}", upload)
+
+    def test_parked_merges_lose_power_in_the_required_linux_jobs(self):
+        steps = self.jobs["test"]["steps"][1]
+        self.assertIn("        run: python3 ci/power_cut.py\n", steps)
+        self.assertNotIn("continue-on-error", steps)
+        self.assertIn("test", dependencies(self.jobs["ci-result"]))
 
     def test_pull_requests_run_the_release_packaging_with_a_prerelease_version(self):
         smoke, version = self.jobs["package-smoke"], self.jobs["package-version"]

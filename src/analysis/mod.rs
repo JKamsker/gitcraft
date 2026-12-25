@@ -6,11 +6,14 @@
 //! as current is decided by [`gate::evaluate`], independently of the provider. New-code
 //! metrics and findings ([`findings::Report`]) are shown only for an analysis that verdict
 //! verified ([`findings::verified`]); [`positions::place`] says where in a diff they go, for
-//! the diff gutter's findings overlay.
+//! the diff gutter's findings overlay. [`cache`] keeps the last results across restarts.
 //!
 //! [`external`] is apart from all that: programs of the repository itself, run once the
 //! user trusted them.
 
+use serde::{Deserialize, Serialize};
+
+pub(crate) mod cache;
 pub(crate) mod external;
 pub(crate) mod findings;
 pub(crate) mod gate;
@@ -18,7 +21,7 @@ pub(crate) mod positions;
 pub(crate) mod sonar;
 
 /// Which analysis of a project is asked about.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum Target {
     /// A branch by its name on the analysis server.
     Branch(String),
@@ -27,7 +30,7 @@ pub(crate) enum Target {
 }
 
 /// A project and one of its analyzed branches or pull requests.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct Query {
     pub project: String,
     pub target: Target,

@@ -7,6 +7,7 @@ use super::*;
 fn hunk(path: &str, line: u32, removed: &[&str], added: &[&str]) -> Hunk {
     Hunk {
         path: path.to_owned(),
+        old_path: path.to_owned(),
         old_start: line,
         old_len: removed.len() as u32,
         new_start: line,

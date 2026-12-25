@@ -3544,7 +3544,7 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 278
+      "exported": 280
     },
     "git": {
       "domains": 12,
@@ -3560,7 +3560,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 344
+      "exported": 374
     },
     "os": {
       "domains": 4,
@@ -3576,7 +3576,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 645,
+      "symbols": 646,
       "exported": 181
     },
     "review": {

@@ -149,6 +149,7 @@ impl RepoTab {
             tour: None,
             ssh_setup: None,
             insights: None,
+            insight_drafts: Default::default(),
             review_purpose: Default::default(),
             deploy_markers: Default::default(),
             pr_requests: 0,

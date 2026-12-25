@@ -110,6 +110,8 @@ pub(super) fn prepare(repo: &Path, gd: &Path, dir: &Path, parked: &Parked) -> Re
     let mut paths: Vec<String> = tracked
         .split('\0')
         .filter(|p| !p.is_empty())
+        // A submodule, untouched: one the merge changes isn't put aside.
+        .filter(|p| !std::fs::symlink_metadata(repo.join(p)).is_ok_and(|m| m.is_dir()))
         .map(str::to_owned)
         .collect();
     paths.extend(parked.raw.iter().cloned());

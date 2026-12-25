@@ -3,6 +3,7 @@
 
 use egui::Ui;
 
+use super::super::cache::Store;
 use super::super::{Connected, Failure};
 use super::{Account, CLOUD_ORIGINS, Edition};
 
@@ -117,8 +118,13 @@ fn token_row(ui: &mut Ui, profile: u64, account: &mut Account) {
             account.secret_ref = format!("profile-{profile}");
             let token = std::mem::take(&mut state.token);
             let selected = account.clone();
+            let results = Store::user();
             run(ui, id, &mut state, move || match selected.store(&token) {
-                Ok(()) => Outcome::Saved,
+                Ok(()) => {
+                    // Perhaps another account's token: nothing read before is its own.
+                    results.clear();
+                    Outcome::Saved
+                }
                 Err(message) => Outcome::Refused(message),
             });
         }
@@ -131,8 +137,12 @@ fn token_row(ui: &mut Ui, profile: u64, account: &mut Account) {
             .clicked()
         {
             let selected = account.clone();
+            let results = Store::user();
             run(ui, id, &mut state, move || match selected.forget() {
-                Ok(()) => Outcome::Forgotten,
+                Ok(()) => {
+                    results.clear();
+                    Outcome::Forgotten
+                }
                 Err(message) => Outcome::Refused(message),
             });
         }
