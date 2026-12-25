@@ -27,7 +27,7 @@ pub(super) fn tab(ctx: &egui::Context) -> RepoTab {
         },
     )];
     tab.take_forge_selection(false, ctx);
-    tab.prs = vec![PullRequest {
+    tab.prs.show(vec![PullRequest {
         number: 1,
         title: "x".into(),
         branch: "feat/x".into(),
@@ -39,7 +39,7 @@ pub(super) fn tab(ctx: &egui::Context) -> RepoTab {
         author: "owner".into(),
         url: "https://github.com/owner/gitcraft/pull/1".into(),
         draft: false,
-    }];
+    }]);
     tab
 }
 

@@ -68,20 +68,25 @@ fn the_commit_message_comes_back_and_goes_once_committed() {
     let dir = repo("commit");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "Fix ünïcode in paths with spaces 🦀".to_owned();
-    tab.commit_body = "First line\n\n  indented\ttab".to_owned();
+    tab.commit_editor
+        .type_summary("Fix ünïcode in paths with spaces 🦀");
+    tab.commit_editor
+        .type_description("First line\n\n  indented\ttab");
     save(&tab);
 
     let mut again = restored_tab(dir.clone(), &ctx);
-    assert_eq!(again.commit_summary, tab.commit_summary);
-    assert_eq!(again.commit_body, tab.commit_body);
-    assert!(!again.amend);
+    assert_eq!(again.commit_editor.summary(), tab.commit_editor.summary());
+    assert_eq!(
+        again.commit_editor.description(),
+        tab.commit_editor.description()
+    );
+    assert!(!again.commit_editor.amending());
 
     // Committed through the commit box's path: the message is used up.
     let _ = std::fs::write(dir.join("new file.txt"), "x\n");
     again.commit(&ctx);
     let committed = settle(&mut again, &ctx, |t| {
-        t.busy_op.is_none() && t.commit_summary.is_empty()
+        t.busy_op.is_none() && t.commit_editor.summary().is_empty()
     });
     let subject = git::head_message(&dir).unwrap_or_default();
     save(&again);
@@ -97,7 +102,7 @@ fn a_commit_that_fails_keeps_its_message() {
     let dir = repo("commit-fails");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "Nothing to commit".to_owned();
+    tab.commit_editor.type_summary("Nothing to commit");
     // Nothing changed: git refuses the commit.
     tab.commit(&ctx);
     let done = settle(&mut tab, &ctx, |t| t.busy_op.is_none());
@@ -191,13 +196,13 @@ fn unsent_pull_request_text_comes_back_and_goes_once_sent() {
     save(&tab);
 
     let mut again = restored_tab(dir.clone(), &ctx);
-    let restored = again.pr_drafts.get(&5);
+    let restored = again.pr_drafts.of(5);
     let same = restored.is_some_and(|d| {
         d.comment == "Thanks!\nOne question"
             && d.review == "Looks good"
             && d.line_text == "A reply, “quoted”"
     });
-    let kept_empty = again.pr_drafts.contains_key(&6);
+    let kept_empty = again.pr_drafts.of(6).is_some();
 
     // The comment is sent: only it goes.
     again.pr_posted(5, Posted::Comment, Ok(()), &ctx);
@@ -272,7 +277,7 @@ fn a_line_comment_keeps_its_line_only_while_the_pull_request_has_not_moved() {
     let mut again = restored_tab(dir.clone(), &ctx);
     again.put_back(drafts);
     let _ = std::fs::remove_dir_all(&dir);
-    let back = again.pr_drafts.get(&3);
+    let back = again.pr_drafts.of(3);
     assert!(back.is_some_and(|d| d.target == Some(target.clone())));
     assert!(back.is_some_and(|d| d.line_head.as_deref() == Some("abc")));
 }
@@ -283,13 +288,13 @@ fn amend_is_not_ticked_again() {
     let dir = repo("amend");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "three".to_owned();
-    tab.amend = true;
+    tab.commit_editor.type_summary("three");
+    tab.commit_editor.tick_amend();
     save(&tab);
     let again = restored_tab(dir.clone(), &ctx);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(again.commit_summary, "three");
-    assert!(!again.amend);
+    assert_eq!(again.commit_editor.summary(), "three");
+    assert!(!again.commit_editor.amending());
 }
 
 #[test]
@@ -375,15 +380,15 @@ fn two_repositories_keep_their_own_drafts() {
     let ctx = egui::Context::default();
     let mut tab_a = restored_tab(a.clone(), &ctx);
     let mut tab_b = restored_tab(b.clone(), &ctx);
-    tab_a.commit_summary = "Only in a".to_owned();
-    tab_b.commit_summary = "Only in b".to_owned();
+    tab_a.commit_editor.type_summary("Only in a");
+    tab_b.commit_editor.type_summary("Only in b");
     save(&tab_a);
     save(&tab_b);
     let (again_a, again_b) = (restored_tab(a.clone(), &ctx), restored_tab(b.clone(), &ctx));
     let _ = std::fs::remove_dir_all(&a);
     let _ = std::fs::remove_dir_all(&b);
-    assert_eq!(again_a.commit_summary, "Only in a");
-    assert_eq!(again_b.commit_summary, "Only in b");
+    assert_eq!(again_a.commit_editor.summary(), "Only in a");
+    assert_eq!(again_b.commit_editor.summary(), "Only in b");
 }
 
 #[test]
@@ -391,8 +396,8 @@ fn an_empty_message_and_ticking_amend_alone_keep_nothing() {
     let dir = repo("empty");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "   ".to_owned();
-    tab.amend = true;
+    tab.commit_editor.type_summary("   ");
+    tab.commit_editor.tick_amend();
     let drafts = tab.drafts();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(drafts.is_empty());
@@ -408,7 +413,7 @@ fn sign_ins_typed_in_the_tab_are_never_kept() {
         username: "me".to_owned(),
         password: "hunter2-token".to_owned(),
     });
-    tab.commit_summary = "Visible".to_owned();
+    tab.commit_editor.type_summary("Visible");
     let json = serde_json::to_string(&tab.drafts()).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(json.contains("Visible"));
@@ -420,13 +425,13 @@ fn a_huge_message_is_kept_in_part() {
     let dir = repo("huge");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "Big".to_owned();
-    tab.commit_body = "ü".repeat(1024 * 1024);
+    tab.commit_editor.type_summary("Big");
+    tab.commit_editor.type_description(&"ü".repeat(1024 * 1024));
     save(&tab);
     let file = drafts::from_disk(&dir);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(file.commit.summary, "Big");
-    assert!(file.commit.body.len() < tab.commit_body.len());
+    assert!(file.commit.body.len() < tab.commit_editor.description().len());
     assert!(file.commit.body.len() >= 128 * 1024);
     assert!(file.commit.body.chars().all(|c| c == 'ü'));
 }
@@ -436,13 +441,17 @@ fn an_unopened_lazy_tab_does_not_erase_saved_drafts() {
     let dir = repo("lazy-keeps-drafts");
     let ctx = egui::Context::default();
     let mut tab = restored_tab(dir.clone(), &ctx);
-    tab.commit_summary = "Keep this until the tab is shown".to_owned();
+    tab.commit_editor
+        .type_summary("Keep this until the tab is shown");
     save(&tab);
     let mut deferred = RepoTab::new_deferred(dir.clone(), &ctx);
     assert!(deferred.all_drafts().is_empty());
     assert!(deferred.draft_shapes().is_empty());
     save(&deferred);
     deferred.restore_drafts();
-    assert_eq!(deferred.commit_summary, tab.commit_summary);
+    assert_eq!(
+        deferred.commit_editor.summary(),
+        tab.commit_editor.summary()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

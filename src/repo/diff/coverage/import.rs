@@ -5,8 +5,8 @@
 use egui::{RichText, Ui};
 
 use super::{CoverageAct, Overlay, Trust};
-use crate::repo::Action;
 use crate::repo::diff::DiffAct;
+use crate::repo::{Action, RepoTab};
 
 /// Where getting the report from CI stands; nothing of it when it wasn't asked for, or came.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,15 @@ impl Overlay {
             }
             Some(Ok(None) | Err(_)) => true,
             None => false,
+        }
+    }
+}
+
+impl RepoTab {
+    /// Getting the report of the commit the open diff shows began, or ended.
+    pub(in crate::repo) fn diff_import_changed(&mut self, import: Option<Import>) {
+        if let Some(view) = &mut self.diff {
+            view.coverage.set_import(import);
         }
     }
 }

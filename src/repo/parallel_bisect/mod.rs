@@ -301,8 +301,7 @@ impl RepoTab {
         let long = view.started.elapsed() > LONG_RUN;
         let notice = completion_notice(&outcome, &view.machine, &self.parallel.paint);
         if long {
-            self.finished
-                .push(notice.clone().for_repository(&self.name));
+            self.toast(notice.clone().for_repository(&self.name));
         }
         self.status = Some(notice);
         if let Outcome::FirstBad(hash) = &outcome {
@@ -338,8 +337,7 @@ impl RepoTab {
             .and_then(|&i| self.history.get(i))
             .map(|c| c.parents.clone());
         let path = self.path.clone();
-        self.busy_op = Some("Mark in the bisect".to_owned());
-        self.op_started = Some(Instant::now());
+        self.begin_op("Mark in the bisect");
         // Lost before it ran, it failed: the slot is let go.
         self.then_or(
             ctx,
@@ -356,8 +354,7 @@ impl RepoTab {
                 crate::git::bisect_mark(&path, &bisect, crate::git::Mark::Bad, Some(&hash))
             },
             |tab, result, ctx| {
-                tab.busy_op = None;
-                tab.op_started = None;
+                tab.end_op();
                 let ok = result.is_ok();
                 tab.status = Some(crate::repo::Notice::plain(match result {
                     Ok(_) => ("Marked in the bisect".to_owned(), false),

@@ -156,18 +156,15 @@ impl RepoTab {
                 // Others run in their place once they ended.
             }
         }
-        if let Some(view) = self.diff.as_mut() {
-            view.annotations.forget();
-        }
+        self.forget_diff_annotations();
     }
 
     /// Reads which analyzers the repository brings now, and what the diff open compares.
     fn load_diff_annotations(&mut self, ctx: &egui::Context) {
-        let Some(view) = self.diff.as_mut() else {
+        let head = self.refs.head.clone();
+        let Some((key, ticket)) = self.begin_diff_annotations(&head) else {
             return;
         };
-        let ticket = view.annotations.begin(view.data_request, &self.refs.head);
-        let key = view.key.clone();
         let number = self.quality_gate.external.next();
         let (repo, comparison) = (self.path.clone(), comparison(&key));
         self.then_or(
@@ -198,11 +195,7 @@ impl RepoTab {
                     }
                     external.file = Some((number, file));
                 }
-                if let Some(view) = tab.diff.as_mut()
-                    && view.key == key
-                {
-                    view.annotations.accept(ticket, compared);
-                }
+                tab.annotations_arrived(&key, ticket, compared);
             },
         );
     }
@@ -211,11 +204,11 @@ impl RepoTab {
     fn place_diff_annotations(&mut self, ctx: &egui::Context) {
         let trusted = trusted_digest(ctx, &self.path);
         let external = &self.quality_gate.external;
-        let Some(view) = self.diff.as_mut() else {
+        let Some(view) = self.diff.as_ref() else {
             return;
         };
         let Some((_, file)) = &external.file else {
-            view.annotations.reload();
+            self.reload_diff_annotations();
             return;
         };
         let Some(Ok(data)) = &view.data else {
@@ -239,7 +232,7 @@ impl RepoTab {
             }
         };
         let lines = data.lines.len();
-        view.annotations.settle(lines, status);
+        self.settle_diff_annotations(lines, status);
     }
 
     /// Runs the analyzers on what the diff open compares, when the user trusted them and they
@@ -330,9 +323,7 @@ impl RepoTab {
                 },
             );
         }
-        if let Some(view) = self.diff.as_mut() {
-            view.annotations.forget();
-        }
+        self.forget_diff_annotations();
         ctx.request_repaint();
     }
 
@@ -349,8 +340,8 @@ impl RepoTab {
                 Ok(report) => Progress::Done(Arc::new(report)),
                 Err(failure) => Progress::Failed(failure),
             };
-            if changed && let Some(view) = self.diff.as_mut() {
-                view.annotations.reload();
+            if changed {
+                self.reload_diff_annotations();
             }
         }
     }

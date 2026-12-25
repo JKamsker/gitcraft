@@ -44,7 +44,7 @@ impl RepoTab {
         }
         // A diff shows whenever there is one: on its own, or beside its file's history.
         if self.diff.is_some() {
-            return Some(if self.diff_as_file {
+            return Some(if self.reading.as_file() {
                 FindIn::File
             } else {
                 FindIn::Diff

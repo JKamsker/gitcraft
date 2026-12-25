@@ -129,13 +129,13 @@ impl RepoTab {
             || crate::i18n::text("repo-workflows-push-check-remote-d6f3f0c2").to_owned(),
             Target::label,
         );
-        self.busy_op = Some(format!("Checking {what}"));
+        self.hold_busy(format!("Checking {what}"));
         let path = self.path.clone();
         let creds = self.credentials.clone();
         // Let go of all the same if it panics.
         let failed = |e: String| -> Msg {
             Msg::Then(Box::new(move |tab: &mut RepoTab, ctx: &egui::Context| {
-                tab.busy_op = None;
+                tab.let_go_busy();
                 tab.status = Some(crate::repo::Notice::plain((e, true)));
                 // Only a look at the remote: what waited for it does not build on it.
                 tab.busy_op_released(true, ctx);
@@ -154,7 +154,7 @@ impl RepoTab {
         checked: Result<Checked, String>,
         ctx: &egui::Context,
     ) {
-        self.busy_op = None;
+        self.let_go_busy();
         match checked {
             Ok(Checked::Rejected(r)) => {
                 self.status = Some(crate::repo::Notice::plain((

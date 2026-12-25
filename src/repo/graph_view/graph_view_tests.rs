@@ -23,7 +23,7 @@ fn a_selected_pr_branch_is_visible_ahead_of_other_branches_at_its_tip() {
     let focused = tab.graph_badges(&commit);
     assert_eq!(focused[0].label, "feature");
     assert_eq!(focused[1].label, "dev");
-    tab.prs.push(crate::forge::PullRequest {
+    tab.prs.show(vec![crate::forge::PullRequest {
         number: 7,
         title: String::new(),
         branch: "fork-feature".into(),
@@ -35,7 +35,7 @@ fn a_selected_pr_branch_is_visible_ahead_of_other_branches_at_its_tip() {
         author: String::new(),
         url: String::new(),
         draft: false,
-    });
+    }]);
     if let Some(compare) = &mut tab.compare {
         compare.target_label = "fork-feature".into();
         compare.target = Some("head".into());

@@ -18,10 +18,10 @@ impl RepoTab {
                 matches!(&view.key, DiffKey::Commit { hash, .. } | DiffKey::Remerge { hash, .. } if hash != &selected_hash)
             })
         {
-            self.diff = None;
+            self.close_diff();
         }
         self.select(row, ctx);
-        reveal_details(ctx);
+        super::layout::reveal_details(ctx);
         self.hint_after_select(row, ctx);
     }
 
@@ -36,21 +36,11 @@ impl RepoTab {
             return;
         }
         self.take_central_area(CentralPage::CommitChanges);
-        self.nav_jump = true;
-        self.pending_goto = None;
+        self.start_navigation_step();
         // Works outside a filtered/bounded graph, without loading the entire history.
         self.activity_commit(hash, ctx);
-        reveal_details(ctx);
+        super::layout::reveal_details(ctx);
     }
-}
-
-/// Shows the detail panel, with priority over the graph even where it does not fit, just as
-/// an explicit reopen of the folded sidebar does.
-fn reveal_details(ctx: &egui::Context) {
-    crate::settings::Settings::set_show_detail(ctx, true);
-    ctx.data_mut(|data| {
-        data.insert_temp(egui::Id::new("repo_detail").with("reopen-small"), true);
-    });
 }
 
 #[cfg(test)]

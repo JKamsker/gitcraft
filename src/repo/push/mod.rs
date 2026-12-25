@@ -250,7 +250,7 @@ impl RepoTab {
         let steps = self.skip_hooks.push_steps(steps);
         // Resolve the exact ordinary target before optional reviewer echo captures it.
         // Preparation runs in the background, without a consent dialog or history scan.
-        self.busy_op = Some(label.clone());
+        self.hold_busy(label.clone());
         let control = self.follow_op(&steps, false, ctx);
         let path = self.path.clone();
         spawn_or(
@@ -260,7 +260,7 @@ impl RepoTab {
                 let label = label.clone();
                 move |error| {
                     Msg::Then(Box::new(move |tab, ctx| {
-                        tab.busy_op = None;
+                        tab.let_go_busy();
                         tab.op_done(label, Err(error), Refresh::All, OpKind::plain(), false, ctx);
                     }))
                 }
@@ -271,7 +271,7 @@ impl RepoTab {
                     !control.is_cancelled() && began.elapsed() < std::time::Duration::from_secs(120)
                 });
                 Msg::Then(Box::new(move |tab, ctx| {
-                    tab.busy_op = None;
+                    tab.let_go_busy();
                     match prepared {
                         Ok(steps) if !control.is_cancelled() => {
                             tab.running = None;

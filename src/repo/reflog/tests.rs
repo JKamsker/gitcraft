@@ -10,6 +10,24 @@ use crate::git::{self, ReflogKind};
 use crate::repo::hang_diagnostics::{bounded, live_tab, remove_fixture};
 use crate::repo::{Action, RepoTab};
 
+impl super::ReflogView {
+    /// A HEAD reflog with one entry, the commit `hash`, for tests of what selecting it does.
+    pub(in crate::repo) fn listing(hash: &str) -> Self {
+        let mut view = Self::new(Source::Ref("HEAD".into()));
+        view.entries.push(git::ReflogEntry {
+            selector: "HEAD@{0}".into(),
+            time: 0,
+            date: String::new(),
+            new: hash.into(),
+            old: None,
+            parents: Vec::new(),
+            message: git::parse_message("commit: x"),
+            summary: String::new(),
+        });
+        view
+    }
+}
+
 struct Repo(PathBuf);
 
 impl Drop for Repo {

@@ -273,7 +273,7 @@ impl RepoTab {
             },
             |tab, result, _| match result {
                 Ok(editor) => {
-                    tab.diff = None;
+                    tab.close_diff();
                     tab.rebase = Some(editor);
                 }
                 Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),

@@ -1,7 +1,7 @@
 //! Distributing staged fixes on real temporary repositories, through the tab.
 
 use super::absorb::Match;
-use super::tests::{finished, git_out, opened, pump, repo, sh, subjects};
+use super::tests::{finished, git_out, open_pages, opened, pages_closed, pump, repo, sh, subjects};
 use crate::repo::RepoTab;
 
 /// `main` has f and g (ten lines each); the branch `feat` has A (f's 2nd line) and B (g's
@@ -14,11 +14,13 @@ const HISTORY: &str = "printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n' > 'f Ã
      && printf 'a\\nb\\nc\\nd\\nE\\nf\\ng\\nh\\ni\\nj\\n' > g.txt && git commit -q -am B";
 
 fn open(tab: &mut RepoTab, ctx: &egui::Context) {
+    open_pages(tab);
     tab.open_absorb(ctx);
     pump(tab, ctx, |t| {
         t.absorb.is_some() || t.status.as_deref().is_some_and(|s| s.1)
     });
     assert!(tab.absorb.is_some(), "{:?}", tab.status);
+    assert!(pages_closed(tab));
 }
 
 fn check(tab: &mut RepoTab, ctx: &egui::Context) {

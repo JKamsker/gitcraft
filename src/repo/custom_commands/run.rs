@@ -40,8 +40,7 @@ impl RepoTab {
         match command.output {
             OutputTo::Toast => self.run_custom_captured(name, &vars, &command.command, ctx),
             OutputTo::Terminal => {
-                let script = cc::terminal_program(&vars, &command.command, &name);
-                self.run_custom_in_terminal(&name, &script, ctx);
+                self.open_terminal_running(&name, &vars, &command.command, ctx);
             }
         }
     }
@@ -56,8 +55,7 @@ impl RepoTab {
     ) {
         let script = cc::captured_program(vars, command);
         let repo = self.path.clone();
-        self.finished
-            .push(crate::repo::Notice::custom_started(name.clone()));
+        self.toast(crate::repo::Notice::custom_started(name.clone()));
         self.then(
             ctx,
             move || crate::git::run_shell(&repo, &script),
@@ -71,13 +69,31 @@ impl RepoTab {
                     ),
                     Err(e) => crate::repo::Notice::custom_start_failed(name, e),
                 };
-                tab.finished.push(notice);
+                tab.toast(notice);
             },
         );
     }
 
-    /// Opens a terminal tab that runs the script, there or on the repository's machine.
-    fn run_custom_in_terminal(&mut self, name: &str, script: &str, ctx: &egui::Context) {
+    /// Runs the command line `command` in a terminal tab of its own, `name`, in the
+    /// repository's folder on its machine: what another feature asks for to run something
+    /// where its output can be read. The tab stays until Enter is pressed.
+    pub(in crate::repo) fn run_in_terminal(
+        &mut self,
+        name: &str,
+        command: &str,
+        ctx: &egui::Context,
+    ) {
+        self.open_terminal_running(name, &[], command, ctx);
+    }
+
+    fn open_terminal_running(
+        &mut self,
+        name: &str,
+        vars: &[(String, String)],
+        command: &str,
+        ctx: &egui::Context,
+    ) {
+        let script = &cc::terminal_program(vars, command, name);
         let (spec, cwd) = match crate::remote::parse(&self.path) {
             Some(target) => {
                 let (program, args, _) = crate::remote::terminal_running(&target, script);

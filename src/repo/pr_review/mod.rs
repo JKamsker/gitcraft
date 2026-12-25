@@ -3,6 +3,7 @@
 //! comment added to the review is on the forge already, in a pending review only its author sees.
 
 mod boxes;
+mod drafts;
 mod line_panel;
 mod lines;
 mod native_discussions;
@@ -16,6 +17,7 @@ use crate::pull_request::DiffSide;
 use crate::theme::Tokens;
 
 pub(super) use boxes::{comment_box, review_box};
+pub(super) use drafts::PrDrafts;
 pub(super) use line_panel::{line_panel, paint_gutter_mark};
 pub(super) use lines::{DiffReview, target_of, unified_spot};
 

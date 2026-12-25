@@ -11,7 +11,7 @@ use super::{DiffData, Kind};
 use crate::analysis::external::config::File;
 use crate::analysis::external::{Annotation, Failure, Report, Revisions, Side};
 use crate::repo::diff::DiffAct;
-use crate::repo::{Action, DiffView, RepoTab};
+use crate::repo::{Action, DiffKey, DiffView, RepoTab};
 use crate::settings::Settings;
 
 /// What the analyzers' annotations are asked to do.
@@ -208,6 +208,49 @@ impl Overlay {
     pub(in crate::repo) fn settle(&mut self, lines: usize, status: Status) {
         self.placed = Some(lines);
         self.status = Some(status);
+    }
+}
+
+impl RepoTab {
+    /// Starts reading what the open diff's annotations need at `head`: the diff it is of, and
+    /// the ticket of the read.
+    pub(in crate::repo) fn begin_diff_annotations(&mut self, head: &str) -> Option<(DiffKey, u64)> {
+        let view = self.diff.as_mut()?;
+        let ticket = view.annotations.begin(view.data_request, head);
+        Some((view.key.clone(), ticket))
+    }
+
+    /// What the diff of `key` compares, unless another one is open by now.
+    pub(in crate::repo) fn annotations_arrived(
+        &mut self,
+        key: &DiffKey,
+        ticket: u64,
+        compared: Compared,
+    ) {
+        if let Some(view) = self.diff.as_mut().filter(|view| view.key == *key) {
+            view.annotations.accept(ticket, compared);
+        }
+    }
+
+    /// Shows `status`, worked out for the `lines` lines of the open diff.
+    pub(in crate::repo) fn settle_diff_annotations(&mut self, lines: usize, status: Status) {
+        if let Some(view) = &mut self.diff {
+            view.annotations.settle(lines, status);
+        }
+    }
+
+    /// What the open diff's annotations show changed: they are worked out again.
+    pub(in crate::repo) fn forget_diff_annotations(&mut self) {
+        if let Some(view) = &mut self.diff {
+            view.annotations.forget();
+        }
+    }
+
+    /// The analyzers' file isn't what it was: the open diff asks for everything again.
+    pub(in crate::repo) fn reload_diff_annotations(&mut self) {
+        if let Some(view) = &mut self.diff {
+            view.annotations.reload();
+        }
     }
 }
 

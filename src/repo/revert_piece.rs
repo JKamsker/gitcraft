@@ -3,7 +3,6 @@
 //! can be looked over before committing.
 
 use std::collections::BTreeSet;
-use std::time::Instant;
 
 use super::messages::spawn_or;
 use super::operations::OperationPlan;
@@ -27,13 +26,13 @@ impl RepoTab {
         if self.refused_while_busy(crate::i18n::text("repo-core-3310")) {
             return;
         }
-        let Some(view) = &mut self.diff else { return };
+        let Some(view) = &self.diff else { return };
         let DiffView {
             key: DiffKey::Commit { hash, path },
             data: Some(Ok(data)),
             lines: None,
             ..
-        } = &*view
+        } = view
         else {
             return;
         };
@@ -63,8 +62,7 @@ impl RepoTab {
                 short(hash)
             )
         };
-        view.chosen.clear();
-        view.anchor = None;
+        self.unpick_diff_lines();
         let repo = self.path.clone();
         self.start_revert(label, ctx, move || git::save_patch_for(&repo, &patch));
     }
@@ -80,8 +78,7 @@ impl RepoTab {
         if self.refused_while_busy(&label) {
             return;
         }
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(Instant::now());
+        self.begin_op(label.clone());
         self.status = None;
         let repo = self.path.clone();
         // Ended all the same if it panics: the tab stays busy until then.
@@ -134,8 +131,7 @@ impl RepoTab {
         outcome: Result<(String, Reverted), String>,
         ctx: &egui::Context,
     ) {
-        self.busy_op = None;
-        self.op_started = None;
+        self.end_op();
         let ok = matches!(&outcome, Ok((_, Reverted::Clean | Reverted::Merged)));
         self.status = Some(crate::repo::Notice::plain(match outcome {
             Ok((file, Reverted::Clean)) => {

@@ -7,7 +7,7 @@ use std::sync::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{RepoTab, messages::JobSender};
+use super::{RepoTab, messages::JobSender, navigate::CentralPage};
 use crate::{forge::Hosting, git::Remote};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,7 +158,7 @@ impl RepoTab {
     pub(super) fn forge_change_blocked(&self) -> bool {
         // A post on its way must be answered for this forge; one whose page is only being read
         // again is let go of by `bind_forge_selection`.
-        self.busy_op.is_some() || self.pr_drafts.values().any(|draft| draft.sending())
+        self.busy_op.is_some() || self.pr_drafts.sending()
     }
 
     /// Choose using the *current* preference, never the preference a slow reload captured.
@@ -240,36 +240,22 @@ impl RepoTab {
                 .any(|p| c.target.as_deref() == Some(p.sha.as_str()))
         });
         let had_pr_view = self.pr_view.is_some();
-        // The same repository's list stays shown until it is read again; another's goes at once.
-        if moved {
-            self.prs.clear();
-        }
-        self.pending_prs = None;
-        self.pr_error = None;
-        self.prs_loaded = None;
-        self.close_pr();
-        self.ci_view = None;
+        self.prs.forge_changed(moved);
+        self.take_central_area(CentralPage::OtherForge);
         self.ci = Default::default();
-        if moved {
-            self.pr_drafts.clear();
-        } else {
-            // Completed posts are only waiting on the details/files reads invalidated
-            // below. Pending mutations have no `settling` and must remain blocked.
-            self.settle_pr_drafts(None);
-        }
-        self.pr_graph_head = None;
+        self.pr_drafts.forge_changed(moved);
+        self.pr_focus.set_head(None);
         self.versions.seen_heads.clear();
         self.versions.since = None;
-        self.versions.view = None;
         self.clear_forge_release();
         self.hotfix.finish = None;
         self.clear_forge_dco();
-        let was_pr_comparison = self.pr_selection_request.take().is_some() || pr_comparison;
+        let was_pr_comparison = self.pr_focus.stop_resolving() || pr_comparison;
         if was_pr_comparison {
             self.compare = None;
         }
         if was_pr_comparison || had_pr_view {
-            self.diff = None;
+            self.close_diff();
         }
         self.forget_merged_prs();
         self.branch_health = Default::default();

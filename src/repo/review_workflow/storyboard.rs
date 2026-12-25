@@ -3,7 +3,7 @@ use super::{sharing, store};
 use crate::{
     git,
     pull_request::{PrDetails, PrFiles},
-    repo::{Action, RepoTab, file_view::FileTab},
+    repo::{Action, RepoTab, file_view::FileTab, navigate::CentralPage},
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -115,7 +115,7 @@ impl RepoTab {
             return;
         };
         if !current_files(
-            self.pr_requests,
+            self.pr_focus.read(),
             view.files_request,
             &details.head_oid,
             &files.to,
@@ -127,7 +127,7 @@ impl RepoTab {
         };
         view.storyboard.invalidate();
         let request = view.storyboard.request;
-        let pr_request = self.pr_requests;
+        let pr_request = self.pr_focus.read();
         let (repo, files) = (self.path.clone(), files.clone());
         self.then_or(
             ctx,
@@ -140,7 +140,7 @@ impl RepoTab {
                     .collect()
             },
             move |tab, result, _| {
-                if tab.pr_requests != pr_request {
+                if tab.pr_focus.read() != pr_request {
                     return;
                 }
                 if let Some(view) = tab
@@ -155,10 +155,7 @@ impl RepoTab {
     }
     pub(in crate::repo) fn story_act(&mut self, act: StoryAct, ctx: &egui::Context) {
         if let StoryAct::OpenCode { commit, path, line } = act {
-            self.review_document.open = false;
-            self.dossier.close();
-            self.symbols.close();
-            self.file_comparison = None;
+            self.take_central_area(CentralPage::StoryCode);
             // A line card describes the full pinned file, including unchanged/out-of-hunk
             // lines. Its logical line stays on this view until accepted file data is painted.
             self.open_file_view(path, Some(commit), FileTab::File, ctx);
@@ -184,7 +181,7 @@ impl RepoTab {
             let (Some(Ok(d)), Some(Ok(f))) = (&v.details, &v.files) else {
                 return;
             };
-            if !current_files(self.pr_requests, v.files_request, &d.head_oid, &f.to)
+            if !current_files(self.pr_focus.read(), v.files_request, &d.head_oid, &f.to)
                 || &d.head_oid != head
             {
                 self.status = Some(crate::repo::Notice::plain((
@@ -216,7 +213,7 @@ impl RepoTab {
             let request = v.storyboard.request;
             v.storyboard.rows = None;
             let number = d.number;
-            let pr_request = self.pr_requests;
+            let pr_request = self.pr_focus.read();
             self.then_or(
                 ctx,
                 true,
@@ -239,7 +236,7 @@ impl RepoTab {
                     }
                 },
                 move |tab, result, _| {
-                    if tab.pr_requests != pr_request {
+                    if tab.pr_focus.read() != pr_request {
                         return;
                     }
                     if let Some(v) = tab
@@ -263,7 +260,7 @@ impl RepoTab {
         let (Some(Ok(d)), Some(Ok(f))) = (&v.details, &v.files) else {
             return;
         };
-        if !current_files(self.pr_requests, v.files_request, &d.head_oid, &f.to) {
+        if !current_files(self.pr_focus.read(), v.files_request, &d.head_oid, &f.to) {
             self.status = Some(crate::repo::Notice::plain((
                 "Pull request files are refreshing; wait before arranging its storyboard".into(),
                 true,
@@ -302,7 +299,7 @@ impl RepoTab {
         if mutation {
             v.storyboard.rows = None;
         }
-        let pr_request = self.pr_requests;
+        let pr_request = self.pr_focus.read();
         self.then_or(
             ctx,
             mutation,
@@ -339,7 +336,7 @@ impl RepoTab {
                 read(&path, &d, &f)
             },
             move |tab, result, _| {
-                if tab.pr_requests != pr_request {
+                if tab.pr_focus.read() != pr_request {
                     return;
                 }
                 if let Some(v) = tab

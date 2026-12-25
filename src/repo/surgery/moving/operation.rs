@@ -1,6 +1,7 @@
 //! Move-changes preparation, checks and mutation settlement.
 
 use super::*;
+use crate::repo::navigate::CentralPage;
 
 impl RepoTab {
     /// Reads commit `hash` and opens the editor to move some of its changes elsewhere.
@@ -31,8 +32,7 @@ impl RepoTab {
                 Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.status = None,
                 Ok(read) => {
                     tab.status = None;
-                    tab.diff = None;
-                    tab.file_view = None;
+                    tab.take_central_area(CentralPage::CommitEditor);
                     let mut editor = SplitEditor::moving(read, targets, depth);
                     if let Mode::Move(m) = &mut editor.mode {
                         m.truncated = truncated;

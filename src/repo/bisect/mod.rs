@@ -190,8 +190,7 @@ impl RepoTab {
         if self.busy_op.is_some() {
             return;
         }
-        self.busy_op = Some(label.to_owned());
-        self.op_started = Some(Instant::now());
+        self.begin_op(label);
         self.status = None;
         let path = self.path.clone();
         let label = label.to_owned();
@@ -208,8 +207,7 @@ impl RepoTab {
         result: Result<String, String>,
         ctx: &egui::Context,
     ) {
-        self.busy_op = None;
-        self.op_started = None;
+        self.end_op();
         let ok = result.is_ok();
         self.status = Some(crate::repo::Notice::plain(match result {
             Ok(said) => (format!("{label}: {}", said_briefly(&said)), false),
@@ -271,8 +269,7 @@ impl RepoTab {
         if command.is_empty() || self.busy_op.is_some() || self.bisect.running() {
             return;
         }
-        self.busy_op = Some("Bisect run".to_owned());
-        self.op_started = Some(Instant::now());
+        self.begin_op("Bisect run");
         self.status = None;
         self.bisect.last_command = command.clone();
         let log = RunLog::new(command.clone());
@@ -293,8 +290,7 @@ impl RepoTab {
     }
 
     fn bisect_run_done(&mut self, ended: Result<git::Ended, String>, ctx: &egui::Context) {
-        self.busy_op = None;
-        self.op_started = None;
+        self.end_op();
         let Some(run) = &mut self.bisect.run else {
             self.busy_op_released(true, ctx);
             return;
@@ -315,13 +311,14 @@ impl RepoTab {
             })
             .unwrap_or_default();
         let (message, failed) = run_message(&ended, &last_line, only_skipped);
-        if run.started.elapsed() > LONG_RUN {
-            self.finished.push(crate::repo::Notice::plain((
+        let long = run.started.elapsed() > LONG_RUN;
+        run.ended = Some(ended);
+        if long {
+            self.toast(crate::repo::Notice::plain((
                 format!("{} · {message}", self.name),
                 failed,
             )));
         }
-        run.ended = Some(ended);
         self.status = Some(crate::repo::Notice::plain((message, failed)));
         self.reload(ctx);
         self.busy_op_released(!failed, ctx);

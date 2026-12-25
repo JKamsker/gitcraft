@@ -4,6 +4,7 @@ mod all_files;
 mod changes;
 mod commit;
 mod commit_box;
+mod commit_editor;
 mod compare;
 pub(super) mod compose;
 mod extras;
@@ -12,6 +13,8 @@ mod stash_picks;
 
 pub(super) use all_files::AllFiles;
 pub(super) use changes::{discard_dialog, stage_action};
+pub(super) use commit::Reword;
+pub(super) use commit_editor::CommitEditor;
 pub(super) use extras::Extras;
 
 use egui::Ui;

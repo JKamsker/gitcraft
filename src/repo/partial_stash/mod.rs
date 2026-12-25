@@ -14,7 +14,6 @@ use plans::*;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::time::Instant;
 
 use super::diff::literal_path;
 use super::messages::spawn_mutation;
@@ -206,11 +205,9 @@ impl RepoTab {
         ctx: &egui::Context,
         job: impl FnOnce(&Path) -> (Result<String, String>, OpKind) + Send + 'static,
     ) {
-        self.busy_op = Some(label.to_owned());
-        self.op_started = Some(Instant::now());
-        self.status = None;
         // Nothing here signs in: an operation run again after signing in must not be this one.
-        self.last_op = None;
+        self.begin_op_anew(label);
+        self.status = None;
         let path = self.path.clone();
         let failed = move |e| done(label, Err(e), OpKind::plain());
         spawn_mutation(&self.tx, ctx, failed, move || {

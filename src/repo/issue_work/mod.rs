@@ -297,7 +297,7 @@ impl RepoTab {
         let label = format!("Start work on {}", issue.key());
         let ops = link::start_ops(&start, &IssueLink::of(issue));
         if let Some(path) = plan.open {
-            self.open_when_done = Some((label.clone(), path));
+            self.open_worktree_after(&label, path);
         }
         self.run_ops(&label, ops, Refresh::All, OpKind::plain(), ctx);
     }

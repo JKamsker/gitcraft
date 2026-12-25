@@ -1,5 +1,7 @@
 //! Pull-request worktree planning and creation on the repository machine.
 
+use std::path::Path;
+
 use super::*;
 use crate::repo::operations::OperationPlan;
 
@@ -94,7 +96,7 @@ impl RepoTab {
                 )));
             }
             PrWorktree::Open(path) => {
-                self.open_request = Some(crate::repo::OpenRequest::Worktree(path));
+                self.open_worktree(path);
             }
             PrWorktree::Create { ops, path } => {
                 if self.busy_op.is_some() {
@@ -104,7 +106,7 @@ impl RepoTab {
                     "repo-core-3462",
                     &[("number", format!("{}", number).into())],
                 );
-                self.open_when_done = Some((label.clone(), path));
+                self.open_worktree_after(&label, path);
                 self.run_ops(
                     &label,
                     ops,

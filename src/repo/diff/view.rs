@@ -80,12 +80,12 @@ impl RepoTab {
             && !view.encrypted.enabled;
         let (split, ignore_ws, whole_file) = (
             settings.diff_split,
-            self.diff_ignore_ws,
+            self.reading.ignores_whitespace(),
             settings.diff_whole_file,
         );
-        let as_file = self.diff_as_file;
+        let as_file = self.reading.as_file();
         // A Markdown file can show rendered: `Some(whether it does)`.
-        let markdown = view.key.renders().then_some(self.diff_rendered);
+        let markdown = view.key.renders().then_some(self.reading.rendered());
         let folded = if as_file || markdown == Some(true) || view.encrypted.enabled {
             None
         } else {
@@ -165,7 +165,7 @@ impl RepoTab {
         } else if review.as_ref().is_some_and(|r| r.target.is_some())
             && let Some(pr) = &mut self.pr_view
         {
-            let draft = self.pr_drafts.entry(pr.number).or_default();
+            let draft = self.pr_drafts.edit(pr.number);
             line_comment_panel(ui, &t, pr, draft, data, acts);
         }
         // Lines commented on in the pull request stay in view, their fold opened (once each,

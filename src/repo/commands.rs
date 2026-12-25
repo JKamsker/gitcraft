@@ -1,7 +1,5 @@
 //! The tab's everyday git commands: checkout, push, commit, creating a pull request.
 
-use std::time::Instant;
-
 use super::actions::BranchRef;
 use super::messages::spawn_or;
 use super::{Action, Msg, OpKind, Refresh, RepoTab, Undo, sidebar};
@@ -199,7 +197,7 @@ impl RepoTab {
             self.run_ops(&label, steps, Refresh::All, OpKind::plain(), ctx);
             return;
         }
-        let summary = self.commit_summary.trim();
+        let summary = self.commit_editor.summary().trim();
         if summary.is_empty() {
             self.status = Some(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0355").to_owned(),
@@ -207,21 +205,22 @@ impl RepoTab {
             )));
             return;
         }
+        let amending = self.commit_editor.amending();
         let checked_out = self.checked_out_ref();
         let steps = CommitBox {
             summary,
-            body: self.commit_body.trim(),
-            amend: self.amend,
+            body: self.commit_editor.description().trim(),
+            amend: amending,
             sign_off: self.signs_off(),
             // Nothing staged: commit everything, like "Stage all and commit" (an amend with
             // nothing staged only rewrites the message).
-            stage_all: self.work.staged.is_empty() && !self.amend,
+            stage_all: self.work.staged.is_empty() && !amending,
             gerrit: (self.gerrit.is_some()).then_some((&checked_out, &self.refs.head)),
         }
         .steps();
         // Ticked to skip its hooks: this commit only.
         let steps = self.skip_hooks.commit_steps(steps);
-        let label = if self.amend { "Amend" } else { "Commit" };
+        let label = if amending { "Amend" } else { "Commit" };
         self.run_undoable(
             label,
             steps,
@@ -255,10 +254,8 @@ impl RepoTab {
             return;
         };
         let label = format!("Create {}", hosting.forge.noun());
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(Instant::now());
         // Signing in after this fails must not run some earlier operation again.
-        self.last_op = None;
+        self.begin_op_anew(label.clone());
         let path = self.path.clone();
         let creds = self.credentials.clone();
         // Ended all the same if it panics: the tab stays busy until then.

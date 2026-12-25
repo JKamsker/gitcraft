@@ -81,7 +81,7 @@ impl RepoTab {
         }
         // What is going on now, not when the dialog read it: a `git am` stopped since (which
         // no guard step can see) would take the fixup commit as its own.
-        self.busy_op = Some(plan.label());
+        self.hold_busy(plan.label());
         let path = self.path.clone();
         // A check lost before it ran fails, which lets the slot go.
         self.then_or(
@@ -90,7 +90,7 @@ impl RepoTab {
             Err,
             move || git::in_progress(&path),
             move |tab, state, ctx| {
-                tab.busy_op = None;
+                tab.let_go_busy();
                 let ok = matches!(state, Ok(None));
                 match state {
                     Ok(None) => tab.run_fold_now(plan, ctx),
@@ -284,9 +284,7 @@ impl RepoTab {
         if ok && self.fold.stopped.as_ref().is_some_and(over) {
             self.fold.stopped = None;
             // As after any rebase continued: what the box held was the rebase's.
-            self.commit_summary.clear();
-            self.commit_body.clear();
-            self.amend = false;
+            self.clear_commit_message();
         }
     }
 

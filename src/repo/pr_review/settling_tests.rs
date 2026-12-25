@@ -47,7 +47,7 @@ fn read_request(jobs: Vec<Job>) -> Result<u64, String> {
 /// that read's request.
 fn posted(tab: &mut RepoTab, ctx: &egui::Context) -> Result<u64, String> {
     record_jobs(|| tab.open_pr(7, ctx));
-    tab.pr_drafts.entry(7).or_default().posting = true;
+    tab.pr_drafts.edit(7).posting = true;
     let (_, jobs) = record_jobs(|| tab.pr_posted(7, Posted::Comment, Ok(()), ctx));
     assert!(tab.pr_drafts[&7].posting, "the page is read again first");
     read_request(jobs)
@@ -111,7 +111,7 @@ fn a_refused_follow_up_read_settles_its_draft() -> Result<(), String> {
             record_rejected_jobs(|| tab.handle(msg, &ctx)).1
         } else {
             record_jobs(|| tab.open_pr(7, &ctx));
-            tab.pr_drafts.entry(7).or_default().posting = true;
+            tab.pr_drafts.edit(7).posting = true;
             record_rejected_jobs(|| tab.pr_posted(7, Posted::Comment, Ok(()), &ctx)).1
         };
         assert_eq!(jobs.len(), 1);
@@ -130,7 +130,7 @@ fn only_a_post_still_being_sent_blocks_changing_the_primary_forge() -> Result<()
     let mut tab = tab(&ctx);
     record_jobs(|| tab.open_pr(7, &ctx));
     // What `pr_send` does: the post is on its way, and its answer may not be dropped.
-    tab.pr_drafts.entry(7).or_default().posting = true;
+    tab.pr_drafts.edit(7).posting = true;
     assert!(tab.forge_change_blocked());
     tab.close_pr();
     assert!(
@@ -183,7 +183,7 @@ fn a_post_lost_before_it_was_sent_lets_the_draft_go() {
     if let Some(view) = &mut tab.pr_view {
         view.details = Some(Ok(details()));
     }
-    tab.pr_drafts.entry(7).or_default().comment = "Looks good".into();
+    tab.pr_drafts.edit(7).comment = "Looks good".into();
     let (_, jobs) = record_rejected_jobs(|| tab.pr_act(super::PrAct::PostComment, &ctx));
     assert_eq!(jobs.len(), 1, "the comment is sent");
     assert!(tab.pr_drafts[&7].posting);

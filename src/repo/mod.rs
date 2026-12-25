@@ -176,7 +176,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
-use crate::forge::{Forge, Hosting, PullRequest};
+use crate::forge::{Forge, Hosting};
 use crate::git::{
     self, Commit, CommitDetail, Identity, Refs, Remote, Stash, Submodule, WorkStatus, Worktree,
 };
@@ -185,10 +185,11 @@ use crate::graph::Graph;
 use actions::abort_action;
 pub(crate) use actions::{Action, fast_forward_action, merge_action, rebase_action};
 pub use dialogs::Dialog;
+use diff::DiffView;
 pub(crate) use drafts::DraftShape;
 use messages::{Msg, spawn_or};
 pub(crate) use palette::{PaletteGeneration, PaletteItem, PaletteRun, Pick};
-pub(crate) use state::{Compare, CompareData, DiffKey, DiffView, Refresh, Reword, Undo, UndoEntry};
+pub(crate) use state::{Compare, CompareData, DiffKey, Refresh, Undo, UndoEntry};
 use state::{OpKind, PendingOp, Search};
 pub(crate) use test_lane::TEST_LANE_TIP;
 pub(crate) use toolbar::reveal_label;

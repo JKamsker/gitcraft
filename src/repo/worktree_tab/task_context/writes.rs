@@ -9,7 +9,7 @@ use super::follow::{self, Followed};
 use super::held::hold;
 use super::leftovers::whole;
 use super::store::{self, Saved};
-use super::{Draft, Stored, check, now, refname, same_save, short_name};
+use super::{Draft, Stored, check, now, ranges, refname, same_save, short_name};
 use crate::repo::RepoTab;
 
 /// The contexts, held, for a write.
@@ -45,15 +45,26 @@ enum Outcome {
 impl RepoTab {
     /// Saves what the window holds (removes the context when it holds nothing).
     pub(super) fn save_task_context(&mut self, ctx: &egui::Context) {
-        let Some(window) = &self.task_context.window else {
+        let Some(window) = &mut self.task_context.window else {
             return;
         };
-        let task = window.draft.task();
+        if window.pending.is_some() || window.unavailable {
+            return;
+        }
+        let mut task = window.draft.task();
+        // A range typed and not pinned yet is meant too. It stays in its field, and what is
+        // pinned as it is, until it is saved: its names may be wrong.
+        if let Err(why) = ranges::pin_typed(&mut task.ranges, &window.new_range) {
+            let text = crate::i18n::message("task-context-range-refused", &[("why", why.into())]);
+            window.said = Some((text, true));
+            return;
+        }
         let here = self.path.clone();
         let done = crate::i18n::text("task-context-saved").to_owned();
         self.write_task_context(ctx, done, Kind::Save, move |place| {
             let name = &place.followed.name;
             let tip = check::tip(place.repo, name);
+            ranges::resolve(place.repo, name, tip.as_deref(), &mut task.ranges)?;
             store::save(place.folder, name, tip, &here, task, now())
         });
     }
@@ -124,7 +135,7 @@ impl RepoTab {
         (window.pending, window.saving) = (Some(request), kind == Kind::Save);
         let (name, since) = (refname(&window.branch), window.since);
         let base = (kind != Kind::Discard).then(|| window.base.clone());
-        let typed = window.draft.clone();
+        let (typed, typed_range) = (window.draft.clone(), window.new_range.clone());
         let work = move || run(&repo, &name, since, base.as_ref(), write);
         self.then_or(ctx, false, Err, work, move |tab, result, ctx| {
             tab.task_context.index_read = None;
@@ -136,10 +147,16 @@ impl RepoTab {
                 Ok(Outcome::Done(followed, saved)) => {
                     window.known_as(&followed);
                     match kind {
-                        Kind::Save => window.base = Ok(saved),
+                        Kind::Save => {
+                            window.ranges_were_saved(&typed_range, saved.as_ref());
+                            window.base = Ok(saved);
+                        }
                         Kind::Remove => {
                             if window.draft == typed {
                                 window.draft = Draft::default();
+                            }
+                            if window.new_range == typed_range {
+                                window.new_range.clear();
                             }
                             window.base = Ok(saved);
                         }

@@ -159,7 +159,7 @@ fn a_pending_unknown_pr_head_survives_refresh_and_is_focused_without_changing_hi
     tab.refs.head = "base".into();
     tab.compare = Some(comparison(7));
     tab.compare_requests = 7;
-    tab.pr_selection_request = Some(7);
+    tab.pr_focus.resolve(7);
     tab.versions.seen_heads.insert(7, "previously-seen".into());
     tab.rebuild(&ctx);
     tab.reload_compare(&ctx);
@@ -196,7 +196,7 @@ fn a_pending_unknown_pr_head_survives_refresh_and_is_focused_without_changing_hi
     );
     tab.apply(crate::repo::Action::CloseCompare, &ctx);
     assert!(!tab.index.contains_key("head"));
-    assert!(tab.pr_graph_head.is_none());
+    assert!(tab.pr_focus.head().is_none());
 }
 
 #[test]

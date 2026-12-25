@@ -32,7 +32,7 @@ impl RepoTab {
             .add_enabled(enabled, |ui: &mut Ui| icons::small_button(ui, "tag", tip))
             .on_disabled_hover_text(crate::i18n::text("dev-baseline-replay-message"));
         let used_scopes = self.compose.used.as_ref().map(|(_, s)| s.clone());
-        let summary = &mut self.commit_summary;
+        let summary = self.commit_editor.summary_mut();
         let state = &mut self.compose.picker;
         egui::Popup::menu(&b)
             .width(300.0)

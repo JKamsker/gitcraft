@@ -417,7 +417,7 @@ fn accepted_metadata_arrival_rebuilds_find_while_reader_stays_open() -> Result<(
     });
     let request = view.request;
     tab.diff = Some(view);
-    tab.diff_rich = Some(RichKind::Deps);
+    tab.reading.show_rich(Some(RichKind::Deps));
     tab.find.show();
     tab.find.query.text = "release_note_needle".into();
     let out = ctx.run_ui(egui::RawInput::default(), |ui| {

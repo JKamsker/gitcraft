@@ -3,12 +3,10 @@
 
 use std::path::PathBuf;
 
-use crate::drafts::{CommitDraft, LineDraft, PrText, RebaseDraft, RebaseStep, RepoDrafts};
+use crate::drafts::{RebaseDraft, RebaseStep, RepoDrafts};
 use crate::git::RebaseCommit;
-use crate::pull_request::DiffSide;
 
 use super::RepoTab;
-use super::pr_review::{LineTarget, PrDraft};
 use super::rebase::{Entry, RebaseEditor, Step};
 
 /// Which drafts a tab has, cheap to tell each frame: one going away (a commit made, a comment
@@ -45,7 +43,7 @@ impl RepoTab {
     pub(crate) fn all_drafts(&self) -> Vec<(PathBuf, RepoDrafts)> {
         std::iter::once(self)
             .chain(self.parked.iter().map(|p| &**p))
-            .filter(|tab| tab.drafts_loaded)
+            .filter(|tab| tab.commit_editor.drafts_restored())
             .map(|tab| (tab.path.clone(), tab.drafts()))
             .collect()
     }
@@ -54,46 +52,27 @@ impl RepoTab {
     pub(crate) fn draft_shapes(&self) -> Vec<(PathBuf, DraftShape)> {
         std::iter::once(self)
             .chain(self.parked.iter().map(|p| &**p))
-            .filter(|tab| tab.drafts_loaded)
+            .filter(|tab| tab.commit_editor.drafts_restored())
             .map(|tab| (tab.path.clone(), tab.draft_shape()))
             .collect()
     }
 
     fn draft_shape(&self) -> DraftShape {
         DraftShape {
-            commit: !self.commit_summary.trim().is_empty() || !self.commit_body.trim().is_empty(),
+            commit: self.commit_editor.has_text(),
             rebase: self.rebase.is_some(),
-            pull_requests: self.pr_drafts.values().map(boxes_with_text).sum(),
+            pull_requests: self.pr_drafts.boxes_with_text(),
         }
     }
 
     /// What this view has typed and not used.
     pub(crate) fn drafts(&self) -> RepoDrafts {
-        let commit = CommitDraft {
-            summary: self.commit_summary.clone(),
-            body: self.commit_body.clone(),
-            amend: self.amend,
-        };
-        let shown = self.pr_view.as_ref().map(|view| view.number);
-        let shown_head = self.pr_view.as_ref().and_then(|view| view.head());
-        let pull_requests = self
-            .pr_drafts
-            .iter()
-            .filter_map(|(number, draft)| {
-                // A line restored and not looked at since keeps the head it came with.
-                let head = shown_head
-                    .filter(|_| shown == Some(*number))
-                    .or(draft.line_head.as_deref());
-                pr_text(draft, head).map(|text| (*number, text))
-            })
-            .collect();
+        // The page open knows its latest commit, which a line picked on it goes with.
+        let shown = self.pr_view.as_ref();
+        let head = shown.and_then(|view| Some((view.number, view.head()?)));
         RepoDrafts {
-            commit: if commit.is_empty() {
-                CommitDraft::default()
-            } else {
-                commit
-            },
-            pull_requests,
+            commit: self.commit_editor.draft(),
+            pull_requests: self.pr_drafts.texts(head),
             rebase: self.rebase.as_ref().map(rebase_draft),
         }
     }
@@ -113,31 +92,8 @@ impl RepoTab {
 
     /// Puts `drafts` back into this view.
     pub(super) fn put_back(&mut self, drafts: RepoDrafts) {
-        self.drafts_loaded = true;
-        // "Amend" isn't ticked again: the last commit may be another one by now (one made in
-        // a terminal), which a click would then rewrite.
-        if !drafts.commit.is_empty() {
-            self.commit_summary = drafts.commit.summary;
-            self.commit_body = drafts.commit.body;
-        }
-        for (number, text) in drafts.pull_requests {
-            let draft = self.pr_drafts.entry(number).or_default();
-            draft.comment = text.comment;
-            draft.review = text.review;
-            draft.line_text = text.line_text;
-            if let Some(line) = text.line {
-                draft.target = Some(LineTarget {
-                    path: line.path,
-                    line: line.line,
-                    side: if line.new_side {
-                        DiffSide::Right
-                    } else {
-                        DiffSide::Left
-                    },
-                });
-                draft.line_head = Some(line.head);
-            }
-        }
+        self.restore_commit_message(drafts.commit);
+        self.restore_pr_texts(drafts.pull_requests);
         match drafts.rebase.map(rebase_editor) {
             Some(Some(editor)) => {
                 self.rebase = Some(editor);
@@ -155,39 +111,6 @@ impl RepoTab {
             None => {}
         }
     }
-}
-
-/// How many of `draft`'s boxes have text in them.
-fn boxes_with_text(draft: &PrDraft) -> usize {
-    [&draft.comment, &draft.review, &draft.line_text]
-        .iter()
-        .filter(|text| !text.trim().is_empty())
-        .count()
-}
-
-/// What `draft` has typed, if anything. `head` is the pull request's latest commit when its
-/// page is open: a line picked is kept only with it (it is let go of when the page is left).
-fn pr_text(draft: &PrDraft, head: Option<&str>) -> Option<PrText> {
-    if boxes_with_text(draft) == 0 {
-        return None;
-    }
-    let line = draft
-        .target
-        .as_ref()
-        .zip(head)
-        .filter(|_| !draft.line_text.trim().is_empty())
-        .map(|(target, head)| LineDraft {
-            path: target.path.clone(),
-            line: target.line,
-            new_side: target.side == DiffSide::Right,
-            head: head.to_owned(),
-        });
-    Some(PrText {
-        comment: draft.comment.clone(),
-        review: draft.review.clone(),
-        line_text: draft.line_text.clone(),
-        line,
-    })
 }
 
 fn rebase_draft(editor: &RebaseEditor) -> RebaseDraft {

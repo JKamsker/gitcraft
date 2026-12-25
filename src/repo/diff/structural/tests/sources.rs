@@ -189,7 +189,7 @@ fn stale_answers_cannot_replace_a_newer_diff_or_read() -> Result<(), String> {
         reload: false,
     };
     tab.diff = Some(view);
-    tab.structural_running = Some((current, 2));
+    tab.structural_slot = crate::repo::diff::StructuralSlot::occupied((current, 2), false);
     for ids in [(current - 1, 2), (current, 1)] {
         tab.tx
             .send(Msg::DiffStructural(ids, Box::new(Err("stale".into()))))

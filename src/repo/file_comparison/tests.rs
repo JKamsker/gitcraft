@@ -188,8 +188,8 @@ fn opening_snapshot_views_drops_diff_reading_modes_and_selections() -> Result<()
     view.structural.enabled = true;
     view.chosen.insert(1);
     tab.diff = Some(view);
-    tab.diff_as_file = true;
-    tab.diff_rendered = true;
+    tab.reading.show_file(true);
+    tab.reading.show_rendered(true);
     tab.open_file_comparison(Page::Lens, &ctx);
     assert!(tab.diff.is_none());
     assert!(tab.file_comparison.is_some());

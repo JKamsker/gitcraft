@@ -123,8 +123,7 @@ impl RepoTab {
             self.entry_label(plan.id),
             plan.branch
         );
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(std::time::Instant::now());
+        self.begin_op(label.clone());
         self.timeline_op_started(false, Refresh::All);
         self.set_remove(Some(RemoveState::Running { id: plan.id }));
         let path = self.path.clone();
@@ -150,8 +149,7 @@ impl RepoTab {
         result: Result<Outcome, String>,
         ctx: &egui::Context,
     ) {
-        self.busy_op = None;
-        self.op_started = None;
+        self.end_op();
         let (undo, state, status) = match result {
             Ok(Outcome::Done { branch, tip }) => {
                 let (undo, redo) = super::plans::replayed_branch_undo(&branch, &tip);
@@ -242,16 +240,14 @@ impl RepoTab {
             return;
         };
         let label = format!("Discard {branch}");
-        self.busy_op = Some(label.clone());
-        self.op_started = Some(std::time::Instant::now());
+        self.begin_op(label.clone());
         self.timeline_op_started(false, Refresh::All);
         let path = self.path.clone();
         self.run_job(
             ctx,
             move || remove::discard(&path, &folder_arg, &branch, &stopped_at),
             move |tab, result, ctx| {
-                tab.busy_op = None;
-                tab.op_started = None;
+                tab.end_op();
                 let ok = result.is_ok();
                 tab.status = Some(crate::repo::Notice::plain(match result {
                     Ok(()) => (format!("{label}: done"), false),

@@ -33,9 +33,8 @@ impl RepoTab {
             return;
         };
         self.take_central_area(CentralPage::PrComparison);
-        self.nav_jump = true;
-        self.pending_goto = None;
-        self.focus_pr_head(&target);
+        self.start_navigation_step();
+        self.mark_commit(&target);
 
         // The remote's base is what the pull request goes into; a local main can have
         // unpublished commits. Pages below replace both endpoints with the forge's OIDs.
@@ -72,9 +71,9 @@ impl RepoTab {
         self.compare_requests += 1;
         let request = self.compare_requests;
         self.compare = Some(Compare { request, ..compare });
-        self.pr_selection_request = Some(request);
+        self.pr_focus.resolve(request);
         // A persisted or superseded list can carry valid-looking but stale OIDs.
-        let use_list_endpoints = !self.prs_from_cache && self.pending_prs.is_none();
+        let use_list_endpoints = self.prs.is_fresh();
         let (path, remotes, credentials) = (
             self.path.clone(),
             self.remotes.clone(),
@@ -108,18 +107,8 @@ impl RepoTab {
         );
     }
 
-    fn focus_pr_head(&mut self, hash: &str) {
-        if let Some(row) = self.index.get(hash).copied() {
-            self.selected = Some(row);
-            self.scroll_to = Some(row);
-        }
-        self.stash_view = None;
-    }
-
     fn pr_selection_arrived(&mut self, request: u64, result: Result<Selection, String>) {
-        if self.pr_selection_request == Some(request) {
-            self.pr_selection_request = None;
-        }
+        self.pr_focus.resolved(request);
         let Some(compare) = self.compare.as_mut().filter(|c| c.request == request) else {
             return;
         };
@@ -129,9 +118,9 @@ impl RepoTab {
                 compare.base = selection.base;
                 compare.target = Some(hash.clone());
                 compare.data = Some(Ok(selection.data));
-                self.pr_graph_head = Some(Arc::new(selection.head));
+                self.pr_focus.set_head(Some(Arc::new(selection.head)));
                 self.rebuild_rows();
-                self.focus_pr_head(&hash);
+                self.mark_commit(&hash);
             }
             Err(why) => compare.data = Some(Err(why)),
         }
@@ -139,7 +128,7 @@ impl RepoTab {
 
     /// Adds a tip fetched only for a PR without changing the paged history or any Git refs.
     pub(in crate::repo) fn insert_pr_graph_head(&mut self) {
-        let Some(head) = self.pr_graph_head.as_ref().filter(|head| {
+        let Some(head) = self.pr_focus.head().filter(|head| {
             self.compare.as_ref().and_then(|c| c.target.as_deref()) == Some(head.hash.as_str())
                 && !self.commits.iter().any(|c| c.hash == head.hash)
         }) else {
@@ -175,14 +164,14 @@ impl RepoTab {
 
     /// An overlay belongs only to the comparison that selected its head.
     pub(in crate::repo) fn drop_unfocused_pr_head(&mut self) {
-        let stale = self.pr_graph_head.as_ref().is_some_and(|head| {
+        let stale = self.pr_focus.head().is_some_and(|head| {
             self.compare.as_ref().and_then(|c| c.target.as_deref()) != Some(head.hash.as_str())
         });
         if stale {
             let selected = self.selected_hash();
-            self.pr_graph_head = None;
+            self.pr_focus.set_head(None);
             self.rebuild_rows();
-            self.selected = selected.and_then(|hash| self.index.get(&hash).copied());
+            self.follow_selected(selected.as_deref());
         }
     }
 }

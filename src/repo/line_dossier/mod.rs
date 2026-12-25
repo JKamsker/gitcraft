@@ -234,8 +234,7 @@ impl RepoTab {
             return;
         };
         self.dossier.ignore_reviewed = false;
-        self.busy_op = Some("Appending reviewed ignore revision".into());
-        self.op_started = Some(std::time::Instant::now());
+        self.begin_op("Appending reviewed ignore revision");
         super::messages::spawn_mutation(
             &self.tx,
             ctx,
@@ -264,8 +263,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if self.busy_op.as_deref() == Some("Appending reviewed ignore revision") {
-            self.busy_op = None;
-            self.op_started = None;
+            self.end_op();
         }
         let ok = result.is_ok();
         self.status=Some(crate::repo::Notice::plain(match result{

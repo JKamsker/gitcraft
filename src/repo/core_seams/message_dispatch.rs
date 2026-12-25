@@ -326,10 +326,10 @@ impl RepoTab {
             Msg::Search(request, result) => self.search_done(request, result, ctx),
             // Asked before the list asked for last (one read before a merge answering after
             // the one read since), or of the forge the remotes no longer point to.
-            Msg::Prs(asked, _) if self.prs_loaded != Some(asked) => {}
+            Msg::Prs(asked, _) if self.prs.last_asked() != Some(asked) => {}
             Msg::Prs(_, result) => match result {
                 Ok(prs) => self.prs_arrived(prs, ctx),
-                Err(e) => self.pr_error = Some(e),
+                Err(e) => self.prs.failed(e),
             },
             Msg::CiStatuses(fresh, result) => self.ci_arrived(fresh, result),
             Msg::CiRuns(request, result) => self.ci_runs_arrived(request, result, ctx),

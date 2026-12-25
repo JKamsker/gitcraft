@@ -37,7 +37,7 @@ pub(super) fn said(refused: Refused) -> Import {
 }
 
 /// The commit whose lines the diff `key` adds, whose CI runs a report can come from.
-fn commit_of(key: &DiffKey) -> Option<String> {
+pub(super) fn commit_of(key: &DiffKey) -> Option<String> {
     match super::diff_gutter::side_of(key)? {
         Side::Commit(rev) => Some(rev),
         Side::WorkTree | Side::Index => None,
@@ -90,10 +90,9 @@ impl RepoTab {
             Some(import) => self.coverage_imports.insert(rev.to_owned(), import.clone()),
             None => self.coverage_imports.remove(rev),
         };
-        if let Some(view) = self.diff.as_mut()
-            && commit_of(&view.key).as_deref() == Some(rev)
-        {
-            view.coverage.set_import(import);
+        let shown = self.diff.as_ref().and_then(|v| commit_of(&v.key));
+        if shown.as_deref() == Some(rev) {
+            self.diff_import_changed(import);
         }
     }
 }

@@ -104,7 +104,7 @@ impl RepoTab {
                             .inner_margin(egui::Margin::symmetric(MARGIN_X as i8, 18))
                             .show(ui, |ui| {
                                 ui.set_max_width(width);
-                                let draft = drafts.entry(view.number).or_default();
+                                let draft = drafts.edit(view.number);
                                 if let Some(Ok(files)) = &view.files {
                                     crate::repo::review_workflow::freshness_ui(
                                         ui,
@@ -194,7 +194,7 @@ impl RepoTab {
             })
         {
             let own = crate::pr_post::is_own(&details.author, details.extras.viewer.as_deref());
-            let draft = self.pr_drafts.entry(view.number).or_default();
+            let draft = self.pr_drafts.edit(view.number);
             egui::Panel::bottom("review_box")
                 .frame(
                     egui::Frame::new()

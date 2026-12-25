@@ -26,7 +26,7 @@ impl RepoTab {
             return;
         }
         let repo = self.path.clone();
-        self.busy_op = Some(DROPPING.to_owned());
+        self.hold_busy(DROPPING);
         // Lost before it ran, it failed: the slot is let go.
         self.then_or(
             ctx,
@@ -47,7 +47,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if self.busy_op.as_deref() == Some(DROPPING) {
-            self.busy_op = None;
+            self.let_go_busy();
         }
         let (parked, branch) = match dropped {
             Ok(dropped) => dropped,
