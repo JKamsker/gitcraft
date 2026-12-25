@@ -128,8 +128,9 @@ stops a run.
 [Test staged changes](#test-staged-changes). gitcraft itself doesn't touch your index and files for
 it, but the snapshot is not a sandbox: a command can do whatever you can, also outside of it. Each
 generator is reported on its own, and one that fails leaves nothing behind in its outputs for the
-next. The staged outputs are made older than their sources, so `make` and similar tools generate
-them again:
+next. What a generator writes elsewhere in the snapshot, such as installed packages, stays for the
+next ones, so list everything it generates as its outputs. The staged outputs are made older than
+their sources, so `make` and similar tools generate them again:
 
 - _Up to date_ or _Stale_, with the files that differ and their diffs. Files are compared as
   `git add` would stage them: line endings are normalized and new ignored files are left out.

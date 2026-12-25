@@ -102,6 +102,16 @@ fn staging_takes_exactly_the_files_picked_and_nothing_when_one_was_staged_since(
     repo.git(&["reset", "-q", &to, "--", "[x]"])?;
     assert!(run_steps(&repo, take).is_err());
     assert!(staged(&repo, "new").is_err());
+    // Made a program meanwhile: that is about something else, and stays.
+    repo.git(&["read-tree", &from])?;
+    let [take, undo] = picked(&repo, (&from, &to), &[('M', "x")])?;
+    let blob = repo.git(&["rev-parse", ":x"])?;
+    let program = format!("100755,{},x", blob.trim());
+    repo.git(&["update-index", "--cacheinfo", &program])?;
+    run_steps(&repo, take)?;
+    assert_eq!(staged(&repo, "x")?, "2");
+    run_steps(&repo, undo)?;
+    assert!(repo.git(&["ls-files", "-s", "x"])?.starts_with("100755"));
     Ok(())
 }
 

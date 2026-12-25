@@ -242,6 +242,11 @@ fn what_runs_after_assignments_and_with_literal_names_is_covered() -> Result<(),
         ("X=`date` sh gen.txt", "gen.txt"),
         ("sh '$gen.txt'", "$gen.txt"),
         (r#"sh "\$gen.txt""#, "$gen.txt"),
+        ("sh -o errexit gen.txt", "gen.txt"),
+        ("bash -euo pipefail +o  posix gen.txt", "gen.txt"),
+        ("python3 -u -W ignore::Warning gen.txt", "gen.txt"),
+        ("bash --rcfile=rc gen.txt", "gen.txt"),
+        ("env -u HOME nice -n 5 bash --rcfile rc gen.txt", "gen.txt"),
         (r#"sh "my gen.txt""#, "my gen.txt"),
         (r#"sh -c 'sh "my gen.txt"'"#, "my gen.txt"),
         (r#"sh -c "sh \"my gen.txt\"""#, "my gen.txt"),
@@ -251,6 +256,13 @@ fn what_runs_after_assignments_and_with_literal_names_is_covered() -> Result<(),
     ] {
         assert_eq!(named(&repo, command)?.0, [runs], "{command}");
     }
-    assert!(named(&repo, "X=gen.txt make")?.0.is_empty());
+    // What comes after the script, or after the code given instead of one, isn't run.
+    for command in [
+        "X=gen.txt make",
+        "sh -e gen.sh gen.txt",
+        "python -u -m tool gen.txt",
+    ] {
+        assert!(named(&repo, command)?.0.is_empty(), "{command}");
+    }
     Ok(())
 }

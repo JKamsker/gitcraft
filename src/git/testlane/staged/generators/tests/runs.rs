@@ -346,12 +346,16 @@ fn a_file_outside_the_snapshot_keeps_its_time() -> Result<(), String> {
         &[
             (
                 GENERATORS_FILE,
-                &definitions(&[(&link, "one"), ("true", "out/a")]),
+                &definitions(&[("one", &link), ("out/a", "test -L out")]),
             ),
             ("out/a", "1"),
         ],
     )?;
-    outcomes(&repo)?;
+    let outcomes = outcomes(&repo)?;
+    assert_eq!(outcomes[0], GeneratorOutcome::Stale);
+    // It found the link, so the file could be reached.
+    let failed = matches!(outcomes[1], GeneratorOutcome::Failed { .. });
+    assert!(!failed, "{:?}", outcomes[1]);
     assert_eq!(time(&file)?, before);
     Ok(())
 }

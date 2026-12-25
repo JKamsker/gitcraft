@@ -1,6 +1,7 @@
 //! The patch that takes generated files into the index. `git apply --cached` refuses all of it
 //! when one file isn't as the patch has it from, whoever staged it and whatever it is by now, so
-//! neither staging nor taking it back changes what someone else staged.
+//! neither staging nor taking it back changes what someone else staged. Only if a file was made a
+//! program meanwhile, or no longer is one, git goes on and leaves it so.
 
 use super::{GeneratedFile, StagedKey, generators_current};
 use crate::git;

@@ -3,6 +3,7 @@
 //! text can't be read for certain, so whatever else they name is told to the user.
 
 mod named;
+mod operands;
 
 use super::{Generator, Index, invalid, within};
 use named::Named;

@@ -1,5 +1,6 @@
 //! The paths a shell command names, and which of them it runs.
 
+use super::operands::takes_operand;
 use std::collections::BTreeSet;
 
 /// What runs the file or folder named after it, or a command.
@@ -98,6 +99,9 @@ pub(super) struct Named {
     at: Option<String>,
     /// It may be somewhere else by now, as after `cd ..` or a subshell.
     lost: bool,
+    /// What runs the next word, and whether that belongs to an option of it instead.
+    runner: String,
+    operand: bool,
 }
 
 /// No longer path is looked for: a snapshot takes none of over 240 characters. It bounds what a
@@ -198,11 +202,12 @@ impl Named {
         let mut again = Vec::new();
         self.at = None;
         self.lost = false;
+        self.operand = false;
         let mut word = String::new();
         let mut next = next;
         let mut quote = None;
         let mut before = ' ';
-        // Within the value of an assignment: what comes after it.
+        // Within the value of an assignment or an option: what comes after it.
         let mut value: Option<Next> = None;
         // The same, and what is next, around each substitution.
         let mut outer: Vec<(char, Option<Next>, Next)> = Vec::new();
@@ -235,11 +240,21 @@ impl Named {
                     value = Some(next);
                     next = Next::Argument;
                 } else {
+                    let option = c == '=' && next == Next::Run && word.starts_with('-');
                     next = self.word(&word, next);
+                    if option && value.is_none() {
+                        // `--rcfile=x`: the option has its operand.
+                        self.operand = false;
+                        value = Some(next);
+                        next = Next::Argument;
+                    }
                 }
                 word.clear();
-                if c.is_whitespace() {
+                if c.is_whitespace() && !before.is_whitespace() {
                     next = value.take().unwrap_or(next);
+                    if std::mem::take(&mut self.operand) {
+                        value = Some(next);
+                    }
                 }
                 // `&>` and `>&` lead to a file, not to a command.
                 let redirect = c == '&' && (before == '>' || chars.peek() == Some(&'>'));
@@ -279,7 +294,9 @@ impl Named {
             self.lost = true;
             return Next::Argument;
         }
-        if let Some(option) = word.strip_prefix('-') {
+        let option = word.strip_prefix('-');
+        if let Some(option) = option.or(word.strip_prefix('+').filter(|_| is == Next::Run)) {
+            self.operand = is == Next::Run && takes_operand(&self.runner, word);
             // `-r./hook.js`, `-Iproto`: a path may be attached.
             let value: String = option.trim_start_matches('-').chars().skip(1).collect();
             self.path(&value, false);
@@ -294,6 +311,7 @@ impl Named {
         self.tools.insert(end.unwrap_or(&tool).to_owned());
         // The tool itself, not a file of the repository: `go`, but not `./run` or `node start`.
         if is == Next::Command && is_runner(word) {
+            self.runner = word.to_owned();
             return Next::Run;
         }
         let run = matches!(is, Next::Command | Next::Run);
@@ -329,6 +347,7 @@ impl Named {
         if run && matches!(name, "cd" | "chdir" | "pushd") {
             Next::Folder
         } else if is_runner(name) {
+            self.runner = name.to_owned();
             Next::Run
         } else {
             Next::Argument
