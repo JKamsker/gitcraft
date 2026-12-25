@@ -157,3 +157,14 @@ fn a_run_is_kept_for_its_commits_and_its_file_only() -> Result<(), String> {
     assert!(!running.iter().any(Cancellation::is_cancelled));
     Ok(())
 }
+
+#[test]
+fn a_binding_that_is_forgotten_leaves_the_analyzers_alone() -> Result<(), String> {
+    let file = File::new(FILE.into());
+    let mut gate = super::super::State::default();
+    gate.external.add(run_of("one", &file)?);
+    gate.reset();
+    assert!(gate.analyzing());
+    assert!(!gate.external.runs[0].scope.0.is_cancelled());
+    Ok(())
+}
