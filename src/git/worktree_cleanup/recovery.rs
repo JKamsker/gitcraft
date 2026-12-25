@@ -133,10 +133,15 @@ impl Capture {
 }
 
 /// A rename, tried for a while on Windows, where a program that is just ending or a scanner can
-/// keep a folder from being moved for a moment.
+/// keep a folder from being moved for a moment. Never onto something: someone may have put it there
+/// just now.
 fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut tries = if cfg!(windows) { 20 } else { 0 };
     loop {
+        // Windows would put a folder in the place of a file.
+        if !vacant(to) {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
         match std::fs::rename(from, to) {
             Err(e) if tries > 0 && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => tries -= 1,
             other => return other,
