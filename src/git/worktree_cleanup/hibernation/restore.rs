@@ -60,11 +60,7 @@ fn back(repo: &Path, id: &str) -> Result<Back, String> {
         _ if before.is_some() => None,
         Some(directory) => {
             // Before anything moves: where this can't be written, what comes after can't either.
-            Store::restore_marked(repo, directory, |metadata| {
-                let mark = metadata.join(MARK);
-                std::fs::write(&mark, format!("{id} whole"))
-                    .map_err(|e| format!("{}: {e}", mark.display()))
-            })?;
+            Store::restore_marked(repo, directory, |metadata| mark_whole(repo, id, metadata))?;
             None
         }
         None => check_out(repo, &now.record)?,
@@ -96,6 +92,17 @@ fn back(repo: &Path, id: &str) -> Result<Back, String> {
         detached,
         complaint,
     })
+}
+
+/// Marks the retained folder of the record `id`, whose private git folder is `metadata`, unless
+/// deleting it was begun since it was found: what that left is not the worktree as it was. Both
+/// hold the folder's lock.
+fn mark_whole(repo: &Path, id: &str, metadata: &Path) -> Result<(), String> {
+    if store::read(repo, id)?.purged {
+        return Err(crate::i18n::text("worktree-hibernate-purged").into());
+    }
+    let mark = metadata.join(MARK);
+    std::fs::write(&mark, format!("{id} whole")).map_err(|e| format!("{}: {e}", mark.display()))
 }
 
 /// Checks the commit of `record` out at its place, detached. What git complained of although the
@@ -155,3 +162,7 @@ fn settle(repo: &Path, record: &Record) -> Result<Option<Detached>, String> {
     }
     Ok(detached)
 }
+
+#[cfg(test)]
+#[path = "restore_tests.rs"]
+mod tests;

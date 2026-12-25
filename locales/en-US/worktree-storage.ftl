@@ -67,4 +67,5 @@ worktree-hibernate-still-kept = Its folder is still kept. Restore it, or delete 
 worktree-hibernate-too-big = Its record would be too large to be read again: the paths in it are too long.
 worktree-hibernate-occupied = There is something at { $path } already
 worktree-hibernate-own-refs = It has a ref of its own (refs/worktree) to a tag or another object that isn't a commit, which couldn't be kept for it. Delete that ref, or make it name a commit.
+worktree-hibernate-purged = Its kept folder was being deleted just now. Restore it again to have it checked out anew.
 worktree-hibernate-moved = It is back at { $path }, but not at its commit: a hook may have checked out something else. Restore it again to keep it like that, or remove the worktree first to have it checked out anew.

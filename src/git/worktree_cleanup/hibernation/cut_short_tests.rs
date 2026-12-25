@@ -57,10 +57,16 @@ fn a_folder_git_still_has_registered_comes_back_too() -> Result<(), String> {
 fn a_registered_folder_reached_through_a_link_comes_back_too() -> Result<(), String> {
     let f = Fixture::new("hibernate linked")?;
     let wt = f.open_worktree("topic")?;
+    comes_back_registered(&f, &through_a_link(&f, &wt)?)
+}
+
+/// The path of `wt` through a link to the folder it is in.
+#[cfg(unix)]
+fn through_a_link(f: &Fixture, wt: &Path) -> Result<PathBuf, String> {
     let folder = wt.parent().ok_or("no parent")?;
     let alias = f.scratch.join("alias");
     std::os::unix::fs::symlink(folder, &alias).map_err(text)?;
-    comes_back_registered(&f, &alias.join(wt.file_name().ok_or("no name")?))
+    Ok(alias.join(wt.file_name().ok_or("no name")?))
 }
 
 /// Puts git's metadata of `listed` back where it was before it was put away, and says where.
@@ -78,9 +84,22 @@ fn registered_again(f: &Fixture, listed: &Listed) -> Result<PathBuf, String> {
 fn a_registered_folder_that_can_not_be_marked_stays_put_away() -> Result<(), String> {
     let f = Fixture::new("hibernate registered unmarked")?;
     let wt = f.open_worktree("topic")?;
-    let listed = put_away(&f, &wt)?;
-    unnoted(&f, &listed.record)?;
-    let mark = registered_again(&f, &listed)?.join("gitcraft-hibernated");
+    stays_put_away(&f, &wt)
+}
+
+/// While the folder is away, git's path for it and the record's are still of the same place.
+#[cfg(unix)]
+#[test]
+fn a_registered_folder_reached_through_a_link_is_not_elsewhere() -> Result<(), String> {
+    let f = Fixture::new("hibernate linked unmarked")?;
+    let wt = f.open_worktree("topic")?;
+    stays_put_away(&f, &through_a_link(&f, &wt)?)
+}
+
+fn stays_put_away(f: &Fixture, wt: &Path) -> Result<(), String> {
+    let listed = put_away(f, wt)?;
+    unnoted(f, &listed.record)?;
+    let mark = registered_again(f, &listed)?.join("gitcraft-hibernated");
     std::fs::create_dir(&mark).map_err(text)?;
     let id = &listed.record.id;
     assert!(restore(f.repo.path(), id).is_err());
@@ -88,7 +107,7 @@ fn a_registered_folder_that_can_not_be_marked_stays_put_away() -> Result<(), Str
     assert_eq!(list(f.repo.path())?, std::slice::from_ref(&listed));
     std::fs::remove_dir(&mark).map_err(text)?;
     assert!(restore(f.repo.path(), id)?.whole);
-    is_clean_on(&f, &wt, "topic")
+    is_clean_on(f, wt, "topic")
 }
 
 fn comes_back_registered(f: &Fixture, wt: &Path) -> Result<(), String> {

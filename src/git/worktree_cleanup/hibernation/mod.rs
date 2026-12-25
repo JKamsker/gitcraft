@@ -16,6 +16,7 @@ pub(crate) use store::Record;
 pub(super) use store::pin_own;
 
 use super::archive::Store;
+use super::files::real;
 use super::recovery::{plain_dir, root, vacant};
 use super::{Blocker, Evidence, Inspection, Proof, Target, inspect, remove};
 use crate::git;
@@ -201,11 +202,11 @@ fn stand(repo: &Path, record: Record, recovery: &Path, worktrees: &[git::Worktre
 /// Why the branch of `record` can't be checked out as it was.
 fn off_branch(repo: &Path, record: &Record, worktrees: &[git::Worktree]) -> Option<Detached> {
     // Git keeps the branch for a worktree whose folder is missing, too. One at its own place is
-    // itself, on its way out or back.
-    let there = worktrees.iter().find(|w| {
-        w.branch.as_deref() == Some(record.branch.as_str())
-            && !crate::remote::same_dir(&w.path, &record.path)
-    });
+    // itself, on its way out or back, however its path is spelled: the folder may be away.
+    let place = real(&record.path);
+    let there = worktrees
+        .iter()
+        .find(|w| w.branch.as_deref() == Some(record.branch.as_str()) && real(&w.path) != place);
     match (super::inspect::branch_tip(repo, &record.branch), there) {
         (None, _) => Some(Detached::Gone),
         (Some(tip), _) if tip != record.head => Some(Detached::Moved(tip)),

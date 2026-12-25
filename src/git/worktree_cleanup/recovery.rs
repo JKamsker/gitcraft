@@ -257,21 +257,21 @@ impl Store {
         if let Some(parent) = record.original.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        rename(&tree, &record.original).map_err(|e| e.to_string())?;
-        if plain_dir(&state) {
-            if record.admin.symlink_metadata().is_ok() {
-                // Put the tree back in recovery if registration cannot be restored.
-                let _ = std::fs::rename(&record.original, &tree);
+        // The metadata first: cut short after that, it is as when putting it away stopped half way,
+        // and this can be asked for again.
+        let registering = plain_dir(&state);
+        if registering {
+            if !vacant(&record.admin) {
                 return Err("Worktree registration is occupied; recovery kept".into());
             }
-            if let Err(e) = std::fs::rename(state, &record.admin) {
-                let _ = std::fs::rename(&record.original, &tree);
-                return Err(e.to_string());
-            }
+            std::fs::rename(&state, &record.admin).map_err(|e| e.to_string())?;
         }
-        if !plain_dir(&record.admin) {
-            let _ = std::fs::rename(&record.original, &tree);
-            return Err("Worktree metadata is unavailable; full tree retained".into());
+        if let Err(e) = rename(&tree, &record.original) {
+            if registering {
+                // No registration without its tree.
+                let _ = std::fs::rename(&record.admin, &state);
+            }
+            return Err(e.to_string());
         }
         Ok(())
     }
