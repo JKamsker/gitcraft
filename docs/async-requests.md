@@ -9,7 +9,7 @@ describes the code as it is. It is not a design proposal.
 Function paths are given without line numbers. `RepoTab` is
 `repo::tab_owner::model::RepoTab`. Replies reach it through `RepoTab::handle`
 (`src/repo/core_seams/message_dispatch.rs`) or through a feature's private reader, which is
-polled in `RepoTab::poll_as`. **Uncertain** marks a claim that was not confirmed from the code.
+polled in `RepoTab::poll_as`.
 
 ## Shared mechanisms
 
@@ -19,11 +19,11 @@ polled in `RepoTab::poll_as`. **Uncertain** marks a claim that was not confirmed
 | Tab job scope | `tasks::Scope` (`RepoTab::_jobs`), whose `Drop` cancels its `tasks::Cancellation`; jobs inherit `JobSender::cancel` | `Cancellation` (an `AtomicBool` plus its parent chain) | Queued jobs are cancelled, and their failure continuation is sent. | Yes: queued jobs are not started, and running managed processes are stopped (see [process orchestration](process-orchestration.md#lifetime)) |
 | Tab close | Dropping `RepoTab` drops `_jobs` and `rx` | Scope and channel | Every reply is lost. | Yes, as for the job scope |
 | Tab suspend | `lifecycle::RepoTab::suspend` installs a new channel and `Scope`, calls `invalidate_repository_context` and `FileView::retire_reads`, and resets the private readers and graph caches | New channel and scope | Every reply already in flight is lost, including its failure continuation. The single-flight flags waiting for such a reply are released: `CiStatuses::answer_lost`, `IssueWork::answers_lost`, `structural_running` and `pr_selection_request`. | Yes, as for the job scope |
-| Suspend guard | `lifecycle::RepoTab::idle` | — | A tab suspends only when it has no `loading`, `busy_op`, snapshot, `loading_more`, `counting_worktrees`, queued actions, PR view, CI view, local CI or unfinished work. | — |
+| Suspend guard | `lifecycle::RepoTab::{idle, background_tick}`; `JobSender::{answered, all_answered}`, counted by `spawn_with` | `Lifecycle::taken`, the answers taken in, against the jobs started | A tab suspends only when it has no `loading`, `busy_op`, snapshot, `loading_more`, `counting_worktrees`, queued actions, PR view, CI view, local CI, commit tests, rehearsal, interaction search, open diff or merge tool, task context being read or saved or unfinished work, and once every job it started on its channel has answered and `poll_as` has taken the answers in. A job that does not answer holds the tab for another `IDLE_AFTER` at most; its reply is then lost, as in the row above. | — |
 | Forge generation | `forge_selection::RepoTab::forge_sender` sets `JobSender::forge_generation = Some(RepoTab::forge_generation)`. `send` wraps the reply as `Msg::ForgeResult(generation, operation, msg)` | `RepoTab::forge_generation: u64`, advanced by `bind_forge_selection` | `handle` drops the reply unless `generation == forge_generation`. A `PrPosted` for the same repository with `generation >= forge_repository_generation` is still delivered. A stale *operation* clears `busy_op` and reloads instead (see [Operations](#operations-and-busy-state)). | No |
 | Context retirement | `lifecycle::RepoTab::invalidate_repository_context` / `invalidate_forge_context`, which call `invalidate_repository_insights` (or `invalidate_forge_insights`), `Search::retire`, `invalidate_repository_tool_requests` and `cochanges::State::invalidate_context`, and recurse into `parked`. The repository variant is called by `shown_now`, `suspend`, `refresh_on_focus` (window focus and F5), `invalidate_https_challenge` (connection change, or remotes changed on reload), a profile change in `app::profiles`, and worktree park and show. The forge variant is called by `bind_forge_selection`. | Per feature (below) | The feature's witness no longer matches. `invalidate_repository_tool_requests` also closes an open Repository tools dialog. | Commit search cancels its child token; after `refresh_on_focus` a search that was in flight is asked again once the reload is in (`search_after_load`). For the others, see their rows. |
 | `Msg::Then` closures | `job_submission::RepoTab::{then, then_or, then_or_on, here_or_later}`; `forge_then` and `forge_then_or` | None of its own | The closure runs against whatever state the tab has when the reply arrives. Each caller must check its own witness. | No |
-| Submission failure | `job_submission::spawn_with`: queue rejection, cancellation while queued, or a panic sends `failed(error)` | — | `spawn` (and so `then` and `forge_then`) uses `Msg::JobPanicked`, which only sets `RepoTab::status`. `spawn_or`, `then_or`, `then_or_on` and `forge_then_or` callers pass a feature-specific failure that releases their busy flag. | — |
+| Submission failure | `job_submission::spawn_with`: queue rejection, cancellation while queued, or a panic sends `failed(error)` | — | Every submission says what a lost job answers. `then`, `here_or_later` and `forge_then` take only results that can say so (`job_submission::LostAnswer`, implemented for `Result<T, String>`), and their continuation runs with that error, after the status line says why the job was lost. The callers of `spawn_or`, `then_or`, `then_or_on` and `forge_then_or` pass the failure themselves. Reads that nothing waits for (identity, submodules, the conflicted file's check) pass `Msg::JobPanicked`, which only sets `RepoTab::status`. | — |
 
 A request follows the same path in every flow below. Each flow table names the witness that
 the final check compares.
@@ -31,7 +31,7 @@ the final check compares.
 ```mermaid
 stateDiagram-v2
     [*] --> Issued: feature records witness (counter, id, Arc, flag)
-    Issued --> Queued: spawn / spawn_or / then_or / reader.queue
+    Issued --> Queued: spawn_or / then / then_or / reader.queue
     Queued --> Cancelled: tab scope or child token cancelled
     Queued --> Running: worker picks job
     Running --> Replied: job sends Msg on tx
@@ -69,7 +69,8 @@ stateDiagram-v2
 | Diff text | `diff_navigation::RepoTab::refresh_diff`, which sends `Msg::Diff(request, …)` through `spawn_or` | `DiffView::request: u64`, from the process-wide `state::DIFF_REQUESTS` counter. A reopened view never reuses an id. | `DiffView::next_request` (a refresh or reopen), closing the view, suspend (`diff = None`) | `DiffView::arrived` drops `request != self.request`. | No busy flag. `data` stays `None` until the current reply arrives; a rejected or panicking read answers with `Err`. | Discard only |
 | Diff file, rich and rendered views | `load_diff_file`, `load_diff_rich`, `load_diff_rendered` | `DiffView::request`, plus `rich_load` and `rendered_load` | A new diff request, a new rich or rendered load | `DiffView::file_arrived`, `rich_arrived` and `rendered_arrived` compare both ids. | — | Discard only |
 | Structural diff | `diff::structural::RepoTab::load_diff_structural`, which sends `Msg::DiffStructural(ids, …)` | `RepoTab::structural_running: Option<(u64, u64)>`, with `structural_pending` for one follow-up | A newer diff request, or a pending follow-up | `structural_arrived` drops ids that are not running. `Structural::arrived` applies only when `ids.0 == view.request`. | `structural_arrived` clears `structural_running`, and so does suspend. | Discard on supersede. Tab close cancels the preparation and the tool (tested). |
-| Conflict editor (remote) | `diff_navigation::RepoTab::open_diff_of_lines`, which sends `Msg::ConflictOpened(generation, …)` | `RepoTab::conflict_generation: u64`, plus the open diff's path | Another diff opening | `conflict_opened` and `conflict_changed` require the generation, the path and an open conflicted diff. | `ConflictSaved` clears `saving` by path. | Discard only |
+| Conflict editor (remote) | `diff_navigation::RepoTab::open_diff_of_lines`, which sends `Msg::ConflictOpened(generation, …)` | `RepoTab::conflict_generation: u64`, plus the open diff's path | Another diff opening | `conflict_opened` and `conflict_changed` require the generation, the path and an open conflicted diff. | `ConflictSaved(generation, …)` clears `saving` of the editor that asked, also when the save is lost. | Discard only |
+| Conflict solvers | `conflict_edits::RepoTab::solve_with_mergiraf`, which sends `Msg::Mergiraf(generation, …)`, and `unity::merge::RepoTab::smart_merge_conflict` through `then` | `ConflictEditor::generation` | Closing the editor, or opening another one, also for the same file | `mergiraf_done` and `smart_merge_done` look the editor up with `RepoTab::conflict_editor(generation)` and drop an answer whose editor is gone. | Both clear `ConflictEditor::solving`, also when the solver is lost. | Discard only |
 | File history, blame and text | `core_seams::file_navigation` loads through `then_or`; the replies are re-dispatched as `Msg::FileHistory`, `Msg::Blame` and `Msg::FileText` | `FileView::generation` and `blame_generation` (from `file_view::next_generation`), the `FileView::pending` slot tokens, and the probe's `ProbeState::active` and `input_check` | `invalidate_mutable_file_view` (a reload, or a status change seen by the probe), `retire_reads` (suspend), opening another file | `file_view::loading::RepoTab::finish_file_load` requires the slot token and the generation. `handle` then re-checks the generation, path and revision. `finish_file_probe` requires `probe.active == check`. | `finish_file_load` frees the slot and schedules a retry on `tasks::BUSY`. | Discard only |
 | Comparison | `navigate::RepoTab::reload_compare` and `pr_view::select`, which send `Msg::Compare(request, …)` | `Compare::request`, from `RepoTab::compare_requests: u64`, and `RepoTab::pr_selection_request: Option<u64>` | A new comparison. A file-system reload does not replace a pending PR selection. | `handle` applies the reply only when `c.request == request`. | `pr_selection_arrived` clears `pr_selection_request` only for the matching request; a rejected or panicking PR selection answers with `Err` (`forge_then_or`). Suspend clears it, and the reload after resuming reads the comparison again. | Discard only |
 | Interactive rebase editor | `rewrite::RepoTab::interactive_rebase`, which sends `Msg::RebaseCommits { request, … }` | `RepoTab::rebase_commits_request: u64`, which `interactive_rebase` advances | A newer `interactive_rebase` | `rewrite::RepoTab::open_rebase` drops a reply (`Ok` or `Err`) whose `request` is not the last asked for. For the current one, a non-empty `Ok` makes it close `diff`, `conflict` and `file_view` and replace `rebase`; an empty list or an `Err` sets `status`. Running the rebase is guarded separately by `rebase_ready` (the editor id, the branch guard, and `HEAD` unchanged). | No busy flag | Discard only |
@@ -98,18 +99,18 @@ stateDiagram-v2
 | Cochange | `cochanges::State` (`poll_cochanges`, then `State::context`, then `State::read`) | `cochange_owner::requests::Requests { generation, pending: Option<Request> }`, with `checked_add` (exhausted means no new read), plus the reader's own generation | A head or repository change, `invalidate_context`, hiding or sleeping (`State::suspend`), `Drop` | `State::complete` calls `Requests::finish`. Stale success and error are both dropped. | `reader.busy()`; `State::error` is set only by an accepted reply. | Yes: `Reader::cancel` cancels the child scope. |
 | Repository tools | `Dialog::RepositoryTools(Owner)` and `RepoTab::deferred: DeferredCache`; replies come as `Msg::Then` | `repository_tools::lifecycle::Ticket<S> { origin, scope }`. `Ticket::settle` requires `origin == Owner::id` (from the process-wide counter `REQUESTS`) and `scope ==` the current `owner::Scope` (path, profile, `DeferredCache` epoch, connection, choices, sign-in generation). `poll_deferred` and `poll_outbox` require `pending` or `outbox_poll == Some(request)`. | `invalidate_repository_tool_requests` (`Cache::reset_requests` advances the epoch with `checked_add(..).expect(..)`, so an exhausted epoch panics, and clears `pending`, `automatic`, `outbox_poll`, `reading` and markers; the caller also resets `outbox_reading` and `outbox_last` and closes the dialog), a scope change, closing or restarting the dialog | `Ticket::settle` returns `Completion::Ignore` for a stale ticket, and `Owner::complete` then applies nothing. Mutation completions always reach `op_done` first. | `reset_requests` clears `reading`; `invalidate_repository_tool_requests` clears `outbox_reading` and `outbox_last`. Only a current failure writes the result or a notice. | Discard only, until suspend or close drops the tab scope |
 | Branch bands and graph topology | `history_reader::Reader<T>` (`RepoTab::band_reader`, `topology_reader`) | `Reader`'s private `generation: u64` (`wrapping_add`) | A new `queue` (every graph rebuild re-queues), `cancel`, suspend (the reader is replaced), `Drop` | `Reader::poll` returns only the current generation's result. | `Reader` | Yes: a child token and an `active()` check |
-| Line dossier, symbol biography, saved views, content recovery, working drafts | `saved_views::reader::Reader<T>` in each feature | The reader's `generation` (saved-view pages also match `history_gen`) | Hiding, closing the feature or dialog, `cancel` | Dropped by generation. These readers are not retired by `invalidate_repository_context`. **Uncertain:** whether a late working-drafts preview can replace another dialog while `loaded` is false. | The reader | Yes: the reader cancels its scope. |
+| Line dossier, symbol biography, saved views, content recovery, working drafts | `saved_views::reader::Reader<T>` in each feature | The reader's `generation` (saved-view pages also match `history_gen`) | Hiding, closing the feature or dialog, `cancel` | Dropped by generation. These readers are not retired by `invalidate_repository_context`. A late working-drafts history or preview opens only over the dialog that waits for it (`Dialog::WorkingDraftLoading`); a history that comes later still sets whether drafts are kept. | The reader | Yes: the reader cancels its scope. |
 | Insights | `insights::context::Read { namespace, lifetime: Weak<()> }` | `Read::current`, which checks the `Weak` pointer and the namespace generation | `invalidate_repository_insights`, which replaces `read_lifetime`; `invalidate_forge_insights` | Dropped | Per sub-reader | Discard only, except the cherry-pick planner's rehearsal: dropping `cherry_plan::Running` stops its picks and its test command, and its scratch worktree is removed. A patch ledger change under way is still written, whole. |
 
 ## Tab, worktree, watcher and remote lifecycle
 
 | Flow | Owner | Witness | Invalidated by | Late or stale reply | Busy and error cleared by | Stops work? |
 | --- | --- | --- | --- | --- | --- | --- |
-| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true | Lost. `loaded` clears `resuming` and, after a reload that succeeded, calls `reopen_after_resume`. After a failed one, `resume_select` and `resume_diff` wait for the next reload that succeeds, and a suspend meanwhile keeps them. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
+| Suspend and resume | `lifecycle::RepoTab::{background_tick, suspend, shown_now, reopen_after_resume}` | New channel and `Scope`; `RepoTab::resume_select` and `resume_diff` hold the place | `Lifecycle::background` after `IDLE_AFTER` (30 min) with `idle()` true and every answer taken in, or a further `IDLE_AFTER` without them | Lost. `loaded` clears `resuming` and, after a reload that succeeded, calls `reopen_after_resume`. After a failed one, `resume_select` and `resume_diff` wait for the next reload that succeeds, and a suspend meanwhile keeps them. The selection is restored only if its hash is in `index`. | `loaded` clears `resuming`. | Yes, the old scope is cancelled. |
 | Timeline save | `timeline::persistence::RepoTab::save_timeline` through `then_or_on` with a token of its own | The generation `timeline::store::ask` gives each write asked for | A newer save of the same file | An older write that runs late is skipped. `store::load` answers with a write still asked for, so a tab opened again never reads the older file. | `timeline_error` holds a failed write. | No: the write outlives a closed or suspended tab, and `App::on_exit` and `app::after_exit` write what is left when gitcraft quits. |
 | Tab close | Dropping `RepoTab` (it has no `Drop` impl of its own) | Scope and channel | `app::tabs::close_tab` | Lost. Late sends fail silently. Parked views drop with the tab. `Terminal::drop` kills its PTY child. | — | Yes, including running mutations, whose `OpControl` is a child of `tx.cancel` (built by `running::RepoTab::follow_op`) |
 | Worktree park and show | `RepoTab::parked: Vec<Box<RepoTab>>`, polled by `worktree_tab::RepoTab::poll_parked`, which calls `poll_parked_view` (`shown = false`) | Each parked view keeps its own `tx`, `rx` and `_jobs` | Parking calls `invalidate_repository_context` and drops the remote `poller`. Showing calls it again, then rewatches a remote view and reloads. | Replies reach the parked view's own `rx`, so they apply only to that view. File-change reloads, fetch and CI are skipped while parked. | Each view clears its own state. | Reads and mutations keep running. A view evicted by `parked_to_drop` is dropped, which cancels its work. |
-| Folder watcher | `watch::RepoTab::watch`, which sends `Msg::Watcher(watch, …)` | `RepoTab::watches: u64` | A new `watch`, suspend | `handle` accepts a watcher only when `watch == watches` and the tab is not sleeping. Otherwise it is dropped, which stops the OS watch. | — | **Uncertain:** whether `start_watcher` observes cancellation while it walks the tree |
+| Folder watcher | `watch::RepoTab::watch`, which sends `Msg::Watcher(watch, …)` through a sender that ends with this setup (`JobSender::ending_with`) | `RepoTab::watches`: the number of the latest setup, and `watch_cancel`, what cancels it (a child of the tab token). `RepoTab::next_watch` renews both | A new `watch`, suspend | `handle` accepts a watcher only when `watch == watches` and the tab is not sleeping. Otherwise it is dropped, which stops the OS watch. | — | Yes, between steps: a superseded setup that is still queued never starts, and `start_watcher` checks before and after it watches the tree. The recursive walk itself is `notify`'s and cannot be interrupted, so one under way runs to its end and is then discarded. |
 | Remote polling (SSH/WSL) | `watch_remote::Poller` | One look at a time (`Poller::running: Arc<AtomicBool>`, reset by a guard even when a queued look is purged), its own `Scope` (a child of the tab token), and the `watches` stamp | Replacing the poller, park, suspend | A cancelled look sends nothing. A late look sends to an `fs` sender whose receiver is gone, and its `Watcher` stamp is rejected. | The `Finished` guard clears `running`. | Yes: dropping the poller cancels its scope. |
 | Remote shell reads | `remote::shell::Shell` and its pool | The job's ambient cancellation (`tasks::cancellation()`) | Tab scope, ticket drop | A cancelled read returns `TimedOut`, and `begin_cleanup` closes stdin so the remote side stops the command. `output_written_late_stays_out_of_the_next_answer` covers late output. | — | Yes (cooperative). A broken network can prevent confirming the remote cleanup. |
 | Connection or credential change | `load_requests::RepoTab::notice_connections` | `RepoTab::connection_generation` and `connection_context` | `connections::generation()` or `current()` changing | Clears credentials, the PR list, CI, `ci_view` and avatars; bumps `pr_requests`; sets `prs_loaded` to a fresh `Instant` (so older `Prs` replies no longer match); recurses into `parked`. Jobs already running keep the context they captured. | Same function | Discard only |
@@ -120,12 +121,12 @@ stateDiagram-v2
 
 | Flow | Owner | Witness | Invalidated by | Late or stale reply | Busy and error cleared by | Stops work? |
 | --- | --- | --- | --- | --- | --- | --- |
-| Git operations | `operation_plan::start::RepoTab::run_ops_ex` and the other starters; `RepoTab::{busy_op, running, waiting}` | None on `Msg::OpDone`. `busy_op` admits one operation per tab, and the reply is delivered exactly once (success, panic, rejection and cancellation share one failure slot in `spawn_with`). The audited starters all return early while `busy_op` is set; that this covers every starter is **uncertain**. | — | `operation_plan::completion::RepoTab::op_done` always applies. | `op_done` clears `busy_op`, takes `running`, and runs `after_op`, which starts the next item in `waiting`. | `cancel_op` cancels `OpControl`. A queued job is purged and still delivers `OpDone(Err)`. A running one stops its process. |
+| Git operations | `operation_plan::start::RepoTab::run_ops_ex` and the other starters; `RepoTab::{busy_op, running, waiting}` | None on `Msg::OpDone`. `busy_op` admits one operation per tab, and the reply is delivered exactly once (success, panic, rejection and cancellation share one failure slot in `spawn_with`). Every function that takes the slot first checks that it is free, or is called only by one that does; `direct_tests/operation_admission.rs` scans the sources as text and fails for a new one that never looks at the slot before taking it. | — | `operation_plan::completion::RepoTab::op_done` always applies. | `op_done` clears `busy_op`, takes `running`, and runs `after_op`, which starts the next item in `waiting`. | `cancel_op` cancels `OpControl`. A queued job is purged and still delivers `OpDone(Err)`. A running one stops its process. |
 | Forge operations (create PR, stack publish, fork approval) | `forge_operation_sender` (`forge_operation = true`) | `forge_generation` | `bind_forge_selection` (which does not clear `busy_op`) | `handle` drops the continuation, calls `stale_fork_operation_finished`, clears `busy_op`, `op_started` and `running`, sets a notice and reloads. Because `busy_op` still belongs to that operation, clearing it is correct. It then starts what waited for it, or drops it after a cancel or failure (see [Gaps](#gaps), item 3). | The stale branch in `handle` | No |
 
 ## Gaps
 
-These were found while writing this page. They are not fixed here.
+These were found while writing this page, and have been fixed since. Each item says how.
 
 ### Stale replies and busy state
 
@@ -136,7 +137,8 @@ These were found while writing this page. They are not fixed here.
    and `poll_ci` never fired, because `load_ci` had cleared `ci.next`. Background tabs keep
    polling CI (`app::frame` polls every tab with `shown = true`), and `background_tick`
    runs right after `poll` in the same frame, so a read started by `poll_ci` in that frame
-   is in flight when the tab suspends. `suspend` now calls `CiStatuses::answer_lost`, which
+   was in flight when the tab suspended. A tab now waits for that answer (see the suspend
+   guard above), at most a further `IDLE_AFTER`; for one that never comes, `suspend` calls `CiStatuses::answer_lost`, which
    clears `loading`, `superseded` and `loaded`, so the refresh after the resume reads the
    statuses again. No identity is needed: the lost reply was sent to a receiver dropped
    with the old channel. `idle()` still does not check `loading`
@@ -170,9 +172,11 @@ These were found while writing this page. They are not fixed here.
    another operation holds the slot, so a preparation step that went on to start its
    operation leaves the waiters to that operation's `op_done`. Its `ok` is false only for a
    failure the status line reports, where the dropped waiters are named.
-   **Remaining:** `fence_view`'s check before an operation leaves waiters queued when it opens
-   its confirmation dialog, so that they do not run ahead of the operation asked first. If the
-   dialog is dismissed, they wait until some later operation ends.
+   `fence_view`'s check before an operation leaves the waiters queued while its confirmation
+   dialog is open (`fence_asking`), so that they do not run ahead of the operation asked
+   first, whatever else ends meanwhile. Once the dialog is gone, `fence_dialog_answered`
+   leaves them to the operation if it was confirmed and started. Otherwise it drops them and
+   names them in the status, as after a cancelled operation (`fence_view/waiters_tests.rs`).
 4. **Fixed in [#264](https://github.com/JKamsker/gitcraft/pull/264): a focus refresh dropped a running commit search and did not restart
    it.** `RepoTab::refresh_on_focus` (and F5 through `refresh`) calls
    `invalidate_repository_context`, which calls `Search::retire`. `run_search` had already
@@ -187,7 +191,10 @@ These were found while writing this page. They are not fixed here.
    cancelled, and a closed, cleared, edited or answered search is not re-run
    (`commit_search::refresh_tests`).
    The same retirement closes an open Repository tools dialog
-   (`invalidate_repository_tool_requests`). **Uncertain:** whether that is intended.
+   (`invalidate_repository_tool_requests`). That is intended: the dialog's result and its
+   confirmation describe the repository as it was read before the refresh, so neither may be
+   acted on after it. No other dialog is closed
+   (`a_refresh_closes_the_tools_dialog_and_no_other`).
 5. **Fixed in [#264](https://github.com/JKamsker/gitcraft/pull/264): a PR draft could stay in `posting`.** After a successful post,
    `pr_review::send`'s `pr_posted` sets `posting` and `settling` and calls `load_pr`. If the
    PR view was closed, another PR was opened, or the account changed before that read
@@ -210,11 +217,11 @@ These were found while writing this page. They are not fixed here.
    `then_or_on`), so a refresh lost before it ran answers with its error: the flag is
    released and the status line says why. The picker's list does the same, so the picker
    shows the error and Retry instead of loading forever (`issue_work::tests::lost_answers`).
-7. **Fixed in [#273](https://github.com/JKamsker/gitcraft/pull/273): a lost job left busy
-   flags set.** `spawn`, and so `then` and `forge_then`, turns queue rejection, cancellation
-   and panics into `Msg::JobPanicked`, which only sets `status`. The callers that set a flag
-   before they submit now use `spawn_or`, `then_or`, `then_or_on` or `forge_then_or`, whose
-   failure answers like a failed job:
+7. **Fixed, first in [#273](https://github.com/JKamsker/gitcraft/pull/273): a lost job left
+   busy flags set.** `spawn`, and so `then` and `forge_then`, turned queue rejection,
+   cancellation and panics into `Msg::JobPanicked`, which only sets `status`. The callers that
+   set a flag which held up the tab were given `spawn_or`, `then_or`, `then_or_on` or
+   `forge_then_or` first, whose failure answers like a failed job:
    - `reload_status` answers `Msg::Status(read, Err)`, and `status_arrived` clears
      `work_pending` for an `Err` as for an `Ok`. Keyboard staging (`keyboard_commands`,
      `partial_patch_edits`) and the staged test lane no longer wait for a read that failed.
@@ -239,15 +246,14 @@ These were found while writing this page. They are not fixed here.
    `repo::tests::lost_jobs`, `ci_view::act_tests`, `pr_review::settling_tests` and
    `issue_work::tests::lost_answers` record the failure continuations with
    `record_rejected_jobs` and check that each flag is released.
-   **Remaining:** feature flags set before a plain `then`, `forge_then` or `spawn` still stay
-   set when that job is lost, until something else resets them (closing or replacing the
-   feature's view, say). They block only their own feature, not the tab's operations. Among
-   them:
-   `ConflictEditor::solving` and (on another machine) `saving`, `rerere.busy`,
-   `agents.reading`, `authorship.loading`, `dco.reading`, `detached.checking`,
+   The flags that block only their own feature followed: `spawn` is gone, and `then`,
+   `here_or_later` and `forge_then` no longer compile for a result that cannot say it was
+   lost, so a lost job no longer skips its continuation (see [Shared mechanisms](#shared-mechanisms)).
+   `lose_jobs` tests this for, among others, `ConflictEditor::{solving, saving}`,
+   `rerere.busy`, `agents.reading`, `authorship.loading`, `dco.reading`, `detached.checking`,
    `fence.checking`, `lfs_locks.busy`, `lfs_storage.listing`, `owners.reading`, the reflog
-   view's `loading`, `remerges.checking`, the surgery editors' `busy` and the `unity` checks.
-   `then`'s doc comment points such work to `then_or`.
+   view's `loading`, `remerges.checking`, the surgery editors' `busy` and the `unity` checks,
+   each next to its feature's tests.
 8. **Fixed in [#273](https://github.com/JKamsker/gitcraft/pull/273): suspend kept other
    single-flight flags set.** `idle()` does not check `structural_running`,
    `issue_work.refreshing` or `pr_selection_request`, and a request still in flight when the
@@ -258,6 +264,10 @@ These were found while writing this page. They are not fixed here.
    reads the comparison again), and calls `IssueWork::answers_lost`, which clears
    `refreshing` and gives a picker still waiting for its list an error to retry from
    (`a_suspend_lets_go_of_the_reads_whose_answers_it_lost`).
+   The other flags needed no list of their own: the tab now waits for the answers of the jobs
+   it started before it suspends (the suspend guard above,
+   `a_tab_waits_for_the_answers_on_their_way_before_it_is_suspended`). These releases remain
+   for a job that takes longer than the tab waits.
 9. **Fixed: the interactive rebase read had no witness.** `Msg::RebaseCommits` carried no
    request id, so two `interactive_rebase` requests that completed out of order left the
    older editor open (`open_rebase` closes the diff, the conflict editor and the file view,
@@ -282,14 +292,11 @@ These were found while writing this page. They are not fixed here.
     after a reload that succeeded, so after a failed one the selection and the diff wait for
     the next reload that does, and a suspend in between keeps them (`a_failed_read_after_resuming_keeps_the_place_for_the_next_read`).
 
-### Missing or unrun tests
+### Not covered
 
-- No test covers `watch_remote::Poller` cancellation or stale looks, in-flight requests
-  across park and show, or the stale forge-operation path together with `waiting`.
-- No test covers `cochange_owner::requests::Requests` exhaustion.
-- `src/repo/repository_tools/lifetime_checks.rs` is not a module of the crate. It is
-  compiled only by `src/repo/repository_tools/pure_checks.py`, which neither CI nor
-  `ci/check.py` runs, so `cargo test` does not run those A→B→A and suspend checks.
+- WSL repositories are not exercised by these tests: the machines CI runs on have no WSL
+  distribution. The poller and the lost-connection tests use stand-ins that do not depend on
+  the transport. SSH is covered by CI's job against a real OpenSSH server.
 
 ### Existing coverage
 
@@ -302,6 +309,15 @@ Stale, late, retire and suspend behaviour is tested in these modules:
 - Lost jobs: `repo::tests::lost_jobs` (status, diff and an operation's check before it
   starts), `repo::ci_view::act_tests`, `repo::pr_review::settling_tests` and
   `repo::issue_work::tests::lost_answers`, which also covers a suspend.
+- Races: `repo::tests::race_tests` (a refused sign-in during a reload, a machine lost with
+  reads on their way, two tabs of one repository, a tab closed during its operation),
+  `repo::ci_status::worktree_switch_reads` (answers across park and show),
+  `repo::tests::refresh_stress` (hundreds of refreshes, with a bound on the jobs of a tab; the
+  process service bounds what runs at once) and `repo::running::operation_admission` (starters
+  look at the operation slot).
+- Watching: `repo::watch::setup_tests` (a superseded setup) and
+  `repo::watch_remote::poller_tests` (one look at a time, cancellation in the queue and while
+  running, a look that outlives its poller).
 - Lifecycle: `repo::lifecycle::tests` (`direct_tests/lifecycle_tests.rs`: suspension of
   prefetch, file-view slots and private readers, resume, `a_watcher_from_before_is_dropped`)
   and `repo::lifecycle::resume_failure_tests` (a failed reload after resuming).
@@ -316,6 +332,7 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   `repo::keyboard::tests::focus_and_targets` (`stale_status_path_diff_and_conflict_targets_never_execute`).
 - File view: `repo::file_view::{tests, tests_probes, tests_reload}`.
 - Conflicts and rewrites: `repo::conflict::tests` (`results_for_an_earlier_editor_are_not_taken`),
+  `repo::conflict::answer_tests` (solver and save answers by editor),
   `repo::rewrite::tests` (`direct_tests/rewrite_tests.rs`) and `repo::rewrite::read_tests`
   (`direct_tests/rebase_read_tests.rs`: `an_older_read_answering_last_does_not_replace_the_newer_editor`).
 - Forge: `repo::load::tests` (`an_older_list_of_pull_requests_answering_last_is_dropped`),
@@ -327,7 +344,9 @@ Stale, late, retire and suspend behaviour is tested in these modules:
   read, which still applies), `repo::ci_view::stale_tests` (older `CiRuns`, `CiJobs` and
   `CiLog` answers after a reload, another run picked, or the log hidden and shown again),
   `repo::https_recovery`, and `repo::issue_work::tests::forge_identity`.
-- Feature readers: `repo::commit_search::tests`, `repo::cochange_owner::{requests, lifecycle_tests}`,
+- Feature readers: `repo::commit_search::tests`, `repo::cochange_owner::{requests, lifecycle_tests}`
+  (with the request numbers running out), `repo::working_drafts::tests`,
+  `repo::repository_tools::lifetime_checks` (on a real tab),
   `repo::repository_tools::lifecycle::tests`, `repo::repository_tools::owner` tests (`owner_tests.rs`),
   `repo::repository_tools::deferred::request_tests`, `repo::history_reader::tests`
   and `repo::saved_views::reader::tests`.

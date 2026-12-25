@@ -150,7 +150,8 @@ impl RepoTab {
             // Also without a connection or binding: results nobody reads any more expire.
             let store = Store::user();
             if store.keeps() {
-                self.then(ctx, move || store.tidy(), |_, (), _| {});
+                // Lost, it is done the next time a tab opens.
+                self.then_or(ctx, false, |_| (), move || store.tidy(), |_, (), _| {});
             }
         }
         if self.quality_gate.give_up_lost() {
@@ -203,8 +204,11 @@ impl RepoTab {
         };
         let (query, connection) = (query.clone(), connection.clone());
         let tokens = Store::tokens();
-        self.then(
+        // Lost, there is nothing to show before the server answers, as without a saved result.
+        self.then_or(
             ctx,
+            false,
+            |_| None,
             move || store.load(&connection, &query),
             move |tab, saved, _| {
                 if let Some(saved) = saved

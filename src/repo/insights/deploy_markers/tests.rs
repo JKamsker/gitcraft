@@ -377,3 +377,25 @@ fn reached_is_answered_by_the_repository_history() -> Result<(), String> {
         Ok(())
     })
 }
+
+/// The read of what ran before the markers' deployments, lost before it ran, is waited for no
+/// longer: the markers stay, and the next read starts.
+#[test]
+fn a_lost_history_read_leaves_the_markers_as_they_are() {
+    pinned(|| {
+        let _run = crate::network::test_pause::set(None);
+        let ctx = egui::Context::default();
+        let mut tab = tab(&ctx, Kind::Deploy);
+        frame(&mut tab, &ctx, true);
+        let request = required(tab.deploy_markers.pending).0;
+        let recorded = required(tab.deploy_markers_arrived(request, Ok(read())));
+        let lost = messages::lose_jobs(&mut tab, &ctx, |tab, ctx| {
+            tab.load_deploy_history(recorded, ctx);
+        });
+        assert_eq!(lost, 1);
+        let state = &tab.deploy_markers;
+        assert!(state.pending.is_none());
+        assert_eq!(state.markers.len(), 5);
+        assert!(state.markers.iter().all(|m| m.history.is_none()));
+    })
+}

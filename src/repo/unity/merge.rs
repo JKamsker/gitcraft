@@ -16,20 +16,26 @@ impl RepoTab {
             return;
         };
         ed.solving = true;
-        let (repo, file) = (self.path.clone(), ed.path.clone());
+        let (generation, repo, file) = (ed.generation, self.path.clone(), ed.path.clone());
         self.then(
             ctx,
-            move || {
-                let result = caught(|| smart_merge::solve(&repo, &file, &tool));
-                (file, result)
+            {
+                let file = file.clone();
+                move || caught(|| smart_merge::solve(&repo, &file, &tool))
             },
-            |tab, (path, result), _| tab.smart_merge_done(&path, result),
+            move |tab, result, _| tab.smart_merge_done(generation, &file, result),
         );
     }
 
-    /// Takes UnityYAMLMerge's answer into the conflict editor, if it is still on that file.
-    pub(super) fn smart_merge_done(&mut self, path: &str, result: Result<String, String>) {
-        let Some(ed) = self.conflict.as_mut().filter(|ed| ed.path == path) else {
+    /// Takes UnityYAMLMerge's answer into the conflict editor that asked for it, if it is still
+    /// open.
+    pub(super) fn smart_merge_done(
+        &mut self,
+        generation: u64,
+        path: &str,
+        result: Result<String, String>,
+    ) {
+        let Some(ed) = self.conflict_editor(generation) else {
             return;
         };
         ed.solving = false;

@@ -427,3 +427,23 @@ fn assert_merge_badges(harness: &mut Harness<'_>, m: &Merges) {
             .is_some()
     );
 }
+
+/// Neither the question whether git can redo merges nor a batch of badges stays pending when
+/// its job is lost: both are asked again on the next reload.
+#[test]
+fn lost_answers_are_asked_again_after_a_reload() {
+    use crate::repo::messages::lose_jobs;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/remerge-lost".into(), &ctx);
+    let shown = ["a".repeat(40)];
+    for _ in 0..2 {
+        assert_eq!(lose_jobs(&mut tab, &ctx, RepoTab::want_remerge_support), 1);
+        assert!(!tab.remerges.checking);
+        tab.remerges.support = Some(Ok(()));
+        let badges = |tab: &mut RepoTab, ctx: &egui::Context| tab.want_remerge_badges(&shown, ctx);
+        assert_eq!(lose_jobs(&mut tab, &ctx, badges), 1);
+        assert!(!tab.remerges.batch_running && tab.remerges.asked.is_empty());
+        tab.remerges.support = Some(Err("lost".into()));
+        tab.remerges.forget_failures();
+    }
+}

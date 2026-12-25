@@ -124,13 +124,11 @@ impl RepoTab {
         }
         let repo = self.path.clone();
         let hash = hash.to_owned();
+        let asked = hash.clone();
         self.then(
             ctx,
-            move || {
-                let result = guarded(|| git::remerge(&repo, &hash));
-                (hash, result)
-            },
-            |tab, (hash, result), _| tab.remerges.arrived(hash, result),
+            move || guarded(|| git::remerge(&repo, &asked)),
+            |tab, result, _| tab.remerges.arrived(hash, result),
         );
     }
 
@@ -146,8 +144,11 @@ impl RepoTab {
             return;
         }
         let repo = self.path.clone();
-        self.then(
+        let lost = batch.clone();
+        self.then_or(
             ctx,
+            false,
+            move |e| lost.into_iter().map(|h| (h, Err(e.clone()))).collect(),
             move || {
                 batch
                     .into_iter()

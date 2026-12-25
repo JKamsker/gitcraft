@@ -64,3 +64,33 @@ fn opened_from_the_worktree_it_reads_the_task_and_measures() -> Result<(), Strin
     let _ = std::fs::remove_dir_all(dir.with_extension("wt"));
     Ok(())
 }
+
+/// The first measure lost, the next one still reads the task kept, rather than measure against
+/// none.
+#[test]
+fn a_lost_first_measure_leaves_the_task_to_be_read() -> Result<(), String> {
+    use crate::repo::messages::{lose_jobs, record_jobs};
+    let dir = repo("lost-measure")?;
+    let wt = agent_worktree(&dir, "agent/login")?;
+    crate::drift::task::write(&wt, "Fix the login")?;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
+    tab.worktrees = git::worktrees(&dir, None)?;
+    let path = tab
+        .worktrees
+        .iter()
+        .find(|w| !w.main)
+        .map(|w| w.path.clone())
+        .ok_or("worktree")?;
+    let open = |tab: &mut RepoTab, ctx: &egui::Context| tab.apply(Action::OpenDrift(path), ctx);
+    assert_eq!(lose_jobs(&mut tab, &ctx, open), 1);
+    let view = tab.drift.as_ref().ok_or("open")?;
+    assert!(!view.busy && matches!(view.report, Some(Err(_))));
+    let ((), jobs) = record_jobs(|| tab.measure_drift(&ctx));
+    for job in jobs {
+        tab.handle(job(), &ctx);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(tab.drift.as_ref().ok_or("open")?.task, "Fix the login");
+    Ok(())
+}

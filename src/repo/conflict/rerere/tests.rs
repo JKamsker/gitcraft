@@ -445,3 +445,21 @@ fn the_editor_shows_what_was_reused() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// The set-up, or a change of it, lost before it ran is let go of: either can be asked again.
+#[test]
+fn a_lost_answer_leaves_rerere_usable() {
+    use crate::repo::messages::lose_jobs;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/rerere-lost".into(), &ctx);
+    for _ in 0..2 {
+        assert_eq!(lose_jobs(&mut tab, &ctx, RepoTab::read_rerere), 1);
+        assert!(!tab.rerere.busy);
+        let switched = |tab: &mut RepoTab, ctx: &egui::Context| {
+            tab.rerere_act(RerereAct::SetEnabled(true), ctx);
+        };
+        assert_eq!(lose_jobs(&mut tab, &ctx, switched), 1);
+        assert!(!tab.rerere.busy);
+        assert!(tab.status.take().is_some_and(|s| s.raw().1));
+    }
+}

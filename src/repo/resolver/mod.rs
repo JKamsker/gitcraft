@@ -454,23 +454,12 @@ impl RepoTab {
         let done = done_files(&run.progress);
         self.then(
             ctx,
-            move || ws.check(Some(&repo), &done),
+            move || Ok::<_, String>(ws.check(Some(&repo), &done)),
             move |tab, results, _| {
                 let Some(run) = tab.resolver.run.as_mut().filter(|r| r.id == id) else {
                     return;
                 };
-                run.picked = results
-                    .iter()
-                    .filter(|(_, r)| r.applies())
-                    .map(|(p, _)| p.clone())
-                    .collect();
-                let any = !run.picked.is_empty();
-                run.results = results;
-                run.phase = if any || run.error.is_none() {
-                    Phase::Ready
-                } else {
-                    Phase::Failed
-                };
+                run.checked(results);
             },
         );
     }

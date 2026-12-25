@@ -165,24 +165,23 @@ impl RepoTab {
         drop(summaries);
         let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
         let blob = file.blob.clone();
-        self.forge_then(
+        self.forge_then_or(
             ctx,
+            |_| None,
             move || {
                 let (owners, unowned) =
                     codeowners::owners_of(&file, paths.iter().map(String::as_str));
-                Summary {
+                Some(Arc::new(Summary {
                     owners,
                     unowned,
                     files: paths.len(),
-                }
+                }))
             },
             move |tab, summary, _| {
-                // Still the same file: its answers hold.
+                // Still the same file: its answers hold. One lost before it ran says nothing, and
+                // isn't asked again on every frame.
                 if tab.owners.file.as_ref().is_some_and(|f| f.blob == blob) {
-                    tab.owners
-                        .summaries
-                        .borrow_mut()
-                        .insert(key, Some(Arc::new(summary)));
+                    tab.owners.summaries.borrow_mut().insert(key, summary);
                 }
             },
         );

@@ -183,11 +183,19 @@ impl RepoTab {
                 let command = ask_command
                     .then(|| git::test_command(&repo, git::DEFAULT_TEST).ok().flatten())
                     .flatten();
-                (plan(&repo, &commit, &target, &Limits::default()), command)
+                Ok((plan(&repo, &commit, &target, &Limits::default()), command))
             },
-            move |tab, (result, command), _| {
+            move |tab, answer, _| {
                 let Some(state) = tab.insights.as_mut().map(|v| &mut v.cherry_plan) else {
                     return;
+                };
+                let (result, command) = match answer {
+                    Ok(read) => read,
+                    // Lost: the command wasn't read either, so it is asked for again.
+                    Err(e) => {
+                        state.plan.accept(request, Err(e));
+                        return;
+                    }
                 };
                 if !state.plan.accept(request, result) {
                     return;

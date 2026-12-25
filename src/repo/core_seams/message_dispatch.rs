@@ -61,6 +61,9 @@ impl RepoTab {
             self.invalidate_staged(ctx);
         }
 
+        self.fence_dialog_answered(ctx);
+        // Counted before they are taken: those given by now are all in the channel.
+        self.life.taken = self.tx.answered();
         while let Ok(msg) = self.rx.try_recv() {
             #[cfg(test)]
             let _stage = super::super::hang_diagnostics::message(&msg);
@@ -192,9 +195,9 @@ impl RepoTab {
                 self.conflict_changed(generation, path, ctx)
             }
             Msg::ConflictChanged(_, None) => {}
-            Msg::ConflictSaved(path, saved) => {
+            Msg::ConflictSaved(generation, path, saved) => {
                 // Editable again (if still open), whatever came of it.
-                if let Some(ed) = self.conflict.as_mut().filter(|ed| ed.path == path) {
+                if let Some(ed) = self.conflict_editor(generation) {
                     ed.saving = false;
                 }
                 self.conflict_saved(path, saved, ctx)
@@ -317,7 +320,7 @@ impl RepoTab {
                     c.data = Some(result);
                 }
             }
-            Msg::Mergiraf(path, result) => self.mergiraf_done(path, result),
+            Msg::Mergiraf(generation, path, result) => self.mergiraf_done(generation, path, result),
             Msg::JobPanicked(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
             Msg::Then(then) => then(self, ctx),
             Msg::Search(request, result) => self.search_done(request, result, ctx),

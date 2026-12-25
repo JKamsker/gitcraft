@@ -293,6 +293,7 @@ fn a_real_tab_reads_when_shown_and_reads_again_after_suspending() -> Result<(), 
             .to_owned();
         tab.goto(&first, &ctx);
         let picked = tab.selected_hash();
+        settle(&mut tab, "what the commit's detail reads", &answered)?;
         // Left alone long enough, with nothing going on.
         tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
         tab.background_tick();
@@ -390,6 +391,11 @@ fn a_reload_wakes_a_restored_tab_once() {
     assert_eq!(tab.watches, 1);
 }
 
+/// Whether the tab has taken in what every job it started answered.
+fn answered(tab: &crate::repo::RepoTab) -> bool {
+    tab.tx.all_answered(tab.life.taken)
+}
+
 /// A watcher set up before the tab was suspended, arriving after it was watched again, is
 /// not the tab's (it sends to a channel no longer read).
 #[test]
@@ -400,6 +406,12 @@ fn a_watcher_from_before_is_dropped() {
     let mut tab = RepoTab::new_deferred("/nonexistent/lazy-watcher".into(), &ctx);
     tab.start_deferred(&ctx);
     let first = tab.watches;
+    let until = Instant::now() + Duration::from_secs(30);
+    while !answered(&tab) {
+        assert!(Instant::now() < until, "the reads never ended");
+        tab.poll(&ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
     tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
     tab.loading = false;
     tab.background_tick();
@@ -412,4 +424,64 @@ fn a_watcher_from_before_is_dropped() {
     tab.recheck_after_load = false;
     tab.handle(Msg::Watcher(first, None), &ctx);
     assert!(!tab.recheck_after_load);
+}
+
+/// A tab whose jobs haven't all answered is not suspended: the answer would be lost with its
+/// channel, and the flag that waits for it stay set. One that never answers is given up on.
+#[test]
+fn a_tab_waits_for_the_answers_on_their_way_before_it_is_suspended() -> Result<(), String> {
+    let ctx = egui::Context::default();
+    let held = |tab: &mut crate::repo::RepoTab| {
+        tab.life.shown(Instant::now());
+        let (let_go, gate) = std::sync::mpsc::channel::<()>();
+        tab.then(
+            &ctx,
+            move || gate.recv().map_err(|e| e.to_string()),
+            |tab, _, _| tab.recount_worktrees = true,
+        );
+        tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
+        let_go
+    };
+    let mut tab = crate::repo::RepoTab::new_deferred("/nonexistent/answers".into(), &ctx);
+    let let_go = held(&mut tab);
+    for _ in 0..3 {
+        tab.poll(&ctx);
+        tab.background_tick();
+        assert!(!tab.sleeping(), "its answer is still on its way");
+    }
+    let_go.send(()).map_err(|e| e.to_string())?;
+    let until = Instant::now() + Duration::from_secs(20);
+    while !tab.sleeping() {
+        assert!(Instant::now() < until, "never suspended");
+        tab.poll(&ctx);
+        tab.background_tick();
+    }
+    assert!(tab.recount_worktrees, "the answer came first");
+
+    let mut tab = crate::repo::RepoTab::new_deferred("/nonexistent/no-answer".into(), &ctx);
+    let _let_go = held(&mut tab);
+    tab.poll(&ctx);
+    tab.background_tick();
+    assert!(!tab.sleeping());
+    tab.life.awaiting = Some(Instant::now() - IDLE_AFTER);
+    tab.background_tick();
+    assert!(tab.sleeping());
+    Ok(())
+}
+
+/// A diff or merge tool open on the repository keeps its tab from being suspended, however long
+/// it is open: suspending would close the tool.
+#[test]
+fn a_tab_with_an_external_tool_open_stays_awake() {
+    let ctx = egui::Context::default();
+    let path = std::path::PathBuf::from("/nonexistent/lazy-tool");
+    let mut tab = crate::repo::RepoTab::new_deferred(path.clone(), &ctx);
+    tab.life.phase = Phase::Live;
+    tab.life.shown_at = Instant::now() - IDLE_AFTER * 2;
+    let open = crate::repo::external_tools::open_for_tests(&path);
+    tab.background_tick();
+    assert!(!tab.sleeping());
+    drop(open);
+    tab.background_tick();
+    assert!(tab.sleeping());
 }

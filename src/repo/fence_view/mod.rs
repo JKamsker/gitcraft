@@ -6,6 +6,7 @@
 mod editor;
 #[cfg(test)]
 mod tests;
+mod waiters;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -40,6 +41,8 @@ pub(crate) struct FenceState {
     again: bool,
     /// Steps a background check of their branch found clean: let through once.
     cleared: Option<Vec<Vec<String>>>,
+    /// The operation a dialog asks to confirm past the fence (see `waiters`).
+    asked: Option<waiters::Asked>,
     pub(crate) editor: Option<FenceEditor>,
 }
 
@@ -230,6 +233,7 @@ impl RepoTab {
         };
         if label.ends_with(PAST) || self.fence.cleared.as_ref() == Some(&ops) {
             self.fence.cleared = None;
+            self.fence_confirmed(&label);
             return Some(pass);
         }
         let Some(tip) = brought_in(&ops).map(str::to_owned) else {
@@ -323,6 +327,7 @@ impl RepoTab {
                     &found,
                     &errors,
                 );
+                tab.fence.asked = Some(waiters::Asked::new(&label));
                 tab.dialog = Some(
                     Dialog::confirm(
                         &format!("{label}{PAST}"),

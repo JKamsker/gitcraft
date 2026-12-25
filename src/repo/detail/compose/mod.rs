@@ -229,8 +229,13 @@ impl RepoTab {
         self.compose.prefilling = true;
         let repo = self.path.clone();
         let run_hook = !store::Store::load(ctx).no_hook_prefill;
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| Prefilled {
+                problems: vec![e],
+                ..Prefilled::default()
+            },
             move || prefill(&repo, run_hook),
             |tab, found, _| {
                 tab.compose.prefilling = false;
@@ -303,8 +308,10 @@ impl RepoTab {
         if !self.compose.used_asked {
             self.compose.used_asked = true;
             let repo = self.path.clone();
-            self.then(
+            self.then_or(
                 ctx,
+                false,
+                |_| Default::default(),
                 move || prefix::used_prefixes(&git::recent_subjects(&repo)),
                 |tab, used, _| {
                     tab.compose.used = Some(used);

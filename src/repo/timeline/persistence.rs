@@ -61,8 +61,11 @@ impl RepoTab {
     pub(in crate::repo::timeline::tab) fn match_kept_refs(&mut self, ctx: &egui::Context) {
         let (entries, newest) = (self.timeline.entries.clone(), self.timeline.next_id);
         let (path, key) = (self.path.clone(), store::key(&self.path));
-        self.then(
+        // Lost, no ref was made; they are matched again when the timeline is next loaded.
+        self.then_or(
             ctx,
+            false,
+            |_| Vec::new(),
             move || {
                 let _ = snapshot::match_refs(&path, &key, &entries, newest);
                 entries.into_iter().map(|e| e.id).collect::<Vec<_>>()
