@@ -145,12 +145,16 @@ pub(crate) use pool::*;
 
 /// Reload leaf reads have a separate fixed pool: an outer reload may join them without
 /// consuming the workers needed to run them. No leaf may recursively submit leaf work.
+///
+/// Its queue has no limit of its own: a refused read fails the whole reload, and only the jobs
+/// of the pool above submit here, a few reads each. A limit of 64 was outgrown by more workers
+/// and more reads per reload, so that ten tabs reloading at once failed.
 static READ_POOL: OnceLock<Result<Pool, String>> = OnceLock::new();
 pub(crate) fn read<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<Read<T>, String> {
     let pool = READ_POOL
-        .get_or_init(|| Pool::with_capacity(8, 64).map_err(|e| e.to_string()))
+        .get_or_init(|| Pool::with_capacity(8, usize::MAX).map_err(|e| e.to_string()))
         .as_ref()
         .map_err(Clone::clone)?;
     let (tx, rx) = std::sync::mpsc::channel();

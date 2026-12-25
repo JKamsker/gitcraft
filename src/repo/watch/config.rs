@@ -120,29 +120,122 @@ pub(super) fn parents(files: &[PathBuf]) -> Vec<PathBuf> {
         })
         .collect()
 }
-/// Whether an event at `path` changes one of `files`. A folder above one counts only when it is
-/// made, removed or renamed (`structural`): Windows says a folder changed whenever anything in
-/// it did, and `.git` holds the repository's own config, so git's every read would reload all.
-pub(super) fn changed(files: &[PathBuf], path: &Path, structural: bool) -> bool {
-    contains(files, path) || (structural && files.iter().any(|file| covers(file, path)))
+/// What the events of one watcher are held against, by their [`key`]s. They are worked out
+/// ahead: a key asks the file system about every folder above its file, and a build that
+/// writes thousands of files makes an event for each, in every tab that watches the folder.
+pub(super) struct Watched {
+    files: Vec<PathBuf>,
+    roots: Vec<PathBuf>,
+    keys: Keys,
 }
-pub(super) fn contains(files: &[PathBuf], path: &Path) -> bool {
-    let wanted = key(path);
-    files.iter().any(|file| key(file) == wanted)
+struct Keys {
+    files: Vec<String>,
+    roots: Vec<String>,
+}
+impl Watched {
+    /// `files` are the configurations, `roots` the folders whose changes count.
+    pub(super) fn new(files: Vec<PathBuf>, roots: Vec<PathBuf>) -> Self {
+        let keys = Keys::now(&files, &roots);
+        Self { files, roots, keys }
+    }
+    /// Where an event at `path` is.
+    pub(super) fn place(&self, path: &Path, structural: bool) -> Place {
+        let at = key(path);
+        match self.keys.place(&at, structural) {
+            // Few events are. A folder above them all may have moved since, with a link left
+            // in its place: the watches go with it, and so did what the keys were.
+            Place::Elsewhere => Keys::now(&self.files, &self.roots).place(&at, structural),
+            place => place,
+        }
+    }
+}
+impl Keys {
+    fn now(files: &[PathBuf], roots: &[PathBuf]) -> Self {
+        Self {
+            files: files.iter().map(|file| key(file)).collect(),
+            roots: roots.iter().map(|root| key(root)).collect(),
+        }
+    }
+    fn place(&self, at: &str, structural: bool) -> Place {
+        // A folder above one counts only when it is made, removed or renamed (`structural`):
+        // Windows says a folder changed whenever anything in it did, and `.git` holds the
+        // repository's own config, so git's every read would reload all.
+        let changes = |file: &String| file == at || (structural && inside(file, at));
+        if self.files.iter().any(changes) {
+            Place::Configuration
+        } else if self.roots.iter().any(|root| inside(at, root)) {
+            Place::Root
+        } else {
+            Place::Elsewhere
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Place {
+    /// It changes one of the configurations.
+    Configuration,
+    /// In one of the roots.
+    Root,
+    Elsewhere,
 }
 
 pub(super) fn covers(path: &Path, root: &Path) -> bool {
-    let path = key(path);
-    let root = key(root);
+    inside(&key(path), &key(root))
+}
+/// Whether the first key is the second's or in it.
+fn inside(path: &str, root: &str) -> bool {
     path == root
-        || path.strip_prefix(&root).is_some_and(|rest| {
+        || path.strip_prefix(root).is_some_and(|rest| {
             rest.starts_with(std::path::MAIN_SEPARATOR) || (cfg!(windows) && rest.starts_with('/'))
         })
 }
 
 #[cfg(test)]
+fn changed(files: &[PathBuf], path: &Path, structural: bool) -> bool {
+    Watched::new(files.to_vec(), Vec::new()).place(path, structural) == Place::Configuration
+}
+#[cfg(test)]
+fn contains(files: &[PathBuf], path: &Path) -> bool {
+    changed(files, path, false)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_event_is_placed_in_a_configuration_a_root_or_neither() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let (root, common) = (dir.path().join("tree"), dir.path().join("common"));
+        let config = root.join(".git/config");
+        let watched = Watched::new(vec![config.clone()], vec![root.clone(), common.clone()]);
+        for (path, structural, place) in [
+            (config.clone(), false, Place::Configuration),
+            (root.join(".git"), true, Place::Configuration),
+            (root.join(".git"), false, Place::Root),
+            (root.join("src/main.rs"), true, Place::Root),
+            (common.join("refs/heads/main"), false, Place::Root),
+            (dir.path().join("tree-2/a"), true, Place::Elsewhere),
+        ] {
+            assert_eq!(watched.place(&path, structural), place, "{path:?}");
+        }
+        Ok(())
+    }
+    /// inotify goes with a folder that moves and still names it as before.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_moved_with_a_link_in_its_place_is_still_watched() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let (above, moved) = (dir.path().join("work"), dir.path().join("moved"));
+        let root = above.join("tree");
+        std::fs::create_dir_all(root.join(".git")).map_err(|e| e.to_string())?;
+        let config = root.join(".git/config");
+        let watched = Watched::new(vec![config.clone()], vec![root.clone()]);
+        std::fs::rename(&above, &moved).map_err(|e| e.to_string())?;
+        std::os::unix::fs::symlink(&moved, &above).map_err(|e| e.to_string())?;
+        assert_eq!(watched.place(&root.join("a"), false), Place::Root);
+        assert_eq!(watched.place(&config, false), Place::Configuration);
+        Ok(())
+    }
     #[test]
     fn real_config_origins_include_spaces_and_are_deduplicated() -> Result<(), String> {
         let repo = crate::git::fixture::Repo::new("staged-watch-origins")?;

@@ -6,16 +6,18 @@ channels without moving UI state into a runtime.
 
 ## Limits
 
-- Repository jobs: **8 workers, 512 queued**, shared by all tabs. At most **6 background
+- Repository jobs: **12 workers, 512 queued**, shared by all tabs. At most **10 background
   mutation/polling jobs** occupy workers, leaving capacity for interactive reads. Submission
   never waits for a worker. Overload and panic use the same typed failure continuation,
   releasing operations' busy state and reloads' loading state.
-- Reload leaf reads: **8 shared workers, 64 queued**. Outer reloads join these from the
+- Reload leaf reads: **8 shared workers**, with no queue limit of their own: only the
+  repository jobs above submit them, a few each. Outer reloads join these from the
   repository job pool, so waiting parents cannot occupy their own readers. Leaves must not
   recursively submit leaf work. Single-tab parallelism remains, without seven scoped OS
   threads for every reload.
-- Managed processes: **8 active, 256 queued**, with at most **6 long/background commands**
-  active. Interactive reads can pass background commands blocked by that limit and use the reserved slots.
+- Managed processes: **12 active, 256 queued**, with at most **10 long/background commands**
+  active, and six more slots for urgent requests only. Interactive reads can pass background
+  commands blocked by that limit and use the reserved slots.
   Oldest runnable requests dispatch first so reads cannot starve mutations, while the
   background limit reserves capacity for interactive reads. Capacity counts both channel
   entries and the scheduler's pending list. No task or thread
@@ -44,6 +46,15 @@ The existing synchronous Git APIs wait for event-loop results on bounded workers
 threads, as used by worktree-status batches and regression tests.
 
 ## Lifetime
+
+A child's end is looked for every 20 ms, with cancellation and deadlines. Git commands that
+only read and start nothing that outlives them (`git::hooks::leaves_nothing`) don't wait for
+that: once their output has closed, their end is looked for at once and then after 1, 2, 4, 8
+and 16 ms. For the others the tick stays: stopping a finished command's group would otherwise
+hit a hook's `setsid` job that has closed the output and is about to leave the group. `git diff`
+with the working tree is one of the others: it writes the index again when a file was only
+touched, which runs `post-index-change`. So are the patches a textconv driver may be used for:
+with `cachetextconv` Git writes a note, which runs `reference-transaction`.
 
 Dropping a ticket requests cancellation instead of aborting the task owning its child.
 Cancellation/deadline checks run while draining both pipes; stopped children are killed and

@@ -88,6 +88,7 @@ fn run_here(
             input: input.map(<[u8]>::to_vec),
             timeout: Some(limit),
             drain_for: Duration::from_millis(500),
+            leaves_nothing: super::hooks::leaves_nothing(args),
             ..Default::default()
         },
     )

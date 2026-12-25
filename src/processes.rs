@@ -59,6 +59,10 @@ pub(crate) struct Options {
     /// A smaller independent stderr cap; otherwise use the stdout capture limit.
     pub stderr_limit: Option<usize>,
     pub drain_for: Duration,
+    /// It starts nothing that outlives it, so its end can be noticed at once. Any other
+    /// command's end is noticed at the next tick, which gives a job that a hook starts the
+    /// time to leave the process group before that is stopped.
+    pub leaves_nothing: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -85,6 +89,7 @@ impl Default for Options {
             output_limit: OUTPUT_LIMIT,
             stderr_limit: None,
             drain_for: Duration::from_secs(1),
+            leaves_nothing: false,
         }
     }
 }

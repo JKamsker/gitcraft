@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod reads;
+pub(super) use reads::leaves_nothing;
+
 /// The variable git writes its trace2 events to the file named by.
 pub(super) const TRACE_VAR: &str = "GIT_TRACE2_EVENT";
 
