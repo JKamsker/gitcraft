@@ -103,8 +103,9 @@ pub(super) fn pin(repo: &Path, record: &Record) -> Result<(), String> {
 /// Keeps the commits that only the worktree's own reflog and refs lead to (made on a detached
 /// HEAD, or before an amend): put away, git doesn't look there when it deletes what nothing
 /// needs. One commit with all of them as its parents does. Those another branch or hibernated
-/// worktree has are kept too: these can go first. `tree` is where the worktree is now, `id` the
-/// record's and `head` its commit.
+/// worktree has are kept too: these can go first. What was kept for `id` before stays kept. A ref
+/// of its own to anything but a commit is refused: no commit could keep a tag for it. `tree` is
+/// where the worktree is now, `id` the record's and `head` its commit.
 pub(in super::super) fn pin_own(
     repo: &Path,
     tree: &Path,
@@ -114,6 +115,13 @@ pub(in super::super) fn pin_own(
     let here = Some(tree);
     let format = "--format=%(objecttype) %(objectname)";
     let refs = git::run(here, &["for-each-ref", format, "refs/worktree"])?;
+    if refs.lines().any(|line| !line.starts_with("commit ")) {
+        return Err(crate::i18n::text("worktree-hibernate-own-refs").into());
+    }
+    let name = format!("{OWN}/{}", checked(id)?);
+    let verify = ["rev-parse", "--verify", "--quiet", &name];
+    let before = git::run_ok_codes(Some(repo), &verify, &[0, 1])?;
+    let before = before.trim();
     let quiet = "log.showSignature=false";
     let log = ["-c", quiet, "reflog", "show", "--format=commit %H", "HEAD"];
     let log = git::run(here, &log)?;
@@ -133,6 +141,7 @@ pub(in super::super) fn pin_own(
     let ids: BTreeSet<&str> = (refs.lines().chain(log.lines()))
         .filter_map(|line| line.strip_prefix("commit "))
         .chain(left)
+        .chain([before])
         .filter(|id| id.bytes().any(|b| b != b'0') && id.bytes().all(|b| b.is_ascii_hexdigit()))
         .collect();
     let ids: Vec<&str> = ids.into_iter().collect();
@@ -155,6 +164,10 @@ pub(in super::super) fn pin_own(
     let tips: Vec<&str> = (lines.iter().filter_map(|l| l.first().copied()))
         .filter(|id| !parents.contains(id))
         .collect();
+    // Nothing new.
+    if tips == [before] {
+        return Ok(());
+    }
     let tree = format!("{head}^{{tree}}");
     let mut keeper: Option<String> = None;
     for tips in tips.chunks(PARENTS) {
@@ -173,7 +186,6 @@ pub(in super::super) fn pin_own(
     let Some(keeper) = keeper else {
         return Ok(());
     };
-    let name = format!("{OWN}/{}", checked(id)?);
     git::run(Some(repo), &["update-ref", &name, &keeper]).map(drop)
 }
 

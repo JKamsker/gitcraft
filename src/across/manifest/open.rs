@@ -100,18 +100,23 @@ fn look(repo: &Path, wanted: &Repository) -> Result<Option<Lacks>, String> {
     if commit.trim() != wanted.commit {
         return Ok(Some(Lacks::Commit));
     }
+    match other_submodule(repo, wanted) {
+        Ok(differs) => Ok(differs.map(Lacks::Submodule)),
+        // The commit is there and its files aren't: git gets those when it is checked out.
+        Err(_) if partial(repo) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The path of a submodule of which the commit records another commit than `wanted` says.
+fn other_submodule(repo: &Path, wanted: &Repository) -> Result<Option<String>, String> {
     if wanted.submodules.is_empty() {
         return Ok(None);
     }
-    let recorded = match git::recorded_submodules(repo, &wanted.commit) {
-        Ok(recorded) => recorded,
-        // The commit is there and its files aren't: git gets those when it is checked out.
-        Err(_) if partial(repo) => return Ok(None),
-        Err(e) => return Err(e),
-    };
+    let recorded = git::recorded_submodules(repo, &wanted.commit)?;
     let differs = (wanted.submodules.iter())
         .find(|s| !(recorded.iter()).any(|here| here.path == s.path && here.hash == s.commit));
-    Ok(differs.map(|s| Lacks::Submodule(s.path.clone())))
+    Ok(differs.map(|s| s.path.clone()))
 }
 
 /// Whether `repo` was cloned without some of its objects.
@@ -165,7 +170,17 @@ pub(crate) fn create(
         // Nor on a branch, which would move with what is committed there.
         let detach = ["update-ref", "--no-deref", "HEAD", &wanted.commit];
         git::run(Some(folder), &detach)?;
-        Ok(complaint)
+        // A clone without its trees couldn't say before it had them.
+        match other_submodule(folder, wanted)? {
+            Some(submodule) => Err(crate::i18n::message(
+                "workspace-manifest-made-other-submodule",
+                &[
+                    ("path", folder.display().to_string().into()),
+                    ("submodule", submodule.into()),
+                ],
+            )),
+            None => Ok(complaint),
+        }
     } else {
         Err(crate::i18n::message(
             "workspace-manifest-moved",

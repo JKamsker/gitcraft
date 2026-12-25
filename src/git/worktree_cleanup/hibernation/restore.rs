@@ -76,7 +76,15 @@ fn back(repo: &Path, id: &str) -> Result<Back, String> {
         let how = if whole { "whole" } else { "new" };
         let _ = std::fs::write(&mark, format!("{id} {how}"));
     }
-    let detached = if before.is_none() || untouched(&now.record)? {
+    // A hook that ran at the checkout can have made another one, whose files these are now.
+    let at = || git::run(Some(&now.record.path), &["rev-parse", "HEAD"]);
+    if before.is_none() && !whole && at()?.trim() != now.record.head {
+        return Err(crate::i18n::message(
+            "worktree-hibernate-moved",
+            &[("path", now.record.path.display().to_string().into())],
+        ));
+    }
+    let detached = if before.is_none() || untouched(repo, &now.record)? {
         settle(repo, &now.record)?
     } else {
         None
@@ -104,18 +112,26 @@ fn check_out(repo: &Path, record: &Record) -> Result<Option<String>, String> {
 }
 
 /// Whether nobody worked in the worktree of `record` since it came back: its index and what it
-/// has checked out are still as recorded. Otherwise both are theirs, and stay.
-fn untouched(record: &Record) -> Result<bool, String> {
+/// has checked out are still as recorded. Otherwise both are theirs, and stay. So does a branch
+/// that moved and has the very files of the record: they were committed there.
+fn untouched(repo: &Path, record: &Record) -> Result<bool, String> {
     let here = Some(record.path.as_path());
     let staged = ["diff-index", "--cached", "--name-only", &record.head];
     if !git::run(here, &staged)?.is_empty() {
         return Ok(false);
     }
     let on = git::run_ok_codes(here, &["symbolic-ref", "--quiet", "HEAD"], &[0, 1])?;
-    Ok(match on.trim().strip_prefix("refs/heads/") {
-        Some(branch) => branch == record.branch,
-        None => git::run(here, &["rev-parse", "HEAD"])?.trim() == record.head,
-    })
+    let at_commit = || git::run(here, &["rev-parse", "HEAD"]).map(|at| at.trim() == record.head);
+    match on.trim().strip_prefix("refs/heads/") {
+        Some(branch) if branch != record.branch => Ok(false),
+        // One without a commit is a branch that is gone.
+        Some(_) if super::super::inspect::branch_tip(repo, &record.branch).is_none() => Ok(true),
+        Some(_) => {
+            let staged = ["diff-index", "--cached", "--name-only", "HEAD"];
+            Ok(at_commit()? || !git::run(here, &staged)?.is_empty())
+        }
+        None => at_commit(),
+    }
 }
 
 /// Puts the worktree that is back on its branch, or detaches it where the branch is somewhere
