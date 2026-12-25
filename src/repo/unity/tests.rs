@@ -215,6 +215,15 @@ fn smart_merge_in_the_conflict_editor() -> Result<(), String> {
         crate::repo::conflict::ConflictEditor::open(&dir, scene, Some(git::InProgress::Merge));
     assert_eq!(tab.unity.smart_merge_for(scene), Some(true));
     assert_eq!(tab.unity.smart_merge_for("Assets/a.png"), None);
+    // Lost before it ran, or asked by an editor closed since, it leaves this one usable.
+    let solve = |tab: &mut RepoTab, ctx: &egui::Context| tab.smart_merge_conflict(ctx);
+    assert_eq!(crate::repo::messages::lose_jobs(&mut tab, &ctx, solve), 1);
+    let before = tab.conflict.as_ref().map(|c| (c.solving, c.result.clone()));
+    assert!(before.as_ref().is_some_and(|(solving, _)| !solving));
+    let older = tab.conflict.as_ref().map_or(0, |c| c.generation) + 1;
+    tab.smart_merge_done(older, scene, Ok("not this one's".into()));
+    let after = tab.conflict.as_ref().map(|c| (c.solving, c.result.clone()));
+    assert_eq!(before, after);
     tab.apply(Action::Unity(UnityAct::SolveConflict), &ctx);
     wait(&mut tab, &ctx, |t| {
         t.conflict.as_ref().is_some_and(|c| !c.solving)
@@ -262,4 +271,39 @@ fn no_unity_project_nothing_offered() -> Result<(), String> {
     assert!(tab.unity.project().is_none());
     assert_eq!(tab.unity.smart_merge_for("Assets/a.unity"), None);
     Ok(())
+}
+
+/// A look for the project lost before it ran keeps the project found before, says why once, and
+/// is done again after the next read of the working tree.
+#[test]
+fn a_lost_look_for_the_project_keeps_the_one_known() {
+    use crate::repo::messages::{lose_jobs, record_jobs};
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/unity-look".into(), &ctx);
+    tab.unity.project = Some(git::UnityProject::default());
+    let look = |tab: &mut RepoTab, ctx: &egui::Context| tab.detect_unity("unborn".into(), ctx);
+    assert_eq!(lose_jobs(&mut tab, &ctx, look), 1);
+    assert!(tab.unity.project().is_some() && !tab.unity.detecting);
+    assert!(tab.status.take().is_some());
+    let looks = |tab: &mut RepoTab| {
+        record_jobs(|| tab.unity_tick(&ctx));
+        std::mem::take(&mut tab.unity.detecting)
+    };
+    assert!(!looks(&mut tab), "not in every frame");
+    tab.work_read += 1;
+    assert!(looks(&mut tab));
+    assert_eq!(lose_jobs(&mut tab, &ctx, look), 1);
+    assert!(tab.status.is_none(), "said once");
+}
+
+/// A set-up check lost before it ran is let go of.
+#[test]
+fn lost_answers_are_let_go_of() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/unity-lost".into(), &ctx);
+    tab.unity.project = Some(git::UnityProject::default());
+    let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::check_unity);
+    assert_eq!(lost, 1);
+    assert!(!tab.unity.checking);
+    assert!(matches!(&tab.unity.setup, Some(Err(_))));
 }

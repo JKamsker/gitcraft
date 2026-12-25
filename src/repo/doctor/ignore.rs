@@ -113,8 +113,10 @@ impl RepoTab {
         d.ignore.ignored = None;
         d.ignore.files = None;
         let again = d.ignore.explained.as_ref().map(|(p, _)| p.clone());
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| (Err(e.clone()), Err(e)),
             move || {
                 (
                     ignore::ignored_files(&path, IGNORED_SHOWN),

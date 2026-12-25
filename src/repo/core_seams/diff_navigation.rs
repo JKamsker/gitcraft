@@ -53,7 +53,14 @@ impl RepoTab {
                 let certain = self.rerere.reused.contains(&path);
                 // Not rebuilt again when it couldn't be since the last operation.
                 let skip = self.rerere.unopenable.contains(&path);
-                spawn(&self.tx, ctx, move || {
+                let lost = path.clone();
+                let failed = move |e| {
+                    Msg::Then(Box::new(move |tab, _| {
+                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.conflict_opened(generation, lost, None);
+                    }))
+                };
+                spawn_or(&self.tx, ctx, failed, move || {
                     let editor = conflict::ConflictEditor::open(&repo, &path, state);
                     if editor.is_some() || skip {
                         return Msg::ConflictOpened(generation, path, editor.map(Box::new));
@@ -193,7 +200,8 @@ impl RepoTab {
         view.rendered_load += 1;
         let ids = (view.request, view.rendered_load);
         let (key, path) = (view.key.clone(), self.path.clone());
-        spawn(&self.tx, ctx, move || {
+        let failed = move |e| Msg::DiffRendered(ids, Box::new(Err(e)));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = diff::rendered::load(&path, &key);
             Msg::DiffRendered(ids, Box::new(result))
         });
@@ -222,7 +230,8 @@ impl RepoTab {
         };
         let (request, key, path) = (view.request, view.key.clone(), self.path.clone());
         let dark = Tokens::get(ctx).dark();
-        spawn(&self.tx, ctx, move || {
+        let failed = move |e| Msg::DiffFile(request, Err(e));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = file_text::load_for_diff(&path, &key, dark);
             Msg::DiffFile(request, result)
         });

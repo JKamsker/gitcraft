@@ -232,3 +232,20 @@ fn a_commit_that_isnt_there_fails_with_its_reason() -> Result<(), String> {
     draw(&mut tab, &ctx, 1200.0);
     Ok(())
 }
+
+/// The read of a plan, lost before it ran, is no longer waited for: the page says why, and the
+/// test command it would have read is asked for again.
+#[test]
+fn a_lost_plan_read_says_why_and_can_be_retried() -> Result<(), String> {
+    let repo = Repo::new("plan-tab-lost")?;
+    repo.commit("base", &[("b.txt", Some("b\n"))])?;
+    let ctx = egui::Context::default();
+    let mut tab = tab(&repo, &ctx)?;
+    let open = |tab: &mut RepoTab, ctx: &egui::Context| {
+        tab.apply(act(Act::Open("HEAD".into())), ctx);
+    };
+    assert!(crate::repo::messages::lose_jobs(&mut tab, &ctx, open) > 0);
+    assert!(state(&tab)?.plan.error().is_some());
+    assert!(tab.insight_drafts.plan.command.is_none());
+    Ok(())
+}

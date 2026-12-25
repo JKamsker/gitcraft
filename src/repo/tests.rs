@@ -419,6 +419,12 @@ mod request_lifetimes;
 #[path = "direct_tests/lost_jobs.rs"]
 mod lost_jobs;
 
+#[path = "direct_tests/race_tests.rs"]
+mod race_tests;
+
+#[path = "direct_tests/refresh_stress.rs"]
+mod refresh_stress;
+
 #[path = "direct_tests/startup_and_mutations.rs"]
 mod startup_and_mutations;
 

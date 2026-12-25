@@ -26,8 +26,10 @@ impl RepoTab {
         ed.original.asked = true;
         let (repo, path, generation) = (self.path.clone(), ed.path.clone(), ed.generation);
         let read = path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            super::original::IndexBases::Failed,
             move || super::original::load(&repo, &read),
             move |tab, bases, _| {
                 if let Some(ed) = tab

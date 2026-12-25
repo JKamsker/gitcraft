@@ -186,6 +186,15 @@ impl RepoTab {
                 }
             }
         }
+        ui.separator();
+        if ui
+            .button(crate::i18n::text("generators-open"))
+            .on_hover_text(crate::i18n::text("generators-open-tip"))
+            .clicked()
+        {
+            acts.push(Action::TestLane(LaneAct::Generators(GeneratorAct::Open)));
+            ui.close();
+        }
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
 
@@ -198,6 +207,7 @@ impl RepoTab {
         self.test_lane.staged.stale = true;
         self.test_lane.staged.freshness += 1;
         self.test_lane.staged.checked = None;
+        self.test_lane.generators.outdate();
         self.check_staged(ctx);
     }
 

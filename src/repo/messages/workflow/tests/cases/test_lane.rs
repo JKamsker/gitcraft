@@ -17,4 +17,12 @@ pub(super) const ROWS: &[(usize, Case)] = &[
             args: &[],
         },
     ),
+    (
+        332,
+        Case {
+            raw: "Take 1234 generated files into the index",
+            id: "generators-operation-stage",
+            args: &[("count", Sample::Number(1234))],
+        },
+    ),
 ];

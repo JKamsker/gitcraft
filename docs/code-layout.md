@@ -118,6 +118,8 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/repo/symbol_biography/navigate/` | the page for those, and _Go to definition_ / _Find references_ in the menu of code lines |
 | `src/repo/find/` | find in the diff, file or blame shown: the bar, matching, marks, keys |
 | `src/custom_commands/` | custom commands: what they are, the script each runs (its variables quoted), a repository's `.gitcraft/commands.json` and its trust |
+| `src/git/testlane/staged/generators/` | a repository's generators (`.gitcraft/generators.json`): reading them from the index, the consent, running them in the staged snapshot and comparing what they write |
+| `src/repo/test_lane/generators/` | _Check generated files…_: the window, its background work, staging what was generated |
 | `src/repo/custom_commands/` | custom commands in a tab: menu and palette entries, the repository's file, running one (toast or terminal) |
 | `src/repo/forge_link/` | the _Copy link to …_ / _Open … on GitHub_ menu entries, and the link made in the background |
 | `src/repo/dialogs/` | branch, tag, stash, remote, worktree, pull request and confirm dialogs |

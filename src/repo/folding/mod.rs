@@ -210,8 +210,11 @@ impl super::RepoTab {
         }
         let (epoch, now) = self.folding.asking(&paths);
         let repo = self.path.clone();
-        self.then(
+        let lost = paths.clone();
+        self.then_or(
             ctx,
+            false,
+            |e| (lost, (HashMap::new(), Some(e))),
             move || {
                 let wanted = || now.load(Ordering::Relaxed) == epoch;
                 let found = crate::git::fold_attributes(&repo, None, &paths, &wanted);

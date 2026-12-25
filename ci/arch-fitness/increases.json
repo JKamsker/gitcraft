@@ -355,6 +355,22 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-staged-generators-api": {
+    "changes": [
+      "budget/git/exported=1025"
+    ],
+    "reason": "Issue #173 item 11 runs a repository's generators in the staged snapshot of git::testlane::staged. Its window is in the bisect domain (repo::test_lane::generators), so what it shows and calls crosses the boundary: the definitions and their file name, the run and its report types, the diff and freshness reads, the patch to stage, and the consent record that the settings keep. The snapshot, index parsing, digest and comparison stay private to git::testlane::staged.",
+    "owner": "@JKamsker",
+    "remediation": "Move the staged test lane and its generators behind one narrower facade when git::testlane is split from its views, then ratchet the budget."
+  },
+  "173-staged-generators-consent-setting": {
+    "changes": [
+      "budget/settings/symbols=183"
+    ],
+    "reason": "Issue #173 item 11 keeps the user's consent to run a repository's generators in the settings, outside the repository whose authors write them: one field of type git::AllowedGenerators, next to trusted_command_files. No new domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Keep per-repository consents in one settings-owned record type shared by custom commands and generators, then ratchet the budget."
+  },
   "173-cherry-plan-patch-ledger": {
     "changes": [
       "budget/insights/exported=371",
@@ -441,7 +457,7 @@
   "173-symbol-navigation": {
     "changes": [
       "budget/diff/exported=165",
-      "budget/git/exported=1024",
+      "budget/git/exported=1039",
       "budget/repo-core/symbols=648"
     ],
     "reason": "Issue #173 item 7 (unit 173-5 of #303) follows a name to its definitions and references at an exact revision. git (+14): git::investigations::symbols::navigate is one question and its answer, find(Ask) -> Answer, whose parts the page shows (Definition, Kind, Reference, Use, Limits, Why, Other, Pair), plus language/LANGUAGES and word_at, which the right-click menu asks before anything is read; searching, pairing and parsing stay private. diff (+12): the menu entries (Place, items, point, pointed, note, noted, name_at) are shared by the diff, the file view and the blame, whose module roots share only crate::repo; SymbolAct and Tab are the typed action nested in the root Action, Navigation the state nested in symbol_biography::State, palette() the feature's palette contributor. repo-core (+2): the Action::Symbols payload and the palette contributor. No new domain edge, RepoTab field or mutation pair.",

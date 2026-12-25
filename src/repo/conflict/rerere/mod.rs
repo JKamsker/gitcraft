@@ -179,9 +179,14 @@ impl RepoTab {
             ctx,
             {
                 let path = path.clone();
-                move || open_reused(&repo, &path, state, certain)
+                move || Ok::<_, String>(open_reused(&repo, &path, state, certain))
             },
-            move |tab, found, _| tab.reused_opened(generation, path, found),
+            move |tab, found, _| {
+                // Lost before it looked at the file: tried when it is opened again.
+                if let Ok(found) = found {
+                    tab.reused_opened(generation, path, found);
+                }
+            },
         );
     }
 

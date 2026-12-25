@@ -3,7 +3,7 @@
 
 use super::{Rich, RichKind, RichState};
 use crate::repo::diff::{DiffLine, Kind};
-use crate::repo::messages::{Msg, spawn};
+use crate::repo::messages::{Msg, spawn_or};
 use crate::repo::{DiffView, RepoTab};
 
 impl RepoTab {
@@ -46,7 +46,8 @@ impl RepoTab {
             Some(Ok(d)) => super::super::images::renamed_from(&d.header).map(str::to_owned),
             _ => None,
         };
-        spawn(&self.tx, ctx, move || {
+        let failed = move |e| Msg::DiffRich(ids, kind, Box::new(Err(e)));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = super::load(&path, &key, kind, old_path.as_deref());
             Msg::DiffRich(ids, kind, Box::new(result))
         });

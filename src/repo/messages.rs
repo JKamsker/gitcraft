@@ -35,9 +35,79 @@ pub(super) struct JobSender {
     pub(super) forge_operation: bool,
     pub(super) cancel: crate::tasks::Cancellation,
     pub(super) repo: std::path::PathBuf,
+    answers: Answers,
+}
+
+/// How many jobs were started on a tab's channel, and how many of them have answered.
+#[derive(Clone, Default)]
+struct Answers(std::sync::Arc<[std::sync::atomic::AtomicU64; 2]>);
+
+impl Answers {
+    /// A job started: it has answered once what this returns is dropped, which it does after
+    /// sending its message (or, panicking, without one).
+    fn awaited(&self) -> Awaited {
+        self.0[0].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Awaited(self.clone())
+    }
+}
+
+/// A job that hasn't answered yet (see [`Answers::awaited`]).
+struct Awaited(Answers);
+
+impl Drop for Awaited {
+    fn drop(&mut self) {
+        self.0.0[1].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl JobSender {
+    /// The channel of a tab of the repository `path`, for the lifetime `jobs`.
+    pub(super) fn channel(
+        path: &std::path::Path,
+        jobs: &crate::tasks::Scope,
+    ) -> (Self, std::sync::mpsc::Receiver<Msg>) {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let sender = Self {
+            sender,
+            forge_generation: None,
+            forge_operation: false,
+            cancel: jobs.0.clone(),
+            repo: mutation_key(path),
+            answers: Answers::default(),
+        };
+        (sender, receiver)
+    }
+
+    /// This sender for jobs that `cancel` ends too, before the tab does.
+    pub(super) fn ending_with(&self, cancel: crate::tasks::Cancellation) -> Self {
+        Self {
+            cancel,
+            ..self.clone()
+        }
+    }
+
+    /// How many of the jobs started have answered. Read before the channel is emptied, those
+    /// answers are in it.
+    pub(super) fn answered(&self) -> u64 {
+        self.answers.0[1].load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether the first `taken` answers are all there will be: no job has started that isn't
+    /// among them. A tab is not suspended before, as an answer on its way would be lost with
+    /// the channel, and with it the flag that waits for it (see `lifecycle`).
+    pub(super) fn all_answered(&self, taken: u64) -> bool {
+        self.answers.0[0].load(std::sync::atomic::Ordering::SeqCst) == taken
+    }
+
+    /// How many answers are still on their way.
+    #[cfg(test)]
+    pub(super) fn outstanding(&self) -> u64 {
+        let answered = self.answered();
+        self.answers.0[0]
+            .load(std::sync::atomic::Ordering::SeqCst)
+            .saturating_sub(answered)
+    }
+
     pub(super) fn send(&self, msg: Msg) -> Result<(), Box<std::sync::mpsc::SendError<Msg>>> {
         let msg = match self.forge_generation {
             Some(generation) => Msg::ForgeResult(generation, self.forge_operation, Box::new(msg)),
@@ -121,7 +191,7 @@ pub(super) enum Msg {
     /// couldn't be read).
     ConflictChanged(u64, Option<String>),
     /// A conflict editor's file written in the background, to be marked resolved.
-    ConflictSaved(String, Result<(), String>),
+    ConflictSaved(u64, String, Result<(), String>),
     /// The changes of each worktree (by its path) counted after a read (see
     /// `RepoTab::count_worktrees`).
     WorktreeCounts(Vec<(std::path::PathBuf, usize)>),
@@ -240,14 +310,13 @@ pub(super) enum Msg {
         stopped: usize,
     },
     /// Mergiraf's take on a conflicted file.
-    Mergiraf(String, Result<String, String>),
-    /// Work started with [`spawn`] panicked (a bug, perhaps in a dependency): what it said.
+    Mergiraf(u64, String, Result<String, String>),
+    /// A job nothing waits for was lost (it panicked, or its queue refused it): why, for the
+    /// status line. Work the tab waits for sends its own failed answer instead (see
+    /// [`spawn_or`] and [`LostAnswer`]).
     JobPanicked(String),
 }
 
-/// Runs `job` on a background thread and wakes the UI when its message is sent. Should it
-/// panic, [`Msg::JobPanicked`] comes instead: for work the tab waits for (an operation, a
-/// reload…), [`spawn_or`] says what to send then, so that the tab doesn't wait forever.
 mod review;
 mod workflow;
 

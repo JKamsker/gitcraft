@@ -389,6 +389,21 @@ fn legacy_unmarked_worktrees_are_never_adopted_by_crash_recovery() -> Result<(),
     Ok(())
 }
 
+/// As after git could only remove some of it (Windows, a file still in use).
+#[test]
+fn a_worktree_git_already_forgot_is_removed_whole() -> Result<(), String> {
+    let (repo, _) = branch_with_a_break("forgot", 1, 9)?;
+    let scratch = Scratch::add_empty(repo.path(), "test", "main")?;
+    let path = scratch.path.clone();
+    std::fs::write(path.join("left"), "x").map_err(|e| e.to_string())?;
+    std::fs::remove_file(path.join(".git")).map_err(|e| e.to_string())?;
+    repo.git(&["worktree", "prune"])?;
+    assert_eq!(repo.worktree_count()?, 1);
+    scratch.remove()?;
+    assert!(!path.parent().ok_or("no folder")?.exists());
+    Ok(())
+}
+
 /// A test at an old commit doesn't see the files of the user's checkout: nothing of it is in
 /// a parent folder of the scratch worktree.
 #[test]

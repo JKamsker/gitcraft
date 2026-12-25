@@ -373,3 +373,15 @@ fn a_tag_of_the_same_name_and_branches_stacked_on_it_are_fine() {
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(stacked, stacked_after);
 }
+
+/// The rules, lost before they were read, are read again after the next reload.
+#[test]
+fn a_lost_read_of_the_rules_is_asked_again() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/dco-lost".into(), &ctx);
+    for _ in 0..2 {
+        let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::read_dco_rules);
+        assert_eq!(lost, 1);
+        assert!(!tab.dco.reading);
+    }
+}

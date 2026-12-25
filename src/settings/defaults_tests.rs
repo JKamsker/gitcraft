@@ -96,6 +96,7 @@ fn the_defaults_stay_what_they_are() {
         ai: crate::ai::AiSettings::default(),
         custom_commands: Vec::<crate::custom_commands::CustomCommand>::new(),
         trusted_command_files: Vec::<crate::custom_commands::TrustedFile>::new(),
+        allowed_generators: Vec::<crate::git::AllowedGenerators>::new(),
         agent_writes: true,
         show_agents: false,
         context_menus: ContextMenus::default(),

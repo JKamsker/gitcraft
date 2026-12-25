@@ -15,4 +15,12 @@ pub(super) const ROWS: &[(usize, crate::repo::messages::TemplateSpec)] = &[
             &[],
         ),
     ),
+    (
+        332,
+        (
+            "(?s)^Take ([0-9]+) generated file(?:s?) into the index$",
+            "generators-operation-stage",
+            &[("count", true)],
+        ),
+    ),
 ];

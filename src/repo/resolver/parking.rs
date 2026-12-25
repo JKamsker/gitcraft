@@ -98,8 +98,10 @@ impl RepoTab {
             return;
         }
         let repo = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |_| None,
             // The first of them whose agent's work was kept.
             move || parked.iter().find_map(|p| kept_run(&repo, p)),
             |tab, run, _| tab.kept_run_read(run),
@@ -158,15 +160,8 @@ impl RepoTab {
             Ok(kept) => kept,
             Err(e) => {
                 run.phase = Phase::Failed;
-                // Not kept: the scratch worktree holds the agent's only copy. Preserved (again:
-                // keeping may have failed before it could) and let go here, nothing removes
-                // it. Closing the tab removes a workspace the run still holds, and that
-                // explicit removal ignores the preservation; the sweep leaves it alone.
-                let at = run.workspace.take().map(|ws| {
-                    let _ = ws.preserve();
-                    ws.dir().display().to_string()
-                });
-                run.error = Some(match at {
+                // Preserved again: keeping may have failed before it could.
+                run.error = Some(match run.leave_work() {
                     Some(dir) => {
                         format!("The agent's work couldn't be kept: {e}; it stays in {dir}")
                     }
@@ -286,9 +281,10 @@ impl RepoTab {
         let id = parked.id.clone();
         self.then(
             ctx,
-            move || kept_run(&repo, &parked),
-            move |tab, run, ctx| {
-                tab.select_restored_run(&id, run, ctx);
+            move || Ok(kept_run(&repo, &parked)),
+            move |tab, run, ctx| match run {
+                Ok(run) => tab.select_restored_run(&id, run, ctx),
+                Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
             },
         );
     }
