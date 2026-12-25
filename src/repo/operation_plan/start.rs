@@ -76,6 +76,13 @@ impl RepoTab {
             && self.preflight_selection.is_none()
             && matches!(kind, OpKind::Normal(..));
         if crate::push_preflight::has_push(&ops) && !ordinary_push {
+            // The tags below run on their own: the whole plan is judged before they do.
+            if let Err(why) = collect_command_envelopes(&ops, false, &mut Vec::new()) {
+                if !quiet {
+                    self.status = Some(crate::repo::Notice::plain((why, true)));
+                }
+                return;
+            }
             if let Some(at) = ops
                 .iter()
                 .position(|s| crate::push_preflight::has_push(std::slice::from_ref(s)))
