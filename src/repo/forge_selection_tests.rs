@@ -51,7 +51,7 @@ fn selecting_fork_isolates_pr_numbers_ci_and_all_late_hosting_continuations() {
     let before = tab.remotes.clone();
     let transport = tab.default_remote();
     let old = tab.forge_sender();
-    tab.prs = vec![pr(7, "Vancete")];
+    tab.prs.show(vec![pr(7, "Vancete")]);
     tab.versions.seen_heads.insert(7, "old".into());
     tab.set_primary_forge(Some("fork".into()), &ctx);
     assert_eq!(tab.hosting, Some(hosting("JKamsker")));
@@ -68,11 +68,11 @@ fn selecting_fork_isolates_pr_numbers_ci_and_all_late_hosting_continuations() {
     assert!(tab.prs.is_empty());
     assert!(tab.versions.seen_heads.is_empty());
     let asked = Instant::now();
-    tab.prs_loaded = Some(asked);
+    tab.prs.asked_at(asked);
     let _ = old.send(Msg::Prs(asked, Ok(vec![pr(7, "Vancete")])));
     let _ = old.send(Msg::CiActed(0, "old CI result".into(), Ok(())));
     let _ = old.send(Msg::Then(Box::new(|tab, _| {
-        tab.prs = vec![pr(7, "Vancete")];
+        tab.prs.show(vec![pr(7, "Vancete")]);
         tab.status = Some(crate::repo::Notice::plain((
             "stale issues/link/detail result".into(),
             true,
@@ -82,7 +82,7 @@ fn selecting_fork_isolates_pr_numbers_ci_and_all_late_hosting_continuations() {
         .forge_sender()
         .send(Msg::Prs(asked, Ok(vec![pr(7, "JKamsker")])));
     tab.poll(&ctx);
-    assert_eq!(tab.prs, vec![pr(7, "JKamsker")]);
+    assert_eq!(tab.prs[..], vec![pr(7, "JKamsker")]);
     assert!(tab.status.is_none());
     // Going back does not make the first upstream lifetime's messages valid again.
     tab.set_primary_forge(Some("origin".into()), &ctx);
@@ -210,7 +210,7 @@ fn late_create_completion_releases_busy_slot_without_running_its_old_continuatio
     tab.forge_remotes[0].1 = hosting("changed");
     tab.take_forge_selection(true, &ctx);
     let _ = old.send(Msg::Then(Box::new(|tab, _| {
-        tab.prs = vec![pr(7, "Vancete")]
+        tab.prs.show(vec![pr(7, "Vancete")])
     })));
     tab.poll(&ctx);
     assert!(tab.busy_op.is_none());
@@ -228,7 +228,7 @@ fn unrelated_remote_edits_and_same_repository_renames_do_not_strand_a_posting_re
     let ctx = egui::Context::default();
     let mut tab = tab(&ctx);
     let sender = tab.forge_sender();
-    tab.pr_drafts.entry(7).or_default().posting = true;
+    tab.pr_drafts.edit(7).posting = true;
     tab.remotes[1] = remote("fork", "other");
     tab.forge_remotes[1].1 = hosting("other");
     tab.take_forge_selection(true, &ctx);
@@ -257,7 +257,7 @@ fn adversarial_completed_post_settling_is_released_when_catalog_discards_its_ref
     let mut tab = tab(&ctx);
     let old = tab.forge_sender();
     // The mutation succeeded; only load_pr/details/files still keeps the editor busy.
-    let draft = tab.pr_drafts.entry(7).or_default();
+    let draft = tab.pr_drafts.edit(7);
     draft.posting = true;
     draft.settling = Some(1);
     draft.review = "unsent review text".into();
@@ -278,7 +278,7 @@ fn adversarial_completed_post_settling_is_released_when_catalog_discards_its_ref
     assert!(tab.status.is_none());
     assert!(!tab.forge_change_blocked());
     // A mutation with no completion yet must keep blocking selection.
-    tab.pr_drafts.entry(8).or_default().posting = true;
+    tab.pr_drafts.edit(8).posting = true;
     tab.take_forge_selection(true, &ctx);
     assert!(tab.pr_drafts[&8].posting && tab.pr_drafts[&8].settling.is_none());
     assert!(tab.forge_change_blocked());
@@ -355,12 +355,12 @@ fn review12_different_web_instances_do_not_share_pr_drafts() {
             review12_hosting("https://forgejo.example:3000"),
             review12_hosting(web),
         );
-        tab.pr_drafts.entry(7).or_default().comment = "first instance's unsent comment".into();
+        tab.pr_drafts.edit(7).comment = "first instance's unsent comment".into();
         let previous = tab.forge_repository_generation;
         tab.set_primary_forge(Some("other".into()), &ctx);
         assert!(tab.pr_drafts.is_empty(), "draft leaked to {web}");
         assert!(tab.forge_repository_generation > previous);
-        assert!(tab.pr_drafts.entry(7).or_default().comment.is_empty());
+        assert!(tab.pr_drafts.edit(7).comment.is_empty());
     }
 }
 
@@ -379,7 +379,7 @@ fn review12_gitlab_case_distinct_paths_do_not_share_pr_drafts() {
         let mut after = before.clone();
         after.path = path.into();
         let mut tab = review12_tab(&ctx, before.clone(), after);
-        tab.pr_drafts.entry(7).or_default().review = "case-sensitive repository's draft".into();
+        tab.pr_drafts.edit(7).review = "case-sensitive repository's draft".into();
         tab.set_primary_forge(Some("other".into()), &ctx);
         assert!(tab.pr_drafts.is_empty(), "draft leaked to {path}");
     }
@@ -397,7 +397,7 @@ fn review12_stale_review_completion_from_another_port_is_rejected() {
     );
     let old = tab.forge_sender();
     tab.set_primary_forge(Some("other".into()), &ctx);
-    tab.pr_drafts.entry(7).or_default().comment = "second instance's draft".into();
+    tab.pr_drafts.edit(7).comment = "second instance's draft".into();
     let completion = || Msg::PrPosted {
         hosting: Box::new(before.clone()),
         number: 7,
@@ -430,7 +430,7 @@ fn review12_canonical_repository_rename_preserves_pending_review_completion() {
         let mut tab = review12_tab(&ctx, before.clone(), after);
         let sender = tab.forge_sender();
         let previous = tab.forge_repository_generation;
-        tab.pr_drafts.entry(7).or_default().posting = true;
+        tab.pr_drafts.edit(7).posting = true;
         // A remote rename/URL normalization is allowed while its review is posting.
         tab.remotes.remove(0);
         tab.forge_remotes.remove(0);

@@ -1,10 +1,10 @@
 //! A branch's task context (#173 item 12): the next step, the commands that reproduce or test
-//! the problem, pinned paths and a link to the issue, kept per branch for every worktree of the
-//! repository (see `store`), so that coming back to a branch picks the investigation up where
-//! it was left. It is not part of Git's history. Opening it says whether the branch moved since
-//! it was saved and which pinned paths are no longer there (see `check`). It follows the branch
-//! when that is renamed (see `follow`); one whose branch is gone can be moved to another branch
-//! or removed (see `leftovers`).
+//! the problem, pinned paths and commit ranges and a link to the issue, kept per branch for
+//! every worktree of the repository (see `store`), so that coming back to a branch picks the
+//! investigation up where it was left. It is not part of Git's history. Opening it says whether
+//! the branch moved since it was saved and which pinned paths are no longer there (see
+//! `check`). It follows the branch when that is renamed (see `follow`); one whose branch is gone
+//! can be moved to another branch or removed (see `leftovers`).
 
 mod act;
 mod check;
@@ -20,6 +20,14 @@ mod leftovers;
 #[cfg(test)]
 mod leftovers_tests;
 mod pins;
+mod ranges;
+#[cfg(test)]
+mod ranges_tests;
+#[cfg(test)]
+mod ranges_writes_tests;
+mod run;
+#[cfg(all(test, unix))]
+mod run_tests;
 mod store;
 #[cfg(test)]
 mod tab_tests;
@@ -83,6 +91,8 @@ struct Window {
     /// Since when the branch is known by that name (seconds since the epoch): a later rename
     /// is followed.
     since: i64,
+    /// The branch checked out when it was last read. Another since may be this one, renamed.
+    checked_out: Option<String>,
     /// What it was called before it was renamed with the window open.
     was: Option<String>,
     /// What is typed: saved with _Save_.
@@ -100,6 +110,8 @@ struct Window {
     said: Option<(String, bool)>,
     /// A path being typed to pin.
     new_pin: String,
+    /// A commit range being typed to pin.
+    new_range: String,
     /// Why this repository has no task contexts (it is on another machine).
     unavailable: bool,
 }
@@ -108,9 +120,10 @@ struct Window {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Draft {
     next_step: String,
-    /// One command per line.
+    /// One command per line (see `run::commands`).
     commands: String,
     pins: Vec<String>,
+    ranges: Vec<ranges::Range>,
     issue: String,
 }
 
@@ -120,6 +133,7 @@ impl Draft {
             next_step: task.next_step.clone(),
             commands: task.commands.join("\n"),
             pins: task.pins.clone(),
+            ranges: task.ranges.clone(),
             issue: task.issue.clone(),
         }
     }
@@ -133,12 +147,8 @@ impl Draft {
     }
 
     fn task(&self) -> Task {
-        let commands = (self.commands.lines())
-            .map(str::trim)
-            .filter(|c| !c.is_empty())
-            .map(str::to_owned)
-            .take(store::MAX_ITEMS)
-            .collect();
+        let mut commands = run::commands(&self.commands);
+        commands.truncate(store::MAX_ITEMS);
         let mut pins: Vec<String> = Vec::new();
         for pin in self.pins.iter().filter_map(|p| store::pin(p)) {
             if !pins.contains(&pin) && pins.len() < store::MAX_ITEMS {
@@ -149,6 +159,7 @@ impl Draft {
             next_step: self.next_step.trim().to_owned(),
             commands,
             pins,
+            ranges: ranges::tidy(&self.ranges),
             issue: self.issue.trim().to_owned(),
         }
     }
@@ -177,7 +188,9 @@ fn same_save(a: &Stored, b: &Stored) -> bool {
 impl Window {
     /// Whether nothing was typed since the draft was filled in.
     fn untouched(&self) -> bool {
-        self.draft.task() == Draft::of_stored(&self.base).task() && self.new_pin.trim().is_empty()
+        self.draft.task() == Draft::of_stored(&self.base).task()
+            && self.new_pin.trim().is_empty()
+            && self.new_range.trim().is_empty()
     }
 
     /// What is saved for the branch when that is another context than the one the fields go

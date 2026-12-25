@@ -67,8 +67,8 @@ fn an_empty_box_gets_the_message() {
     tab.start_message(&ctx);
     wait(&mut tab, &ctx, |tab| tab.ai.writing.is_none());
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(tab.commit_summary, "Add the staged file");
-    assert_eq!(tab.commit_body, "It is staged.");
+    assert_eq!(tab.commit_editor.summary(), "Add the staged file");
+    assert_eq!(tab.commit_editor.description(), "It is staged.");
     assert!(tab.ai.suggestion.is_none());
     assert_eq!(tab.ai.note, None);
 }
@@ -79,14 +79,14 @@ fn a_typed_message_is_kept_until_the_user_chooses() {
     let ctx = egui::Context::default();
     use_tool(&ctx, &dir, "cat >/dev/null\necho 'feat: theirs'");
     let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
-    tab.commit_body = "my description".to_owned();
+    tab.commit_editor.type_description("my description");
     tab.start_message(&ctx);
     // Typed while the tool works.
-    tab.commit_summary = "mine".to_owned();
+    tab.commit_editor.type_summary("mine");
     wait(&mut tab, &ctx, |tab| tab.ai.writing.is_none());
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(tab.commit_summary, "mine");
-    assert_eq!(tab.commit_body, "my description");
+    assert_eq!(tab.commit_editor.summary(), "mine");
+    assert_eq!(tab.commit_editor.description(), "my description");
     assert_eq!(
         tab.ai.suggestion,
         Some(("feat: theirs".to_owned(), String::new()))
@@ -109,7 +109,7 @@ fn a_cancelled_message_never_lands() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(tab.ai.writing.is_none());
-    assert_eq!(tab.commit_summary, "");
+    assert_eq!(tab.commit_editor.summary(), "");
     assert!(tab.ai.suggestion.is_none() && tab.ai.note.is_none());
 }
 
@@ -143,7 +143,7 @@ fn a_failure_is_said_under_the_box_and_an_old_answer_is_dropped() {
         }),
     );
     tab.message_answered(999, Err(RunError::Failed("stale".to_owned())));
-    assert_eq!(tab.commit_summary, "");
+    assert_eq!(tab.commit_editor.summary(), "");
     assert_eq!(tab.ai.note, note);
 }
 

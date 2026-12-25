@@ -1,7 +1,7 @@
 //! A single scroll document with the same patch builder and operation runner as file diffs.
 use crate::{
     git::{self, Area, DiffOptions},
-    repo::{Action, DiffKey, RepoTab, diff},
+    repo::{Action, DiffKey, RepoTab, diff, navigate::CentralPage},
     theme::Tokens,
 };
 use egui::{RichText, Ui};
@@ -65,9 +65,7 @@ impl RepoTab {
                 if self.conflict.is_some() || self.rebase.is_some() {
                     return;
                 }
-                self.file_comparison = None;
-                self.symbols.close();
-                self.dossier.open = false;
+                self.take_central_area(CentralPage::ReviewDocument);
                 self.review_document.source = Some(source);
                 self.review_document.open = true;
                 self.load_review_document(ctx);
@@ -181,7 +179,7 @@ impl RepoTab {
                 let snapshot = self.pr_view.as_ref().and_then(|view| {
                     let details = view.details.as_ref()?.as_ref().ok()?;
                     let files = view.files.as_ref()?.as_ref().ok()?;
-                    (view.files_request == self.pr_requests
+                    (view.files_request == self.pr_focus.read()
                         && view.number == *number
                         && details.url == *url
                         && details.head_oid == files.to)

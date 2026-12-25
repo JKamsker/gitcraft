@@ -34,6 +34,16 @@ pub(in crate::repo) enum CentralPage {
     Timeline,
     /// The reflog over the graph.
     Reflog,
+    /// The graph at a commit picked in the reflog, which stays over it. Its diff is the
+    /// graph selection's to keep or close.
+    ReflogEntry,
+    /// The changes as one review document, over the page they were opened from.
+    ReviewDocument,
+    /// A line of code a storyboard card points at, shown by the file view that opens next.
+    StoryCode,
+    /// No page: the tab follows another forge (or none), whose pages these were not. The
+    /// comparison and the diff go only when they were a pull request's.
+    OtherForge,
     /// A comparison of files (migration, code moves, lens, matrix).
     FileComparison,
     /// A file's history, blame or contents, or the history of some of its lines.
@@ -41,6 +51,9 @@ pub(in crate::repo) enum CentralPage {
     Diff,
     /// The interactive rebase editor.
     Rebase,
+    /// An editor that splits a commit, moves changes between commits or distributes fixes. It
+    /// opens only while no conflict is being resolved.
+    CommitEditor,
 }
 
 /// What a page closes, as a set.
@@ -116,6 +129,12 @@ impl CentralPage {
                 .and(Closes::BAKEOFF),
             Self::Versions => Closes::DIFF.and(Closes::FILE_VIEW).and(Closes::CI),
             Self::Bakeoff | Self::Tour | Self::Activity | Self::Reflog => Closes::FILES_AND_FORGE,
+            Self::ReflogEntry => Closes::FILE_VIEW
+                .and(Closes::CI)
+                .and(Closes::PR)
+                .and(Closes::COMPARE),
+            Self::ReviewDocument | Self::StoryCode => Closes::LENSES.and(Closes::FILE_COMPARISON),
+            Self::OtherForge => Closes::CI.and(Closes::PR).and(Closes::VERSIONS),
             Self::Ci => Closes::DIFF
                 .and(Closes::FILE_VIEW)
                 .and(Closes::TOUR)
@@ -136,6 +155,7 @@ impl CentralPage {
             Self::FileView => Closes::TOUR.and(Closes::DIFF).and(Closes::CONFLICT),
             Self::Diff => Closes::TOUR,
             Self::Rebase => Closes::DIFF.and(Closes::FILE_VIEW).and(Closes::CONFLICT),
+            Self::CommitEditor => Closes::DIFF.and(Closes::FILE_VIEW),
         }
     }
 }

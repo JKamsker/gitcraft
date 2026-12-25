@@ -270,7 +270,7 @@ impl RepoTab {
             return;
         };
         if ok {
-            self.queued.push(leave.action());
+            self.queue_action(leave.action());
         }
     }
 }

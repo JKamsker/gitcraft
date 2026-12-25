@@ -150,13 +150,13 @@ fn stage_all_and_commit_from_the_keys() {
     press(&mut tab, &ctx, Command::StageAll);
     let staged = status(&dir);
 
-    tab.commit_summary = "   ".to_owned();
+    tab.commit_editor.type_summary("   ");
     press(&mut tab, &ctx, Command::Commit);
-    let focused = tab.focus_commit_summary;
+    let focused = tab.commit_editor.wants_focus();
     let on_changes = tab.selected == tab.index.get(WIP_HASH).copied();
 
     let summary = format!("feat: ✓ ünïcode {}", "long ".repeat(2000));
-    tab.commit_summary = summary.clone();
+    tab.commit_editor.type_summary(&summary);
     press(&mut tab, &ctx, Command::Commit);
     let message = git::run(Some(&dir), &["log", "-1", "--format=%s"]).unwrap_or_default();
     let after = status(&dir);
@@ -228,14 +228,14 @@ fn the_commit_key_concludes_a_merge_and_never_points_at_a_missing_box() {
     let ctx = egui::Context::default();
     let mut tab = loaded(&dir, &ctx);
     tab.work.in_progress = Some(git::InProgress::Merge);
-    tab.commit_summary = "Merge branch 'x'".to_owned();
+    tab.commit_editor.type_summary("Merge branch 'x'");
     let concludes = matches!(tab.key_action(Command::Commit), Ok(Some(Action::Commit)));
     tab.work.in_progress = None;
-    tab.amend = true;
-    tab.commit_summary.clear();
+    tab.commit_editor.tick_amend();
+    tab.commit_editor.type_summary("");
     let nowhere = tab.key_action(Command::Commit).err();
     tab.focus_commit(&ctx);
-    let stale = tab.focus_commit_summary;
+    let stale = tab.commit_editor.wants_focus();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(concludes);
     assert_eq!(nowhere.as_deref(), Some("Write a commit summary first"));
@@ -329,14 +329,13 @@ fn saving_a_reworded_message_does_not_also_commit() {
     let ctx = egui::Context::default();
     let _ = std::fs::write(dir.join("dirty.txt"), "x\n");
     let mut tab = loaded(&dir, &ctx);
-    tab.commit_summary = "not this".to_owned();
-    tab.reword = Some(super::super::state::Reword {
-        hash: tab.refs.head.clone(),
-        subject: "new message".to_owned(),
-        body: String::new(),
-        focus: false,
-        fill: false,
-    });
+    tab.commit_editor.type_summary("not this");
+    tab.reword = Some(crate::repo::detail::Reword::typed(
+        &tab.refs.head,
+        "new message",
+        "",
+        false,
+    ));
     let press = |key| Event::Key {
         key,
         physical_key: None,

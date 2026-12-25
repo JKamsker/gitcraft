@@ -1,6 +1,7 @@
 //! Split preparation, commit assembly and tab mutation lifecycle.
 
 use super::*;
+use crate::repo::navigate::CentralPage;
 
 /// The trees of a split of `hash` (on `parent`): the parent's, then each new commit's but the
 /// last the parent with its `patches` applied, the last the old commit's tree. Fails, saying
@@ -92,8 +93,7 @@ impl RepoTab {
                 Ok(_) if tab.rebase.is_some() || tab.conflict.is_some() => tab.status = None,
                 Ok(read) => {
                     tab.status = None;
-                    tab.diff = None;
-                    tab.file_view = None;
+                    tab.take_central_area(CentralPage::CommitEditor);
                     tab.split = Some(Box::new(SplitEditor::new(read)));
                 }
                 Err(e) => {

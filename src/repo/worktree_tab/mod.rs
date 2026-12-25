@@ -172,8 +172,7 @@ impl RepoTab {
                 || self.resolver.running()
                 || self.ssh_setup.as_ref().is_some_and(|s| s.running()),
             terminal: self.terminals.has_running(),
-            commit_message: !self.commit_summary.trim().is_empty()
-                || !self.commit_body.trim().is_empty()
+            commit_message: self.commit_editor.has_text()
                 || self.reword.is_some()
                 || self.note_being_written(),
             editor: self.rebase.is_some()
@@ -236,7 +235,7 @@ impl RepoTab {
         }
         // The same repository's pull requests, shown until this view reads them itself.
         if from.connection_context == crate::connections::current() {
-            self.prs = from.prs.clone();
+            self.borrow_pr_list(from);
         }
     }
 
@@ -249,7 +248,7 @@ impl RepoTab {
             self.watch(ctx);
         }
         self.reload(ctx);
-        self.scroll_to = self.selected;
+        self.scroll_to_row(self.selected);
     }
 
     /// The worktrees with work going on in the background, and what that work is.

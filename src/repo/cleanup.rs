@@ -217,7 +217,7 @@ impl RepoTab {
             sender.cancel = self.tx.cancel.child();
             state.running = Some(sender.cancel.clone());
             state.error = None;
-            self.busy_op = Some(crate::i18n::text("repo-core-0294").into());
+            self.hold_busy(crate::i18n::text("repo-core-0294"));
             spawn_mutation(
                 &sender,
                 ctx,
@@ -231,7 +231,7 @@ impl RepoTab {
 }
 fn completion(result: Result<Report, String>) -> Msg {
     Msg::Then(Box::new(move |tab, ctx| {
-        tab.busy_op = None;
+        tab.let_go_busy();
         if let Some(state) = &mut tab.cleanup {
             state.running = None;
             match result {

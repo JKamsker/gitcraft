@@ -114,7 +114,7 @@ pub(super) fn patch(
         out.extend_from_slice(b" differ\n");
         return Ok(out);
     }
-    let hunks = hunks(&before, &after, settings);
+    let hunks = hunks(&before, &after, settings)?;
     if hunks.is_empty() {
         return Ok(if must_show { out } else { Vec::new() });
     }
@@ -243,7 +243,10 @@ pub(super) fn quoted(prefix: &str, path: &BStr, fully: bool) -> Vec<u8> {
 /// The hunks of a text diff, cut and headed as xdiff does (`xemit.c`): changes no more than
 /// twice the context apart share a hunk; each header names the nearest line above it that
 /// starts with a letter, `_` or `$` (searched no further up than the previous hunk).
-pub(super) fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Vec<u8> {
+///
+/// Not made when what is printed of a function line isn't UTF-8 (another encoding, or a
+/// character cut at its end): Git stops at the first such byte, by rules of its own.
+fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Result<Vec<u8>, String> {
     let input = InternedInput::new(byte_lines(before), byte_lines(after));
     let mut diff = Diff::compute(settings.algorithm, &input);
     diff.postprocess_lines(&input);
@@ -274,6 +277,9 @@ pub(super) fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Vec<u8>
         let mut at = s1 as isize - 1;
         while at > searched_to && at >= 0 {
             if let Some(name) = function_name(old[at as usize]) {
+                if std::str::from_utf8(name).is_err() {
+                    return Err("function line not UTF-8".into());
+                }
                 func = name.to_vec();
                 break;
             }
@@ -321,8 +327,11 @@ pub(super) fn hunks(before: &[u8], after: &[u8], settings: &Settings) -> Vec<u8>
         }
         i = last + 1;
     }
-    out
+    Ok(out)
 }
+
+/// At most this much of a function line is printed.
+const FUNCTION_BYTES: usize = 80;
 
 /// xdiff's default function line (`def_ff`): one starting with a letter, `_` or `$`, at most
 /// 80 bytes of it, without the whitespace it ends with.
@@ -331,7 +340,7 @@ pub(super) fn function_name(line: &[u8]) -> Option<&[u8]> {
     if !(first.is_ascii_alphabetic() || first == b'_' || first == b'$') {
         return None;
     }
-    let mut name = &line[..line.len().min(80)];
+    let mut name = &line[..line.len().min(FUNCTION_BYTES)];
     while let Some((&last, rest)) = name.split_last() {
         if !matches!(last, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c) {
             break;

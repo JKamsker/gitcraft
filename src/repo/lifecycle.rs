@@ -119,7 +119,7 @@ impl super::RepoTab {
                 self.opened = Instant::now();
                 self.resuming = step == Step::Resume;
                 if step == Step::Start {
-                    if !self.drafts_loaded {
+                    if !self.commit_editor.drafts_restored() {
                         self.restore_drafts();
                     }
                     self.load_timeline(ctx);
@@ -217,9 +217,8 @@ impl super::RepoTab {
         // again when it is next wanted.
         self.ci.answer_lost();
         self.issue_work.answers_lost();
-        self.structural_running = None;
-        self.structural_pending = false;
-        self.pr_selection_request = None;
+        self.structural_slot.answers_lost();
+        self.pr_focus.stop_resolving();
         self.watcher = None;
         self.poller = None;
         self.fs_rx = None;

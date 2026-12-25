@@ -41,11 +41,12 @@ impl RepoTab {
                 .diff
                 .as_ref()
                 .is_some_and(|v| matches!(&v.rich, Some((_, Ok(diff::rich::Rich::Ready(_))))));
-        let rendered = self.diff_rendered && self.diff.as_ref().is_some_and(|v| v.key.renders());
+        let rendered =
+            self.reading.rendered() && self.diff.as_ref().is_some_and(|v| v.key.renders());
         if let Some(view) = self
             .diff
             .as_mut()
-            .filter(|v| !self.diff_as_file && !rendered && !rich && v.structural.shows_patch())
+            .filter(|v| !self.reading.as_file() && !rendered && !rich && v.structural.shows_patch())
         {
             view.step_change(Settings::get(ctx).diff_split, delta);
         }

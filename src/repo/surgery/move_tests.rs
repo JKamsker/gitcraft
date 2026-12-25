@@ -1,7 +1,10 @@
 //! Moving changes between commits on real temporary repositories, through the tab.
 
 use super::moving::Dest;
-use super::tests::{check, draw, finished, git_out, line, opened, pump, repo, sh, subjects};
+use super::tests::{
+    check, draw, finished, git_out, line, open_pages, opened, pages_closed, pump, repo, sh,
+    subjects,
+};
 use crate::repo::RepoTab;
 
 /// Ten lines, then `A` changes the 2nd and the 9th ("zwei", "neun") on top of `B`, which adds
@@ -14,8 +17,10 @@ const HISTORY: &str = "printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n' > 'f i
 
 fn open_move(tab: &mut RepoTab, ctx: &egui::Context, rev: &str) {
     let hash = git_out(&tab.path, &["rev-parse", rev]);
+    open_pages(tab);
     tab.open_move(hash, ctx);
     pump(tab, ctx, |t| t.split.is_some());
+    assert!(pages_closed(tab));
 }
 
 /// Moves the "neun" hunk (its two lines) of the open editor to `dest`.

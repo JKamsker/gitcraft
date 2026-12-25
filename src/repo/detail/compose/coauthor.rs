@@ -125,7 +125,7 @@ impl RepoTab {
     /// if it was changed meanwhile.
     fn add_coauthor(&mut self, ctx: &egui::Context, author: &Author) {
         self.compose.adding_coauthor = true;
-        let before = super::join_message(&self.commit_summary, &self.commit_body);
+        let before = self.current_message();
         let repo = self.path.clone();
         let ident = author.ident();
         let message = before.clone();
@@ -136,7 +136,7 @@ impl RepoTab {
                 tab.compose.adding_coauthor = false;
                 match result {
                     Ok(message) => {
-                        if super::join_message(&tab.commit_summary, &tab.commit_body) == before {
+                        if tab.current_message() == before {
                             tab.set_message(&message);
                         } else {
                             tab.compose.notice =

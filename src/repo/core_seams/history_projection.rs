@@ -159,7 +159,7 @@ impl RepoTab {
         if self
             .compare
             .as_ref()
-            .is_some_and(|c| self.pr_selection_request == Some(c.request))
+            .is_some_and(|c| self.pr_focus.resolves(c.request))
         {
             // A PR head not fetched yet has no row. Keep its comparison while a background
             // refresh chooses a temporary graph cursor; selecting HEAD would close it.

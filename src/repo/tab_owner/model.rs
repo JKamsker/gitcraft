@@ -55,8 +55,6 @@ pub struct RepoTab {
     pub(in crate::repo) history: Vec<Arc<Commit>>,
     /// Operational lookup into raw history; display filtering must never break ancestry.
     pub(in crate::repo) history_index: HashMap<String, usize>,
-    /// A selected pull request's tip, including one with no local or tracking ref.
-    pub(in crate::repo) pr_graph_head: Option<Arc<Commit>>,
     pub(in crate::repo) has_more: bool,
     pub(in crate::repo) loading_more: bool,
     /// The branches hidden from the graph or soloed in it.
@@ -107,14 +105,8 @@ pub struct RepoTab {
     /// The selection lifetime when the actual hosting repository last changed.
     pub(in crate::repo) forge_repository_generation: u64,
     pub(in crate::repo) gerrit: Option<crate::gerrit::Server>,
-    pub(in crate::repo) prs: Vec<PullRequest>,
-    /// Whether the displayed list came from persistence rather than a fresh forge response.
-    pub(in crate::repo) prs_from_cache: bool,
-    /// A newer list, read while the pointer was on the shown one: it waits until the user is
-    /// done there, or brings it in from the header (see `sidebar::pull_requests`).
-    pub(in crate::repo) pending_prs: Option<Vec<PullRequest>>,
-    pub(in crate::repo) pr_error: Option<String>,
-    pub(in crate::repo) prs_loaded: Option<Instant>,
+    /// The open pull requests listed, and when the forge was asked for them.
+    pub(in crate::repo) prs: pr_view::PrList,
     /// The build status of the commits that show one.
     pub(in crate::repo) ci: ci_status::CiStatuses,
     /// The SonarQube quality gate of the checkout (see `quality_gate`).
@@ -162,9 +154,7 @@ pub struct RepoTab {
     /// The selected commit's signature, containment, notes and backlinks.
     pub(in crate::repo) extras: detail::Extras,
     pub(in crate::repo) diff: Option<DiffView>,
-    /// One active syntax comparison and at most one latest replacement across diff views.
-    pub(in crate::repo) structural_running: Option<(u64, u64)>,
-    pub(in crate::repo) structural_pending: bool,
+    pub(in crate::repo) structural_slot: diff::StructuralSlot,
     pub(in crate::repo) file_comparison: Option<file_comparison::State>,
     pub(in crate::repo) compare: Option<Compare>,
     /// The pull request the big area shows.
@@ -194,12 +184,11 @@ pub struct RepoTab {
     pub(in crate::repo) review_purpose: insights::purpose::State,
     /// The environments' deployed commits, marked on the graph.
     pub(in crate::repo) deploy_markers: insights::deploy_markers::State,
-    pub(in crate::repo) pr_requests: u64,
+    /// The reads of the pull request shown, and the one selected in the graph.
+    pub(in crate::repo) pr_focus: pr_view::PrFocus,
     /// What was written on each pull request and not sent, by its number.
-    pub(in crate::repo) pr_drafts: HashMap<u64, pr_review::PrDraft>,
+    pub(in crate::repo) pr_drafts: pr_review::PrDrafts,
     pub(in crate::repo) compare_requests: u64,
-    /// A PR's exact endpoints are still being fetched for this comparison request.
-    pub(in crate::repo) pr_selection_request: Option<u64>,
     pub(in crate::repo) file_view: Option<file_view::FileView>,
     /// The recent views, for back and forward.
     pub(in crate::repo) nav: nav_history::NavHistory<navigation::View>,
@@ -225,7 +214,7 @@ pub struct RepoTab {
     /// The panel of what a package will publish, while open.
     pub(in crate::repo) package: Option<package::PackageView>,
     /// The selected commit's message, being edited in the right pane.
-    pub(in crate::repo) reword: Option<Reword>,
+    pub(in crate::repo) reword: Option<detail::Reword>,
     /// Push and Sync: the push running, Sync's push waiting for its pull, the banner after a
     /// refused push.
     pub(in crate::repo) push_flow: push::PushFlow,
@@ -250,18 +239,10 @@ pub struct RepoTab {
     pub(in crate::repo) error_card: Option<crate::error_card::ErrorCard>,
     /// The forge has been asked for avatars.
     pub(in crate::repo) avatars_hinted: bool,
-    pub(in crate::repo) diff_ignore_ws: bool,
-    /// Diffs show the whole file instead of the changes.
-    pub(in crate::repo) diff_as_file: bool,
-    /// Markdown files show rendered in diffs (their changes, or the file).
-    pub(in crate::repo) diff_rendered: bool,
+    /// How diffs show: the changes, the file, rendered or a rich view.
+    pub(in crate::repo) reading: diff::Reading,
     /// What is known of which files start folded (generated, lockfiles).
     pub(in crate::repo) folding: folding::Folding,
-    /// Diffs show as this rich view, for the files it reads.
-    pub(in crate::repo) diff_rich: Option<diff::rich::RichKind>,
-    /// The file a rich view was turned on for that only its contents offer (an API document
-    /// not named like one): the view applies to it, and its button shows on it.
-    pub(in crate::repo) diff_rich_for: Option<String>,
     /// Whether the commit pane lists every file of the commit, and those read.
     pub(in crate::repo) all_files: detail::AllFiles,
     /// What merges resolved: the commit pane's view of one, the graph's badges.
@@ -291,13 +272,10 @@ pub struct RepoTab {
     /// The search for the commits of two branches that fail together.
     pub(in crate::repo) interactions: interaction::Interactions,
 
-    /// Saved drafts have been restored; an unopened lazy tab must not overwrite them.
-    pub(in crate::repo) drafts_loaded: bool,
-    pub(in crate::repo) commit_summary: String,
-    pub(in crate::repo) commit_body: String,
+    /// The message typed in the commit box, and whether it amends.
+    pub(in crate::repo) commit_editor: detail::CommitEditor,
     /// The commit box's helpers: templates, prefix picker, co-authors, completion.
     pub(in crate::repo) compose: detail::compose::Compose,
-    pub(in crate::repo) amend: bool,
     /// The AI tool's commit message and branch review (see `ai`).
     pub(in crate::repo) ai: ai::AiState,
     /// The next commit, or push, runs without its hooks (`--no-verify`).
@@ -363,9 +341,6 @@ pub struct RepoTab {
     pub(in crate::repo) focus_branch_filter: bool,
     /// Jump to the changes row on the next rebuild (after an operation left conflicts).
     pub(in crate::repo) focus_wip: bool,
-    /// Put the cursor in the commit summary on the next frame (the commit key, with no
-    /// summary written yet).
-    pub(in crate::repo) focus_commit_summary: bool,
     pub(in crate::repo) last_fetch: Instant,
     /// When the repository was last fetched, for the offline chip (see `offline`).
     pub(in crate::repo) fetched_at: std::sync::Arc<std::sync::Mutex<Option<std::time::SystemTime>>>,

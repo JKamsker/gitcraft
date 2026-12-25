@@ -130,7 +130,7 @@ impl RepoTab {
     }
     pub(super) fn https_rejection_done(&mut self, ticket: Ticket, result: Result<(), String>) {
         if !self.https_ticket_current(&ticket) || !ticket.authorizes_endpoint(&ticket.url) {
-            self.finished.push(crate::repo::Notice::plain((
+            self.toast(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-2808",
                     &[(

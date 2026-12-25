@@ -130,8 +130,7 @@ impl RepoTab {
             return;
         };
         self.take_central_area(CentralPage::Changes);
-        self.select(row, ctx);
-        self.scroll_to = Some(row);
+        self.reveal_row(row, ctx);
         let mut settings = Settings::get(ctx);
         if !settings.show_detail {
             settings.show_detail = true;

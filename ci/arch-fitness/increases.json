@@ -275,6 +275,25 @@
     "owner": "@JKamsker",
     "remediation": "Narrow discovery model/session exports and existing forge re-export boundaries, then ratchet the measured budget."
   },
+  "194-feature-owned-state": {
+    "changes": [
+      "budget/changes/exported=108",
+      "budget/diff/exported=153",
+      "budget/review/exported=119"
+    ],
+    "reason": "Issue #194 moves RepoTab state into the features it belongs to, and RepoTab names each owner's type for its field. changes (+2): detail::CommitEditor and detail::Reword. diff (+3): DiffView (moved from the coordinator's state.rs), Reading and StructuralSlot. review (+3): PrList, PrDrafts and PrFocus. In exchange 100 cross-feature RepoTab mutation pairs go, and repo-core exports fewer items. No new domain edge or RepoTab mutation pair.",
+    "owner": "@JKamsker",
+    "remediation": "The types are visible only so RepoTab can hold them; when a feature groups its state in one struct, export that alone and ratchet the budget."
+  },
+  "194-plus-173-6": {
+    "changes": [
+      "budget/diff/exported=156",
+      "budget/review/exported=120"
+    ],
+    "reason": "Plain merge combines #194's owner types with #173 item 6's clone-free review: diff 150 -> 153 in both, 156 together; review 116 -> 119 and 116 -> 118, 120 together because one export fell away on dev meanwhile. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "As in 194-feature-owned-state and 173-6-clone-free-review: export one state type a feature, then ratchet the budget."
+  },
   "231-discovery-effective-visibility": {
     "changes": [
       "budget/forge/exported=222"
@@ -456,9 +475,9 @@
   },
   "173-symbol-navigation": {
     "changes": [
-      "budget/diff/exported=165",
+      "budget/diff/exported=168",
       "budget/git/exported=1039",
-      "budget/repo-core/symbols=648"
+      "budget/repo-core/symbols=642"
     ],
     "reason": "Issue #173 item 7 (unit 173-5 of #303) follows a name to its definitions and references at an exact revision. git (+14): git::investigations::symbols::navigate is one question and its answer, find(Ask) -> Answer, whose parts the page shows (Definition, Kind, Reference, Use, Limits, Why, Other, Pair), plus language/LANGUAGES and word_at, which the right-click menu asks before anything is read; searching, pairing and parsing stay private. diff (+12): the menu entries (Place, items, point, pointed, note, noted, name_at) are shared by the diff, the file view and the blame, whose module roots share only crate::repo; SymbolAct and Tab are the typed action nested in the root Action, Navigation the state nested in symbol_biography::State, palette() the feature's palette contributor. repo-core (+2): the Action::Symbols payload and the palette contributor. No new domain edge, RepoTab field or mutation pair.",
     "owner": "@JKamsker",

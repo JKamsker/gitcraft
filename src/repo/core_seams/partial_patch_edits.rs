@@ -84,8 +84,7 @@ impl RepoTab {
             label,
             started: Instant::now(),
         };
-        self.busy_op = Some(prepared.preparing.clone());
-        self.op_started = Some(prepared.started);
+        self.begin_op_at(prepared.preparing.clone(), prepared.started);
         Some((patch, prepared))
     }
 
@@ -102,7 +101,7 @@ impl RepoTab {
         {
             return;
         }
-        self.busy_op = None;
+        self.end_op();
         let current = self.diff.as_ref().is_some_and(|view| {
             !view.encrypted.enabled
                 && view.key == prepared.key
