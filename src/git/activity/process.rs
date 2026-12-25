@@ -43,6 +43,7 @@ pub(in crate::git) fn run(
                 timeout: Some(std::time::Duration::from_secs(120)),
                 output_limit: 16 * 1024 * 1024,
                 stderr_limit: Some(64 * 1024),
+                leaves_nothing: super::super::hooks::leaves_nothing(&safe),
                 ..Default::default()
             },
         )?

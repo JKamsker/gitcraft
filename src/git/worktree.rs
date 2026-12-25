@@ -104,8 +104,11 @@ pub fn count_changes(repo: &Path, list: &mut [Worktree]) {
                     &super::command::Extra::default(),
                     &args,
                 );
-                let ticket =
-                    crate::processes::service().and_then(|s| s.submit(command, Default::default()));
+                let options = crate::processes::Options {
+                    leaves_nothing: super::hooks::leaves_nothing(&args),
+                    ..Default::default()
+                };
+                let ticket = crate::processes::service().and_then(|s| s.submit(command, options));
                 (wt, ticket)
             })
             .collect();

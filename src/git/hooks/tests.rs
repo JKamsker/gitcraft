@@ -216,3 +216,101 @@ fn push_output_stays_private_without_complete_hook_free_evidence() {
         assert!(push_output_private(Some(&events)));
     }
 }
+
+#[test]
+fn only_reads_are_known_to_leave_nothing_running() {
+    for args in [
+        &["-C", "/tmp/x", "-c", "a=b", "status", "--porcelain"][..],
+        &["--no-lazy-fetch", "cat-file", "--batch"],
+        &["config", "--get", "user.name"],
+        &["remote"],
+        &["remote", "-v"],
+        &["diff", "--cached", "-M", "--", "a"],
+        &["diff", "--no-index", "--", "/dev/null", "a"],
+        &["diff", "-M", "-z", "--end-of-options", "a", "b", "--", "c"],
+        &["describe", "--tags"],
+        &["remote", "get-url", "--push", "origin"],
+        &["worktree", "list", "--porcelain"],
+        &["stash", "list"],
+        &["symbolic-ref", "--short", "-q", "HEAD"],
+    ] {
+        assert!(leaves_nothing(args), "{args:?}");
+    }
+    for args in [
+        &["commit", "-m", "status"][..],
+        &["checkout", "main"],
+        &["fetch"],
+        &["gc", "--auto"],
+        &["remote", "update"],
+        &["remote", "-v", "update"],
+        &["diff", "--", "--cached"],
+        &["diff", "main", "--", "a", "b"],
+        &["diff", "-M", "-z", "--end-of-options", "a", "--", "c", "d"],
+        &["describe", "--dirty"],
+        &["remote", "prune", "origin"],
+        &["worktree", "add", "list"],
+        &["stash", "push"],
+        &["stash"],
+        &["symbolic-ref", "HEAD", "refs/heads/main"],
+        &["symbolic-ref", "-d", "HEAD"],
+        &["update-ref", "refs/heads/a", "main"],
+        &["my-alias"],
+        &["--unknown-option", "status"],
+        &[],
+    ] {
+        assert!(!leaves_nothing(args), "{args:?}");
+    }
+    // What is traced for its hooks can never be one that runs none.
+    assert!(HOOKED.iter().all(|sub| !READS.contains(sub)));
+}
+
+/// What makes `diff` with the working tree different: Git runs a hook for it.
+#[test]
+fn a_diff_with_a_touched_file_runs_a_hook_unless_it_leaves_the_index_alone() -> std::io::Result<()>
+{
+    let dir = std::env::temp_dir().join(format!("gitcraft-diff-hook-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("hooks"))?;
+    let git = |locks: &str, args: &[&str]| {
+        let hooks = format!("core.hooksPath={}", dir.join("hooks").display());
+        let out = std::process::Command::new("git")
+            .args(["-c", &hooks, "-c", "user.name=a", "-c", "user.email=a@b"])
+            .args(args)
+            .current_dir(&dir)
+            .env("GIT_OPTIONAL_LOCKS", locks)
+            .output()?;
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        Ok::<_, std::io::Error>(())
+    };
+    git("0", &["init", "-q"])?;
+    std::fs::write(dir.join("a"), "a\n")?;
+    git("0", &["add", "a"])?;
+    git("0", &["commit", "-q", "-m", "a"])?;
+    git("0", &["commit", "-q", "--allow-empty", "-m", "b"])?;
+    let hook = dir.join("hooks/post-index-change");
+    std::fs::write(&hook, "#!/bin/sh\n: > ran\n")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))?;
+    }
+    let touched = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let file = std::fs::File::options().write(true).open(dir.join("a"))?;
+    file.set_modified(touched)?;
+    for args in [
+        &["diff", "--cached"][..],
+        &["diff", "--end-of-options", "HEAD~", "HEAD", "--"],
+        &["status", "--porcelain"],
+        &["describe", "--always"],
+    ] {
+        assert!(leaves_nothing(args), "{args:?}");
+        git("0", args)?;
+        assert!(!dir.join("ran").exists(), "{args:?} ran a hook");
+    }
+    // Some versions of Git run it without the optional locks too, all of them do with these.
+    assert!(!leaves_nothing(&["diff"]));
+    git("1", &["diff"])?;
+    assert!(dir.join("ran").exists());
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

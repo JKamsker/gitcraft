@@ -45,6 +45,14 @@ threads, as used by worktree-status batches and regression tests.
 
 ## Lifetime
 
+A child's end is looked for every 20 ms, with cancellation and deadlines. Git commands that
+only read and start nothing that outlives them (`git::hooks::leaves_nothing`) don't wait for
+that: once their output has closed, their end is looked for at once and then after 1, 2, 4, 8
+and 16 ms. For the others the tick stays: stopping a finished command's group would otherwise
+hit a hook's `setsid` job that has closed the output and is about to leave the group. `git diff`
+with the working tree is one of the others: it writes the index again when a file was only
+touched, which runs `post-index-change`.
+
 Dropping a ticket requests cancellation instead of aborting the task owning its child.
 Cancellation/deadline checks run while draining both pipes; stopped children are killed and
 reaped. Unix children own a process group. Windows children start suspended, enter a
