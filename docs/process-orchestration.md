@@ -53,7 +53,8 @@ that: once their output has closed, their end is looked for at once and then aft
 and 16 ms. For the others the tick stays: stopping a finished command's group would otherwise
 hit a hook's `setsid` job that has closed the output and is about to leave the group. `git diff`
 with the working tree is one of the others: it writes the index again when a file was only
-touched, which runs `post-index-change`.
+touched, which runs `post-index-change`. So are the patches a textconv driver may be used for:
+with `cachetextconv` Git writes a note, which runs `reference-transaction`.
 
 Dropping a ticket requests cancellation instead of aborting the task owning its child.
 Cancellation/deadline checks run while draining both pipes; stopped children are killed and

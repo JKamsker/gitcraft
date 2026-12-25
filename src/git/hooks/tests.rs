@@ -225,9 +225,23 @@ fn only_reads_are_known_to_leave_nothing_running() {
         &["config", "--get", "user.name"],
         &["remote"],
         &["remote", "-v"],
-        &["diff", "--cached", "-M", "--", "a"],
-        &["diff", "--no-index", "--", "/dev/null", "a"],
-        &["diff", "-M", "-z", "--end-of-options", "a", "b", "--", "c"],
+        &["diff", "--cached", "--no-textconv", "--", "a"],
+        &[
+            "diff",
+            "--no-index",
+            "--no-textconv",
+            "--",
+            "/dev/null",
+            "a",
+        ],
+        &["diff", "--numstat", "--end-of-options", "a", "b", "--", "c"],
+        &["show", "-s", "--format=%B", "a"],
+        &["show", "--end-of-options", "a:b"],
+        &["show", "--no-textconv", "a"],
+        &["log", "--format=%H", "--", "-p"],
+        &["log", "--diff-merges=first-parent", "--numstat", "-M"],
+        &["show", "--end-of-options", ":0:a"],
+        &["blame", "--no-textconv", "a"],
         &["describe", "--tags"],
         &["remote", "get-url", "--push", "origin"],
         &["worktree", "list", "--porcelain"],
@@ -244,15 +258,38 @@ fn only_reads_are_known_to_leave_nothing_running() {
         &["remote", "update"],
         &["remote", "-v", "update"],
         &["diff", "--", "--cached"],
-        &["diff", "main", "--", "a", "b"],
-        &["diff", "-M", "-z", "--end-of-options", "a", "--", "c", "d"],
+        &["diff", "--cached", "--", "a"],
+        &["show", "--format=%B", "a", "--", "b:c"],
+        &["show", "--numstat", "-p", "a"],
+        &["show", ":/a: b"],
+        &["diff", "--cached", "--name-only", "-w"],
+        &["log", "-p"],
+        &["log", "--binary"],
+        &["log", "--name-only", "-Stext"],
+        &["status", "-v"],
+        &["log", "-L1,2:a"],
+        &["blame", "a"],
+        &["cat-file", "--textconv", "a:b"],
+        &["diff", "--numstat", "main", "--", "a", "b"],
+        &[
+            "diff",
+            "--numstat",
+            "-z",
+            "--end-of-options",
+            "a",
+            "--",
+            "c",
+            "d",
+        ],
         &["describe", "--dirty"],
+        &["describe", "--broken=x"],
         &["remote", "prune", "origin"],
         &["worktree", "add", "list"],
         &["stash", "push"],
         &["stash"],
         &["symbolic-ref", "HEAD", "refs/heads/main"],
         &["symbolic-ref", "-d", "HEAD"],
+        &["symbolic-ref", "-qd", "refs/heads/a"],
         &["update-ref", "refs/heads/a", "main"],
         &["my-alias"],
         &["--unknown-option", "status"],
@@ -261,7 +298,7 @@ fn only_reads_are_known_to_leave_nothing_running() {
         assert!(!leaves_nothing(args), "{args:?}");
     }
     // What is traced for its hooks can never be one that runs none.
-    assert!(HOOKED.iter().all(|sub| !READS.contains(sub)));
+    assert!(HOOKED.iter().all(|sub| !reads::READS.contains(sub)));
 }
 
 /// What makes `diff` with the working tree different: Git runs a hook for it.
@@ -275,6 +312,7 @@ fn a_diff_with_a_touched_file_runs_a_hook_unless_it_leaves_the_index_alone() -> 
         let hooks = format!("core.hooksPath={}", dir.join("hooks").display());
         let out = std::process::Command::new("git")
             .args(["-c", &hooks, "-c", "user.name=a", "-c", "user.email=a@b"])
+            .args(["-c", "commit.gpgSign=false"])
             .args(args)
             .current_dir(&dir)
             .env("GIT_OPTIONAL_LOCKS", locks)
@@ -298,8 +336,15 @@ fn a_diff_with_a_touched_file_runs_a_hook_unless_it_leaves_the_index_alone() -> 
     let file = std::fs::File::options().write(true).open(dir.join("a"))?;
     file.set_modified(touched)?;
     for args in [
-        &["diff", "--cached"][..],
-        &["diff", "--end-of-options", "HEAD~", "HEAD", "--"],
+        &["diff", "--cached", "--no-textconv"][..],
+        &[
+            "diff",
+            "--numstat",
+            "--end-of-options",
+            "HEAD~",
+            "HEAD",
+            "--",
+        ],
         &["status", "--porcelain"],
         &["describe", "--always"],
     ] {
