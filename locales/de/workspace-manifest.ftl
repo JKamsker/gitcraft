@@ -6,7 +6,7 @@ workspace-manifest-link-tip = Öffnet genau die Commits eines gespeicherten Arbe
 workspace-manifest-filter = Arbeitsbereich-Manifest
 
 workspace-manifest-pin-title = „{ $name }“ festhalten
-workspace-manifest-pin-intro = Speichert den ausgecheckten Commit jedes Repositorys, woher er zu bekommen ist und die darin festgehaltenen Submodul-Commits. Dateien kommen nicht hinein, auch nicht, wo die Repositorys auf diesem Computer liegen, und Webadressen verlieren Benutzer, Passwort und Abfrage.
+workspace-manifest-pin-intro = Speichert den ausgecheckten Commit jedes Repositorys, woher er zu bekommen ist und Pfad und Commit jedes Submoduls darin. Dateien kommen nicht hinein, auch nicht, wo die Repositorys auf diesem Computer liegen, und Webadressen verlieren Benutzer, Passwort und Abfrage.
 workspace-manifest-unborn = Es hat noch keine Commits, also gibt es nichts festzuhalten.
 workspace-manifest-uncommitted = { $count ->
         [one] { $count } nicht committete Änderung ist nicht im Commit: Wer ihn öffnet, bekommt sie nicht.
