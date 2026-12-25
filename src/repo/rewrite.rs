@@ -1,6 +1,7 @@
 //! Rewriting history: editing a commit's message, and the interactive rebase.
 
 mod act;
+pub(super) mod palette;
 pub(crate) use act::RewriteAct;
 pub(in crate::repo) mod plans;
 #[path = "core_seams/rebase_execution.rs"]

@@ -4,6 +4,28 @@ use crate::repo::{Action, pull::PullMode};
 
 use crate::repo::actions::PaletteContribution;
 
+/// Fetching, pulling (each way) and pushing, as the palette's first entries.
+pub(in crate::repo) fn commands(for_review: bool) -> Vec<PaletteContribution> {
+    let entry = |label: &str, action| (label.into(), "remote".into(), action);
+    let mut items = vec![
+        entry("Fetch", Action::Fetch),
+        entry("Pull", Action::Pull),
+        entry(
+            if for_review {
+                "Push for review"
+            } else {
+                "Push"
+            },
+            Action::Push,
+        ),
+    ];
+    items.extend(PullMode::ALL.map(|mode| entry(mode.label(), Action::PullWith(mode))));
+    if !for_review {
+        items.push(entry("Sync (pull, then push)", Action::Sync));
+    }
+    items
+}
+
 pub(in crate::repo) fn items(ctx: &egui::Context, for_review: bool) -> Vec<PaletteContribution> {
     let mut items = vec![
         ("Fetch".into(), label(ctx, Command::Fetch), Action::Fetch),

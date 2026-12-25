@@ -7,8 +7,6 @@ mod navigation;
 #[path = "persistence.rs"]
 mod persistence;
 
-use std::collections::HashSet;
-
 use super::store::{self, Saved};
 use super::{Awaiting, Ended, Entry, Origin, RefState, observe, snapshot};
 use crate::git;
@@ -121,7 +119,7 @@ impl RepoTab {
                 if had_own {
                     self.save_timeline(ctx);
                 }
-                self.release_stale_refs(ctx);
+                self.match_kept_refs(ctx);
             }
             Err(e) => {
                 // Kept in memory only: the file stays as it is.

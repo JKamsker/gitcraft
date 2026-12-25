@@ -1,5 +1,6 @@
 //! b4 owns mail transport and patch-series conventions. All Git/b4/file work is queued.
 mod model;
+pub(super) mod palette;
 mod run;
 #[cfg(test)]
 mod tests;
