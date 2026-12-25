@@ -1,7 +1,7 @@
 //! The worktree's files as the cleanup sees them, never following a link: what an untracked
 //! file is, how much a folder holds, and checked relative paths.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -51,6 +51,28 @@ fn short_git(name: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case("git~"))
         && name.len() > 4
         && name[4..].bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `path` without links and short names. What isn't there is named in the folder it would be
+/// made in, so that two spellings of a missing place are still the same.
+pub(super) fn real(path: &Path) -> PathBuf {
+    let mut existing = path.to_path_buf();
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        match (
+            existing.file_name().map(|n| n.to_owned()),
+            existing.parent(),
+        ) {
+            (Some(name), Some(parent)) => {
+                rest.push(name);
+                existing = parent.to_path_buf();
+            }
+            _ => break,
+        }
+    }
+    let mut out = existing.canonicalize().unwrap_or(existing);
+    out.extend(rest.iter().rev());
+    out
 }
 
 /// What the untracked file `rel` of `root` is, never through a link.

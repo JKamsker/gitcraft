@@ -7,7 +7,7 @@ impl App {
     pub(super) fn active_tab_ui(&mut self, ui: &mut Ui, t: &Tokens) {
         let ctx = ui.ctx().clone();
         let active = self.active;
-        let asking = self.askpass_open();
+        let asking = self.askpass_open() || self.manifest_shown();
         match self.tabs.get_mut(active) {
             Some(Tab::Repo(repo)) => {
                 repo.keys_blocked = self.palette.is_some()
@@ -210,6 +210,7 @@ impl App {
         self.repo_scan_dialog(&ctx);
         self.library_dialog(&ctx);
         self.my_work_ui(&ctx);
+        self.manifest_ui(&ctx);
         self.poll_diagnostics(&ctx);
         for (path, url) in crate::settings::network_page::take_rejections(&ctx) {
             for tab in &mut self.tabs {

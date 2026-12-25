@@ -133,6 +133,8 @@ enum Request {
     Browse(usize),
     RemoveRepo(usize, PathBuf),
     Delete(usize),
+    /// Its repositories' commits, to a manifest.
+    Pin(usize),
 }
 
 impl WorkspacesView {
@@ -253,6 +255,7 @@ impl App {
 
         let mut request = None;
         let mut open_my_work = false;
+        let mut browse_manifest = false;
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -284,6 +287,10 @@ impl App {
                     if find.clicked() {
                         open_my_work = true;
                     }
+                    let manifest = ui
+                        .link(RichText::new(crate::i18n::text("workspace-manifest-link")).small())
+                        .on_hover_text(crate::i18n::text("workspace-manifest-link-tip"));
+                    browse_manifest = manifest.clicked();
                 });
             });
             if self.workspaces.is_empty() && self.workspaces_view.naming.is_none() {
@@ -314,6 +321,9 @@ impl App {
         if open_my_work {
             self.open_my_work(&ctx);
         }
+        if browse_manifest {
+            self.browse_manifest(&ctx);
+        }
     }
 
     fn workspace_request(&mut self, request: Request, ctx: &egui::Context) {
@@ -341,6 +351,7 @@ impl App {
                 }
             }
             Request::RemoveRepo(i, path) => self.workspaces.remove_repo(i, &path),
+            Request::Pin(i) => self.pin_workspace(i, ctx),
             Request::Delete(i) => {
                 self.workspaces.remove(i);
                 self.workspaces_view.naming = None;

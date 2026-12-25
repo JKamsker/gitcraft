@@ -32,6 +32,32 @@ fn ignored_write_after_final_inspection_is_never_deleted() -> Result {
     Ok(())
 }
 
+/// Its files, branch and commit are as they were, only its reflog knows of the commit.
+#[test]
+fn a_commit_made_and_left_after_final_inspection_is_kept() -> Result {
+    let f = Fixture::new("late commit capture")?;
+    let wt = f.merged_worktree("done")?;
+    let mut target = f.target(&wt, "done")?;
+    target.hibernated = Some("ab12".into());
+    let preview = inspect(f.repo.path(), &target)?;
+    let mut own = String::new();
+    let late = || -> std::result::Result<String, String> {
+        f.git(&wt, &["checkout", "-q", "--detach"])?;
+        f.git(&wt, &["commit", "-q", "--allow-empty", "-m", "late"])?;
+        let own = f.git(&wt, &["rev-parse", "HEAD"])?;
+        f.git(&wt, &["checkout", "-q", "done"])?;
+        Ok(own.trim().to_owned())
+    };
+    let outcome =
+        super::remove_after_inspection(f.repo.path(), &target, &preview, None, false, || {
+            own = late().unwrap_or_default();
+        });
+    assert!(matches!(outcome, Outcome::Removed { .. }), "{outcome:?}");
+    f.repo.git(&["gc", "-q", "--prune=now"])?;
+    f.repo.git(&["cat-file", "-e", &own])?;
+    Ok(())
+}
+
 #[test]
 fn late_descriptor_writes_survive_archive_verification_and_cleanup() -> Result {
     let f = Fixture::new("descriptor survives capture")?;

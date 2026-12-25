@@ -15,7 +15,7 @@ use crate::git::stack::test_repo::TestRepo;
 
 /// A repository on `main` with a branch merged into it, checked out in a worktree beside it;
 /// archives go to a folder of the fixture's own.
-pub(super) struct Fixture {
+pub(in crate::git::worktree_cleanup) struct Fixture {
     pub repo: TestRepo,
     /// The folder the worktrees and the archives are in, removed when dropped.
     pub scratch: PathBuf,
@@ -91,12 +91,17 @@ impl Fixture {
                 describe: "merged into main".to_owned(),
             },
             in_use: None,
+            hibernated: None,
         })
     }
 }
 
 /// Writes `bytes` to `rel` under `root`, making its folders.
-pub(super) fn write(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+pub(in crate::git::worktree_cleanup) fn write(
+    root: &Path,
+    rel: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
     let path = root.join(rel);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

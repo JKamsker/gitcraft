@@ -122,11 +122,13 @@ impl RepoTab {
         }
     }
 
-    /// Reads the next steps the switcher shows when they are due: while the repository has
-    /// worktrees to switch between, at most once a minute.
+    /// Reads the next steps the switcher and _Worktree storage_ show when they are due: while
+    /// the repository has worktrees to switch between or that window is open, at most once a
+    /// minute.
     pub(super) fn refresh_task_index(&mut self, ctx: &egui::Context) {
         let linked = self.worktrees.iter().filter(|w| !w.bare).count() > 1;
-        if !linked || crate::remote::is_remote(&self.path) {
+        let shown = linked || self.worktree_storage_open();
+        if !shown || crate::remote::is_remote(&self.path) {
             return;
         }
         let key = self.repo_key().to_path_buf();

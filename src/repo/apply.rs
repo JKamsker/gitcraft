@@ -133,6 +133,7 @@ impl RepoTab {
             Action::Email(act) => self.email_act(act, ctx),
             Action::Devcontainer(act) => self.devcontainer_act(act, ctx),
             Action::TaskContext(act) => self.task_context_act(act, ctx),
+            Action::WorktreeStorage(act) => self.worktree_storage_act(act, ctx),
             Action::Reflog(act) => self.reflog_act(act, ctx),
             Action::CloseReflog => self.close_reflog(ctx),
             Action::Issue(act) => self.issue_act(act, ctx),

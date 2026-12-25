@@ -2195,7 +2195,7 @@ interaction-workspace-delete = Delete
 
 interaction-workspace-open-all = Open all
 
-interaction-workspace-more = Rename or delete the workspace
+interaction-workspace-more = Rename, pin or delete the workspace
 
 interaction-workspace-rename-menu = Rename…
 

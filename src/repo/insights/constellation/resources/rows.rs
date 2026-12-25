@@ -1,4 +1,5 @@
-//! Resource details extend the selected worktree panel; all controls are read-only.
+//! Resource details extend the selected worktree panel; all controls are read-only,
+//! but the one that opens the _Worktree storage_ window, which inspects again by itself.
 use super::State;
 use crate::git::worktree_resources::Completeness;
 use crate::i18n::text;
@@ -18,6 +19,13 @@ pub(in crate::repo::insights::constellation) fn show(
         }
         if state.result.loading && ui.button(text("resources-stop")).clicked() {
             acts.push(act(Act::StopResources));
+        }
+        let storage = ui.button(text("resources-storage"));
+        if storage
+            .on_hover_text(text("resources-storage-tip"))
+            .clicked()
+        {
+            acts.push(act(Act::Storage(path.into())));
         }
     });
     ui.label(text("resources-observation"));

@@ -122,8 +122,8 @@ fn a_full_archive_store_keeps_the_worktree_and_a_retry_works() -> Result<(), Str
     Ok(())
 }
 
-/// Relative submodule gitfiles do not survive relocation. Final inspection must refuse and
-/// roll the complete tree back instead of unlinking archived files or pruning private state.
+/// Relative submodule gitfiles do not survive relocation, and their repositories would go with
+/// the worktree's private state: the preview says so, and nothing is moved or archived.
 #[test]
 fn submodule_inspection_refusal_preserves_the_complete_worktree() -> Result<(), String> {
     let f = Fixture::new("remove refused")?;
@@ -141,9 +141,9 @@ fn submodule_inspection_refusal_preserves_the_complete_worktree() -> Result<(), 
     write(&wt, UNICODE, b"keep me\n")?;
     let target = f.target(&wt, "done")?;
     let preview = inspect(f.repo.path(), &target)?;
-    assert_eq!(preview.blockers_with(true), []);
+    assert_eq!(preview.blockers_with(true), [Blocker::Submodules]);
     let outcome = remove(f.repo.path(), &target, &preview, Some(&f.store), true);
-    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+    assert_eq!(outcome, Outcome::Kept(vec![Blocker::Submodules]));
     assert_eq!(
         std::fs::read(wt.join(UNICODE)).map_err(|e| e.to_string())?,
         b"keep me\n"

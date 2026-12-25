@@ -18,6 +18,20 @@ Repositories in WSL or on another machine over SSH have [a page of their own](re
 - Workspaces on the start page: named groups of repositories (here, in WSL or over SSH). Each
   shows every repository's branch, uncommitted files, ahead / behind and last fetch, looked at in
   the background a few at a time; _Fetch all_ and _Open all_ work on the whole group.
+- A workspace's exact commits as a file: _Pin to a manifest…_ on its card saves
+  `gitcraft-workspace.json`, with each repository's commit, remotes and submodules (path and
+  commit), and a label if you want one (_Known working_, _Customer reproduction_). Before
+  saving it says what others won't get: uncommitted changes, and commits (also of submodules
+  checked out) that no remote is known to have. A repository that can't be read keeps the
+  manifest from being saved. Where the repositories are on your computer never goes in, nor the
+  user, password and query of a web address; a secret in an address's own path can't be told
+  from the rest, and does. _Open a manifest…_ beside the workspaces finds those repositories on
+  this computer by their remotes (or choose a folder), checks that each has the commit, and
+  makes a new detached worktree of each in one folder, as a workspace of its own. A commit that
+  is missing is reported, never fetched and never replaced by a branch; your checkouts stay as
+  they are (in a partial clone, git gets the file contents it lacks, unless you are offline).
+  Submodules are left for you to update in the new worktree. It records what was checked out,
+  not how to build it.
 - _Where's my work?_ (start page or palette): one panel over every repository gitcraft knows, on
   every machine, listing commits not pushed, repositories with no remote, stashes, uncommitted
   changes (in any worktree) and branches whose remote branch is gone. Each repository has
