@@ -181,7 +181,7 @@ fn receipt_of(dir: &Path, action: Action) -> (Option<Receipt>, String) {
         .unwrap_or_default();
     // Written with it.
     wait("receipt persisted", &mut tab, &ctx, |t| {
-        store::load(&t.path).is_ok_and(|s| {
+        store::on_disk(&t.path).is_ok_and(|s| {
             s.entries.iter().any(|e| {
                 e.id == id && e.receipt == t.timeline.get(id).and_then(|x| x.receipt.clone())
             })
@@ -231,7 +231,7 @@ fn a_rebase_follows_each_commit_to_its_copy_on_the_new_base() {
             git_ok(dir, &["checkout", "-q", "feat"]);
             let (receipt, status) =
                 receipt_of(dir, rebase_action(BranchRef::local("main"), "feat"));
-            let kept = store::load(dir)
+            let kept = store::on_disk(dir)
                 .ok()
                 .and_then(|s| s.entries.last().and_then(|e| e.receipt.clone()));
             drop(fixture);

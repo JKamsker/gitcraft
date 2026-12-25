@@ -1,4 +1,5 @@
-//! Command-palette contributions owned by this feature, composed by `RepoTab::additional_palette_items`.
+//! Command-palette contributions owned by this feature, composed by `RepoTab::command_items` (the
+//! position shown) and `RepoTab::additional_palette_items`.
 use crate::repo::actions::PaletteContribution;
 use crate::repo::{Action, RepoTab};
 

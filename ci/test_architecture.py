@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 import json
 
-from architecture import (deltas, history, locate, mask, named_fields, report, results, source_metrics,
-                          sources_at)
+from architecture import (block_end, changed_paths, deltas, first_parent_commits, history, locate, mask, named_fields,
+                          report, results, source_metrics, sources_at)
+from rust_modules import implied_place, module_tree, test_spans
 
 TAB = "pub struct RepoTab {\n    path: String,\n}\n"
 TAB_IMPL = ("impl RepoTab {\n    pub fn new_deferred() -> Self {\n        Self { path: String::new() }\n"
@@ -74,6 +75,11 @@ fn actual<'a>(s: &'a str) -> &'a str {
         self.assertEqual(functions[0]["branch_tokens"], 1)
         self.assertEqual(functions[0]["lines"], 8)
 
+    def test_a_quote_ending_a_comment_and_an_array_in_a_signature(self):
+        source = 'fn a() {} // the "end"\nfn b(size: [u8; 4]) -> [u8; 2] {\n    0\n}\nfn c(); // "\nfn d() {}\n'
+        metrics = source_metrics("src/x.rs", source)[1]
+        self.assertEqual([(f["name"], f["lines"]) for f in metrics], [("a", 1), ("b", 3), ("d", 1)])
+
     def test_trait_methods_and_named_fields(self):
         source = '''
 trait T { fn declaration(&self); fn implemented(&self) { if true {} } }
@@ -133,6 +139,17 @@ class GitMetricsTests(unittest.TestCase):
         self.assertEqual(len(after["files"]), 2)
         self.assertEqual(sum(f["added"] for f in after["files"].values()), 100)
         self.assertEqual(sum(f["deleted"] for f in after["files"].values()), 100)
+
+    def test_a_history_cut_off_by_a_shallow_clone_is_refused(self):
+        for n in range(3):
+            (self.root / "a.rs").write_text(f"// {n}\n")
+            self.commit()
+        clone = self.root / "shallow"
+        self.git("clone", "-q", "--depth", "2", self.root.as_uri(), str(clone))
+        with patch("architecture.git", side_effect=lambda *args, **_: self.git("-C", str(clone), *args)):
+            self.assertEqual(len(first_parent_commits("HEAD", 1)), 1)
+            with self.assertRaises(SystemExit):
+                first_parent_commits("HEAD", 2)
 
     def test_sources_are_raw_tracked_blobs_despite_export_attributes(self):
         src = self.root / "src"
@@ -349,11 +366,180 @@ enum Later {
                               "--compare", str(saved)], cwd=self.root, check=True,
                              capture_output=True, text=True).stdout
         written = json.loads(saved.read_text())
-        self.assertEqual(written["schema"], 2)
+        self.assertEqual(written["schema"], 3)
         self.assertEqual(written["compare"], json.loads(out))
         self.assertEqual(written["compare"]["metrics"]["repo_tab_fields"],
                          {"before": 3, "after": 1, "delta": -2})
         self.assertEqual(written["change_amplification"]["overall"]["touches"]["any"], 1)
+
+    def test_a_merge_changes_what_it_brings_to_its_first_parent(self):
+        self.write({"src/lib.rs": "mod a;\n"})
+        self.git("checkout", "-qb", "side")
+        self.write({"src/a.rs": "fn a() {}\n"})
+        self.git("checkout", "-q", "-")
+        parent = self.write({"src/b.rs": "fn b() {}\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        merge = self.git("rev-parse", "HEAD").decode().strip()
+        with patch("architecture.git", side_effect=self.git):
+            self.assertEqual(first_parent_commits("HEAD", 1), [(merge, parent)])
+            self.assertEqual(changed_paths([(merge, parent)]), {merge: ["src/a.rs"]})
+
+    def test_isolated_feature_changes_and_function_trend(self):
+        policy = {
+            "crates": [{"name": "gitcraft", "root": "src/lib.rs"},
+                       {"name": "gitcraft_os", "root": "crates/os/src/lib.rs", "domain": "os"}],
+            "domains": {
+                "repo-core": {"layer": "coordinator", "modules": ["=gitcraft::repo", "gitcraft::repo::apply",
+                                                                  "gitcraft::repo::model"]},
+                "diff": {"layer": "features", "modules": ["gitcraft::repo::diff"]},
+                "sync": {"layer": "features", "modules": ["gitcraft::repo::push"]},
+                "git": {"layer": "services", "modules": ["gitcraft::git"]},
+            },
+        }
+        long_test = "#[cfg(test)]\nmod tests {\n    fn slow() {\n" + "        step();\n" * 210 + "    }\n}\n"
+        self.write({
+            "ci/arch-fitness/policy.json": json.dumps(policy),
+            "src/lib.rs": "mod repo;\nmod git;\n",
+            "src/git.rs": "fn git() {}\n",
+            "crates/os/src/lib.rs": "fn os() {}\n",
+            "src/repo/mod.rs": "mod apply;\nmod diff;\nmod push;\n#[path = \"owner/model.rs\"]\nmod model;\n" + ACTION,
+            "src/repo/owner/model.rs": TAB,
+            "src/repo/apply.rs": TAB_IMPL,
+            "src/repo/diff.rs": "fn show() {}\n" + long_test,
+            "src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() {}\n",
+            "src/repo/push/checks.rs": "fn helper() {}\n",
+        })
+        confined = self.write({"src/repo/diff.rs": "fn show() {\n" + "    row();\n" * 120 + "}\n" + long_test,
+                               "src/repo/push/checks.rs": "fn helper() { let _ = 1; }\n",  # a test file
+                               "locales/en.ftl": "row = Row\n"})
+        spread = self.write({"src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() { apply(); }\n",
+                             "src/repo/owner/model.rs": TAB + "fn after() {}\n",
+                             "crates/os/src/lib.rs": "fn os() { let _ = 1; }\n"})
+        self.write({"src/git.rs": "fn git() { let _ = 1; }\n"})  # no feature
+        sweep = self.write({"src/repo/push.rs": "#[cfg(test)]\nmod checks;\nfn push() {}\n",
+                            "src/repo/diff.rs": "fn show() {}\n" + long_test})
+        with patch("architecture.git", side_effect=self.git):
+            result = report("HEAD", 4, 2)
+        isolation = result["feature_isolation"]
+        self.assertEqual(isolation["changes"], {
+            confined: {"features": ["diff"], "files": 3, "production_files": 1, "outside_files": 0},
+            spread: {"features": ["sync"], "files": 3, "production_files": 3, "outside_files": 2},
+            sweep: {"features": ["diff", "sync"], "files": 2, "production_files": 2},
+        })
+        overall = {key: value for key, value in isolation["overall"].items() if key not in ("newest", "oldest")}
+        self.assertEqual(overall, {
+            "commits": 4, "feature_changes": 3, "isolated": 2, "isolated_share": 0.6667, "median_files": 3.0,
+            "median_production_files": 2.0, "median_outside_files": 1.0, "confined": 1, "confined_share": 0.5,
+        })
+        self.assertEqual([w["isolated"] for w in isolation["windows"]], [0, 2])
+        self.assertIsNone(isolation["windows"][0]["median_files"])
+
+        trend = result["function_trend"]
+        self.assertEqual([point["revision"] for point in trend],
+                         [sweep, spread, confined])
+        # show() was 122 lines after the confined change; the long test never counts as production.
+        self.assertEqual([point["production"]["over_100"] for point in trend], [0, 1, 1])
+        self.assertEqual([point["production"]["largest"] for point in trend], [3, 122, 122])
+        self.assertEqual([point["test"]["over_200"] for point in trend], [1, 1, 1])
+
+        summary = results(result)
+        self.assertNotIn("changes", summary["feature_isolation"])
+        compared = deltas({"source_revision": "old", "summary": {}}, summary)["metrics"]
+        self.assertEqual(compared["isolation_median_outside_files"], {"before": None, "after": 1.0, "delta": None})
+        self.assertEqual(compared["production_function_over_100"]["after"], 0)
+
+        # A revision without the policy has no such sections unless one is passed.
+        self.write({"ci/arch-fitness/policy.json": None})
+        saved = self.root / "policy.json"
+        saved.write_text(json.dumps(policy))
+        with patch("architecture.git", side_effect=self.git):
+            self.assertNotIn("feature_isolation", report("HEAD", 4, 2))
+            self.assertEqual(report("HEAD", 4, 2, policy_path=saved)["feature_isolation"]["overall"]["isolated"], 1)
+
+
+class ModuleTests(unittest.TestCase):
+    def test_tree_follows_paths_includes_and_test_modules(self):
+        sources = {
+            "src/lib.rs": "// mod ghost;\nmod a;\nmod flat;\n#[cfg(lab)]\nmod rig;\n#[cfg(not(lab))]\nmod plain;\n#[cfg(any(test, unix))]\nmod either;\n"
+                          "#[cfg(not(test))]\npub(crate) mod live;\n",
+            "src/a/mod.rs": '#[cfg(test)]\n#[path = "../shared/checks.rs"]\nmod checks;\n'
+                            '#[path = "seams/b.rs"]\npub mod b;\n#[cfg(all(test, unix))]\nmod unix;\n',
+            "src/a/seams/b.rs": "mod c;\n",
+            "src/a/seams/c.rs": "",
+            "src/a/seams/b/c.rs": "",
+            "src/a/unix.rs": "",
+            "src/shared/checks.rs": 'include!("cases.rs");\nmod deep;\n',
+            "src/shared/cases.rs": "",
+            "src/shared/deep.rs": "",
+            "src/shared/checks/deep.rs": "",
+            "src/flat.rs": '#[cfg(test)]\nmod inner {\n    #[path = "x.rs"]\n    mod x;\n    mod more { mod y; }\n'
+                           '    include!("flat/listed.rs");\n}\nmod after;\n',
+            "src/flat/inner/x.rs": "",
+            "src/flat/inner/more/y.rs": "",
+            "src/flat/listed.rs": "",
+            "src/flat/after.rs": "",
+            "src/rig.rs": "",
+            "src/plain.rs": "",
+            "src/either.rs": "",
+            "src/live.rs": "",
+            "src/ghost.rs": "",
+        }
+        codes = {path: mask(source) for path, source in sources.items()}
+        places = module_tree(sources, codes, [{"name": "gitcraft", "root": "src/lib.rs", "cfg": {"lab": False}},
+                                              {"name": "absent", "root": "tests/*.rs", "test": True}],
+                             block_end)
+        self.assertEqual({path: tuple(place) for path, place in places.items()}, {
+            "src/lib.rs": ("gitcraft", False),
+            "src/a/mod.rs": ("gitcraft::a", False),
+            "src/a/seams/b.rs": ("gitcraft::a::b", False),
+            "src/a/seams/c.rs": ("gitcraft::a::b::c", False),
+            "src/a/unix.rs": ("gitcraft::a::unix", True),
+            "src/shared/checks.rs": ("gitcraft::a::checks", True),
+            "src/shared/cases.rs": ("gitcraft::a::checks", True),
+            "src/shared/deep.rs": ("gitcraft::a::checks::deep", True),
+            "src/flat.rs": ("gitcraft::flat", False),
+            "src/flat/inner/x.rs": ("gitcraft::flat::inner::x", True),
+            "src/flat/inner/more/y.rs": ("gitcraft::flat::inner::more::y", True),
+            "src/flat/listed.rs": ("gitcraft::flat::inner", True),
+            "src/flat/after.rs": ("gitcraft::flat::after", False),
+            "src/plain.rs": ("gitcraft::plain", False),
+            "src/either.rs": ("gitcraft::either", False),
+            "src/live.rs": ("gitcraft::live", False),
+        })
+
+    def test_items_only_a_test_build_has_are_test_code(self):
+        source = """
+fn live(size: [u8; 4]) { fn nested() {} }
+#[cfg(all(test, unix))]
+pub(crate) fn helper<T>(size: [u8; 4], run: impl Fn() -> T) -> T { fn inner() {} run() }
+#[test]
+#[cfg(unix)]
+fn checks() {}
+#[cfg(test)]
+impl Live { fn seen(&self) {} }
+#[cfg(test)]
+use other::{a, b};
+#[cfg(any(test, unix))]
+fn either() {}
+struct Kept { #[cfg(test)] count: usize, }
+fn last() {}
+"""
+        code = mask(source)
+        spans = test_spans(code, block_end)
+        found = {name: any(start <= code.index(f"fn {name}") < end for start, end in spans)
+                 for name in ("live", "nested", "helper", "inner", "checks", "seen", "either", "last")}
+        self.assertEqual({name for name, test in found.items() if test}, {"helper", "inner", "checks", "seen"})
+
+    def test_vanished_files_get_the_module_their_name_implies(self):
+        for path, place in {
+            "src/repo/stash.rs": ("gitcraft::repo::stash", False),
+            "src/repo/mod.rs": ("gitcraft::repo", False),
+            "src/repo/stash_tests.rs": ("gitcraft::repo::stash_tests", True),
+            "src/repo/tests/undo.rs": ("gitcraft::repo::tests::undo", True),
+            "src/repo/test_lane/dot.rs": ("gitcraft::repo::test_lane::dot", False),
+            "crates/gone/src/lib.rs": (None, False),
+        }.items():
+            self.assertEqual(tuple(implied_place(path)), place)
 
 
 if __name__ == "__main__":

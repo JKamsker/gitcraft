@@ -45,7 +45,7 @@ impl RepoTab {
         items.extend(folder());
         items.extend(crate::repo::popout::palette_items());
         items.extend(crate::repo::doctor::palette::sections());
-        items.extend(self.browser());
+        items.extend(self.browser_palette_item());
         items.extend(self.versions_palette_item());
         items.extend(self.insights_palette_items());
         items.push(self.deploy_markers_palette_item());
@@ -75,7 +75,7 @@ impl RepoTab {
     }
 
     /// The repository's page on its forge, when it has one.
-    fn browser(&self) -> Option<PaletteContribution> {
+    pub(in crate::repo) fn browser_palette_item(&self) -> Option<PaletteContribution> {
         self.web_page().map(|url| {
             (
                 "Open in browser".into(),

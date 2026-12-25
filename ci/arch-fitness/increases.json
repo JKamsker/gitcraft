@@ -537,6 +537,25 @@
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
+  "178-palette-command-contributors": {
+    "changes": [
+      "budget/bisect/exported=63",
+      "budget/repo-core/symbols=645",
+      "budget/sync/exported=53",
+      "budget/terminal/exported=38"
+    ],
+    "reason": "Issue #178 §4: the palette's fixed command list (RepoTab::command_items) composes feature contributors too. Local CI (bisect), dev containers (terminal) and fetch/pull/push (sync) each expose one palette function for the entries the core built inline; the core names those and the ones for patches and email. The reflog, submodule, LFS and CI entries reuse contributors that already existed. The composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "As in 178-palette-contributors: merge contributors that can share a palette position, or narrow the composition once the palette no longer needs a fixed cross-feature order."
+  },
+  "173-178-combined-repo-core-symbols-646": {
+    "changes": [
+      "budget/repo-core/symbols=646"
+    ],
+    "reason": "Plain merge combines #178's palette command contributors (642 -> 645) with #173's cherry-pick planner and patch ledger, whose RepoTab field insight_drafts adds one (642 -> 643): 646 combined. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "Follow 178-palette-command-contributors and 173-cherry-plan-patch-ledger; each removal lowers the combined budget."
+  },
   "203-sonar-findings-overlay": {
     "changes": [
       "budget/diff/exported=150",
