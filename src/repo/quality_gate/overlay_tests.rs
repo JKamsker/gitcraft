@@ -202,7 +202,7 @@ fn with_report(tab: &mut RepoTab, connection: &crate::connections::Context, cons
         ..Report::default()
     };
     tab.quality_gate.answer = Some(Answer {
-        report: Some(Ok(report)),
+        report: Some(Ok(report.into())),
         ..passed_answer(connection)
     });
 }
@@ -218,7 +218,7 @@ fn findings_are_given_only_for_an_analysis_verified_for_head() {
         let given = tab.findings_input(&ctx);
         assert!(
             matches!(&given, Ok((findings, project, analysis))
-                if findings.len() == 1
+                if findings.findings.len() == 1
                     && project == "my:project"
                     && analysis.revision.as_deref() == Some(HEAD)),
             "verified: {:?}",

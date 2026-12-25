@@ -11,10 +11,12 @@
 //! Both are mapped onto the impact scale the way SonarQube maps them itself between its
 //! Standard Experience and Multi-Quality Rule modes. Impacts win when a server sends both.
 
+use serde::{Deserialize, Serialize};
+
 use super::gate::Verdict;
 
 /// Severity on the impact scale, least severe first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub(crate) enum Severity {
     Info,
     Low,
@@ -69,7 +71,7 @@ impl Severity {
 }
 
 /// The software quality a finding affects (the legacy issue type).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub(crate) enum Quality {
     /// Legacy `BUG`.
     Reliability,
@@ -161,7 +163,7 @@ impl Class {
 }
 
 /// One unresolved finding in the new code of an analysis.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Finding {
     /// The server's issue key.
     pub key: String,
@@ -189,7 +191,7 @@ impl Finding {
 }
 
 /// The metrics shown; each provider maps its own metric keys onto these.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub(crate) enum Metric {
     NewReliability,
     NewSecurity,
@@ -228,7 +230,7 @@ impl Metric {
 }
 
 /// The new-code metrics and findings of one analysis.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Report {
     /// Only the metrics the server reported; a missing one is unknown, not zero.
     pub measures: Vec<(Metric, f64)>,
@@ -239,6 +241,8 @@ pub(crate) struct Report {
     /// The reads agree: the newest analysis did not change while they ran, and every finding
     /// the server returned belongs to the asked branch or pull request.
     pub consistent: bool,
+    /// When gitcraft read it, Unix seconds (the reader of the provider says so).
+    pub read: i64,
 }
 
 impl Report {

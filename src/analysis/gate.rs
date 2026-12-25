@@ -1,10 +1,12 @@
 //! Provider-independent quality-gate verdicts. The rule is conservative: an observation is
 //! shown as passed only when its analysis is proven to be of the commit the user has open.
 
+use serde::{Deserialize, Serialize};
+
 use super::Target;
 
 /// The gate status as the server reported it, normalized across API generations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ServerGate {
     Ok,
     Error,
@@ -17,7 +19,7 @@ pub(crate) enum ServerGate {
 }
 
 /// The analysis the gate belongs to, as far as the server identifies it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Analysis {
     /// The server's analysis key, when the gate was read through it.
     pub key: Option<String>,
@@ -28,7 +30,7 @@ pub(crate) struct Analysis {
 }
 
 /// What a provider observed for one [`super::Query`], before it is compared with the checkout.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Observation {
     pub target: Target,
     pub gate: ServerGate,
