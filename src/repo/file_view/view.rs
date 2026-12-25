@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::repo::file_view::FileViewAct;
+use crate::repo::symbol_biography::navigate;
 
 impl RepoTab {
     pub(in crate::repo) fn file_view(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
@@ -83,6 +84,15 @@ impl RepoTab {
                 let rev = view.rev.clone();
                 let menu = self.link_menu(None);
                 let mut link = |ui: &mut Ui, lines: Lines| {
+                    let place = navigate::Place {
+                        rev: rev.as_deref(),
+                        path: &view.path,
+                        other: None,
+                        old: false,
+                    };
+                    let picked = lines.first as usize..=lines.last as usize;
+                    let picked = navigate::pointed(ui, picked, &view.path);
+                    navigate::items(ui, &place, picked, acts);
                     if let Some(rev) = &rev
                         && crate::git::investigations::oid(rev)
                         && ui.button(crate::i18n::text("repo-core-2325")).clicked()
@@ -116,11 +126,7 @@ impl RepoTab {
                         menu.items(ui, &lines.label(), &target, acts);
                     }
                 };
-                // Lines are picked only when there's something to link them to.
-                let links = view
-                    .rev
-                    .is_some()
-                    .then_some(&mut link as file_text::LineMenu<'_>);
+                let links = Some(&mut link as file_text::LineMenu<'_>);
                 let picked = file_text::show(
                     ui,
                     ("file_view", &view.path, &view.rev),

@@ -61,6 +61,9 @@ impl<'a> Reader<'a> {
             "-c",
             "commit.gpgSign=false",
             "-c",
+            // A branch named as a commit's id is no reason to fail: the id is what is meant.
+            "core.warnAmbiguousRefs=false",
+            "-c",
             &hooks,
         ];
         pre.extend_from_slice(args);

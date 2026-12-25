@@ -9,6 +9,7 @@ use crate::git::{self, BlameLine};
 use crate::repo::file_view::FileViewAct;
 use crate::repo::find::{self, Layout, Seen, Source, SourceKey};
 use crate::repo::highlight::{self, Spans};
+use crate::repo::symbol_biography::navigate;
 use crate::repo::{Action, RepoTab, file_text};
 use crate::theme::{self, Tokens};
 
@@ -227,9 +228,21 @@ impl RepoTab {
                     ui.id().with(("blame-dossier", i)),
                     Sense::click(),
                 );
+                let spans = data.spans.as_ref().and_then(|s| s.get(i));
+                let galley = file_text::line_galley(ui, spans, &line.text, &font, t.text);
+                file_text::note_right_click(ui, &text_response, i + 1, x, &galley, &line.text);
                 egui::Popup::context_menu(&text_response)
                     .style(crate::theme::menu_style)
                     .show(|ui| {
+                        // At the revision blamed, not at the commit the line is from.
+                        let place = navigate::Place {
+                            rev: view.rev.as_deref(),
+                            path: &view.path,
+                            other: None,
+                            old: false,
+                        };
+                        let picked = navigate::pointed(ui, i + 1..=i + 1, &view.path);
+                        navigate::items(ui, &place, picked, acts);
                         if !line.uncommitted()
                             && ui.button(crate::i18n::text("repo-core-2325")).clicked()
                         {
@@ -253,8 +266,6 @@ impl RepoTab {
                             )));
                         }
                     });
-                let spans = data.spans.as_ref().and_then(|s| s.get(i));
-                let galley = file_text::line_galley(ui, spans, &line.text, &font, t.text);
                 find::paint_line(&p, (x, mid, LINE_H), galley, found.marks(i), &t);
             }
         });

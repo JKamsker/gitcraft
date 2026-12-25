@@ -402,6 +402,10 @@ impl<'a> Rows<'a> {
             if let Some(links) = self.links {
                 note_right_click(ui, links.id(), hit);
             }
+            super::symbols::note_right_click(ui, &self.view.key, &self.pointer_hits);
+        } else if self.picks.iter().any(|marker| marker.secondary_clicked()) {
+            // On a line's marker: the menu is about no name, nor the one of a menu before.
+            super::symbols::note_right_click(ui, &self.view.key, &[]);
         }
         let links = self.links;
         let history = || {
@@ -422,6 +426,7 @@ impl<'a> Rows<'a> {
             })
         };
         let picks = std::mem::take(&mut self.picks);
+        let key = &self.view.key;
         copy_selection(
             ui,
             &text_drag,
@@ -430,6 +435,7 @@ impl<'a> Rows<'a> {
             &data.lines,
             &data.uncut,
             |ui, acts| {
+                super::symbols::items(ui, key, data, acts);
                 if let Some(links) = links {
                     links.items(ui, (&data.lines, &data.header), sel, acts);
                 }

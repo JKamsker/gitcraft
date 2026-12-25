@@ -21,6 +21,8 @@ pub(crate) enum Action {
     CloseLineDossier,
     OpenSymbolBiography(Option<git::investigations::dossier::Seed>),
     CloseSymbolBiography,
+    /// A name's definitions and references at a revision.
+    Symbols(super::symbol_biography::navigate::SymbolAct),
     OpenPinnedFileLine(git::investigations::dossier::Seed),
     /// Working-tree drafts: switching them, snapshots, undo, previews and recovery.
     Drafts(super::working_drafts::DraftAct),

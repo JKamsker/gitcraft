@@ -473,6 +473,16 @@
     "owner": "@JKamsker",
     "remediation": "Fold of_lines and analyze behind one coverage query type if more callers appear, then ratchet the budget."
   },
+  "173-symbol-navigation": {
+    "changes": [
+      "budget/diff/exported=168",
+      "budget/git/exported=1039",
+      "budget/repo-core/symbols=642"
+    ],
+    "reason": "Issue #173 item 7 (unit 173-5 of #303) follows a name to its definitions and references at an exact revision. git (+14): git::investigations::symbols::navigate is one question and its answer, find(Ask) -> Answer, whose parts the page shows (Definition, Kind, Reference, Use, Limits, Why, Other, Pair), plus language/LANGUAGES and word_at, which the right-click menu asks before anything is read; searching, pairing and parsing stay private. diff (+12): the menu entries (Place, items, point, pointed, note, noted, name_at) are shared by the diff, the file view and the blame, whose module roots share only crate::repo; SymbolAct and Tab are the typed action nested in the root Action, Navigation the state nested in symbol_biography::State, palette() the feature's palette contributor. repo-core (+2): the Action::Symbols payload and the palette contributor. No new domain edge, RepoTab field or mutation pair.",
+    "owner": "@JKamsker",
+    "remediation": "Put the menus of code lines (diff, file, blame) behind one interface in one module root, narrow the entries to it, and ratchet the budgets."
+  },
   "173-diff-coverage-gutter-dispatch": {
     "changes": [
       "budget/repo-core/symbols=616"
@@ -642,7 +652,7 @@
   "173-coverage-ci-import": {
     "changes": [
       "budget/insights/exported=374",
-      "budget/repo-core/symbols=642"
+      "budget/repo-core/symbols=644"
     ],
     "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
     "owner": "@JKamsker",
@@ -650,9 +660,9 @@
   },
   "173-analyzer-protocol": {
     "changes": [
-      "budget/diff/exported=166",
+      "budget/diff/exported=178",
       "budget/forge/exported=280",
-      "budget/git/exported=1026"
+      "budget/git/exported=1040"
     ],
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+1, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
     "owner": "@JKamsker",

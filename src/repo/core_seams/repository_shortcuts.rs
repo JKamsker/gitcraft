@@ -25,7 +25,10 @@ impl RepoTab {
             && !self.keys_blocked
             && !crate::a11y::keyboard_taken(ctx);
         // Ctrl+F, Esc and the steps of the find bar, when a diff, file or blame is shown.
-        self.find_keys(ctx, free_keys);
+        // The page of a followed name is over them, with keys of its own.
+        if !self.symbol_page_shown() {
+            self.find_keys(ctx, free_keys);
+        }
         if free_keys {
             let commands = keymap::pressed(ctx, keymap::Scope::Repository);
             // While a commit's message is being edited, Ctrl+Enter saves it (the editor takes
@@ -50,19 +53,30 @@ impl RepoTab {
             self.search.focus = true;
         }
     }
+    /// Closes a page drawn over what it was opened from, which stays as it is under it.
+    fn close_page_over(&self, acts: &mut Vec<Action>) -> bool {
+        if self.resolver.reviewing() {
+            // Over everything else of the big area, a conflict editor too.
+            acts.push(Action::Resolver(
+                crate::repo::resolver::ResolverAct::CloseReview,
+            ));
+            return true;
+        }
+        let symbols = self.symbol_page_shown();
+        if symbols {
+            acts.push(Action::Symbols(
+                crate::repo::symbol_biography::navigate::SymbolAct::Close,
+            ));
+        }
+        symbols
+    }
     /// Close priority follows the central rendering stack; nested comments win first.
     fn close_innermost_view(&mut self, ctx: &egui::Context, acts: &mut Vec<Action>) {
         let diff_keys =
             self.diff.is_some() && (self.main_keys(ctx, Panel::Diff) || self.conflict.is_some());
         if self.file_comparison.is_some() {
             acts.push(Action::Comparison(ComparisonAct::Close));
-        } else if self.close_drop_menu() {
-        } else if self.resolver.reviewing() {
-            // Drawn over everything else of the big area (a conflict editor too): it
-            // closes first, and the editor under it stays as it is.
-            acts.push(Action::Resolver(
-                crate::repo::resolver::ResolverAct::CloseReview,
-            ));
+        } else if self.close_drop_menu() || self.close_page_over(acts) {
         } else if diff_keys && self.note_open(ctx) {
             acts.push(Action::Agent(crate::repo::agents::AgentAct::Tray(
                 crate::repo::agents::TrayAct::Close,

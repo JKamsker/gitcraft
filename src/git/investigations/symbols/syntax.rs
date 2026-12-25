@@ -4,6 +4,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tree_sitter::{Language, Node, ParseOptions, Parser};
+mod around;
+pub(super) mod names;
+mod roles;
+mod scopes;
+mod way;
 fn language(path: &str) -> Option<Language> {
     Some(match Path::new(path).extension()?.to_str()? {
         "rs" => tree_sitter_rust::LANGUAGE.into(),
@@ -20,6 +25,31 @@ fn language(path: &str) -> Option<Language> {
 pub(super) fn supported(path: &str) -> bool {
     language(path).is_some()
 }
+/// The family of JavaScript and TypeScript, whose files use each other's names.
+pub(super) const SCRIPT: &str = "JavaScript/TypeScript";
+/// The languages whose files can use each other's names, as one.
+pub(super) fn family(path: &str) -> Option<&'static str> {
+    Some(match language_name(path) {
+        "" => return None,
+        "TypeScript" | "TSX" | "JavaScript" => SCRIPT,
+        "C" | "C++" => "C/C++",
+        name => name,
+    })
+}
+/// The grammar a file is parsed with; empty when there is none.
+pub(super) fn language_name(path: &str) -> &'static str {
+    match Path::new(path).extension().and_then(|e| e.to_str()) {
+        Some("rs") => "Rust",
+        Some("py") => "Python",
+        Some("js" | "jsx" | "mjs" | "cjs") => "JavaScript",
+        Some("ts") => "TypeScript",
+        Some("tsx") => "TSX",
+        Some("go") => "Go",
+        Some("c" | "h") => "C",
+        Some("cc" | "cpp" | "cxx" | "hpp" | "hxx") => "C++",
+        _ => "",
+    }
+}
 fn source<'a>(node: Node, text: &'a str) -> &'a str {
     text.get(node.byte_range()).unwrap_or("")
 }
@@ -35,20 +65,28 @@ fn function(node: Node) -> bool {
             | "method_declaration"
     )
 }
-fn declarator_name(node: Node) -> Option<Node> {
-    if matches!(
-        node.kind(),
-        "identifier"
+/// The name in a declarator: `read` of `*const (*read)(int)`. Not by calling itself: a file can
+/// nest them deeper than a stack.
+fn declarator_name(mut node: Node) -> Option<Node> {
+    loop {
+        let inner = match node.kind() {
+            "identifier"
             | "field_identifier"
             | "qualified_identifier"
             | "operator_name"
-            | "destructor_name"
-    ) {
-        return Some(node);
+            | "destructor_name" => return Some(node),
+            // These have no field for what they are of.
+            "reference_declarator" | "parenthesized_declarator" => {
+                node.named_child(node.named_child_count().checked_sub(1)? as _)
+            }
+            "attributed_declarator" => node.named_child(0),
+            _ => None,
+        };
+        node = node
+            .child_by_field_name("declarator")
+            .or_else(|| node.child_by_field_name("name"))
+            .or(inner)?;
     }
-    node.child_by_field_name("declarator")
-        .and_then(declarator_name)
-        .or_else(|| node.child_by_field_name("name").and_then(declarator_name))
 }
 fn name(node: Node) -> Option<Node> {
     node.child_by_field_name("name")

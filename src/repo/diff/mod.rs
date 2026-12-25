@@ -48,6 +48,7 @@ pub(super) mod rich;
 mod rows;
 mod select;
 pub(in crate::repo) mod structural;
+mod symbols;
 #[cfg(test)]
 mod tests;
 mod view;
