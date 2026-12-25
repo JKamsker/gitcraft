@@ -218,6 +218,16 @@ impl Store {
     /// Restore the full tree and its index, refusing an occupied original path. The record
     /// stays behind on partial failure; no registration is restored without a retained tree.
     pub fn restore_recovery(repo: &Path, directory: &Path) -> Result<(), String> {
+        Self::restore_marked(repo, directory, |_| Ok(()))
+    }
+
+    /// [`Self::restore_recovery`], with `mark` given the worktree's private Git metadata, wherever
+    /// that is, before the tree moves. Where it fails, nothing moves.
+    pub fn restore_marked(
+        repo: &Path,
+        directory: &Path,
+        mark: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
         let _operation = lock::acquire(&root(repo)?, directory)?;
         let mut record = record(repo, directory)?;
         let tree = directory.join("tree");
@@ -234,6 +244,7 @@ impl Store {
                 std::fs::create_dir_all(registrations).map_err(|e| e.to_string())?;
             }
             place::register(directory, &mut record)?;
+            mark(&state)?;
         } else {
             // Git still has the metadata: putting it away stopped half way.
             if !plain_dir(&record.admin) {
@@ -241,6 +252,7 @@ impl Store {
             }
             place::belongs(&record.admin, &record.original)?;
             place::link(&tree, &record.admin)?;
+            mark(&record.admin)?;
         }
         if let Some(parent) = record.original.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

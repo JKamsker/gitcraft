@@ -1,13 +1,13 @@
 //! Hibernating, restoring and forgetting that is cut short, or done twice at once: nothing is
 //! lost, and it can be asked for again.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::super::archive::Store;
 use super::super::recovery::{plain_dir, root};
 use super::super::tests::{Fixture, write};
 use super::lasting_tests::{Renamed, is_clean_on, put_away, text};
-use super::{Outcome, Record, forget, hibernate, list, look, purge, restore, store};
+use super::{Listed, Outcome, Record, forget, hibernate, list, look, purge, restore, store};
 
 /// `record` as it is before its folder is noted in it.
 fn unnoted(f: &Fixture, record: &Record) -> Result<(), String> {
@@ -63,15 +63,38 @@ fn a_registered_folder_reached_through_a_link_comes_back_too() -> Result<(), Str
     comes_back_registered(&f, &alias.join(wt.file_name().ok_or("no name")?))
 }
 
+/// Puts git's metadata of `listed` back where it was before it was put away, and says where.
+fn registered_again(f: &Fixture, listed: &Listed) -> Result<PathBuf, String> {
+    let kept = listed.retained.as_ref().ok_or("not retained")?;
+    let link = std::fs::read_to_string(kept.join("tree/.git")).map_err(text)?;
+    let admin = PathBuf::from(link.trim_end().trim_start_matches("gitdir: "));
+    let registrations = f.repo.path().join(".git/worktrees");
+    std::fs::create_dir_all(registrations).map_err(text)?;
+    std::fs::rename(kept.join("git-state"), &admin).map_err(text)?;
+    Ok(admin)
+}
+
+#[test]
+fn a_registered_folder_that_can_not_be_marked_stays_put_away() -> Result<(), String> {
+    let f = Fixture::new("hibernate registered unmarked")?;
+    let wt = f.open_worktree("topic")?;
+    let listed = put_away(&f, &wt)?;
+    unnoted(&f, &listed.record)?;
+    let mark = registered_again(&f, &listed)?.join("gitcraft-hibernated");
+    std::fs::create_dir(&mark).map_err(text)?;
+    let id = &listed.record.id;
+    assert!(restore(f.repo.path(), id).is_err());
+    assert!(!wt.exists());
+    assert_eq!(list(f.repo.path())?, std::slice::from_ref(&listed));
+    std::fs::remove_dir(&mark).map_err(text)?;
+    assert!(restore(f.repo.path(), id)?.whole);
+    is_clean_on(&f, &wt, "topic")
+}
+
 fn comes_back_registered(f: &Fixture, wt: &Path) -> Result<(), String> {
     let listed = put_away(f, wt)?;
     unnoted(f, &listed.record)?;
-    let kept = listed.retained.as_ref().ok_or("not retained")?;
-    let link = std::fs::read_to_string(kept.join("tree/.git")).map_err(text)?;
-    let admin = link.trim_end().trim_start_matches("gitdir: ");
-    let registrations = f.repo.path().join(".git/worktrees");
-    std::fs::create_dir_all(registrations).map_err(text)?;
-    std::fs::rename(kept.join("git-state"), admin).map_err(text)?;
+    registered_again(f, &listed)?;
     let moved = f.scratch.join("renamed repository");
     std::fs::rename(f.repo.path(), &moved).map_err(text)?;
     let _back = Renamed(f.repo.path().to_owned(), moved.clone());
