@@ -1,3 +1,4 @@
+pub(super) mod navigate;
 use super::{Action, RepoTab, saved_views::reader::Reader};
 use crate::git::investigations::{
     dossier::Seed,
@@ -17,6 +18,8 @@ pub(super) struct State {
     forge_reader: Reader<crate::forge::history::Evidence>,
     evidence_for: Option<Seed>,
     evidence: Option<Result<crate::forge::history::Evidence, String>>,
+    /// The other page here: a name's definitions and references at a revision.
+    pub navigation: navigate::Navigation,
 }
 impl Default for State {
     fn default() -> Self {
@@ -34,12 +37,14 @@ impl Default for State {
             forge_reader: Default::default(),
             evidence_for: None,
             evidence: None,
+            navigation: Default::default(),
         }
     }
 }
 impl State {
     pub fn close(&mut self) {
         self.open = false;
+        self.navigation.close();
         self.reader.cancel();
         self.forge_reader.cancel();
         self.result = None;
@@ -91,6 +96,8 @@ impl RepoTab {
         if !self.shown {
             self.symbols.close();
         }
+        let jobs = self.tx.cancel.clone();
+        self.symbols.navigation.poll(ctx, jobs, self.shown);
         if let Some(result) = self.symbols.reader.poll(ctx)
             && self.symbols.open
         {
@@ -144,6 +151,12 @@ impl RepoTab {
         }
     }
     pub(super) fn symbol_biography_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        if self.symbols.navigation.is_open() {
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| self.symbol_navigation_view(ui, acts));
+            return;
+        }
         let mut trace = false;
         let mut choose = None;
         let t = crate::theme::Tokens::get(ui.ctx());

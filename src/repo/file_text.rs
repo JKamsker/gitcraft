@@ -330,6 +330,11 @@ pub(crate) fn show_text(
             {
                 p.rect_filled(rect, 0.0, t.row_selected);
             }
+            let x = rect.left() + NUM_W + 10.0;
+            let spans = data.spans.as_ref().and_then(|s| s.get(i));
+            let galley = line_galley(ui, spans, line, &font, t.text);
+            // Before the menu, which is as wide as the name it opens with.
+            note_right_click(ui, &resp, i + 1, x, &galley, line);
             if let Some(picked) = pick {
                 lines_menu(&resp, data, picked, history, &mut asked, &mut links);
             }
@@ -343,9 +348,6 @@ pub(crate) fn show_text(
                 theme::mono(11.0),
                 t.text_faint,
             );
-            let x = gutter.right() + 10.0;
-            let spans = data.spans.as_ref().and_then(|s| s.get(i));
-            let galley = line_galley(ui, spans, line, &font, t.text);
             find::paint_line(&p, (x, mid, LINE_H), galley, found.marks(i), &t);
         }
     });
@@ -436,6 +438,24 @@ fn lines_menu(
                 }
             }
         });
+}
+
+/// Notes the character of `line` (the `number`th, its text from `x`) that was right-clicked,
+/// for the menu's entries about the name there.
+pub(crate) fn note_right_click(
+    ui: &Ui,
+    resp: &egui::Response,
+    number: usize,
+    x: f32,
+    galley: &egui::Galley,
+    line: &str,
+) {
+    if resp.secondary_clicked()
+        && let Some(at) = resp.interact_pointer_pos()
+    {
+        let column = galley.cursor_from_pos(vec2(at.x - x, 0.0)).index.0;
+        super::symbol_biography::navigate::point(ui, number, column, line);
+    }
 }
 
 /// A line laid out in its syntax colours (`spans`), or all in `color` when there are none.

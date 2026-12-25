@@ -113,6 +113,7 @@ fn root(action: &Action) -> String {
         Action::Devcontainer(_) => "Devcontainer(..)".into(),
         Action::TaskContext(_) => "TaskContext(..)".into(),
         Action::WorktreeStorage(_) => "WorktreeStorage(..)".into(),
+        Action::Symbols(_) => "Symbols(..)".into(),
         Action::Stash(_) => "Stash(..)".into(),
         Action::Timeline(_) => "Timeline(..)".into(),
         Action::Compare { base, target, .. } => format!("Compare({base:?}, {target:?})"),

@@ -473,6 +473,16 @@
     "owner": "@JKamsker",
     "remediation": "Fold of_lines and analyze behind one coverage query type if more callers appear, then ratchet the budget."
   },
+  "173-symbol-navigation": {
+    "changes": [
+      "budget/diff/exported=168",
+      "budget/git/exported=1039",
+      "budget/repo-core/symbols=642"
+    ],
+    "reason": "Issue #173 item 7 (unit 173-5 of #303) follows a name to its definitions and references at an exact revision. git (+14): git::investigations::symbols::navigate is one question and its answer, find(Ask) -> Answer, whose parts the page shows (Definition, Kind, Reference, Use, Limits, Why, Other, Pair), plus language/LANGUAGES and word_at, which the right-click menu asks before anything is read; searching, pairing and parsing stay private. diff (+12): the menu entries (Place, items, point, pointed, note, noted, name_at) are shared by the diff, the file view and the blame, whose module roots share only crate::repo; SymbolAct and Tab are the typed action nested in the root Action, Navigation the state nested in symbol_biography::State, palette() the feature's palette contributor. repo-core (+2): the Action::Symbols payload and the palette contributor. No new domain edge, RepoTab field or mutation pair.",
+    "owner": "@JKamsker",
+    "remediation": "Put the menus of code lines (diff, file, blame) behind one interface in one module root, narrow the entries to it, and ratchet the budgets."
+  },
   "173-diff-coverage-gutter-dispatch": {
     "changes": [
       "budget/repo-core/symbols=616"
@@ -628,16 +638,16 @@
   },
   "173-worktree-storage-backend-api": {
     "changes": [
-      "budget/git/exported=1042"
+      "budget/git/exported=1056"
     ],
-    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, purge, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1025 -> 1042.",
+    "reason": "Issue #173 item 5 adds two operations beside git::worktree_cleanup, used by the worktrees domain's storage window: build_output (Plan, Scope, Outcome, inspect, delete) and hibernation (Look, Outcome, Listed, Detached, Record, Back, look, hibernate, list, restore, purge, forget). What is scanned, moved, recorded and removed stays private to worktree_cleanup. 1039 -> 1056.",
     "owner": "@JKamsker",
     "remediation": "Give worktree cleanup, archive, recovery, build output and hibernation one typed facade, then ratchet the budget."
   },
   "173-worktree-storage-state": {
     "changes": [
       "budget/worktrees/exported=74",
-      "budget/repo-core/symbols=642"
+      "budget/repo-core/symbols=644"
     ],
     "reason": "Issue #173 item 5's window adds the RepoTab field type worktree_tab::Storage and its typed action StorageAct, nested in the root Action like the task context's: two exports and two coordinator references. The sidebar, the palette and the constellation reach it through RepoTab methods; no domain edge or cross-feature RepoTab mutation is added.",
     "owner": "@JKamsker",
@@ -645,7 +655,7 @@
   },
   "173-workspace-manifest-api": {
     "changes": [
-      "budget/git/exported=1044",
+      "budget/git/exported=1058",
       "budget/worktrees/exported=89"
     ],
     "reason": "Issue #173 item 10 adds workspace manifests to the worktrees domain (across::manifest), beside the workspaces they are made of. Its dialogs are in the application shell like the workspaces' cards, so the model they draw (Manifest, Repository, Address, Submodule, Pinned, Found, LABELS, FILE_NAME) and the steps they run (read, write, pin, assemble, resolve, check, create) cross the boundary; parsing, validation and URL handling stay private. git (+2): recorded_submodules, the submodule commits a commit's tree records, and add_detached_worktree, a checkout that may get what a partial clone lacks. No domain edge is added.",
