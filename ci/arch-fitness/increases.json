@@ -642,7 +642,7 @@
   "173-coverage-ci-import": {
     "changes": [
       "budget/insights/exported=374",
-      "budget/repo-core/symbols=649"
+      "budget/repo-core/symbols=642"
     ],
     "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
     "owner": "@JKamsker",
@@ -650,11 +650,11 @@
   },
   "173-analyzer-protocol": {
     "changes": [
-      "budget/diff/exported=163",
+      "budget/diff/exported=166",
       "budget/forge/exported=280",
       "budget/git/exported=1026"
     ],
-    "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+2, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct and DiffView holds diff::annotations::Overlay. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
+    "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+1, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
     "owner": "@JKamsker",
     "remediation": "When the diff gains a generic gutter-annotation interface, express coverage, findings and analyzer marks through it, put one facade in front of the analysis modules, and ratchet the budgets."
   }
