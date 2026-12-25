@@ -205,10 +205,10 @@ jobs:
 
   windows-test-result:
     # Preserve the required branch protection check while running Windows tests in parallel.
-    # It always runs: a skipped required check would count as passing.
-    name: test (windows-latest)
-    needs: windows-tests
-    if: ${{ always() }}
+    # Skipped only in a cancelled pull request run, and then under another name (see ci-result).
+    name: ${{ (github.event_name != 'pull_request' || needs.rust-file-size.result && !contains(needs.*.result, 'cancelled')) && 'test (windows-latest)' || 'test (windows-latest) (cancelled)' }}
+    needs: [rust-file-size, windows-tests]
+    if: ${{ !cancelled() || github.event_name != 'pull_request' || !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - name: Require the Windows build and every shard to pass
@@ -318,13 +318,18 @@ jobs:
           done
 
   # The single required check (branch protection and the merge queue): every job above must
-  # succeed; only the conditional forge lane may be skipped. It always runs, so a failed,
-  # cancelled or skipped dependency fails it instead of skipping it. It also summarizes and
-  # classifies every recorded test failure (ci/ci_summary.py).
+  # succeed; only the conditional forge lane may be skipped. It runs after a failed, cancelled or
+  # skipped dependency too, and fails on it. It also summarizes and classifies every recorded
+  # test failure (ci/ci_summary.py).
+  # The one exception: when a pull request's run is cancelled before the needed jobs finished,
+  # waiting for a runner here would hold the concurrency group, and with it the run of the newer
+  # push. So the job is skipped then. A skipped required check counts as passing, so whenever it
+  # can be skipped its name is not `CI result`: this run then reports no required check at all.
+  # (GitHub lists a job it never started with this expression itself as its name.)
   ci-result:
-    name: CI result
+    name: ${{ (github.event_name != 'pull_request' || needs.rust-file-size.result && !contains(needs.*.result, 'cancelled')) && 'CI result' || 'CI result (cancelled)' }}
     needs: [rust-file-size, lint, test, recovery-recording, windows-clippy, windows-tests, windows-test-result, package-version, package-smoke, changes, forges]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || github.event_name != 'pull_request' || !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
