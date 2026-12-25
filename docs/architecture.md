@@ -28,7 +28,7 @@ Decompose along ownership boundaries; minification, arbitrary splits, giant inli
 expressions, partial types solely for line counts, and moving the same oversized
 responsibility into another hierarchy level do not satisfy the policy.
 
-No file is over the limit since PR #200. The ownership and safety work of
+PR #200 brought every file under the limit, and none is over it at `3f7d33bd`. The ownership and safety work of
 [#198](https://github.com/JKamsker/gitcraft/issues/198) that belongs to it is listed with its evidence in
 [the finished state](validation/architecture-178-final.md#198-item-by-item).
 
@@ -109,7 +109,7 @@ counts `if`, `for`, `while`, `loop`, `match`, `&&`, `||` and `?` in each body;
 it is neither cyclomatic nor cognitive complexity (match arms aren't counted,
 nested functions/macros are not semantically resolved). Validate suspicious
 results in source. These lexical complexity scores remain advisory. The separate
-mandatory full-tree physical file-size gate below supersedes the earlier guidance
+mandatory full-tree physical file-size gate above supersedes the earlier guidance
 rejecting a blanket LOC gate (#198).
 
 History uses the most recent 207 first-parent commits reachable from the selected
@@ -456,11 +456,10 @@ fixture steps are compared with its output. The fixtures are pinned to
 Background work flows through `messages::{JobSender,Msg,spawn}`, `then` and the
 tab job scope. Reload/paging use read/history generations; diff/rich/rendered,
 conflict, compare/PR selection, forge and watcher requests have their own checks.
-PR/CI polling and remote watchers add timers. A shared request utility should
-carry typed request identity and scoped cancellation while the feature decides
-invalidation. Test A→B→A, close/reopen, suspend/resume and late errors, not just
+PR/CI polling and remote watchers add timers. The shared `spawn_or`, `then` and `forge_then`
+answer every request, a lost one too, while the feature decides invalidation. Test A→B→A, close/reopen, suspend/resume and late errors, not just
 different-query success. [Async request ownership](async-requests.md) lists each flow's
-owner, stale/fresh witness, invalidation and cancellation, and the known gaps (#195).
+owner, stale/fresh witness, invalidation and cancellation, and the gaps found, all fixed (#195).
 
 ## Tests, coverage and resource evidence
 
@@ -474,16 +473,17 @@ the existing owned-PTY launch/handoff tests.
 Existing test families: `repo::popout`, `repo::custom_commands`, `repo::agents`
 (including handoff), `repo::bakeoff`, `repo::worktree_tab`, `repo::lifecycle` and
 `terminal` cover the affected integration boundaries. Reload/navigation/diff/PR/CI,
-operations/forks and timeline tests protect adjacent flows. Follow-up priorities:
-overlapping reload plus selection, cross-view late replies, credential retry after
-partial completion, canceled guarded rewrites, undo after restart and remote-host
-failures. A terminal extraction does not establish those broader guarantees.
+operations/forks and timeline tests protect adjacent flows. Overlapping reloads, late replies,
+credential retry after partial completion, cancellation and undo after a restart were covered
+since; [the finished state](validation/architecture-178-final.md#178-item-by-item) names the
+tests and what is still missing.
 
 [Workflow coverage](cpu-workflows.md) reports historical 116,833/159,467
 instrumented lines (73.26%, rounded in the issue to 73.3%). This includes inline
 test bodies, is not current production-only coverage, and excludes other cfg
-builds. Several remote/tool tests can return early without fixtures. No new
-coverage percentage is inferred here. Weak paths include PTY I/O, external
+builds. Several remote/tool tests can return early without fixtures. A
+[newer measurement](validation/architecture-178-final.md#coverage-and-tests) covers 76.4% of the
+production lines on Linux. Weak paths include PTY I/O, external
 credentials, native GPU/events, SSH/WSL, forge and lifecycle races.
 
 Use the existing [workflow benchmarks](cpu-workflows.md),
@@ -610,8 +610,8 @@ The [validation evidence](validation/architecture-178.md) records that phase's
 before/after metrics, source equivalence, local checks, timing smoke results and
 limitations; the [results](architecture-results.json) now hold the latest survey
 (see [change amplification](#change-amplification)). The owning boundary reduces four central state
-fields to one and four root variants to one; it does not eliminate the remaining
-`RepoTab`, settings, operation or async hotspots. Continue those as bounded phases.
+fields to one and four root variants to one; the other hotspots were left to PR #200 and
+#193, #194 and #195.
 
 ### Command palette contributions
 

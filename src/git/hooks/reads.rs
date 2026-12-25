@@ -120,18 +120,35 @@ fn may_convert(command: &[&str]) -> bool {
         "blame" => true,
         "diff" => shown || compared || !list,
         "show" => {
-            let mut objects = options(rest).filter(|a| !a.starts_with('-')).peekable();
-            let files = objects.peek().is_some() && objects.all(names_a_file);
-            shown || compared || !(list || files)
+            // Only files, in the one form that leaves no doubt: an option can name commits
+            // (`--all`) or take a value that looks like a file (`--since 10:00`).
+            let files = match rest {
+                [crate::git::END_OPTS, files @ ..] => {
+                    !files.is_empty() && files.iter().all(|a| names_a_file(a))
+                }
+                _ => false,
+            };
+            !files && (shown || compared || !list)
         }
         "log" | "stash" => shown || (compared && list),
-        "status" => begins(&["-v", "--verbose"]),
+        // `-bv` has the option too, and Git takes `--verb` for `--verbose`.
+        "status" => options(rest).any(|a| {
+            a.starts_with("--v") || (!a.starts_with("--") && a.starts_with('-') && a.contains('v'))
+        }),
         _ => false,
     }
 }
 
-/// Whether `git show` prints this as it is: `<revision>:<path>`, not the `:/<text>` that
-/// searches for a commit.
+/// Whether `git show` prints this as it is: `<revision>:<path>` or `:<stage>:<path>`. A commit
+/// can have a colon too (`:/<text>`, `main@{10:00}`, `^{/a: b}`), as can a range and a pathspec
+/// (`:!a`).
 fn names_a_file(arg: &str) -> bool {
-    arg.contains(':') && !arg.contains(":/") && !arg.contains("{/")
+    let revision = arg.split(':').next().unwrap_or_default();
+    let staged = ["0", "1", "2", "3"].iter().any(|stage| {
+        arg.strip_prefix(':')
+            .and_then(|a| a.strip_prefix(stage))
+            .is_some_and(|a| a.starts_with(':'))
+    });
+    let odd = ["{", "..", ":/"].iter().any(|part| arg.contains(part));
+    arg.contains(':') && !odd && (!revision.is_empty() || staged)
 }
