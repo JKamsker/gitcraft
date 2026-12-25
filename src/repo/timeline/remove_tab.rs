@@ -108,11 +108,11 @@ impl RepoTab {
             return;
         };
         let name = name.trim().to_owned();
-        if crate::repo::commands::refuse_option_like(&name, &mut self.status) {
+        if self.refuses_option_like(&name) {
             return;
         }
         if name.is_empty() || self.refs.local.iter().any(|b| b.name == name) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Pick a name no branch has for the new branch (not “{name}”)"),
                 true,
             )));
@@ -213,7 +213,7 @@ impl RepoTab {
             label.to_owned()
         };
         let failed = status.1;
-        self.status = Some(crate::repo::Notice::plain(status));
+        self.say(crate::repo::Notice::plain(status));
         self.set_remove(Some(state));
         self.timeline_op_ended(&entry_label, &OpKind::plain(), undo, ok, Refresh::All, ctx);
         self.reload(ctx);
@@ -249,7 +249,7 @@ impl RepoTab {
             move |tab, result, ctx| {
                 tab.end_op();
                 let ok = result.is_ok();
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(()) => (format!("{label}: done"), false),
                     Err(e) => (format!("{label} failed: {e}"), true),
                 }));

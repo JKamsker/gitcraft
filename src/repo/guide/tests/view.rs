@@ -118,7 +118,7 @@ fn asking_for_the_empty_commit_opens_its_confirmation_for_the_unborn_branch() {
     let mut tab = read_tab(&ctx, &dir, false);
     tab.apply(Action::Guide(GuideAct::EmptyCommit), &ctx);
     let _ = std::fs::remove_dir_all(&dir);
-    let dialog = match &tab.dialog {
+    let dialog = match &*tab.dialog {
         Some(crate::repo::Dialog::Confirm {
             ops, safe, undo, ..
         }) => Some((ops.clone(), *safe, matches!(undo, Undo::Custom { .. }))),

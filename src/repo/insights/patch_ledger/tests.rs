@@ -112,7 +112,7 @@ fn a_commit_is_written_down_checked_edited_and_removed_only_when_confirmed() -> 
 
     // Taking it out is asked first.
     tab.apply(act(Act::AskRemove(saved[0].id)), &ctx);
-    assert!(matches!(tab.dialog, Some(Dialog::Confirm { .. })));
+    assert!(matches!(*tab.dialog, Some(Dialog::Confirm { .. })));
     assert_eq!(entries(&mut tab)?, saved);
     tab.apply(act(Act::Change(Change::Remove(saved[0].id))), &ctx);
     settle(&mut tab, &ctx)?;

@@ -215,7 +215,7 @@ impl RepoTab {
             return;
         }
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "Wait for the running operation to finish".to_owned(),
                 true,
             )));
@@ -232,7 +232,7 @@ impl RepoTab {
                 .collect()
         });
         if files.is_empty() {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "There is no conflicted file to resolve".to_owned(),
                 true,
             )));
@@ -303,7 +303,7 @@ impl RepoTab {
         if let Some(parked) = &parked {
             self.resolver.parked.push(parked.clone());
             self.resolver.parked_changed();
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 format!(
                     "The {} is put aside while the agent resolves it: the worktree is free",
                     parked.what()
@@ -313,7 +313,7 @@ impl RepoTab {
             self.resolver.reveal = Some(reveal::Reveal::parked(&parked.id));
             self.reload(ctx);
         } else if let Some(why) = not_parked {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 format!("Resolving in place: {why}"),
                 false,
             )));
@@ -324,7 +324,7 @@ impl RepoTab {
                 .as_ref()
                 .map(|notice| format!("{}. ", notice.raw().0))
                 .unwrap_or_default();
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 format!("{said}{}", behind_fence(&fenced)),
                 false,
             )));

@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static REQUESTS: AtomicU64 = AtomicU64::new(1);
 fn loading(tab: &mut RepoTab) -> u64 {
     let id = REQUESTS.fetch_add(1, Ordering::Relaxed);
-    tab.dialog = Some(Dialog::BundleLoading(id));
+    tab.show_dialog(Dialog::BundleLoading(id));
     id
 }
 fn waiting(tab: &RepoTab, id: u64) -> bool {
-    matches!(tab.dialog, Some(Dialog::BundleLoading(n)) if n == id)
+    matches!(*tab.dialog, Some(Dialog::BundleLoading(n)) if n == id)
 }
 
 impl RepoTab {
@@ -59,15 +59,15 @@ impl RepoTab {
                     .filter(|r| r.name == "HEAD")
                     .map(|r| r.name.clone())
                     .collect::<BTreeSet<_>>();
-                self.dialog = Some(Dialog::BundleExport {
+                self.show_dialog(Dialog::BundleExport {
                     refs,
                     selected,
                     base: String::new(),
                 });
             }
             Err(e) => {
-                self.dialog = None;
-                self.status = Some(crate::repo::Notice::plain((
+                self.close_dialog();
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message("repo-core-0263", &[("e", e.to_string().into())]),
                     true,
                 )));
@@ -85,7 +85,7 @@ impl RepoTab {
         }
         match result {
             Ok(preview) => {
-                self.dialog = Some(Dialog::bundle_incoming(
+                self.show_dialog(Dialog::bundle_incoming(
                     self.path.clone(),
                     self._jobs.0.child(),
                     label,
@@ -93,8 +93,8 @@ impl RepoTab {
                 ));
             }
             Err(e) => {
-                self.dialog = None;
-                self.status = Some(crate::repo::Notice::plain((
+                self.close_dialog();
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message("repo-core-0264", &[("e", e.to_string().into())]),
                     true,
                 )));
@@ -134,7 +134,7 @@ impl RepoTab {
     ) {
         // A previous operation's credential retry must not replay after a bundle failure.
         self.begin_op_anew(label.clone());
-        self.status = Some(crate::repo::Notice::plain((format!("{label}…"), false)));
+        self.say(crate::repo::Notice::plain((format!("{label}…"), false)));
         let failed_label = label.clone();
         spawn_or(
             &self.tx,
@@ -162,7 +162,7 @@ impl RepoTab {
         self.end_op();
         // Untrusted prerequisite descriptions are never interpreted as an authentication
         // request or used to retry a previous operation.
-        self.status = Some(crate::repo::Notice::plain(match result {
+        self.say(crate::repo::Notice::plain(match result {
             Ok(()) => (format!("{label}: done"), false),
             Err(e) => (
                 crate::i18n::message(
@@ -216,17 +216,17 @@ mod tests {
         let mut tab = RepoTab::new_deferred(std::path::PathBuf::from("."), &ctx);
         let first = loading(&mut tab);
         assert!(waiting(&tab, first));
-        tab.dialog = None;
+        tab.close_dialog();
         assert!(!waiting(&tab, first));
         let second = loading(&mut tab);
         assert!(waiting(&tab, second));
         assert!(!waiting(&tab, first));
         for replaced in [false, true] {
-            tab.dialog = if replaced {
-                Some(Dialog::BundleLoading(second))
+            if replaced {
+                tab.show_dialog(Dialog::BundleLoading(second));
             } else {
-                None
-            };
+                tab.close_dialog();
+            }
             tab.bundle_export_loaded(first, Ok(Vec::new()));
             tab.bundle_inspect_loaded(
                 first,
@@ -271,13 +271,13 @@ mod tests {
         assert!(tab.op_started.is_none() && tab.busy_op.is_none());
         assert!(!timed || tab.activity.last().is_some_and(|e| e.took >= long));
         assert!(tab.waiting.is_empty());
-        assert!(matches!(tab.dialog, Some(Dialog::GerritReview { .. })));
+        assert!(matches!(*tab.dialog, Some(Dialog::GerritReview { .. })));
         assert!(
             tab.activity
                 .last()
                 .is_some_and(|e| e.label == "Export bundle" && e.outcome == Outcome::Done)
         );
-        tab.dialog = None;
+        tab.close_dialog();
         tab.waiting.push_back(Waiter::Push);
         tab.bundle_done(
             "Export bundle".into(),

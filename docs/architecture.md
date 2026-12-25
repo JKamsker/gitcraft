@@ -273,11 +273,11 @@ are a migration map, not new nested public bags of fields.
 | Navigation / tab | `nav`, `nav_jump`, `pending_goto`; `navigation`, `navigate` | History records places after frame actions; gone changes are skipped; paging can resolve pending selection |
 | Editors/workflows / open editor | `rebase`, `rebase_commits_request`, `drop_menu`, `split`, `absorb`, `stacks`, `release`, `hotfix`, `package`, `reword` | Blocking editors prevent view changes; push/undo continuations retain exact plans |
 | Conflict/test workflows / operation | `conflict`, `conflict_generation`, `conflict_checks`, `target_watch`, `keep_both`, `bisect`, `parallel`, `rerere`, `decisions_pending`, `test_lane`, `rehearsing`, `interactions` | Conflict generation rejects old editor answers; running tests/operations prevent suspension |
-| Commit editor / persisted draft | `commit_editor` (`detail::commit_editor::CommitEditor`: message, amend, focus and whether the draft was restored), `reword`, `compose`, `ai`, `skip_hooks`, `detached`, `dialog`, `guide` | Lazy tabs must not overwrite drafts; commit success clears composed message; one-shot hook bypass |
+| Commit editor / persisted draft | `commit_editor` (`detail::commit_editor::CommitEditor`: message, amend, focus and whether the draft was restored), `reword`, `compose`, `ai`, `skip_hooks`, `detached`, `dialog` (`dialogs::DialogSlot`), `guide` | Lazy tabs must not overwrite drafts; commit success clears composed message; one-shot hook bypass |
 | Search/diff preferences / view or tab | `search`, `find`, `reading` (`diff::Reading`: how diffs are read), `folding`, `fold` | Query/debounce/current view and diff request identity; folding/render caches are independent |
 | Operations / active step or retry | `push_flow`, `credentials`, `last_op`, `error_card`, `busy_op`, `op_started`, `running`, `waiting`, `activity`, `network_failed`, `update_submodules`; `operations`, `running`, `push` | One mutation at a time; credential retry retains preconditions; cancellation/checkout notifications settle once |
 | Timeline/agents / persisted history | `timeline`, `timeline_view`, `timeline_error`, `agent_calls`, `avatars_hinted` | Undo guards HEAD and refs; agent approval/execution shares the operation runner |
-| Presentation / frame or tab | `status`, `branch_filter`, `sidebar_jump`, `sidebar_reveal`, `focus_branch_filter`, `focus_wip`, `keys_blocked` | Explicit effects from feature controllers; application dialogs own key blocking |
+| Presentation / frame or tab | `status` (`notice::StatusLine`), `branch_filter`, `sidebar_jump`, `sidebar_reveal`, `focus_branch_filter`, `focus_wip`, `keys_blocked` | Explicit effects from feature controllers; application dialogs own key blocking |
 | Network/watch / live interval | `last_fetch`, `fetched_at`, `fetch_time_asked`, `network_paused`, `watcher`, `watches`, `watch_cancel`, `resuming`, `resume_select`, `resume_diff`, `poller`, `counting_worktrees`, `recount_worktrees`, `counted_at`, `fs_rx`, `fs_pending` | Offline policy, scoped watchers, debounce and generation ordering; suspension disconnects results |
 | Terminal / tab including parked/hidden | `terminals`, `active_terminal`, `terminal_open`, `terminal_error` → terminal owner | Agent/custom launch and handoff share add/select/error transitions; hide preserves shells; closing/dropping releases owned PTYs |
 | Composition / tab and parked tabs | `popouts`, `ghost`, `queued`, `dropped_patch`, `open_request`, `open_when_done`, `parked`, `parked_status`, `agents`, `bakeoff`, `finished`, `custom` | Explicit coordination with window/worktree lifecycle; parked active terminals prevent idle suspension |
@@ -567,7 +567,7 @@ a completion), which it cannot attribute. The others go through methods, for exa
 | `pr_view/focus.rs` `PrFocus` | the numbers of its reads, and the head shown only for a comparison |
 | `diff/open.rs` `DiffView`, `diff/reading.rs` | `open_diff` (`core_seams/diff_navigation.rs`), `close_diff`, `jump_in_diff`, `unpick_diff_lines`; `diff_marks` for a feature that fills a gutter |
 
-Two seams are the coordinator's own, for what every feature does:
+Four seams are the coordinator's own, for what every feature does:
 
 - **Running an operation outside `RepoTab::op`** (`running/lifecycle.rs`): `begin_op` or
   `begin_op_anew` (which also forgets the operation a sign-in would run again), then
@@ -577,8 +577,16 @@ Two seams are the coordinator's own, for what every feature does:
 - **Leading to a commit** (`navigate/reveal.rs`): `reveal_row`, `mark_commit`,
   `select_no_row`, `follow_selected`, `scroll_to_row`, and `start_navigation_step` for a
   step back and forward can undo.
+- **Saying something in the status line** (`notice/line.rs`): `say`, `say_nothing`,
+  `add_to_failure` for more about the failure shown, `reword_status` when its words change.
+- **Opening a dialog** (`dialogs/slot.rs`): `open_dialog` for one whose effect is read first,
+  `show_dialog` for any other. A feature changes what its own dialog holds through
+  `dialog_mut`, and closes it with `close_dialog_if`, which leaves one opened since alone.
+  An answer that comes late looks whether its dialog is still open before it shows another.
 
-`status` and `dialog` are still written directly, by 15 and 10 feature domains.
+`RepoTab::status` and `RepoTab::dialog` can be read as the `Option` each one is. Nothing but
+these methods can change them: the fields inside are private to those two files. Which
+dialog a feature may touch is a convention, as `dialog_mut` hands out whichever is open.
 
 ### A behavior added without a central edit
 

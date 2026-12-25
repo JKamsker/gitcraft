@@ -75,7 +75,7 @@ fn a_commit_dropped_on_another_of_the_branch_is_squashed_into_it() {
     assert!(
         tab.tx
             .send(crate::repo::Msg::Then(Box::new(move |tab, _| {
-                tab.status = Some(crate::repo::Notice::plain((receipt, false)));
+                tab.say(crate::repo::Notice::plain((receipt, false)));
             })))
             .is_ok()
     );

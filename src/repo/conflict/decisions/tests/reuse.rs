@@ -19,7 +19,7 @@ fn the_same_conflict_comes_back_resolved_with_its_reason() -> Result<(), String>
     // The same conflict, elsewhere in another file.
     let elsewhere = format!("0\n{FILE}");
     tab.conflict = Some(editor(&dir, "g.rs", &elsewhere)?);
-    tab.status = None;
+    tab.say_nothing();
     tab.decisions_act(Act::Load, &ctx);
     wait(&mut tab, &ctx, |tab| {
         tab.conflict

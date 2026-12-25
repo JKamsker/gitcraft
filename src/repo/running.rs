@@ -130,7 +130,7 @@ impl RepoTab {
             return;
         }
         if self.waiting.len() >= MAX_WAITING {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-3347",
                     &[
@@ -161,10 +161,8 @@ impl RepoTab {
         }
         if !ok && !quiet {
             let dropped = std::mem::take(&mut self.waiting);
-            if !dropped.is_empty()
-                && let Some((msg, _)) = self.status.as_mut().map(super::Notice::edit_raw)
-            {
-                *msg = with_not_run(msg, &dropped);
+            if !dropped.is_empty() {
+                self.reword_status(|msg, _| *msg = with_not_run(msg, &dropped));
             }
             return;
         }
@@ -172,13 +170,6 @@ impl RepoTab {
             && let Some(waiter) = self.waiting.pop_front()
         {
             self.apply(waiter.action(), ctx);
-        }
-    }
-
-    /// Says `why` below the failure the status line shows, which stays.
-    pub(super) fn add_to_failure(&mut self, why: &str) {
-        if let Some((text, true)) = self.status.as_mut().map(super::Notice::edit_raw) {
-            text.push_str(&format!("\n{why}"));
         }
     }
 
@@ -423,7 +414,7 @@ mod tests {
         assert_eq!(ran[..2], ["Tag a".to_owned(), "Fetch".to_owned()]);
         assert_eq!(ran.get(2).map(String::as_str), Some(modes[0].label()));
         let status = tab
-            .status
+            .take_status()
             .map(crate::repo::Notice::into_raw)
             .map(|(s, _)| s)
             .unwrap_or_default();

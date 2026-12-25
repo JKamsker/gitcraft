@@ -90,14 +90,10 @@ fn superseding_request_rejects_old_work_and_teardown_preserves_new_dialog() {
         owner.complete(&ticket, &scope("repo", "profile"), receipts()),
         Settlement::None
     ));
-    let mut dialog = Some(Dialog::RepositoryTools(Box::new(owner)));
-    retire(&mut dialog, teardown);
-    assert!(dialog.is_some());
-    if let Some(Dialog::RepositoryTools(owner)) = &dialog {
-        let teardown = owner.teardown();
-        retire(&mut dialog, teardown);
-    }
-    assert!(dialog.is_none());
+    let current = owner.teardown();
+    let dialog = Dialog::RepositoryTools(Box::new(owner));
+    assert!(!retires(&dialog, teardown));
+    assert!(retires(&dialog, current));
 }
 #[test]
 fn read_failures_are_inline_and_subtree_success_clears_search_input() {

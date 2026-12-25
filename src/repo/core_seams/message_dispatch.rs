@@ -321,7 +321,7 @@ impl RepoTab {
                 }
             }
             Msg::Mergiraf(generation, path, result) => self.mergiraf_done(generation, path, result),
-            Msg::JobPanicked(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Msg::JobPanicked(e) => self.say(crate::repo::Notice::plain((e, true))),
             Msg::Then(then) => then(self, ctx),
             Msg::Search(request, result) => self.search_done(request, result, ctx),
             // Asked before the list asked for last (one read before a merge answering after

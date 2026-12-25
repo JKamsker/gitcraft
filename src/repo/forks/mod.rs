@@ -231,18 +231,22 @@ impl RepoTab {
         }
     }
 
+    /// Closes the dialog asking about a fork's rebase or push, whose plan is no longer good.
+    fn close_fork_confirmation(&mut self) {
+        self.close_dialog_if(|open| {
+            matches!(open, Dialog::Confirm { preview, .. }
+                if preview.instead.as_ref().is_some_and(|i| matches!(i.action,
+                    super::Action::Fork(ForkAct::ConfirmRebase(_) | ForkAct::ConfirmPush(_)))))
+        });
+    }
+
     /// Invalidate pending confirmations and the next step of already running operations.
     /// Generic OpDone is still delivered so completed local changes can be undone.
     pub(super) fn clear_forge_forks(&mut self) {
         if let Some(scope) = &self.forks.scope {
             scope.invalidate();
         }
-        if matches!(&self.dialog, Some(Dialog::Confirm { preview, .. })
-            if preview.instead.as_ref().is_some_and(|i| matches!(i.action,
-                super::Action::Fork(ForkAct::ConfirmRebase(_) | ForkAct::ConfirmPush(_)))))
-        {
-            self.dialog = None;
-        }
+        self.close_fork_confirmation();
         if self
             .last_op
             .as_ref()
@@ -310,7 +314,7 @@ impl RepoTab {
                 let ((steps, undo), unused, keep) = match found {
                     Ok(found) => found,
                     Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             format!("Couldn't read the remotes: {e}"),
                             true,
                         )));
@@ -326,13 +330,13 @@ impl RepoTab {
                     )
                 };
                 if steps.is_empty() {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         format!("No fork remote can go{kept}"),
                         false,
                     )));
                     return;
                 }
-                tab.dialog = Some(
+                tab.show_dialog(
                     Dialog::confirm(
                         "Remove unused fork remotes",
                         tidy_body(&unused, &keep),
@@ -354,7 +358,7 @@ fn approval_result(number: u64, result: Result<(), String>) -> super::Msg {
         tab.forks.scope_label = None;
         tab.forks.approving = false;
         let ok = result.is_ok();
-        tab.status = Some(crate::repo::Notice::plain(match result {
+        tab.say(crate::repo::Notice::plain(match result {
             Ok(()) => (format!("#{number}'s workflow runs are approved"), false),
             Err(e) => (
                 format!("Couldn't approve #{number}'s workflow runs: {e}"),

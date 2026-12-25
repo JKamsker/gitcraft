@@ -1,0 +1,63 @@
+//! The dialog a tab shows: one at a time (#194). Any feature may ask for one, and a dialog's
+//! fields are its feature's to change. What is open can be read as the `Option<Dialog>` it is;
+//! opening and closing go through the methods below. A feature whose answer comes late closes
+//! or replaces only the dialog it asked for, never one opened since.
+
+use super::Dialog;
+use crate::repo::RepoTab;
+
+/// The dialog open, if any. Only the methods of [`RepoTab`] below change it.
+#[derive(Default)]
+pub(in crate::repo) struct DialogSlot(Option<Dialog>);
+
+impl std::ops::Deref for DialogSlot {
+    type Target = Option<Dialog>;
+
+    fn deref(&self) -> &Option<Dialog> {
+        &self.0
+    }
+}
+
+impl DialogSlot {
+    /// For the window that draws it, which borrows the rest of the tab too.
+    pub(super) fn open_mut(&mut self) -> Option<&mut Dialog> {
+        self.0.as_mut()
+    }
+}
+
+impl RepoTab {
+    /// Shows `dialog` instead of the one that is open. One that asks to confirm something whose
+    /// effect can be read first opens with [`Self::open_dialog`], which reads it.
+    pub(in crate::repo) fn show_dialog(&mut self, dialog: Dialog) {
+        self.dialog.0 = Some(dialog);
+    }
+
+    /// Closes the dialog, whichever is open.
+    pub(crate) fn close_dialog(&mut self) {
+        self.dialog.0 = None;
+    }
+
+    /// Closes the dialog if it is the one `which` knows, and says whether it did.
+    pub(in crate::repo) fn close_dialog_if(&mut self, which: impl FnOnce(&Dialog) -> bool) -> bool {
+        let closes = self.dialog.as_ref().is_some_and(which);
+        if closes {
+            self.close_dialog();
+        }
+        closes
+    }
+
+    /// The dialog open, for the feature it belongs to to change what it holds.
+    pub(in crate::repo) fn dialog_mut(&mut self) -> Option<&mut Dialog> {
+        self.dialog.open_mut()
+    }
+
+    /// The dialog open, which is then closed.
+    #[cfg(test)]
+    pub(in crate::repo) fn take_dialog(&mut self) -> Option<Dialog> {
+        self.dialog.0.take()
+    }
+}
+
+#[cfg(test)]
+#[path = "slot_tests.rs"]
+mod tests;

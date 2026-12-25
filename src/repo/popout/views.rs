@@ -179,7 +179,7 @@ impl RepoTab {
     /// The tab's latest message (an operation that failed, done from this window or not) at
     /// the foot of the window, where the toolbar showing it may be out of sight.
     fn popout_status(&self, ui: &mut Ui, panel: Panel) {
-        let Some(notice) = &self.status else {
+        let Some(notice) = self.status.as_ref() else {
             return;
         };
         let (text, failed) = notice.raw();

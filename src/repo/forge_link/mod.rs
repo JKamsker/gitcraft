@@ -224,9 +224,7 @@ impl RepoTab {
         self.forge_then(
             ctx,
             move || links::resolve(&path, &remotes, &remote, &target),
-            move |tab, result, ctx| {
-                tab.status = Some(crate::repo::Notice::plain(deliver(result, open, ctx)))
-            },
+            move |tab, result, ctx| tab.say(crate::repo::Notice::plain(deliver(result, open, ctx))),
         );
     }
 }

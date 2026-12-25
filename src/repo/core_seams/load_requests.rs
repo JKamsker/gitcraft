@@ -304,9 +304,7 @@ impl RepoTab {
         self.connection_context = now;
         self.invalidate_https_challenge();
         self.credentials = None;
-        if matches!(self.dialog, Some(crate::repo::Dialog::Credentials { .. })) {
-            self.dialog = None;
-        }
+        self.close_dialog_if(|open| matches!(open, crate::repo::Dialog::Credentials { .. }));
         self.prs.account_changed();
         self.forget_merged_prs();
         self.ci.account_changed();

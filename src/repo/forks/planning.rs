@@ -5,7 +5,7 @@ use super::*;
 impl RepoTab {
     pub(in crate::repo::forks) fn checkout_fork(&mut self, number: u64, ctx: &Context) {
         let Some(info) = self.forks.of(number).cloned() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Where #{number} comes from isn't known yet"),
                 true,
             )));
@@ -63,7 +63,7 @@ impl RepoTab {
                     ctx,
                 );
             }
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
         }
     }
 
@@ -80,7 +80,7 @@ impl RepoTab {
             .filter(|r| hosting.matches_git_remote(&r.url))
             .cloned()
         else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "This repository has no remote to rebase onto".to_owned(),
                 true,
             )));
@@ -95,7 +95,7 @@ impl RepoTab {
         #[cfg(test)]
         let recorded = tests::take_plan_recording(&upstream.name);
         let work_scope = scope.clone();
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             format!("Fetching #{number}'s branch and its base…"),
             false,
         )));
@@ -123,7 +123,7 @@ impl RepoTab {
                         tab.forks.scope = None;
                         tab.forks.running = None;
                         tab.forks.scope_label = None;
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             "The primary forge changed; plan the fork action again".into(),
                             true,
                         )));
@@ -132,10 +132,10 @@ impl RepoTab {
                 }
                 match plan {
                     Ok((info, plan)) => {
-                        tab.status = None;
+                        tab.say_nothing();
                         let label = format!("Rebase #{} onto {} and push", info.number, info.base);
                         let body = rebase_preview(&info, &plan);
-                        tab.dialog = Some(
+                        tab.show_dialog(
                             Dialog::confirm(
                                 &label,
                                 body,
@@ -156,7 +156,7 @@ impl RepoTab {
                     }
                     Err(e) => {
                         tab.forks.scope = None;
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                     }
                 }
             },
@@ -167,12 +167,7 @@ impl RepoTab {
         if let Some(old) = &self.forks.scope {
             old.invalidate();
         }
-        if matches!(&self.dialog, Some(Dialog::Confirm { preview, .. })
-            if preview.instead.as_ref().is_some_and(|i| matches!(i.action,
-                crate::repo::Action::Fork(ForkAct::ConfirmRebase(_) | ForkAct::ConfirmPush(_)))))
-        {
-            self.dialog = None;
-        }
+        self.close_fork_confirmation();
         self.forks.running = None;
         self.forks.staged_rebase = None;
         self.forks.after_conflict = None;
@@ -200,7 +195,7 @@ impl RepoTab {
                 && self.remotes.iter().any(|r| r == &s.primary)
         });
         if !valid {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "The primary forge changed; plan the fork action again".into(),
                 true,
             )));

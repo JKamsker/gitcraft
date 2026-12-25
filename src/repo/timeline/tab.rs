@@ -374,7 +374,7 @@ impl RepoTab {
             .and_then(|s| s.strip_suffix(": done"))
             .map(str::to_owned);
         if let Some(label) = done {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!(
                     "{label}: done. {} (receipt in the timeline, Ctrl+Shift+Z)",
                     receipt.sentence()

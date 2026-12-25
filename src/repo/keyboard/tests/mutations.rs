@@ -103,7 +103,7 @@ fn current_hunk_keys_stage_unstage_and_confirm_discard_with_undo() -> Result<(),
         "held S must not stage the next hunk"
     );
     t.key(Key::D);
-    assert!(matches!(t.tab.dialog, Some(Dialog::KeyboardDiscard { .. })));
+    assert!(matches!(*t.tab.dialog, Some(Dialog::KeyboardDiscard { .. })));
     assert_eq!(
         t.git(&["diff"])?,
         unchanged,

@@ -164,7 +164,7 @@ impl RepoTab {
             } else {
                 crate::i18n::text("repo-workflows-reflog-open-reflog-680d5c5f")
             };
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Finish or close the {editor} first"),
                 true,
             )));
@@ -337,7 +337,7 @@ impl RepoTab {
             return;
         }
         if remote && view.ending.upgrade().is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "The last scan is still ending on that machine; try again in a moment".to_owned(),
                 true,
             )));

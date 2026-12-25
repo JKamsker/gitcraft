@@ -73,7 +73,7 @@ fn selecting_fork_isolates_pr_numbers_ci_and_all_late_hosting_continuations() {
     let _ = old.send(Msg::CiActed(0, "old CI result".into(), Ok(())));
     let _ = old.send(Msg::Then(Box::new(|tab, _| {
         tab.prs.show(vec![pr(7, "Vancete")]);
-        tab.status = Some(crate::repo::Notice::plain((
+        tab.say(crate::repo::Notice::plain((
             "stale issues/link/detail result".into(),
             true,
         )));
@@ -87,7 +87,7 @@ fn selecting_fork_isolates_pr_numbers_ci_and_all_late_hosting_continuations() {
     // Going back does not make the first upstream lifetime's messages valid again.
     tab.set_primary_forge(Some("origin".into()), &ctx);
     let _ = old.send(Msg::Then(Box::new(|tab, _| {
-        tab.status = Some(crate::repo::Notice::plain(("old A".into(), true)))
+        tab.say(crate::repo::Notice::plain(("old A".into(), true)))
     })));
     tab.poll(&ctx);
     assert!(tab.status.is_none());
@@ -269,7 +269,7 @@ fn adversarial_completed_post_settling_is_released_when_catalog_discards_its_ref
     );
     assert_eq!(tab.pr_drafts[&7].review, "unsent review text");
     let _ = old.send(Msg::Then(Box::new(|tab, _| {
-        tab.status = Some(crate::repo::Notice::plain((
+        tab.say(crate::repo::Notice::plain((
             "discarded refresh".into(),
             true,
         )))

@@ -36,7 +36,7 @@ impl RepoTab {
         let id = IDS.fetch_add(1, Ordering::Relaxed);
         let token = Arc::new(());
         let alive = Arc::downgrade(&token);
-        self.dialog = Some(Dialog::PushLoading { id, token });
+        self.show_dialog(Dialog::PushLoading { id, token });
         let repo = self.path.clone();
         let profile = Settings::get(ctx).profile();
         let selection = self.preflight_selection.take();
@@ -45,9 +45,9 @@ impl RepoTab {
             ctx,
             move |_| {
                 Msg::Then(Box::new(move |tab, _| {
-                    if matches!(&tab.dialog,Some(Dialog::PushLoading{id:current,..}) if *current==id)
+                    if matches!(&*tab.dialog,Some(Dialog::PushLoading{id:current,..}) if *current==id)
                     {
-                        tab.dialog = Some(Dialog::PushError(
+                        tab.show_dialog(Dialog::PushError(
                             crate::i18n::text("repo-core-3105").into(),
                         ));
                     }
@@ -80,9 +80,9 @@ impl RepoTab {
                     result
                 };
                 Msg::Then(Box::new(move |tab, _| {
-                    if matches!(&tab.dialog,Some(Dialog::PushLoading{id:current,token})if *current==id&&Arc::strong_count(token)>0)
+                    if matches!(&*tab.dialog,Some(Dialog::PushLoading{id:current,token})if *current==id&&Arc::strong_count(token)>0)
                     {
-                        tab.dialog = Some(match result {
+                        tab.show_dialog(match result {
                             Ok(plan) => Dialog::PushPreflight {
                                 plan: Box::new(plan),
                                 acknowledge: false,
@@ -102,7 +102,7 @@ impl RepoTab {
 
     fn same_preflight_profile(&mut self, plan: &Plan, ctx: &egui::Context) -> bool {
         if Settings::get(ctx).profile() != plan.profile {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3107").into(),
                 true,
             )));
@@ -114,7 +114,7 @@ impl RepoTab {
 
     pub(super) fn submit_preflight(&mut self, plan: Plan, ctx: &egui::Context) {
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3108").into(),
                 true,
             )));
@@ -127,7 +127,7 @@ impl RepoTab {
             .preflight_timeline
             .is_some_and(|at| at != self.timeline.current)
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3109").into(),
                 true,
             )));
@@ -172,7 +172,7 @@ impl RepoTab {
         let fix = OperationPlan::default()
             .preflight_fix(&check::register(plan), kind)
             .encode();
-        self.dialog = Some(
+        self.show_dialog(
             Dialog::confirm(
                 "Fix outgoing history",
                 crate::i18n::message("repo-core-3119", &[("text", text.to_string().into())]),
@@ -186,7 +186,7 @@ impl RepoTab {
 
     pub(super) fn preflight_messages(&mut self, plan: Plan, ctx: &egui::Context) {
         if !plan.is_current_branch() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-3122").into(),
                 true,
             )));
@@ -276,7 +276,7 @@ impl RepoTab {
                     tab.close_diff();
                     tab.rebase = Some(editor);
                 }
-                Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                Err(e) => tab.say(crate::repo::Notice::plain((e, true))),
             },
         );
     }

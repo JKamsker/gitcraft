@@ -289,7 +289,7 @@ fn status_after(
     action: Action,
     ctx: &egui::Context,
 ) -> Result<(String, bool), String> {
-    tab.status = None;
+    tab.say_nothing();
     tab.apply(action, ctx);
     let start = Instant::now();
     while tab.status.is_none() && start.elapsed() < Duration::from_secs(20) {

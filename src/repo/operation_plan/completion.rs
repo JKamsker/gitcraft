@@ -55,12 +55,12 @@ impl RepoTab {
                     && let Some(note) = tried_note(out)
                     && !quiet
                 {
-                    self.status = Some(crate::repo::Notice::operation(OperationStatus::Done {
+                    self.say(crate::repo::Notice::operation(OperationStatus::Done {
                         label: label.clone(),
                         note: Some(note.to_owned()),
                     }));
                 } else if refresh == Refresh::All && !quiet {
-                    self.status = Some(crate::repo::Notice::operation(OperationStatus::Done {
+                    self.say(crate::repo::Notice::operation(OperationStatus::Done {
                         label: label.clone(),
                         note: None,
                     }));
@@ -76,7 +76,7 @@ impl RepoTab {
             Err(e) if cancelled => {
                 self.worktree_op_ended(&label, false);
                 let left_locks = e.starts_with(&format!("{}, but", git::CANCELLED));
-                self.status = Some(crate::repo::Notice::operation(OperationStatus::Cancelled {
+                self.say(crate::repo::Notice::operation(OperationStatus::Cancelled {
                     label: label.clone(),
                     error: Failure::capture(e, None),
                     left_locks,
@@ -87,14 +87,14 @@ impl RepoTab {
                 // Typed credentials that were refused are forgotten.
                 let typed = self.credentials.take().is_some();
                 let refused = typed || e.contains("401") || e.contains("403");
-                self.status = Some(crate::repo::Notice::operation(OperationStatus::SignIn {
+                self.say(crate::repo::Notice::operation(OperationStatus::SignIn {
                     label: label.clone(),
                 }));
                 // Only a URL reported by the failed step, or its captured destinations.
                 // An absent endpoint must never be replaced with the default fetch URL.
                 if crate::push_preflight::is_reviewed_auth_error(e) && auth_failure.is_none() {
                     self.invalidate_https_challenge();
-                    self.status = Some(crate::repo::Notice::operation(
+                    self.say(crate::repo::Notice::operation(
                         OperationStatus::MissingSignInProof,
                     ));
                 } else {
@@ -108,7 +108,7 @@ impl RepoTab {
                 self.worktree_op_ended(&label, false);
                 self.focus_wip = e.contains("CONFLICT") || e.contains("could not apply");
                 // A failed undo stays undoable: the timeline stays where it was.
-                self.status = Some(crate::repo::Notice::operation(OperationStatus::Failed {
+                self.say(crate::repo::Notice::operation(OperationStatus::Failed {
                     label: label.clone(),
                     error: Failure::capture(e, stack_failure.clone()),
                 }));

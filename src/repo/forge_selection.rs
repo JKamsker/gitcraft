@@ -108,7 +108,7 @@ impl RepoTab {
             return true;
         }
         if self.forge_change_blocked() || !available {
-            self.status = Some(super::Notice::plain((
+            self.say(super::Notice::plain((
                 format!(
                     "Cannot open the linked pull request on remote {remote}: finish any running operation and refresh the repository, then try again"
                 ),
@@ -264,9 +264,7 @@ impl RepoTab {
         self.owners = Default::default();
         self.stacks.publish = None;
         self.avatars_hinted = false;
-        if matches!(self.dialog, Some(super::Dialog::CreatePr { .. })) {
-            self.dialog = None;
-        }
+        self.close_dialog_if(|open| matches!(open, super::Dialog::CreatePr { .. }));
     }
 
     /// Hosting reads and their continuations carry a selection lifetime, so A→B→A also

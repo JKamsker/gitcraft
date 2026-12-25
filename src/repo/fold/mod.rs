@@ -48,15 +48,13 @@ impl RepoTab {
             move || git::fold_read(&path, &hash).and_then(Plan::from_read),
             |tab, plan, _| match plan {
                 Ok(plan) if tab.dialog.is_none() => {
-                    tab.dialog = Some(Dialog::Fold(Box::new(plan)));
+                    tab.show_dialog(Dialog::Fold(Box::new(plan)));
                 }
                 Ok(_) => {}
-                Err(e) => {
-                    tab.status = Some(crate::repo::Notice::plain((
-                        crate::i18n::message("repo-core-4120", &[("e", e.to_string().into())]),
-                        true,
-                    )))
-                }
+                Err(e) => tab.say(crate::repo::Notice::plain((
+                    crate::i18n::message("repo-core-4120", &[("e", e.to_string().into())]),
+                    true,
+                ))),
             },
         );
     }
@@ -64,7 +62,7 @@ impl RepoTab {
     /// Runs the fold the dialog confirmed.
     pub(super) fn run_fold(&mut self, plan: Plan, ctx: &egui::Context) {
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-4121",
                     &[
@@ -95,7 +93,7 @@ impl RepoTab {
                 match state {
                     Ok(None) => tab.run_fold_now(plan, ctx),
                     Ok(Some(state)) => {
-                        tab.status = Some(crate::repo::Notice::plain((
+                        tab.say(crate::repo::Notice::plain((
                             crate::i18n::message(
                                 "repo-core-4122",
                                 &[
@@ -109,12 +107,10 @@ impl RepoTab {
                             true,
                         )));
                     }
-                    Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((
-                            format!("{}: {e}", plan.label()),
-                            true,
-                        )))
-                    }
+                    Err(e) => tab.say(crate::repo::Notice::plain((
+                        format!("{}: {e}", plan.label()),
+                        true,
+                    ))),
                 }
                 // Once the fold itself started, it holds the slot and this does nothing.
                 tab.busy_op_released(ok, ctx);
@@ -125,7 +121,7 @@ impl RepoTab {
     /// Runs the fold, nothing being in progress.
     fn run_fold_now(&mut self, plan: Plan, ctx: &egui::Context) {
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-4124",
                     &[("label", plan.label().to_string().into())],
@@ -144,9 +140,7 @@ impl RepoTab {
             Ok(editor) => self.with_rebase_command(editor, ctx, move |tab, command, ctx| {
                 tab.fold_ready(&plan, command, ctx);
             }),
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 
@@ -162,7 +156,7 @@ impl RepoTab {
         match command {
             // Started while something else ran: say so rather than drop it.
             Ok(_) if self.busy_op.is_some() => {
-                self.status = Some(crate::repo::Notice::plain((
+                self.say(crate::repo::Notice::plain((
                     crate::i18n::message(
                         "repo-core-2452",
                         &[
@@ -188,9 +182,7 @@ impl RepoTab {
                 self.fold.running = Some(plan.stopped());
                 self.run_undoable(&label, steps, Refresh::All, undo, ctx);
             }
-            Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((format!("{label}: {e}"), true)))
-            }
+            Err(e) => self.say(crate::repo::Notice::plain((format!("{label}: {e}"), true))),
         }
     }
 
@@ -209,7 +201,7 @@ impl RepoTab {
             .putting_back
             .take_if(|r| put_back_label(r) == label)
         {
-            self.status = Some(crate::repo::Notice::plain(match result {
+            self.say(crate::repo::Notice::plain(match result {
                 Ok(_) => (
                     crate::i18n::message(
                         "repo-core-4125",
@@ -251,7 +243,7 @@ impl RepoTab {
                 // The changes are in the fixup commit the rebase stopped on, not lost: say how
                 // to go on rather than only that it failed.
                 if e.contains("CONFLICT") || e.contains("could not apply") {
-                    self.status = Some(crate::repo::Notice::plain((
+                    self.say(crate::repo::Notice::plain((
                         crate::i18n::message(
                             "repo-core-4127",
                             &[(
@@ -344,7 +336,7 @@ impl RepoTab {
         } else {
             self.remember_undo(&stopped.label, undo, ctx);
         }
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::message(
                 "repo-core-4129",
                 &[(
@@ -403,7 +395,7 @@ impl RepoTab {
             let action = match (ours, &tab.fold.stopped) {
                 (Ok(Some(fixup)), Some(stopped)) => fold_abort_dialog(stopped, &fixup),
                 (Err(e), _) => {
-                    tab.status = Some(crate::repo::Notice::plain((
+                    tab.say(crate::repo::Notice::plain((
                         crate::i18n::message("repo-core-4130", &[("e", e.to_string().into())]),
                         true,
                     )));
@@ -412,7 +404,7 @@ impl RepoTab {
                 _ => abort_action(InProgress::Rebase),
             };
             if let Action::Dialog(dialog) = action {
-                tab.dialog = Some(dialog);
+                tab.show_dialog(dialog);
             }
         });
     }

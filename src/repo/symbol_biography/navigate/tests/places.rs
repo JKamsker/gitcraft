@@ -212,7 +212,7 @@ fn keys_are_the_page_s_and_an_open_editor_comes_first() -> Outcome {
         tab.symbol_act(SymbolAct::Close, &ctx);
         tab.symbol_act(SymbolAct::Open, &ctx);
         assert!(!tab.symbols.open);
-        assert!(tab.status.take().is_some(), "it says why");
+        assert!(tab.take_status().is_some(), "it says why");
         tab.rebase = None;
     }
     Ok(())

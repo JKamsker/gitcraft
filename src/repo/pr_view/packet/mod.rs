@@ -261,7 +261,7 @@ impl RepoTab {
                 (said, true)
             }
         };
-        self.status = Some(Notice::plain(notice));
+        self.say(Notice::plain(notice));
     }
 }
 

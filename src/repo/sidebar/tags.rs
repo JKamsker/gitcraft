@@ -153,11 +153,11 @@ impl RepoTab {
                 let object = match object {
                     Ok(object) => object,
                     Err(e) => {
-                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        tab.say(crate::repo::Notice::plain((e, true)));
                         return;
                     }
                 };
-                tab.dialog = Some(
+                tab.show_dialog(
                     Dialog::confirm(
                         "Delete tag",
                         crate::i18n::message(

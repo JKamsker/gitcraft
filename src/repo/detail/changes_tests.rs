@@ -171,7 +171,7 @@ fn the_stash_dialog_offers_the_files_picked() {
     let mut tab = RepoTab::new_deferred("/nonexistent/pick-dialog".into(), &ctx);
     tab.work.unstaged = vec![changed("a.txt", Area::Unstaged)];
     tab.stash_picks.toggle("a.txt");
-    tab.dialog = Some(Dialog::stash());
+    tab.show_dialog(Dialog::stash());
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -184,7 +184,7 @@ fn the_stash_dialog_offers_the_files_picked() {
         .drop_without_applying_deltas();
     let files = crate::repo::partial_stash::StashMode::Files(vec!["a.txt".to_owned()]);
     assert!(
-        matches!(&tab.dialog, Some(Dialog::Stash(d)) if d.request().mode == files),
+        matches!(&*tab.dialog, Some(Dialog::Stash(d)) if d.request().mode == files),
         "the picked file isn't what the dialog stashes"
     );
     // Its git is being asked whether it stashes only what is staged.

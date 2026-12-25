@@ -367,7 +367,8 @@ fn reached_is_answered_by_the_repository_history() -> Result<(), String> {
             environment: "production".into(),
         };
         let (_, jobs) = messages::record_jobs(|| tab.deploy_markers_act(act, &ctx));
-        (tab.status, tab.deploy_markers.markers) = (None, Vec::new());
+        tab.say_nothing();
+        tab.deploy_markers.markers.clear();
         jobs.into_iter().for_each(|job| tab.handle(job(), &ctx));
         assert!(
             tab.status.is_none(),

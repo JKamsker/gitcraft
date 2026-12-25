@@ -104,7 +104,7 @@ impl RepoTab {
             if let super::Dialog::GerritReview { skip_hooks, .. } = &mut dialog {
                 *skip_hooks = true;
             }
-            self.dialog = Some(dialog);
+            self.show_dialog(dialog);
             return;
         }
         self.skip_hooks.push = true;

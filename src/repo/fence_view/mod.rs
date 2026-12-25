@@ -203,7 +203,7 @@ impl RepoTab {
                         tab.fence.write_error_context = c.write_error_context;
                         tab.fence.loaded = true;
                     }
-                    Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                    Err(e) => tab.say(crate::repo::Notice::plain((e, true))),
                 }
                 if std::mem::take(&mut tab.fence.again) {
                     tab.check_fence(ctx);
@@ -267,7 +267,7 @@ impl RepoTab {
             return Some(pass);
         }
         self.hold_busy("Checking against the agent fence");
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             "Checking against the agent fence…".to_owned(),
             false,
         )));
@@ -290,7 +290,7 @@ impl RepoTab {
                 // slot again) or the dialog asks about it, so what waited is left to wait for
                 // that operation rather than run ahead of it.
                 tab.let_go_busy();
-                tab.status = None;
+                tab.say_nothing();
                 let mut found: Vec<Violation> = Vec::new();
                 let mut errors: Vec<String> = Vec::new();
                 match commits {
@@ -328,7 +328,7 @@ impl RepoTab {
                     &errors,
                 );
                 tab.fence.asked = Some(waiters::Asked::new(&label));
-                tab.dialog = Some(
+                tab.show_dialog(
                     Dialog::confirm(
                         &format!("{label}{PAST}"),
                         body,

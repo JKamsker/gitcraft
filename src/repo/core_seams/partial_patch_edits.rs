@@ -116,7 +116,7 @@ impl RepoTab {
             || self.load_error.is_some()
             || !current
         {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-0167").to_owned(),
                 true,
             )));
@@ -140,7 +140,7 @@ impl RepoTab {
         let patch = match saved {
             Ok(p) => p,
             Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((e, true)));
+                self.say(crate::repo::Notice::plain((e, true)));
                 return;
             }
         };

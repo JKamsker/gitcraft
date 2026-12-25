@@ -27,7 +27,7 @@ impl RepoTab {
             move || caught(|| work(&path)),
             move |tab, result, ctx| {
                 tab.unity.busy = None;
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok(()) => (done, false),
                     Err(e) => (format!("{failed}: {e}"), true),
                 }));
@@ -106,7 +106,7 @@ impl RepoTab {
         };
         let name = file.file_name().map(|n| n.to_string_lossy().to_lowercase());
         if !name.is_some_and(|n| n.starts_with("unityyamlmerge")) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("{} isn't UnityYAMLMerge", file.display()),
                 true,
             )));
@@ -128,7 +128,7 @@ impl RepoTab {
 
     pub(super) fn register_driver(&mut self, ctx: &egui::Context) {
         let Some(tool) = self.unity.tool.clone() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "UnityYAMLMerge wasn't found: choose it first".to_owned(),
                 true,
             )));

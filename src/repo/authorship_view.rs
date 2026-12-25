@@ -153,7 +153,7 @@ impl RepoTab {
                         }
                     }
                     Ok(None) => {}
-                    Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                    Err(e) => tab.say(crate::repo::Notice::plain((e, true))),
                 }
                 if std::mem::take(&mut tab.authorship.again) {
                     tab.load_authorship(ctx);
@@ -228,7 +228,7 @@ impl RepoTab {
         let known = self.authorship.map.clone();
         let repo = self.path.clone();
         let name = branch.to_owned();
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             crate::i18n::message("repo-core-0197", &[("branch", branch.to_string().into())]),
             false,
         )));
@@ -242,7 +242,7 @@ impl RepoTab {
                     .map(|f| (name, f))
             },
             |tab, said, _| {
-                tab.status = Some(match said {
+                tab.say(match said {
                     Ok((branch, figures)) => super::Notice::authorship(branch, figures),
                     Err(e) => super::Notice::plain((e, true)),
                 });
@@ -451,7 +451,7 @@ mod core_guard_paint_tests {
             let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::load_authorship);
             assert_eq!(lost, 1);
             assert!(!tab.authorship.loading);
-            assert!(tab.status.take().is_some_and(|s| s.raw().1), "says why");
+            assert!(tab.take_status().is_some_and(|s| s.raw().1), "says why");
         }
     }
 }

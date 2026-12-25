@@ -42,7 +42,7 @@ fn a_conflict_aborted_goes_back_to_before_the_fold() {
     ));
     tab.apply(Action::Rewrite(crate::repo::rewrite::RewriteAct::AbortFold), &ctx);
     wait_for(&mut tab, &ctx, "abort confirmation", |t| t.dialog.is_some());
-    let steps = match tab.dialog.take() {
+    let steps = match tab.take_dialog() {
         Some(Dialog::Confirm { ops, title, .. }) => Some((title, ops)),
         _ => None,
     };

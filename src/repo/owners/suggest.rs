@@ -52,7 +52,7 @@ impl RepoTab {
             base,
             reviewers,
             ..
-        }) = &self.dialog
+        }) = &*self.dialog
         else {
             self.owners.suggest = Default::default();
             return;
@@ -83,12 +83,13 @@ impl RepoTab {
             move |tab, found, _| {
                 // A base being typed doesn't resolve yet: what was suggested stays.
                 let Ok((key, found)) = found else { return };
+                let unticked = tab.owners.suggest.unticked.clone();
                 let Some(Dialog::CreatePr {
                     branch,
                     base,
                     reviewers,
                     ..
-                }) = &mut tab.dialog
+                }) = tab.dialog_mut()
                 else {
                     return;
                 };
@@ -97,7 +98,6 @@ impl RepoTab {
                 if (branch.as_str(), base.trim()) != (key.0.as_str(), key.1.as_str()) {
                     return;
                 }
-                let unticked = &tab.owners.suggest.unticked;
                 *reviewers = found
                     .into_iter()
                     .map(|reviewer| Suggested {

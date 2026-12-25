@@ -11,7 +11,7 @@ impl RepoTab {
                 Ok::<_, String>((done, git::strip_state(&path)))
             },
             move |tab, result, ctx| {
-                tab.status = Some(crate::repo::Notice::plain(match result {
+                tab.say(crate::repo::Notice::plain(match result {
                     Ok((Some(command), _)) => {
                         let tool = if command == "nbstripout" {
                             "nbstripout"
@@ -84,7 +84,7 @@ impl RepoTab {
             return;
         };
         ed.solving = false;
-        self.status = Some(crate::repo::Notice::plain(match result {
+        let said = match result {
             Ok(text) => {
                 let before = ed.on_disk;
                 let left = ed.take_solved(text);
@@ -109,7 +109,8 @@ impl RepoTab {
                 (message, false)
             }
             Err(e) => (e, true),
-        }));
+        };
+        self.say(crate::repo::Notice::plain(said));
     }
 
     /// Writes the conflict editor's file and marks it resolved.
@@ -142,7 +143,7 @@ impl RepoTab {
                         Msg::ConflictSaved(generation, path, saved)
                     });
                 }
-                Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+                Err(e) => self.say(crate::repo::Notice::plain((e, true))),
             }
             return;
         }
@@ -173,7 +174,7 @@ impl RepoTab {
             Err(e) => {
                 // Not saved: its decisions aren't kept.
                 self.decisions_pending = None;
-                self.status = Some(crate::repo::Notice::plain((e, true)));
+                self.say(crate::repo::Notice::plain((e, true)));
             }
         }
     }
@@ -192,7 +193,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if let Some(busy) = &self.busy_op {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
                     "repo-core-0182",
                     &[

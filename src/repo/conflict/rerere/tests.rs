@@ -460,6 +460,6 @@ fn a_lost_answer_leaves_rerere_usable() {
         };
         assert_eq!(lose_jobs(&mut tab, &ctx, switched), 1);
         assert!(!tab.rerere.busy);
-        assert!(tab.status.take().is_some_and(|s| s.raw().1));
+        assert!(tab.take_status().is_some_and(|s| s.raw().1));
     }
 }

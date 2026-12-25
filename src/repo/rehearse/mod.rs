@@ -128,7 +128,7 @@ impl RepoTab {
         match act {
             RehearseAct::Open { other, remote } => {
                 let command = self.test_lane.command().unwrap_or_default().to_owned();
-                self.dialog = Some(Dialog::Rehearse {
+                self.show_dialog(Dialog::Rehearse {
                     other,
                     remote,
                     rebase: true,
@@ -168,14 +168,14 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         if self.rehearsing.going() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "A rehearsal is going on already".to_owned(),
                 true,
             )));
             return;
         }
         let Some(branch) = self.refs.current.clone() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Check out a branch to rehearse with it".to_owned(),
                 true,
             )));
@@ -285,7 +285,7 @@ impl RepoTab {
             return;
         };
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Wait for the operation going on to finish".to_owned(),
                 true,
             )));
@@ -297,7 +297,7 @@ impl RepoTab {
             || work.in_progress.is_some()
             || work.unstaged.iter().any(|f| f.area != git::Area::Untracked);
         if changed {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Commit or stash your changes first: the rehearsal was of the commits alone"
                     .to_owned(),
                 true,
@@ -305,10 +305,8 @@ impl RepoTab {
             return;
         }
         if self.refs.current.as_deref() != Some(run.branch.as_str()) {
-            self.status = Some(crate::repo::Notice::plain((
-                format!("{} is no longer checked out: rehearse again", run.branch),
-                true,
-            )));
+            let why = format!("{} is no longer checked out: rehearse again", run.branch);
+            self.say(crate::repo::Notice::plain((why, true)));
             return;
         }
         run.applying = true;
@@ -324,7 +322,7 @@ impl RepoTab {
                 };
                 run.applying = false;
                 if let Err(e) = checked {
-                    tab.status = Some(crate::repo::Notice::plain((e, true)));
+                    tab.say(crate::repo::Notice::plain((e, true)));
                     return;
                 }
                 let other_ref = BranchRef {

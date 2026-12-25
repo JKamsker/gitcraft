@@ -57,7 +57,7 @@ impl RepoTab {
             &editor,
             &crate::remote::join(&self.path, &rel.to_string_lossy()),
         ) {
-            self.status = Some(crate::repo::Notice::plain((e, true)));
+            self.say(crate::repo::Notice::plain((e, true)));
         }
     }
     pub(in crate::repo) fn fetch_now(&mut self, ctx: &egui::Context) {

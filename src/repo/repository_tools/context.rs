@@ -7,9 +7,9 @@ impl RepoTab {
         self.deferred.reset_requests();
         self.outbox_reading = false;
         self.outbox_last = None;
-        if let Some(Dialog::RepositoryTools(owner)) = &mut self.dialog {
+        if let Some(Dialog::RepositoryTools(owner)) = self.dialog_mut() {
             owner.invalidate();
-            self.dialog = None;
+            self.close_dialog();
         }
     }
     /// Observe locally available changes before starting or completing any tool job.
@@ -31,7 +31,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let current = self.repository_tool_scope(ctx);
-        if let Some(Dialog::RepositoryTools(state)) = &mut self.dialog {
+        if let Some(Dialog::RepositoryTools(state)) = self.dialog_mut() {
             let effect = state.complete(ticket, &current, result);
             actions::settlement(self, effect);
         }
@@ -47,7 +47,7 @@ impl RepoTab {
             query: String::new(),
         };
         let (state, ticket) = Owner::open(&read, scope);
-        self.dialog = Some(Dialog::RepositoryTools(Box::new(state)));
+        self.show_dialog(Dialog::RepositoryTools(Box::new(state)));
         ticket
     }
 }

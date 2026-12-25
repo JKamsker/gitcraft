@@ -79,7 +79,7 @@ impl RepoTab {
                     .current
                     .clone()
                     .unwrap_or_else(|| "HEAD".to_owned());
-                self.dialog = Some(Dialog::FindInteraction {
+                self.show_dialog(Dialog::FindInteraction {
                     spec: InteractionSpec {
                         a,
                         b: other,
@@ -136,7 +136,7 @@ impl RepoTab {
 
     fn start_search(&mut self, spec: InteractionSpec, ctx: &egui::Context) {
         if self.interactions.going() {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 crate::i18n::text("repo-core-4153").to_owned(),
                 true,
             )));

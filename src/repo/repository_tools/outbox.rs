@@ -25,7 +25,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
             let profile = crate::settings::Settings::get(ctx).profile();
             let context = crate::connections::current();
             if tab.connection_context != context {
-                tab.status = Some(crate::repo::Notice::plain((
+                tab.say(crate::repo::Notice::plain((
                     "Connection changed; reopen outbox".into(),
                     true,
                 )));
@@ -76,9 +76,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
                     super::actions::settlement(tab, effect);
                     match owner.result {
                         Some(Ok(Data::PreparedOutbox(p))) => start_send(tab, p, true, ctx),
-                        Some(Err(error)) => {
-                            tab.status = Some(crate::repo::Notice::plain((error, true)))
-                        }
+                        Some(Err(error)) => tab.say(crate::repo::Notice::plain((error, true))),
                         _ => {}
                     }
                 },
@@ -86,7 +84,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
         }
         Act::PrepareOutbox(id) | Act::ReviewOutbox(id) => {
             if tab.is_busy() || crate::network::refused().is_some() {
-                tab.status = Some(crate::repo::Notice::plain((
+                tab.say(crate::repo::Notice::plain((
                     "Go online and wait for the current operation before preparing an outbox push"
                         .into(),
                     true,
@@ -139,7 +137,7 @@ fn start_send(tab: &mut RepoTab, p: Box<logic::Prepared>, automatic: bool, ctx: 
             )
         })
     {
-        tab.status = Some(crate::repo::Notice::plain((
+        tab.say(crate::repo::Notice::plain((
             "Prepared outbox profile/sign-in changed; prepare and approve again".into(),
             true,
         )));

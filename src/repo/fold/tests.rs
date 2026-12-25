@@ -258,7 +258,7 @@ fn the_dialog_runs_the_fold_it_shows() {
     let harness = |plan: Plan| {
         let ctx = egui::Context::default();
         let mut tab = RepoTab::new_deferred("/nonexistent/fold-dialog-test".into(), &ctx);
-        tab.dialog = Some(Dialog::Fold(Box::new(plan)));
+        tab.show_dialog(Dialog::Fold(Box::new(plan)));
         let fonts = std::cell::Cell::new(false);
         let mut h = Harness::new_ui_state(
             move |ui, state: &mut (RepoTab, Vec<Action>)| {

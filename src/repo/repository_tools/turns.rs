@@ -12,7 +12,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
             update_marks(tab, *review, None, ctx);
         }
         Act::PreviewInverse(review) if review.aggregate.is_some() => {
-            tab.status = Some(crate::repo::Notice::plain((
+            tab.say(crate::repo::Notice::plain((
                 "Choose one saved turn to preview its inverse".into(),
                 true,
             )));
@@ -20,7 +20,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
         Act::PreviewInverse(review) => {
             let repo = tab.path.clone();
             let scope = tab.repository_tool_scope(ctx);
-            let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog else {
+            let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() else {
                 return None;
             };
             let ticket = state.restart(scope, super::owner::Update::Prepared);
@@ -63,7 +63,7 @@ fn update_marks(
     let repo = tab.path.clone();
     let expected_review = review.clone();
     let scope = tab.repository_tool_scope(ctx);
-    let Some(Dialog::RepositoryTools(state)) = &mut tab.dialog else {
+    let Some(Dialog::RepositoryTools(state)) = tab.dialog_mut() else {
         return;
     };
     let ticket = state.restart(scope, super::owner::Update::Marks);
@@ -80,7 +80,7 @@ fn update_marks(
             }
         },
         move |tab, result, ctx| {
-            if matches!(&tab.dialog, Some(Dialog::RepositoryTools(state))
+            if matches!(&*tab.dialog, Some(Dialog::RepositoryTools(state))
                 if matches!(&state.result, Some(Ok(Data::Turn(current))) if current.same_snapshot(&expected_review))) {
                 tab.complete_repository_tool(&ticket, result.map(Data::Turn), ctx);
             }

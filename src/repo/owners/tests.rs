@@ -153,13 +153,13 @@ fn the_create_pull_request_dialog_suggests_the_owners_of_what_the_branch_changes
     let dir = repo("suggest");
     let ctx = egui::Context::default();
     let mut tab = open(&dir, &ctx);
-    tab.dialog = Some(Dialog::create_pr("pull request", "feat", "main", "Pay", ""));
+    tab.show_dialog(Dialog::create_pr("pull request", "feat", "main", "Pay", ""));
     wait(
         &mut tab,
         &ctx,
-        |tab| matches!(&tab.dialog, Some(Dialog::CreatePr { reviewers, .. }) if !reviewers.is_empty()),
+        |tab| matches!(&*tab.dialog, Some(Dialog::CreatePr { reviewers, .. }) if !reviewers.is_empty()),
     );
-    let suggested = match &tab.dialog {
+    let suggested = match &*tab.dialog {
         Some(Dialog::CreatePr { reviewers, .. }) => asked(reviewers),
         _ => Vec::new(),
     };
@@ -167,7 +167,7 @@ fn the_create_pull_request_dialog_suggests_the_owners_of_what_the_branch_changes
     // was ticked.
     if let Some(Dialog::CreatePr {
         base, reviewers, ..
-    }) = &mut tab.dialog
+    }) = tab.dialog_mut()
     {
         *base = "mai".to_owned();
         for r in reviewers.iter_mut() {
@@ -182,16 +182,16 @@ fn the_create_pull_request_dialog_suggests_the_owners_of_what_the_branch_changes
         }
     };
     settle(&mut tab);
-    let kept = match &tab.dialog {
+    let kept = match &*tab.dialog {
         Some(Dialog::CreatePr { reviewers, .. }) => reviewers.len(),
         _ => 0,
     };
     // Back to main: worked out again, still unticked.
-    if let Some(Dialog::CreatePr { base, .. }) = &mut tab.dialog {
+    if let Some(Dialog::CreatePr { base, .. }) = tab.dialog_mut() {
         *base = "main".to_owned();
     }
     settle(&mut tab);
-    let again = match &tab.dialog {
+    let again = match &*tab.dialog {
         Some(Dialog::CreatePr { reviewers, .. }) => (reviewers.len(), asked(reviewers)),
         _ => (0, vec!["?".to_owned()]),
     };

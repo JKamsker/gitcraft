@@ -311,7 +311,7 @@ impl RepoTab {
             None
         };
         if let Some(editor) = editor {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!("Finish or close the {editor} first"),
                 true,
             )));

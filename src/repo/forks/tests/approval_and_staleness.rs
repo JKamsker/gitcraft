@@ -91,7 +91,7 @@ fn review14_queued_fork_actions_and_replaced_confirmations_cannot_run() {
     let _ = gate.send(());
     drain_until(&mut tab, &ctx, |t| t.dialog.is_some());
     // Simulate Cancel; the next frame clears pending running and invalidates its token.
-    tab.dialog = None;
+    tab.close_dialog();
     tab.forks_frame(&ctx);
     assert!(tab.forks.running.is_none());
     assert!(tab.forks.scope.is_none());
@@ -247,7 +247,7 @@ fn review14_stale_conflict_and_auth_completion_cannot_offer_a_fork_push() {
         assert!(tab.forks.after_conflict.is_none());
         assert!(tab.last_op.is_none());
         assert!(!matches!(
-            tab.dialog,
+            *tab.dialog,
             Some(crate::repo::Dialog::Credentials { .. })
         ));
         assert_eq!(git::resolve(&w.fork, "fix").unwrap_or_default(), p.seen);

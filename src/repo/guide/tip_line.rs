@@ -80,7 +80,7 @@ impl RepoTab {
         settings.tips = false;
         settings.set(ctx);
         self.guide.hints.close();
-        self.status = Some(crate::repo::Notice::plain((TIPS_OFF.to_owned(), false)));
+        self.say(crate::repo::Notice::plain((TIPS_OFF.to_owned(), false)));
     }
 
     /// The first-time hint up, if any, with a button closing it (drawn right to left, left of

@@ -307,7 +307,7 @@ fn review19_conflict_continuation_pins_its_tip_and_original_explicit_lease()
             _ => rebased.clone(),
         };
         let expected_local = git::head(&w.me);
-        tab.dialog = None;
+        tab.close_dialog();
         tab.fork_act(super::ForkAct::ConfirmPush(scope.id), &ctx);
         // The conflict confirmation leads to the same deliberate push checklist.
         // A stale contributor lease may refuse during inspection; a local tip
@@ -326,7 +326,7 @@ fn review19_conflict_continuation_pins_its_tip_and_original_explicit_lease()
         } else if approved.is_err() {
             assert!(
                 matches!(
-                    tab.dialog,
+                    *tab.dialog,
                     Some(
                         crate::repo::Dialog::PushError(_)
                             | crate::repo::Dialog::PushPreflight { .. }
@@ -337,7 +337,7 @@ fn review19_conflict_continuation_pins_its_tip_and_original_explicit_lease()
             );
             // A declined checklist has no OpDone. Dismissing it and processing
             // the next ordinary frame retires the pending fork action.
-            tab.dialog = None;
+            tab.close_dialog();
             tab.forks_frame(&ctx);
         }
         drain_until(&mut tab, &ctx, |t| t.busy_op.is_none() && !t.loading);

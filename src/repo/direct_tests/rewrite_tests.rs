@@ -105,12 +105,12 @@ fn plain_rebase_preview_pins_target_before_a_later_branch_move() -> Result<(), S
         }
     }
     git::run(Some(&dir), &["update-ref", "refs/heads/target", &head])?;
-    let Some(super::super::Dialog::Confirm { ops, .. }) = &tab.dialog else {
+    let Some(super::super::Dialog::Confirm { ops, .. }) = &*tab.dialog else {
         return Err("Missing rebase confirmation".into());
     };
     assert_eq!(ops.last().and_then(|s| s.last()), Some(&target));
     assert!(ops.iter().any(|s| s.iter().any(|word| word == &head)));
-    tab.dialog = None;
+    tab.close_dialog();
     drop(tab);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

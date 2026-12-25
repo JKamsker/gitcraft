@@ -20,13 +20,13 @@ fn a_refused_push_leaves_the_rewrite_undoable_here() -> Result<(), String> {
     confirm_local_signoff(&mut tab, &ctx);
     let signed = git::head(&dir);
     assert_ne!(signed, head);
-    if let Some(Dialog::PushError(error)) = &tab.dialog {
+    if let Some(Dialog::PushError(error)) = &*tab.dialog {
         return Err(format!(
             "DCO fresh checklist refused after local rewrite: {error}"
         ));
     }
     assert!(matches!(
-        &tab.dialog,
+        &*tab.dialog,
         Some(Dialog::PushPreflight {
             acknowledge: false,
             ..
@@ -34,12 +34,12 @@ fn a_refused_push_leaves_the_rewrite_undoable_here() -> Result<(), String> {
     ));
     // Cancel as the dialog does: there was no consent and no send. The signed local
     // history and its undo remain available; retry uses the original retained action.
-    let selection = match &tab.dialog {
+    let selection = match &*tab.dialog {
         Some(Dialog::PushPreflight { plan, .. }) => plan.selection().cloned(),
         _ => None,
     }
     .ok_or("Original bound selection missing")?;
-    tab.dialog = None;
+    tab.close_dialog();
     settle(&mut tab, &ctx);
     assert_eq!(git::head(&dir), signed);
     assert_eq!(git::resolve(&bare, "refs/heads/feat")?, head);
@@ -124,7 +124,7 @@ fn a_refused_push_leaves_the_rewrite_undoable_here() -> Result<(), String> {
 fn confirm_local_signoff(tab: &mut RepoTab, ctx: &egui::Context) {
     if let Some(Dialog::Confirm {
         title, ops, undo, ..
-    }) = tab.dialog.take()
+    }) = tab.take_dialog()
     {
         assert_eq!(title, "Sign off the commits of feat");
         assert!(!crate::push_preflight::has_push(&ops));
@@ -147,6 +147,6 @@ fn confirm_local_signoff(tab: &mut RepoTab, ctx: &egui::Context) {
         tab.busy_op.is_none() && tab.dialog.is_some()
     });
     wait(tab, ctx, |tab| {
-        !matches!(tab.dialog, Some(Dialog::PushLoading { .. }))
+        !matches!(*tab.dialog, Some(Dialog::PushLoading { .. }))
     });
 }

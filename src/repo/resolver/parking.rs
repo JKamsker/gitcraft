@@ -76,7 +76,7 @@ impl RepoTab {
                 parked
             }
             Err(error) => {
-                self.status = Some(crate::repo::notice::Notice::plain((
+                self.say(crate::repo::notice::Notice::plain((
                     format!("The recovery archives couldn't be read: {error}"),
                     true,
                 )));
@@ -194,7 +194,7 @@ impl RepoTab {
     /// Brings the parked merge `id` back into the worktree, then shows the agent's work on it.
     pub(super) fn bring_back(&mut self, id: &str, ctx: &egui::Context) {
         if self.busy_op.is_some() {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "Wait for the running operation to finish".to_owned(),
                 true,
             )));
@@ -211,7 +211,7 @@ impl RepoTab {
                 r.id == id && matches!(r.phase, Phase::Preparing | Phase::Checking)
             });
         if settling {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "A moment: try again in a second".to_owned(),
                 true,
             )));
@@ -224,7 +224,7 @@ impl RepoTab {
                     || !matches!(r.phase, Phase::Ready | Phase::Failed)
                     || !r.workspace.as_ref().is_some_and(|w| w.is_kept()))
         }) {
-            self.status = Some(crate::repo::notice::Notice::plain((
+            self.say(crate::repo::notice::Notice::plain((
                 "Finish or dismiss the current agent run first".into(),
                 true,
             )));
@@ -253,7 +253,7 @@ impl RepoTab {
         let parked = match back {
             Ok(p) => p,
             Err(e) => {
-                self.status = Some(crate::repo::notice::Notice::plain((
+                self.say(crate::repo::notice::Notice::plain((
                     format!("Not brought back: {e}"),
                     true,
                 )));
@@ -262,7 +262,7 @@ impl RepoTab {
         };
         self.resolver.parked.retain(|p| p.id != parked.id);
         self.resolver.parked_changed();
-        self.status = Some(crate::repo::notice::Notice::plain((
+        self.say(crate::repo::notice::Notice::plain((
             format!(
                 "The {} is back, as it was. Recovery files remain available from its graph row menu.",
                 parked.what()
@@ -283,7 +283,7 @@ impl RepoTab {
             move || Ok(kept_run(&repo, &parked)),
             move |tab, run, ctx| match run {
                 Ok(run) => tab.select_restored_run(&id, run, ctx),
-                Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                Err(e) => tab.say(crate::repo::Notice::plain((e, true))),
             },
         );
     }

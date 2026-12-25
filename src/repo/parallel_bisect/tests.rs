@@ -92,8 +92,8 @@ fn a_parallel_bisect_from_a_commit_finds_the_culprit_and_shows_it() -> Result<()
         // From the first commit's menu: the dialog opens, it good and HEAD bad.
         let from_menu = tab.parallel_from(&hashes[0]);
         tab.apply(from_menu, &ctx);
-        assert!(matches!(tab.dialog, Some(Dialog::ParallelBisect(_))));
-        tab.dialog = None;
+        assert!(matches!(*tab.dialog, Some(Dialog::ParallelBisect(_))));
+        tab.close_dialog();
         let head_before = git::head(&dir);
         tab.apply(
             Action::ParallelBisect(ParallelAct::Start(Box::new(setup(

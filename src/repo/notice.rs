@@ -3,8 +3,11 @@
 //! Plain replacements have no presentation receipt, even when their text happens to be
 //! identical. Classifiers, activity linkage and copy actions continue to read the raw tuple.
 
+mod line;
 pub(super) mod operation;
 mod parallel;
+
+pub(super) use line::StatusLine;
 
 use crate::authorship::branch::Figures;
 use std::sync::Arc;
@@ -257,31 +260,6 @@ mod tests {
         assert!(notice.0.ends_with(" (Push not run)"));
         assert!(notice.1);
         assert_eq!(notice.projected(), None);
-    }
-}
-
-#[cfg(test)]
-mod refusal_tests {
-    use super::*;
-
-    #[test]
-    fn option_refusal_preserves_false_path_and_replaces_origin_on_true() {
-        let source = Notice::authorship("main".into(), Figures::default());
-        let raw = source.raw().clone();
-        let mut status = Some(source);
-        assert!(!crate::repo::commands::refuse_option_like(
-            "feature/-x",
-            &mut status
-        ));
-        assert_eq!(status.as_deref(), Some(&raw));
-        assert!(status.as_ref().and_then(Notice::projected).is_some());
-        assert!(crate::repo::commands::refuse_option_like(
-            "--orphan=x",
-            &mut status
-        ));
-        assert!(status.as_ref().is_some_and(|n| n.1));
-        assert!(status.as_ref().and_then(Notice::projected).is_none());
-        assert!(status.as_ref().is_some_and(|n| n.0.contains("--orphan=x")));
     }
 }
 

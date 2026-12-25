@@ -316,7 +316,10 @@ fn the_toolbar_message_opens_its_own_operation() {
     );
     finish(&mut tab, &ctx);
     let after = tab.status_entry();
-    tab.status = old_message.map(crate::repo::Notice::plain);
+    match old_message {
+        Some(said) => tab.say(crate::repo::Notice::plain(said)),
+        None => tab.say_nothing(),
+    }
     let restored = tab.status_entry();
     let newest = tab.activity.entries().last().map(|e| e.id);
     let _ = std::fs::remove_dir_all(&dir);
@@ -324,7 +327,7 @@ fn the_toolbar_message_opens_its_own_operation() {
     assert_ne!(after, newest);
     assert_ne!(restored, newest);
     // A message no operation left opens nothing.
-    tab.status = Some(crate::repo::Notice::plain((
+    tab.say(crate::repo::Notice::plain((
         "Something else".to_owned(),
         true,
     )));

@@ -191,7 +191,7 @@ impl RepoTab {
             OpKind::Normal(undo, _) => undo.clone(),
             OpKind::Undo(_) | OpKind::Redo(_) => return false,
         };
-        self.dialog = Some(Dialog::CheckoutBlocked(Box::new(BlockedCheckout {
+        self.show_dialog(Dialog::CheckoutBlocked(Box::new(BlockedCheckout {
             label: label.to_owned(),
             ops: op.ops.clone(),
             undo,

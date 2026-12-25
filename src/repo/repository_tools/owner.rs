@@ -127,12 +127,9 @@ impl Owner {
     }
 }
 
-pub(super) fn retire(dialog: &mut Option<Dialog>, teardown: lifecycle::Teardown) {
-    if let Some(Dialog::RepositoryTools(owner)) = dialog
-        && teardown.retires(owner.id)
-    {
-        *dialog = None;
-    }
+/// Whether `dialog` is the one `teardown` was made for, which goes with what it did.
+pub(super) fn retires(dialog: &Dialog, teardown: lifecycle::Teardown) -> bool {
+    matches!(dialog, Dialog::RepositoryTools(owner) if teardown.retires(owner.id))
 }
 
 #[cfg(test)]

@@ -221,7 +221,7 @@ impl RepoTab {
             return;
         };
         if self.busy_op.is_some() && view.run.as_ref().is_none_or(|r| !r.running()) {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "Wait for the operation running to end".to_owned(),
                 true,
             )));
@@ -270,7 +270,7 @@ impl RepoTab {
                 None => tab.next_release_step(ctx),
                 Some(why) => {
                     tab.end_op();
-                    tab.status = Some(crate::repo::Notice::plain((why, true)));
+                    tab.say(crate::repo::Notice::plain((why, true)));
                     tab.busy_op_released(false, ctx);
                 }
             },
@@ -358,7 +358,7 @@ impl RepoTab {
                                 .map(|r| r.url.clone())
                                 .unwrap_or_default();
                             tab.forget_retry();
-                            tab.dialog = Some(super::Dialog::credentials(&url, false));
+                            tab.show_dialog(super::Dialog::credentials(&url, false));
                         }
                     }
                 }
@@ -395,11 +395,12 @@ impl RepoTab {
             _ => None,
         });
         let ok = failed.is_none();
-        self.status = Some(crate::repo::Notice::plain(match failed {
+        let said = match failed {
             Some((step, e)) => (format!("{label}: {} failed: {e}", step.label()), true),
             None if run.finished() => (format!("Released {}", run.plan.tag), false),
             None => (format!("{label}: stopped"), false),
-        }));
+        };
+        self.say(crate::repo::Notice::plain(said));
         if let Some((entry, replace)) = remember {
             if replace {
                 self.replace_recent_undo(entry, ctx);

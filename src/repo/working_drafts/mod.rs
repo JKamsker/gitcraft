@@ -39,7 +39,7 @@ impl State {
 impl RepoTab {
     pub(super) fn poll_working_drafts(&mut self, ctx: &egui::Context) {
         self.working_drafts.reader.bind(self.tx.cancel.clone());
-        let reading_dialog = matches!(self.dialog, Some(Dialog::WorkingDraftLoading));
+        let reading_dialog = matches!(*self.dialog, Some(Dialog::WorkingDraftLoading));
         if !reading_dialog && self.working_drafts.loaded {
             self.working_drafts.reader.cancel();
         }
@@ -56,7 +56,7 @@ impl RepoTab {
                     // Asked for in a dialog closed since: only the setting is taken, whatever
                     // is open now stays.
                     if reading_dialog {
-                        self.dialog = Some(Dialog::WorkingDraftHistory {
+                        self.show_dialog(Dialog::WorkingDraftHistory {
                             on,
                             versions,
                             error: self.working_drafts.error.clone(),
@@ -66,15 +66,15 @@ impl RepoTab {
                 }
                 Ok(Read::Preview(preview)) if reading_dialog => {
                     let selected = (0..preview.hunks.len()).collect();
-                    self.dialog = Some(Dialog::WorkingDraftRecovery { preview, selected });
+                    self.show_dialog(Dialog::WorkingDraftRecovery { preview, selected });
                 }
                 Ok(Read::Preview(_)) => {}
                 Err(e) => {
                     self.working_drafts.loaded = true;
                     self.working_drafts.error = Some(e.clone());
                     if reading_dialog {
-                        self.dialog = None;
-                        self.status = Some(crate::repo::Notice::plain((
+                        self.close_dialog();
+                        self.say(crate::repo::Notice::plain((
                             format!("Earlier versions: {e}"),
                             true,
                         )));
@@ -104,7 +104,7 @@ impl RepoTab {
     }
     pub(super) fn earlier_versions(&mut self, ctx: &egui::Context) {
         let path = self.path.clone();
-        self.dialog = Some(Dialog::WorkingDraftLoading);
+        self.show_dialog(Dialog::WorkingDraftLoading);
         self.working_drafts
             .reader
             .queue_mutation(self.tx.repo.clone(), move |active| {
@@ -121,7 +121,7 @@ impl RepoTab {
         ctx: &egui::Context,
     ) {
         let repo = self.path.clone();
-        self.dialog = Some(Dialog::WorkingDraftLoading);
+        self.show_dialog(Dialog::WorkingDraftLoading);
         self.working_drafts.reader.queue(move |active| {
             store::preview(&repo, &id, &path, index, active).map(|p| Read::Preview(Box::new(p)))
         });
@@ -183,7 +183,7 @@ impl RepoTab {
         self.working_drafts.reader.cancel();
         self.begin_op("Working draft");
         if !automatic {
-            self.dialog = None;
+            self.close_dialog();
         }
         self.then_or(
             ctx,
@@ -315,18 +315,18 @@ mod tests {
         };
         for shown in [false, true] {
             tab.working_drafts.loaded = false;
-            tab.dialog = Some(Dialog::WorkingDraftLoading);
+            tab.show_dialog(Dialog::WorkingDraftLoading);
             tab.working_drafts
                 .reader
                 .queue(|_| Ok(Read::History(true, Vec::new())));
             tab.poll_working_drafts(&ctx);
             if !shown {
-                tab.dialog = Some(Dialog::confirm("Other", String::new(), "Go", vec![], None));
+                tab.show_dialog(Dialog::confirm("Other", String::new(), "Go", vec![], None));
             }
             settle(&mut tab)?;
             assert!(tab.working_drafts.loaded && tab.working_drafts.enabled);
-            let history = matches!(tab.dialog, Some(Dialog::WorkingDraftHistory { .. }));
-            let other = matches!(tab.dialog, Some(Dialog::Confirm { .. }));
+            let history = matches!(*tab.dialog, Some(Dialog::WorkingDraftHistory { .. }));
+            let other = matches!(*tab.dialog, Some(Dialog::Confirm { .. }));
             assert_eq!((history, other), (shown, !shown));
         }
         Ok(())

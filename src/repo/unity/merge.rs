@@ -6,7 +6,7 @@ impl RepoTab {
     /// Lets UnityYAMLMerge solve the open conflict; its result goes into the conflict editor.
     pub(super) fn smart_merge_conflict(&mut self, ctx: &egui::Context) {
         let Some(tool) = self.unity.tool.clone() else {
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "UnityYAMLMerge wasn't found: choose it in Unity set-up…".to_owned(),
                 true,
             )));
@@ -42,12 +42,12 @@ impl RepoTab {
         let text = match result {
             Ok(text) => text,
             Err(e) => {
-                self.status = Some(crate::repo::Notice::plain((e, true)));
+                self.say(crate::repo::Notice::plain((e, true)));
                 return;
             }
         };
         let left = ed.take_solved(text);
-        self.status = Some(crate::repo::Notice::plain(match left {
+        self.say(crate::repo::Notice::plain(match left {
             0 => (
                 format!("UnityYAMLMerge merged {path}: check the result, then save"),
                 false,

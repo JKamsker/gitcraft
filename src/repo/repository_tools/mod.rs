@@ -175,7 +175,10 @@ pub(crate) struct Owner {
 
 #[cfg(test)]
 fn retire_origin_dialog(dialog: &mut Option<Dialog>, origin: Option<u64>) {
-    owner::retire(dialog, lifecycle::Teardown::new(origin));
+    let teardown = lifecycle::Teardown::new(origin);
+    if dialog.as_ref().is_some_and(|d| owner::retires(d, teardown)) {
+        *dialog = None;
+    }
 }
 #[cfg(test)]
 mod ui_completion_pure {

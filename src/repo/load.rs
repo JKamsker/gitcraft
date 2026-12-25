@@ -290,7 +290,7 @@ impl RepoTab {
                 self.history.extend(fresh);
                 self.rebuild(ctx);
             }
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
         }
     }
 }
@@ -345,7 +345,7 @@ impl RepoTab {
                     self.reload_compare(ctx);
                 }
             }
-            Err(e) => self.status = Some(crate::repo::Notice::plain((e, true))),
+            Err(e) => self.say(crate::repo::Notice::plain((e, true))),
         }
     }
 }

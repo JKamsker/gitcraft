@@ -31,7 +31,7 @@ impl RepoTab {
         let tip = self.refs.head.clone();
         self.forks.push_tip = Some(tip.clone());
         let label = format!("Push the rebased {} to {}", plan.local, plan.fork);
-        self.dialog = Some(
+        self.show_dialog(
             Dialog::confirm(
                 &label,
                 crate::i18n::message(
@@ -63,7 +63,7 @@ impl RepoTab {
         // Chosen once: say what it means. Chosen again: go ahead.
         if self.forks.approve_armed != Some(number) {
             self.forks.approve_armed = Some(number);
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 format!(
                     "Approving runs the contributor's code on your CI: look through #{number}'s \
                      changes first, then choose Approve and run again"
@@ -98,7 +98,7 @@ impl RepoTab {
         self.forks.scope_label = Some(label.clone());
         self.begin_op(label);
         self.forks.approving = true;
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             format!("Approving #{number}'s workflow runs…"),
             false,
         )));
@@ -170,9 +170,7 @@ impl RepoTab {
         let generation = self.forge_generation;
         if scope.as_ref().is_some_and(|s| s.check().is_err()) {
             self.forget_retry();
-            if matches!(self.dialog, Some(Dialog::Credentials { .. })) {
-                self.dialog = None;
-            }
+            self.close_dialog_if(|open| matches!(open, Dialog::Credentials { .. }));
         }
         let Some(rewrite) = scope.as_ref().and_then(guard::Scope::rewrite) else {
             return;
@@ -187,7 +185,7 @@ impl RepoTab {
         });
         if rewrite.conflicts && current && result.is_err() {
             self.forks.after_conflict = Some(plan);
-            self.status = Some(crate::repo::Notice::plain((
+            self.say(crate::repo::Notice::plain((
                 "The rebase stopped on conflicts: resolve them and continue it, then gitcraft offers to push it (or abort it)".into(), true,
             )));
             return;
@@ -219,7 +217,7 @@ impl RepoTab {
             self.preflight_after = Some((asked, pending));
             return;
         }
-        self.status = Some(crate::repo::Notice::plain((
+        self.say(crate::repo::Notice::plain((
             format!(
                 "{} is rebased here, but not pushed to {}: Ctrl+Z puts it back as it was",
                 plan.local, plan.fork,

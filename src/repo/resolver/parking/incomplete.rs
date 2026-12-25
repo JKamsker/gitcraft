@@ -13,7 +13,7 @@ impl RepoTab {
         self.resolver.incomplete_reported = ids;
         if let Some((id, dir)) = incomplete.first() {
             let text = notice(incomplete.len(), id, dir);
-            self.status = Some(crate::repo::notice::Notice::plain((text, true)));
+            self.say(crate::repo::notice::Notice::plain((text, true)));
         }
     }
 }
@@ -50,8 +50,7 @@ mod tests {
         let mut tab = RepoTab::new_deferred(dir, &ctx);
         tab.parked_read(Ok(listing(&["torn-id"])), &ctx);
         let text = tab
-            .status
-            .take()
+            .take_status()
             .map(|n| n.raw().0.clone())
             .unwrap_or_default();
         let folder = PathBuf::from("parked/torn-id").display().to_string();
@@ -62,7 +61,7 @@ mod tests {
         assert!(tab.status.is_none());
         // Another one: told, with the count; once removed, nothing more to tell.
         tab.parked_read(Ok(listing(&["torn-id", "other"])), &ctx);
-        assert!(tab.status.take().is_some());
+        assert!(tab.take_status().is_some());
         tab.parked_read(Ok(listing(&[])), &ctx);
         assert!(tab.status.is_none());
         assert!(tab.resolver.incomplete_reported.is_empty());

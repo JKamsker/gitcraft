@@ -46,7 +46,7 @@ impl RepoTab {
             Action::ReloadPreflight(plan) => self.reload_preflight(*plan, ctx),
             Action::RepositoryTools(act) => self.repository_tools_act(act, ctx),
             Action::DvcPull => {
-                self.dialog = Some(super::Dialog::confirm(
+                self.show_dialog(super::Dialog::confirm(
                     "DVC: Pull",
                     crate::i18n::text("repo-core-0143").into(),
                     crate::i18n::text("repo-core-0144"),
@@ -124,7 +124,7 @@ impl RepoTab {
                 }
             }
             Action::Drafts(act) => self.draft_act(act, ctx),
-            Action::OpenContentRecovery => self.dialog = Some(super::Dialog::ContentRecovery),
+            Action::OpenContentRecovery => self.show_dialog(super::Dialog::ContentRecovery),
             Action::ContentSearch(query) => self.content_search(query, ctx),
             Action::ContentInspect(hit, source) => self.content_inspect(hit, source, ctx),
             Action::ContentPrepare(target) => self.content_prepare(target, ctx),
@@ -251,7 +251,7 @@ impl RepoTab {
                     &self.path,
                     &rel.to_string_lossy(),
                 )) {
-                    self.status = Some(crate::repo::Notice::plain((e, true)));
+                    self.say(crate::repo::Notice::plain((e, true)));
                 }
             }
             Action::OpenInEditor(rel) => self.open_configured_editor(rel, ctx),
