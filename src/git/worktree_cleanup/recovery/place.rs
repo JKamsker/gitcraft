@@ -68,6 +68,27 @@ pub(super) fn link(tree: &Path, admin: &Path) -> Result<(), String> {
     replace(&link, format!("gitdir: {named}\n").as_bytes())
 }
 
+/// Why git holds on to metadata whose tree is on its way: as `git worktree lock` notes it.
+const HELD: &str = "gitcraft is restoring this worktree";
+
+/// Has git keep the metadata `admin` while its tree isn't there: `git worktree prune` would
+/// delete it.
+pub(super) fn hold(admin: &Path) -> Result<(), String> {
+    let locked = admin.join("locked");
+    if vacant(&locked) {
+        std::fs::write(&locked, HELD).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Undoes [`hold`], also of an earlier attempt, but no lock of the user's.
+pub(super) fn release(admin: &Path) {
+    let locked = admin.join("locked");
+    if std::fs::read_to_string(&locked).is_ok_and(|why| why == HELD) {
+        let _ = std::fs::remove_file(&locked);
+    }
+}
+
 fn free(admin: &Path) -> Result<PathBuf, String> {
     let name = admin.file_name().ok_or("Invalid recovery metadata")?;
     (1..1000)

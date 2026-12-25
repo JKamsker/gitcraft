@@ -269,6 +269,7 @@ impl Store {
             if !vacant(&record.admin) {
                 return Err("Worktree registration is occupied; recovery kept".into());
             }
+            place::hold(&state)?;
             std::fs::rename(&state, &record.admin).map_err(|e| e.to_string())?;
         }
         if let Err(e) = rename(&tree, &record.original) {
@@ -278,6 +279,7 @@ impl Store {
             }
             return Err(e.to_string());
         }
+        place::release(&record.admin);
         Ok(())
     }
 
