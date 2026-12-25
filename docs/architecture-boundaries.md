@@ -230,7 +230,8 @@ The report is an index for targeted refactors, not a to-do list:
 - *Modules with the most foreign dependencies* (`repo::tab_model`, `repo::actions`) are
   composition points; growth there is expected to be deliberate.
 - *Cross-feature mutations* show which coordinator fields features write directly
-  (`status`, `busy_op`, `dialog`): candidates for narrow coordinator methods or effects.
+  (`commits`, `refs`, `focus_wip`): candidates for narrow coordinator methods or effects.
+  The three that led at adoption, `status`, `busy_op` and `dialog`, have them since #194.
 - *Exported but unused* items per domain are visibility that can be narrowed for free.
 
 ## Declaring an intentional baseline increase

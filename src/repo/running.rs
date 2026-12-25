@@ -162,7 +162,7 @@ impl RepoTab {
         if !ok && !quiet {
             let dropped = std::mem::take(&mut self.waiting);
             if !dropped.is_empty() {
-                self.reword_status(|msg, _| *msg = with_not_run(msg, &dropped));
+                self.reword_status(|msg| *msg = with_not_run(msg, &dropped));
             }
             return;
         }

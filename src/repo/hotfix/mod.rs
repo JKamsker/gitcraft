@@ -249,13 +249,9 @@ impl RepoTab {
                     ctx,
                 );
 
-                tab.reword_status(|text, failed| {
-                    if failed {
-                        text.push_str(crate::i18n::text(
-                            "repo-workflows-hotfix-hotfix-op-done-5b11af18",
-                        ));
-                    }
-                });
+                tab.extend_failure(crate::i18n::text(
+                    "repo-workflows-hotfix-hotfix-op-done-5b11af18",
+                ));
             },
         );
     }

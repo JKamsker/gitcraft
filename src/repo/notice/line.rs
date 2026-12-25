@@ -5,7 +5,7 @@
 use super::Notice;
 use crate::repo::RepoTab;
 
-/// What the status line shows. Only the methods of [`RepoTab`] below change it.
+/// What the status line shows. Only the methods of [`RepoTab`] below put anything in it.
 #[derive(Default)]
 pub(in crate::repo) struct StatusLine(Option<Notice>);
 
@@ -34,24 +34,25 @@ impl RepoTab {
         self.status.0 = None;
     }
 
-    /// Lets `edit` change the words the status line shows, if it shows any. It is told whether
-    /// they say that something failed. What drew them in another form goes: it would still
-    /// show the old words.
-    pub(in crate::repo) fn reword_status(&mut self, edit: impl FnOnce(&mut String, bool)) {
-        if let Some((text, failed)) = self.status.0.as_mut().map(Notice::edit_raw) {
-            edit(text, *failed);
+    /// Lets `edit` change the words the status line shows, if it shows any. What drew them in
+    /// another form goes: it would still show the old words.
+    pub(in crate::repo) fn reword_status(&mut self, edit: impl FnOnce(&mut String)) {
+        if let Some((text, _)) = self.status.0.as_mut().map(Notice::edit_raw) {
+            edit(text);
         }
     }
 
-    /// Says `why` below the failure the status line shows, which stays. Anything else it shows
-    /// stays as it is.
+    /// Adds `more` to the words of the failure the status line shows. If it shows none, or
+    /// something that went well, that stays as it is.
+    pub(in crate::repo) fn extend_failure(&mut self, more: &str) {
+        if self.status.as_deref().is_some_and(|(_, failed)| *failed) {
+            self.reword_status(|text| text.push_str(more));
+        }
+    }
+
+    /// [`Self::extend_failure`], with `why` on a line of its own.
     pub(in crate::repo) fn add_to_failure(&mut self, why: &str) {
-        self.reword_status(|text, failed| {
-            if failed {
-                text.push('\n');
-                text.push_str(why);
-            }
-        });
+        self.extend_failure(&format!("\n{why}"));
     }
 
     /// Refuses, saying so, a branch or commit name Git would read as an option: one from a

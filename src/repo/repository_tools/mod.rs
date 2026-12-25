@@ -174,17 +174,10 @@ pub(crate) struct Owner {
 }
 
 #[cfg(test)]
-fn retire_origin_dialog(dialog: &mut Option<Dialog>, origin: Option<u64>) {
-    let teardown = lifecycle::Teardown::new(origin);
-    if dialog.as_ref().is_some_and(|d| owner::retires(d, teardown)) {
-        *dialog = None;
-    }
-}
-#[cfg(test)]
 mod ui_completion_pure {
     use super::*;
-    fn dialog(id: u64) -> Option<Dialog> {
-        Some(Dialog::RepositoryTools(Box::new(State {
+    fn dialog(id: u64) -> Dialog {
+        Dialog::RepositoryTools(Box::new(State {
             id,
             query: String::new(),
             result: None,
@@ -194,17 +187,23 @@ mod ui_completion_pure {
             compatible: false,
             parent: String::new(),
             effective: true,
-        })))
+        }))
     }
     #[test]
     fn completion_does_not_close_a_newer_tools_dialog() {
-        let mut newer = dialog(2);
-        retire_origin_dialog(&mut newer, Some(1));
-        assert!(matches!(newer, Some(Dialog::RepositoryTools(ref s)) if s.id == 2));
-        retire_origin_dialog(&mut newer, None);
-        assert!(newer.is_some());
-        retire_origin_dialog(&mut newer, Some(2));
-        assert!(newer.is_none());
+        let ctx = egui::Context::default();
+        let mut tab = RepoTab::new_deferred("/nowhere/tools-dialog".into(), &ctx);
+        let retire = |tab: &mut RepoTab, origin| {
+            let teardown = lifecycle::Teardown::new(origin);
+            tab.close_dialog_if(|open| owner::retires(open, teardown))
+        };
+        tab.show_dialog(dialog(2));
+        assert!(!retire(&mut tab, Some(1)));
+        assert!(matches!(&*tab.dialog, Some(Dialog::RepositoryTools(s)) if s.id == 2));
+        assert!(!retire(&mut tab, None));
+        assert!(tab.dialog.is_some());
+        assert!(retire(&mut tab, Some(2)));
+        assert!(tab.dialog.is_none());
     }
     #[test]
     fn all_refs_renders_only_visible_rows() {

@@ -41,10 +41,7 @@ fn only_a_failure_is_added_to() {
 fn rewording_drops_the_form_the_message_came_in() {
     let mut tab = tab();
     tab.say(Notice::authorship("main".into(), Figures::default()));
-    tab.reword_status(|text, failed| {
-        assert!(!failed);
-        text.push_str(" (Push not run)");
-    });
+    tab.reword_status(|text| text.push_str(" (Push not run)"));
     assert!(tab.status.as_ref().and_then(Notice::projected).is_none());
     assert!(
         (tab.status.as_deref()).is_some_and(|(text, _)| text.ends_with(" (Push not run)")),

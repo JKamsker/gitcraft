@@ -1,12 +1,13 @@
 //! The dialog a tab shows: one at a time (#194). Any feature may ask for one, and a dialog's
 //! fields are its feature's to change. What is open can be read as the `Option<Dialog>` it is;
-//! opening and closing go through the methods below. A feature whose answer comes late closes
-//! or replaces only the dialog it asked for, never one opened since.
+//! opening and closing go through the methods below. A feature whose answer comes late is to
+//! close or replace only the dialog it asked for, not one opened since: nothing here checks
+//! that for it.
 
 use super::Dialog;
 use crate::repo::RepoTab;
 
-/// The dialog open, if any. Only the methods of [`RepoTab`] below change it.
+/// The dialog open, if any. Only the methods of [`RepoTab`] below put one in it.
 #[derive(Default)]
 pub(in crate::repo) struct DialogSlot(Option<Dialog>);
 
@@ -26,8 +27,9 @@ impl DialogSlot {
 }
 
 impl RepoTab {
-    /// Shows `dialog` instead of the one that is open. One that asks to confirm something whose
-    /// effect can be read first opens with [`Self::open_dialog`], which reads it.
+    /// Shows `dialog` as it is, instead of the one that is open. A confirmation whose effect is
+    /// to be read, or a new worktree whose folder is to be suggested, opens with
+    /// [`Self::open_dialog`].
     pub(in crate::repo) fn show_dialog(&mut self, dialog: Dialog) {
         self.dialog.0 = Some(dialog);
     }

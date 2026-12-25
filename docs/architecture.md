@@ -578,15 +578,19 @@ Four seams are the coordinator's own, for what every feature does:
   `select_no_row`, `follow_selected`, `scroll_to_row`, and `start_navigation_step` for a
   step back and forward can undo.
 - **Saying something in the status line** (`notice/line.rs`): `say`, `say_nothing`,
-  `add_to_failure` for more about the failure shown, `reword_status` when its words change.
-- **Opening a dialog** (`dialogs/slot.rs`): `open_dialog` for one whose effect is read first,
-  `show_dialog` for any other. A feature changes what its own dialog holds through
+  `add_to_failure` or `extend_failure` for more about the failure shown, `reword_status`
+  when the words shown change.
+- **Opening a dialog** (`dialogs/slot.rs`): `show_dialog`, or `open_dialog`
+  (`dialogs/preview.rs`) for a confirmation whose effect is read first and for a new
+  worktree. A feature changes what its own dialog holds through
   `dialog_mut`, and closes it with `close_dialog_if`, which leaves one opened since alone.
-  An answer that comes late looks whether its dialog is still open before it shows another.
+  An answer that comes late should look what is open before it shows a dialog; several
+  older ones don't, and replace a dialog opened since.
 
-`RepoTab::status` and `RepoTab::dialog` can be read as the `Option` each one is. Nothing but
-these methods can change them: the fields inside are private to those two files. Which
-dialog a feature may touch is a convention, as `dialog_mut` hands out whichever is open.
+`RepoTab::status` and `RepoTab::dialog` can be read as the `Option` each one is. Only
+these methods can put something in them, as what is inside is private to those two files;
+code in `repo` could still empty or swap the whole field. Which dialog a feature may touch
+is a convention, as `dialog_mut` hands out whichever is open.
 
 ### A behavior added without a central edit
 

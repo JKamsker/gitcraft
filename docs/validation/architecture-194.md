@@ -48,7 +48,7 @@ They followed in a change of their own, measured the same way. Before is `ee7312
 | `RepoTab` fields | 242 | 242 |
 
 Here the count overstates it. Most features still say something and open dialogs as before,
-through a method now. What changed is that a write can't skip the method, also not through
+through a method now. What changed is that nothing new gets in past the methods, also not through
 an untyped closure parameter, that a failure's text is added to in one place, and that
 dropping one's own dialog, but not another's opened since, is one call instead of a check
 and a write.
