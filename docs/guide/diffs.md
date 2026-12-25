@@ -137,6 +137,35 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   for that file type (`*.rs`, `makefile`…; Settings → Git → Diffs lists and forgets them). The
   repository's config is never written; _Default_ is what `diff.algorithm` says.
 
+## Definitions and references at a revision
+
+- Right-click a name in a diff, a file or a blame: _Go to definition of “…”_ and _Find
+  references to “…”_ follow it at the commit that side of the diff shows, also when that
+  commit isn't checked out. A removed line, or any line on the left of a side-by-side diff, is
+  looked up before the change, any other after it.
+  _Go to symbol at a revision…_ in the command palette asks for the revision and the name.
+- The page lists the definitions (functions, types, constants, fields, enum members, modules,
+  macros…) with their text, and the references: calls first with the function each is in,
+  then imports and other uses. A click on a place opens the file there, at that commit. For a
+  parameter or variable, only its uses in its function are listed, and nothing is compared.
+- From a diff, each definition is compared with the other side: the same, _Reads differently_
+  (its changes as a diff, or the text), not defined there, or several that could be it. A
+  definition that moved to another file is still found. _Look at …_ searches the other side.
+- What it finds is _inferred_: tree-sitter parses the commit's files that have the name, and
+  names are matched by syntax, not resolved by a compiler or a language server. Definitions of
+  the same name in other types are all listed, the nearest file first. Names from libraries
+  have none, nor do those a program makes as it runs. Members assigned to `self`, `this` or
+  `exports` are defined where a file first does so.
+- Languages: Rust, Python, JavaScript, TypeScript, Go, C and C++. In any other file the entries
+  are greyed out and say so, as they are for changes not committed yet; gitcraft never searches
+  the working tree instead.
+- What was not analysed is listed above the results: files in another language with the text,
+  files over 1 MiB or not UTF-8 (one in UTF-16 isn't noticed), objects missing from a partial clone (nothing is fetched; other
+  languages aren't listed then), files that take over two seconds to
+  parse or to look through, files with syntax errors, files past the first 4,000 (or 64 MiB)
+  with the name, occurrences past 2,000 in one file, and references past 2,000.
+- Esc or _Close_ goes back to the diff or file.
+
 ## Generated files and lockfiles
 
 - Generated files and lockfiles start folded: files marked `linguist-generated` or `-diff` in

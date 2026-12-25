@@ -2836,7 +2836,7 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 156
+      "exported": 168
     },
     "doctor": {
       "domains": 8,
@@ -2848,7 +2848,7 @@
     },
     "git": {
       "domains": 12,
-      "exported": 1025
+      "exported": 1039
     },
     "graph": {
       "domains": 18,
@@ -2876,7 +2876,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 640,
+      "symbols": 642,
       "exported": 179
     },
     "review": {

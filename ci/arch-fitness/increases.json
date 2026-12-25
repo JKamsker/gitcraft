@@ -473,6 +473,16 @@
     "owner": "@JKamsker",
     "remediation": "Fold of_lines and analyze behind one coverage query type if more callers appear, then ratchet the budget."
   },
+  "173-symbol-navigation": {
+    "changes": [
+      "budget/diff/exported=168",
+      "budget/git/exported=1039",
+      "budget/repo-core/symbols=642"
+    ],
+    "reason": "Issue #173 item 7 (unit 173-5 of #303) follows a name to its definitions and references at an exact revision. git (+14): git::investigations::symbols::navigate is one question and its answer, find(Ask) -> Answer, whose parts the page shows (Definition, Kind, Reference, Use, Limits, Why, Other, Pair), plus language/LANGUAGES and word_at, which the right-click menu asks before anything is read; searching, pairing and parsing stay private. diff (+12): the menu entries (Place, items, point, pointed, note, noted, name_at) are shared by the diff, the file view and the blame, whose module roots share only crate::repo; SymbolAct and Tab are the typed action nested in the root Action, Navigation the state nested in symbol_biography::State, palette() the feature's palette contributor. repo-core (+2): the Action::Symbols payload and the palette contributor. No new domain edge, RepoTab field or mutation pair.",
+    "owner": "@JKamsker",
+    "remediation": "Put the menus of code lines (diff, file, blame) behind one interface in one module root, narrow the entries to it, and ratchet the budgets."
+  },
   "173-diff-coverage-gutter-dispatch": {
     "changes": [
       "budget/repo-core/symbols=616"
