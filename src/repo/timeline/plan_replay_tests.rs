@@ -4,7 +4,7 @@ use super::tab_tests::{act, commit, git_ok, open, repo, wait};
 use super::*;
 use crate::git;
 use crate::repo::operations::OperationPlan;
-use crate::repo::{Action, OpKind, Refresh, RepoTab, Undo};
+use crate::repo::{Action, OpKind, Refresh, RepoTab, Undo, UndoEntry};
 use std::path::Path;
 
 /// Every branch, and the one checked out.
@@ -176,6 +176,39 @@ fn a_redo_that_failed_can_be_asked_for_again() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(failed, (undone, None));
     assert_eq!(redone, made);
+    Ok(())
+}
+
+/// Tags before a push are made on their own, ahead of its preflight: not when a later step is a
+/// push that preflight cannot see.
+#[test]
+fn a_plan_with_a_hidden_push_does_not_make_its_tags_first() -> Result<(), String> {
+    let dir = repo("hidden-push");
+    let ctx = egui::Context::default();
+    let mut tab = open(&dir, &ctx);
+    let mut ops = OperationPlan::default()
+        .git(&["tag", "v1"])
+        .git(&["push", "origin", "main"])
+        .try_git(&["push", "origin", "other"], "optional")
+        .encode();
+    let entry: UndoEntry = serde_json::from_value(serde_json::json!({
+        "label": "Edited", "undo": [], "redo": ops, "heads": null
+    }))
+    .map_err(|e| e.to_string())?;
+    let mut redo = |ops: &[Vec<String>]| {
+        tab.status = None;
+        let kind = OpKind::Redo(entry.clone());
+        tab.run_ops("Edited", ops.to_vec(), Refresh::All, kind, &ctx);
+        let started = tab.busy_op.is_some();
+        wait(&mut tab, &ctx, |t| t.busy_op.is_none());
+        (started, tab.status.is_some(), git_ok(&dir, &["tag"]))
+    };
+    let refused = redo(&ops);
+    ops.pop();
+    let (started, _, tags) = redo(&ops);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(refused, (false, true, String::new()));
+    assert_eq!((started, tags.as_str()), (true, "v1"));
     Ok(())
 }
 
