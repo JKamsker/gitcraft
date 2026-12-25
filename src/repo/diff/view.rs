@@ -56,6 +56,7 @@ impl RepoTab {
             }
             view.coverage.sync(settings.diff_coverage);
             view.findings.sync(settings.diff_findings);
+            view.annotations.sync(settings.diff_annotations);
             // The choice for its file type changed elsewhere (another tab, the settings).
             let algorithm = super::algorithm_for(&settings, view.key.path());
             if view.algorithm != algorithm {
@@ -121,6 +122,12 @@ impl RepoTab {
             self.whole_file_content(ui, &path, acts);
             return;
         }
+        // They speak of the whole comparison: over every view of the diff, one without lines too.
+        if let Some(view) = &self.diff {
+            let on = settings.diff_annotations;
+            super::annotations::request(view, &self.refs.head, on, acts);
+            super::annotations_view::banner(ui, &view.annotations, on, acts);
+        }
         if let Some(kind) = rich_on
             && self.rich_content(ui, kind, acts)
         {
@@ -179,7 +186,8 @@ impl RepoTab {
             }
         }
         super::coverage::request(view, settings.diff_coverage, acts);
-        super::coverage::banner(ui, &view.coverage, settings.diff_coverage);
+        let ci = self.may_import_coverage(&view.key);
+        super::coverage::banner(ui, &view.coverage, settings.diff_coverage, ci, acts);
         super::findings::request(view, &self.refs.head, settings.diff_findings, acts);
         super::findings_view::banner(ui, &view.findings, settings.diff_findings, acts);
         if let Some(open) = &view.moved {
@@ -208,6 +216,7 @@ impl RepoTab {
         rows.links = links.as_ref();
         rows.coverage = settings.diff_coverage.then_some(&view.coverage);
         rows.findings = settings.diff_findings.then_some(&view.findings);
+        rows.annotations = settings.diff_annotations.then_some(&view.annotations);
         let sel = rows.show(ui, &path, acts);
         let text_started = rows.text_started;
         let (clicked, offset, jumped, seen) = (rows.clicked, rows.offset, rows.jumped, rows.seen);

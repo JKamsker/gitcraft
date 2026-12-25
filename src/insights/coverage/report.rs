@@ -78,6 +78,8 @@ impl Read {
             tree: self.tree.clone(),
             freshness,
             written: self.written,
+            ci_run: None,
+            ci_merge: false,
         }
     }
 }
@@ -115,6 +117,53 @@ pub(super) fn edited_after(repo: &Path, written: Option<i64>, changed: &[&str]) 
 pub(super) struct Loaded {
     pub(super) report: Arc<Report>,
     pub(super) found: Found,
+}
+
+impl Loaded {
+    /// The report CI made for commit `sha` of `repo`, when the user had it downloaded.
+    fn imported(repo: &Path, sha: &str) -> Option<Result<Self, String>> {
+        let stored = || super::ci_import::store::stored(repo, sha);
+        let (mut import, source) = stored()?;
+        let mut report = super::cache::imported(&import, &source);
+        // Another import may take its place meanwhile: what is said of one isn't of the other.
+        for _ in 0..3 {
+            match stored() {
+                Some((now, _)) if now != import => import = now,
+                _ => break,
+            }
+            report = super::cache::imported(&import, &source);
+        }
+        Some(report.map(|report| Self {
+            found: Found {
+                path: import.label(),
+                format: report.format,
+                tests: report.tests.clone(),
+                per_test: report.per_test(),
+                files: report.files.len(),
+                recorded: import.revision().map(str::to_owned),
+                tree: None,
+                freshness: import.freshness(sha),
+                written: None,
+                ci_run: Some(import.run),
+                ci_merge: import.of_merge(),
+            },
+            report,
+        }))
+    }
+
+    /// The report for commit `sha`: `here`, the one in the repository, when it can be shown to
+    /// be of that commit, else the one downloaded from CI for it, else `here` after all.
+    pub(super) fn best(
+        here: Option<Result<Self, String>>,
+        repo: &Path,
+        sha: &str,
+    ) -> Result<Option<Self>, String> {
+        let matches = |l: &Self| l.found.freshness.evidence != Evidence::Unknown;
+        match here {
+            Some(Ok(loaded)) if matches(&loaded) => Ok(Some(loaded)),
+            here => Self::imported(repo, sha).or(here).transpose(),
+        }
+    }
 }
 
 /// Reads the report `name` and judges it for the lines of `ask` at commit `sha` (HEAD for the

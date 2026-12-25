@@ -91,6 +91,8 @@ pub struct Settings {
     /// Diffs mark the changed lines that have SonarQube findings of the checked-out commit's
     /// analysis (only when it is of a commit the diff compares).
     pub diff_findings: bool,
+    /// Diffs of commits show what the repository's own analyzers say, and offer to run them.
+    pub diff_annotations: bool,
     /// Diffs of commits and of the working tree show below the graph, not in its place.
     pub diff_beside_graph: bool,
     /// The diff algorithm chosen for each file type (see [`crate::git::file_type`]); a type
@@ -216,6 +218,7 @@ impl Default for Settings {
             diff_whole_file: false,
             diff_coverage: false,
             diff_findings: false,
+            diff_annotations: false,
             diff_beside_graph: false,
             diff_algorithms: Default::default(),
             fold_generated: true,

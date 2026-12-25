@@ -8,6 +8,8 @@ pub(crate) use act::DiffAct;
 mod algorithm;
 #[cfg(test)]
 mod algorithm_tests;
+pub(in crate::repo) mod annotations;
+mod annotations_view;
 mod binary;
 pub(super) mod context;
 pub(in crate::repo) mod coverage;

@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use super::{DiffData, DiffLine, Kind, Place, TextSel};
-use super::{coverage, encrypted, findings, moved_view, rendered, rich, structural};
+use super::{annotations, coverage, encrypted, findings, moved_view, rendered, rich, structural};
 use crate::git;
 use crate::repo::file_text::FileText;
 use crate::repo::{DiffKey, RepoTab};
@@ -87,6 +87,8 @@ pub(crate) struct DiffView {
     pub(in crate::repo) coverage: coverage::Overlay,
     /// The SonarQube findings of the file, when they are on.
     pub(in crate::repo) findings: findings::Overlay,
+    /// What the repository's own analyzers say of it, when that is on.
+    pub(in crate::repo) annotations: annotations::Overlay,
 }
 
 /// The index of line `n` of the old side (`old`) or the new one among `lines`, or of the line
@@ -157,6 +159,7 @@ impl DiffView {
             scroll_to: None,
             coverage: Default::default(),
             findings: Default::default(),
+            annotations: Default::default(),
         }
     }
 

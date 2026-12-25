@@ -56,9 +56,16 @@ pub(in crate::repo) struct State {
     followed: Option<(Query, String)>,
     /// `Store::tokens` when these results were read.
     pub(super) tokens: u64,
+    /// The repository's own analyzers, which have nothing to do with the server.
+    pub(super) external: super::external::State,
 }
 
 impl State {
+    /// Whether the repository's analyzers run, or are about to.
+    pub(in crate::repo) fn analyzing(&self) -> bool {
+        self.external.busy()
+    }
+
     /// Whether the read on its way was stopped and only winds down (the request it waits for
     /// can't be interrupted, only the ones after it).
     fn stopping(&self) -> bool {
@@ -173,7 +180,7 @@ impl State {
     }
 
     /// Forgets everything (the binding changed), except the read on its way: that is stopped,
-    /// and the next one waits for it as always.
+    /// and the next one waits for it as always. The repository's analyzers aren't of the binding.
     pub(super) fn reset(&mut self) {
         if let Some(loading) = &self.loading {
             loading.cancel.cancel();
@@ -183,6 +190,7 @@ impl State {
             loading: self.loading.take(),
             tidied: self.tidied,
             tokens: self.tokens,
+            external: std::mem::take(&mut self.external),
             ..Self::default()
         };
     }

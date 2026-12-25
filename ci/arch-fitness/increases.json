@@ -674,5 +674,24 @@
     "reason": "Issue #173 item 6 reviews a GitHub pull request in a tab of the window without any repository, so no RepoTab can host it. app -> review (policy: layered, allowed downwards): Tab::Review holds review's CloneFreeReview and carries out its Intent; the edge joins the existing cycle only because review already used app at adoption. app (+2): launch::open_link::review and check_out, which the window calls to resolve a link; launch and app share only the crate root. review (+2): CloneFreeReview and Intent. forge (+5): clone_free's Source, ReadError, FilesPage and ReviewFile, and hosting_without_clone, which finds a link's forge with no clone to ask. diff (+3): forge_patch and forge_patch_rows draw a patch given as text with its line numbers, sharing the drawing of interdiff_rows; file_text::show_text shows a file already read, for a caller whose failures are typed. No new forbidden edge, re-export or RepoTab mutation.",
     "owner": "@JKamsker",
     "remediation": "Remove review's legacy use of app, which takes app -> review out of the cycle, or let tabs without a repository implement a shell-owned trait so app names no feature type; then ratchet the budgets."
+  },
+  "173-coverage-ci-import": {
+    "changes": [
+      "budget/insights/exported=374",
+      "budget/repo-core/symbols=646"
+    ],
+    "reason": "Issue #173 item 8: the diff's coverage gutter can get a commit's report from its CI artifacts. gitcraft::insights and repo::insights are one domain with two module roots, so the three items the tab uses (coverage::ci_import::import, what it refuses with and why) need crate visibility; the cache, the archive reader and the forge trait stay private. repo-core (+1): RepoTab holds where each commit's import stands (diff::coverage::Import), so that it is shown, and not started twice, whichever file of the commit is open; insights owns the field.",
+    "owner": "@JKamsker",
+    "remediation": "Give the insights domain one module root, narrow both items to it, then ratchet the budget."
+  },
+  "173-analyzer-protocol": {
+    "changes": [
+      "budget/diff/exported=178",
+      "budget/forge/exported=280",
+      "budget/git/exported=1059"
+    ],
+    "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+1, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "When the diff gains a generic gutter-annotation interface, express coverage, findings and analyzer marks through it, put one facade in front of the analysis modules, and ratchet the budgets."
   }
 }

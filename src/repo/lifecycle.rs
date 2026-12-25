@@ -197,6 +197,9 @@ impl super::RepoTab {
             // A pull request or the builds being followed.
             && self.pr_view.is_none()
             && self.ci_view.is_none()
+            // Their answers would be lost, and with them that they ended.
+            && !self.coverage_imports.values().any(super::diff::coverage::Import::fetching)
+            && !self.quality_gate.analyzing()
             && self.unfinished_anywhere().is_none()
     }
 
@@ -298,6 +301,10 @@ impl super::RepoTab {
 #[cfg(test)]
 #[path = "direct_tests/lifecycle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "direct_tests/idle_tests.rs"]
+mod idle_tests;
 
 #[cfg(test)]
 #[path = "direct_tests/resume_failure_tests.rs"]

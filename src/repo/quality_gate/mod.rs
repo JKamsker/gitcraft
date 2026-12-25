@@ -3,10 +3,11 @@
 //! HEAD turns a result stale at once. Read-only; never sends repository contents. Slice 2 adds
 //! the new-code metrics and findings of the same analysis, read in the same background job;
 //! slice 3 places those findings in the diff's gutter (`overlay`) and opens a finding's file
-//! at its line.
+//! at its line. The repository's own analyzers are here too (`external`, issue #173 item 17).
 
 mod binding;
 mod chip;
+mod external;
 #[cfg(test)]
 mod fake_server;
 mod new_code;

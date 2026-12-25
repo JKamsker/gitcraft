@@ -34,6 +34,7 @@ empty	0	Three-state staging lens	staging	-	Three-state staging lens	OpenFileComp
 empty	0	File versions across branches	files	-	File versions across branches	OpenFileComparison(Matrix)
 empty	0	Test coverage in diffs: show or hide	coverage lcov cobertura gutter tests	-	Test coverage in diffs: show or hide	DiffCoverage(Toggle)
 empty	0	SonarQube findings in diffs: show or hide	sonarqube sonarcloud findings issues gutter quality	-	SonarQube findings in diffs: show or hide	DiffFindings(Toggle)
+empty	0	Analyzers in diffs: show or hide	analyzer lint annotations summaries gutter gitcraft analyzers.json	-	Analyzers in diffs: show or hide	DiffAnnotations(Toggle)
 empty	0	Push, skipping hooks	--no-verify	-	Push, skipping hooks	PushSkippingHooks
 empty	0	Behaviour timeline…	command output benchmark screenshot	-	Behaviour timeline…	OpenBehaviour
 empty	0	Linked project copies…	machines	-	Linked project copies…	OpenLinkedMachines
@@ -129,6 +130,7 @@ idle	0	Three-state staging lens	staging	-	Three-state staging lens	OpenFileCompa
 idle	0	File versions across branches	files	-	File versions across branches	OpenFileComparison(Matrix)
 idle	0	Test coverage in diffs: show or hide	coverage lcov cobertura gutter tests	-	Test coverage in diffs: show or hide	DiffCoverage(Toggle)
 idle	0	SonarQube findings in diffs: show or hide	sonarqube sonarcloud findings issues gutter quality	-	SonarQube findings in diffs: show or hide	DiffFindings(Toggle)
+idle	0	Analyzers in diffs: show or hide	analyzer lint annotations summaries gutter gitcraft analyzers.json	-	Analyzers in diffs: show or hide	DiffAnnotations(Toggle)
 idle	0	Push, skipping hooks	--no-verify	-	Push, skipping hooks	PushSkippingHooks
 idle	0	Behaviour timeline…	command output benchmark screenshot	-	Behaviour timeline…	OpenBehaviour
 idle	0	Linked project copies…	machines	-	Linked project copies…	OpenLinkedMachines
@@ -241,6 +243,7 @@ head-commit-file	0	Three-state staging lens	staging	-	Three-state staging lens	O
 head-commit-file	0	File versions across branches	files	-	File versions across branches	OpenFileComparison(Matrix)
 head-commit-file	0	Test coverage in diffs: show or hide	coverage lcov cobertura gutter tests	-	Test coverage in diffs: show or hide	DiffCoverage(Toggle)
 head-commit-file	0	SonarQube findings in diffs: show or hide	sonarqube sonarcloud findings issues gutter quality	-	SonarQube findings in diffs: show or hide	DiffFindings(Toggle)
+head-commit-file	0	Analyzers in diffs: show or hide	analyzer lint annotations summaries gutter gitcraft analyzers.json	-	Analyzers in diffs: show or hide	DiffAnnotations(Toggle)
 head-commit-file	0	Push for review, skipping hooks	--no-verify	-	Push for review, skipping hooks	PushSkippingHooks
 head-commit-file	0	Behaviour timeline…	command output benchmark screenshot	-	Behaviour timeline…	OpenBehaviour
 head-commit-file	0	Linked project copies…	machines	-	Linked project copies…	OpenLinkedMachines
@@ -366,6 +369,7 @@ older-work-file	0	Three-state staging lens	staging	-	Three-state staging lens	Op
 older-work-file	0	File versions across branches	files	-	File versions across branches	OpenFileComparison(Matrix)
 older-work-file	0	Test coverage in diffs: show or hide	coverage lcov cobertura gutter tests	-	Test coverage in diffs: show or hide	DiffCoverage(Toggle)
 older-work-file	0	SonarQube findings in diffs: show or hide	sonarqube sonarcloud findings issues gutter quality	-	SonarQube findings in diffs: show or hide	DiffFindings(Toggle)
+older-work-file	0	Analyzers in diffs: show or hide	analyzer lint annotations summaries gutter gitcraft analyzers.json	-	Analyzers in diffs: show or hide	DiffAnnotations(Toggle)
 older-work-file	0	Push, skipping hooks	--no-verify	-	Push, skipping hooks	PushSkippingHooks
 older-work-file	0	Behaviour timeline…	command output benchmark screenshot	-	Behaviour timeline…	OpenBehaviour
 older-work-file	0	Linked project copies…	machines	-	Linked project copies…	OpenLinkedMachines

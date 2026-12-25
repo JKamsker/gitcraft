@@ -479,5 +479,8 @@ fn parse_gitlab_artifacts(text: &str, run: u64) -> Result<Vec<Artifact>, String>
         .collect())
 }
 
+mod archive;
+pub(crate) use archive::artifact_archive;
+
 #[cfg(test)]
 mod tests;

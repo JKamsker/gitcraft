@@ -2836,7 +2836,7 @@
     },
     "diff": {
       "domains": 11,
-      "exported": 168
+      "exported": 178
     },
     "doctor": {
       "domains": 8,
@@ -2844,11 +2844,11 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 261
+      "exported": 280
     },
     "git": {
       "domains": 12,
-      "exported": 1058
+      "exported": 1059
     },
     "graph": {
       "domains": 18,
@@ -2860,7 +2860,7 @@
     },
     "insights": {
       "domains": 15,
-      "exported": 371
+      "exported": 374
     },
     "os": {
       "domains": 4,
@@ -2876,7 +2876,7 @@
     },
     "repo-core": {
       "domains": 24,
-      "symbols": 644,
+      "symbols": 646,
       "exported": 179
     },
     "review": {

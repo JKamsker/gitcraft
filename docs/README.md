@@ -30,6 +30,7 @@ any action by name.
 
 - [Installing gitcraft](install.md): every platform, portable mode, optional tools, updates.
 - [Mergiraf](mergiraf.md): syntax-aware conflict solving.
+- [The analyzer protocol](analyzer-protocol.md): let a repository's own checks annotate its diffs.
 
 ## Contributing
 

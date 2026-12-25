@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::ci_import::commit_of;
 use crate::git::Area;
 use crate::insights::Evidence;
 use crate::insights::coverage::{self as core, LineCov, LinesCoverage, Side};
@@ -40,6 +41,7 @@ pub(super) fn trust_of(cov: &LinesCoverage) -> Option<Trust> {
         None => match &found.recorded {
             // A report of a staged snapshot only, shown for anything but the index's lines.
             None if found.tree.is_some() => Trust::StagedOnly(tree()),
+            None if found.ci_merge => Trust::MergeRun,
             None => Trust::NoRevision,
             Some(r) if !cov.sha.starts_with(r.as_str()) => Trust::Other(r.clone()),
             Some(_) if found.freshness.stale.is_some() => Trust::EditedAfter,
@@ -71,6 +73,7 @@ pub(super) fn gutter_of(cov: &LinesCoverage) -> Option<Gutter> {
             .as_ref()
             .map(|f| f.path.clone())
             .unwrap_or_default(),
+        ci: cov.found.as_ref().is_some_and(|f| f.ci_run.is_some()),
         sha: cov.sha.clone(),
         trust,
         marks,
@@ -83,6 +86,7 @@ impl RepoTab {
         match act {
             CoverageAct::Toggle => self.toggle_diff_coverage(ctx),
             CoverageAct::Load => self.load_diff_coverage(ctx),
+            CoverageAct::Import(artifact) => self.import_diff_coverage(artifact, ctx),
         }
     }
 
@@ -90,6 +94,8 @@ impl RepoTab {
     fn load_diff_coverage(&mut self, ctx: &egui::Context) {
         // The revision the answer will be of, as the tab knows it now.
         let head = self.refs.head.clone();
+        let commit = self.diff.as_ref().and_then(|v| commit_of(&v.key));
+        let import = commit.and_then(|rev| self.coverage_imports.get(&rev).cloned());
         let Some(marks) = self.diff_marks() else {
             return;
         };
@@ -114,6 +120,9 @@ impl RepoTab {
             Side::WorkTree | Side::Index => head.as_str(),
         };
         let ticket = marks.coverage.begin(marks.reading, source, revision);
+        if matches!(side, Side::Commit(_)) {
+            marks.coverage.show_import(import);
+        }
         let (repo, path) = (self.path.clone(), key.path().to_owned());
         self.then(
             ctx,

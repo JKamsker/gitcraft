@@ -121,11 +121,20 @@ fn finish_run(
     within: Duration,
     result: Result<crate::processes::Output, String>,
 ) -> Result<String, String> {
+    answer(tool, &completed(tool, within, result)?)
+}
+
+/// What the tool ended with, or why it was stopped before that.
+fn completed(
+    tool: &str,
+    within: Duration,
+    result: Result<crate::processes::Output, String>,
+) -> Result<std::process::Output, String> {
     let output = result?;
     // Only confirmed timeout cleanup gets the familiar deadline wording. Uncertain cleanup
     // retains its complete() error, even if the direct child exited successfully.
     let timed_out = output.stop_kind == Some(crate::processes::StopKind::TimedOut);
-    let out = output.complete().map_err(|error| {
+    output.complete().map_err(|error| {
         if timed_out {
             crate::i18n::message(
                 "backend-tool-didn-t-finish-within-seconds-error-f169ac",
@@ -138,8 +147,7 @@ fn finish_run(
         } else {
             error
         }
-    })?;
-    answer(tool, &out)
+    })
 }
 
 /// What the tool printed, or why it failed.
@@ -351,6 +359,9 @@ mod tests;
 
 mod auth;
 use auth::*;
+
+mod binary;
+pub(super) use binary::run_bytes;
 
 mod capped;
 pub(super) use capped::run_capped;

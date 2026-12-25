@@ -68,6 +68,8 @@ pub(super) struct Rows<'a> {
     pub(super) coverage: Option<&'a super::coverage::Overlay>,
     /// The SonarQube findings of the changed lines, when they are on.
     pub(super) findings: Option<&'a super::findings::Overlay>,
+    /// The analyzers' annotations of the lines, when they are on.
+    pub(super) annotations: Option<&'a super::annotations::Overlay>,
 }
 
 impl<'a> Rows<'a> {
@@ -117,6 +119,7 @@ impl<'a> Rows<'a> {
             picks: Vec::new(),
             coverage: None,
             findings: None,
+            annotations: None,
         }
     }
 
