@@ -1,11 +1,17 @@
 use super::*;
 
-pub(in crate::repo) fn spawn(
-    tx: &JobSender,
-    ctx: &egui::Context,
-    job: impl FnOnce() -> Msg + Send + 'static,
-) {
-    spawn_or(tx, ctx, Msg::JobPanicked, job);
+/// What a job that never answered (its queue refused it, it was cancelled while it waited, or
+/// it panicked) counts as having answered. [`RepoTab::then`] and its variants need one, so
+/// that no continuation is skipped, and with it the flag it lets go of (#195). An answer that
+/// can't say it failed goes through [`RepoTab::then_or`], which is told what it is instead.
+pub(in crate::repo) trait LostAnswer {
+    fn lost(error: String) -> Self;
+}
+
+impl<T> LostAnswer for Result<T, String> {
+    fn lost(error: String) -> Self {
+        Err(error)
+    }
 }
 
 impl RepoTab {
@@ -59,23 +65,44 @@ impl RepoTab {
     }
 
     /// Runs `work` in the background, then `then` with what it gave, on the UI thread. A job
-    /// lost before it answered only says so on the status line, and `then` never runs: work
-    /// whose `then` lets go of a flag goes through [`Self::then_or`].
-    pub(in crate::repo) fn then<T: Send + 'static>(
+    /// lost before it answered fails like one that ran and failed, and `then` runs all the same
+    /// (unless the tab is closed or suspended first).
+    /// The status line says why it was lost, unless `then` has something better to say.
+    pub(in crate::repo) fn then<T: LostAnswer + Send + 'static>(
         &self,
         ctx: &egui::Context,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
     ) {
-        spawn(&self.tx, ctx, move || {
-            let found = work();
-            Msg::Then(Box::new(move |tab, ctx| then(tab, found, ctx)))
-        });
+        self.then_on(None, ctx, work, then);
+    }
+
+    /// [`Self::then`] on `tx` when it is given (see [`Self::then_or_on`]).
+    pub(in crate::repo) fn then_on<T: LostAnswer + Send + 'static>(
+        &self,
+        tx: Option<JobSender>,
+        ctx: &egui::Context,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&mut RepoTab, T, &egui::Context) + Send + 'static,
+    ) {
+        self.then_or_on(
+            tx,
+            ctx,
+            false,
+            |why| (Some(why.clone()), T::lost(why)),
+            || (None, work()),
+            |tab, (why, found), ctx| {
+                if let Some(why) = why {
+                    tab.status = Some(crate::repo::Notice::plain((why, true)));
+                }
+                then(tab, found, ctx);
+            },
+        );
     }
 
     /// [`Self::then`] for a repository on another machine, where `work` is a round trip or
     /// more (and may wait for a connection); for one here, right away, as it always was.
-    pub(in crate::repo) fn here_or_later<T: Send + 'static>(
+    pub(in crate::repo) fn here_or_later<T: LostAnswer + Send + 'static>(
         &mut self,
         ctx: &egui::Context,
         work: impl FnOnce() -> T + Send + 'static,
@@ -130,7 +157,8 @@ fn answered<T: Send + 'static>(
     submit(Box::new(failure), Box::new(job));
 }
 
-/// [`spawn`], sending what `failed` makes of what `job` said if it panics: the message it
+/// Runs `job` on a background thread and wakes the UI when its message is sent. A job that
+/// panics, or is cancelled or refused before it ran, sends what `failed` makes of why: what it
 /// would have sent had it failed, so that whatever waits for that message (the busy
 /// operation, the loading flag…) is let go of.
 pub(in crate::repo) fn spawn_or(
@@ -196,6 +224,15 @@ thread_local! {
     static RECORDED_JOBS: std::cell::RefCell<Option<Vec<RecordedJob>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// `job` as a test runs it: it ends with what would end it in the pool.
+#[cfg(test)]
+fn recorded(
+    cancel: crate::tasks::Cancellation,
+    job: impl FnOnce() -> Msg + Send + 'static,
+) -> RecordedJob {
+    Box::new(move || crate::tasks::with_cancellation(cancel, job))
+}
+
 /// Capture submissions on this test thread without executing their Git/process work.
 #[cfg(test)]
 pub(in crate::repo) fn record_jobs<T>(work: impl FnOnce() -> T) -> (T, Vec<RecordedJob>) {
@@ -231,6 +268,22 @@ pub(in crate::repo) fn record_rejected_jobs<T>(work: impl FnOnce() -> T) -> (T, 
     record_jobs(work)
 }
 
+/// Loses every job `work` starts before it runs, and hands `tab` what each answers instead
+/// (as its channel would): how many there were.
+#[cfg(test)]
+pub(in crate::repo) fn lose_jobs(
+    tab: &mut RepoTab,
+    ctx: &egui::Context,
+    work: impl FnOnce(&mut RepoTab, &egui::Context),
+) -> usize {
+    let ((), jobs) = record_rejected_jobs(|| work(tab, ctx));
+    let lost = jobs.len();
+    for job in jobs {
+        tab.handle(job(), ctx);
+    }
+    lost
+}
+
 pub(super) fn spawn_with(
     tx: &JobSender,
     ctx: &egui::Context,
@@ -242,7 +295,7 @@ pub(super) fn spawn_with(
 ) {
     #[cfg(test)]
     let (job, failed) = {
-        let mut submission = Some((Box::new(job) as RecordedJob, failed));
+        let mut submission = Some((recorded(cancel.clone(), job), failed));
         RECORDED_JOBS.with(|slot| {
             if let Some(jobs) = &mut *slot.borrow_mut()
                 && let Some((job, failed)) = submission.take()
@@ -257,6 +310,9 @@ pub(super) fn spawn_with(
         let Some(submission) = submission else { return };
         submission
     };
+    // Held until an answer was sent, by whichever of the three below sends it.
+    let awaited = std::sync::Arc::new(tx.answers.awaited());
+    let (ran, dropped) = (awaited.clone(), awaited.clone());
     let tx = tx.clone();
     let ctx = ctx.clone();
     let rejected_tx = tx.clone();
@@ -272,6 +328,7 @@ pub(super) fn spawn_with(
             priority,
             key,
             Some(Box::new(move || {
+                let _awaited = dropped;
                 if let Some(failed) = cancelled
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -298,6 +355,7 @@ pub(super) fn spawn_with(
                     }
                 };
                 let _ = tx.send(msg);
+                drop(ran);
                 ctx.request_repaint();
             }),
         )
@@ -312,6 +370,7 @@ pub(super) fn spawn_with(
         let _ = rejected_tx.send(failed(error));
         rejected_ctx.request_repaint();
     }
+    drop(awaited);
 }
 
 /// What a panic said, as an error to show.

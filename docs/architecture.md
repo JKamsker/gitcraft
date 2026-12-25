@@ -84,8 +84,8 @@ python3 ci/architecture.py --revision "$REV" --commits 207 \
   --results docs/architecture-results.json --compare docs/architecture-results.json
 ```
 
-The history needs the full first-parent window: in a shallow clone, run
-`git fetch --unshallow` first. `--results` writes the compact
+The history needs the full first-parent window: in a shallow clone that cuts it off the
+script stops; run `git fetch --unshallow` first. `--results` writes the compact
 [results](architecture-results.json); `--compare` takes an earlier full report or
 results file (including the schema-1 results' `after`), prints each metric's
 `before`, `after` and `delta`, and records them in the results as `compare`. It
@@ -94,8 +94,11 @@ earlier file lacks have a `null` delta.
 
 The full [baseline](architecture-baseline.json) binds the source and Git history
 to a commit and tree. Running at that revision reproduces the JSON, with no
-timestamps or machine paths, except that the current script (schema 2) adds the
-`central_declarations`, `change_amplification` and `fitness` sections to it. It includes all tracked Rust under `src/` and
+timestamps or machine paths, except that the current script (schema 3) adds the
+`central_declarations`, `change_amplification` and `fitness` sections to it, and
+`feature_isolation` and `function_trend` when `--policy` is passed, and counts 27 more
+functions: those with an array type in the signature, or after a comment ending in a quote,
+were missed. The `functions` delta in the committed results includes 80 such functions. It includes all tracked Rust under `src/` and
 `crates/`: tests, generated-looking source and all conditional branches included.
 Sources are raw blobs, so export attributes and uncommitted edits do not change
 them; symlinks are excluded. Physical LOC includes comments/blank lines. Function length spans `fn` through
@@ -123,7 +126,8 @@ calendar range, can include older commits, and does not follow renames. A large
 move inflates churn. Frequency and churn indicate investigation targets; they do
 not establish bugs, ownership or feature boundaries. Median text files changed
 per commit includes integrations/docs/refactors; it is **not** the median for
-isolated feature changes. Compare equal windows when tracking trends.
+isolated feature changes, which [`feature_isolation`](#isolated-feature-changes)
+measures. Compare equal windows when tracking trends.
 
 At `760c79bb`: 948 Rust files, 308,298 physical lines, 188 `RepoTab` fields,
 208 constructor lines, 422 dispatcher lines and 165 root action variants.
@@ -172,15 +176,81 @@ the same revision; another revision is refused) it adds the measured pairs, thei
 mutation sites, the number of mutating domains and the gate's `RepoTab` field
 count. These are resolved by the gate's parser, not by this lexical survey.
 
-The [results](architecture-results.json) at `c4e010ac`, over 207 commits back to
-`d433890f`: 248 `RepoTab` fields, 270 constructor lines, 341 dispatcher lines and
-171 root action variants. 89 commits (43%) touched a central declaration: fields
-71, constructor 71, `Action` 64, dispatcher 70. By window, oldest first, the
-share touching any of them was 49%, 59% and 20%; the newest window starts at the
-PR #200 merge. The gate measures 251 cross-feature mutation pairs (its baseline
-allows 251) at 775 sites from 16 domains. The same survey at `760c79bb` finds
-fields touched in 82 and the constructor in 63 of its 207 commits, close to the
-issue's separate Oct 27–Nov 8 analysis (81 and 62).
+The [results](architecture-results.json) at `2990cf6b`, over 207 commits back to
+`74027116`: 253 `RepoTab` fields, 275 constructor lines, 328 dispatcher lines and
+172 root action variants. 91 commits (44%) touched a central declaration: fields
+73, constructor 73, `Action` 64, dispatcher 70. By window, oldest first, the
+share touching any of them was 81%, 36% and 14%. The gate measures 208
+cross-feature mutation pairs (its baseline allows 208) at 708 sites from 16
+domains. The same survey at `760c79bb` finds fields touched in 82 and the
+constructor in 63 of its 207 commits, close to the issue's separate Oct 27–Nov 8
+analysis (81 and 62).
+
+### Isolated feature changes
+
+`feature_isolation` answers #178's question directly: how many files does a change
+to one feature touch? It uses the fitness gate's
+[domain policy](../ci/arch-fitness/policy.json) as committed at the revision. For a
+revision older than the policy, pass one with `--policy FILE`; without either, the
+section is absent. `ci/rust_modules.py` gives each Rust file its domain by following
+`mod` declarations from the policy's crate roots, `#[path]` and `include!` included,
+marks files reached only through `#[cfg(test)]` as tests, and leaves out modules behind a
+flag the policy fixes to off for the crate. A path that exists only
+in an older commit gets the module its name implies.
+
+A surveyed commit is a **feature change** when it changes production Rust of at least
+one domain in the policy's `features` layer, and an **isolated** one when it changes
+exactly one. For the isolated ones the section reports the medians of:
+
+- `files`: every changed path, with tests, locales and docs. Renames are not
+  detected, so a move counts as two;
+- `production_files`: changed Rust files that are not tests;
+- `outside_files`: the production files outside the feature's own domain, in the
+  coordinator, services or shell. This is the amplification.
+
+A **confined** change has no outside file. `overall` and `windows` use the same
+windows as above; `changes` in the full report lists every feature change for audit.
+Only a commit's shape is seen: a refactor confined to one feature counts, and a
+feature delivered with a second feature's change does not. Before Nov 8 the first-parent
+history holds direct commits and feature integrations, later mostly pull requests, so
+compare windows with that in mind. Small windows hold few isolated changes (22, 10 and
+19 below).
+
+At `2990cf6b`, by window, oldest first:
+
+| | Nov 7 | Nov 7–15 | Nov 15–Dec 24 |
+| --- | ---: | ---: | ---: |
+| Feature changes | 68 | 36 | 41 |
+| Isolated | 22 (32%) | 10 (28%) | 19 (46%) |
+| Median files | 19.5 | 12.5 | 11 |
+| Median production Rust files | 17 | 9 | 4 |
+| Median files outside the feature | 12.5 | 3.5 | 2 |
+| Confined to the feature | 0 | 2 (20%) | 9 (47%) |
+
+At `760c79bb` (with the same policy) the 207-commit medians were 8 files, 7
+production files and 3.5 outside, with 12 of 66 isolated changes (18%) confined.
+That window includes the project's first days of small direct commits, so it is not
+a like-for-like "before".
+
+### Function length
+
+`function_trend` summarises function lengths at the newest commit of each window and
+at the first commit of the oldest one, newest first, with production and test code apart (test
+files, `#[test]` functions, and functions, modules and impls under `#[cfg(test)]`). It
+counts functions over 100, 200 and 300 lines. This is advisory: Clippy's cognitive complexity and the file cap are the gates.
+
+| Production functions | `74027116` | `f06f784d` | `4189435a` | `2990cf6b` |
+| --- | ---: | ---: | ---: | ---: |
+| Count | 1,789 | 6,255 | 12,370 | 13,183 |
+| Median / p95 lines | 12 / 67 | 12 / 59 | 14 / 81 | 13 / 79 |
+| Over 100 lines | 27 (1.5%) | 68 (1.1%) | 389 (3.1%) | 391 (3.0%) |
+| Over 200 lines | 4 | 6 | 65 | 64 |
+| Largest | 476 | 544 | 461 | 461 |
+
+The largest function shrank (863 lines just before PR #200, 462 after it), but long
+functions became more common between Nov 8 and Nov 10, before that PR: 94 functions
+over 100 lines at `760c79bb` and 381 at `c6d5a2bb`, the last commit before it. Their
+number has been flat since. The file-size cap does not prevent them. `largest_functions` in the full report ranks them.
 
 ## Owners and lifetimes
 
@@ -208,7 +278,7 @@ are a migration map, not new nested public bags of fields.
 | Operations / active step or retry | `push_flow`, `credentials`, `last_op`, `error_card`, `busy_op`, `op_started`, `running`, `waiting`, `activity`, `network_failed`, `update_submodules`; `operations`, `running`, `push` | One mutation at a time; credential retry retains preconditions; cancellation/checkout notifications settle once |
 | Timeline/agents / persisted history | `timeline`, `timeline_view`, `timeline_error`, `agent_calls`, `avatars_hinted` | Undo guards HEAD and refs; agent approval/execution shares the operation runner |
 | Presentation / frame or tab | `status`, `branch_filter`, `sidebar_jump`, `sidebar_reveal`, `focus_branch_filter`, `focus_wip`, `focus_commit_summary`, `keys_blocked` | Explicit effects from feature controllers; application dialogs own key blocking |
-| Network/watch / live interval | `last_fetch`, `fetched_at`, `fetch_time_asked`, `network_paused`, `watcher`, `watches`, `resuming`, `resume_select`, `resume_diff`, `poller`, `counting_worktrees`, `recount_worktrees`, `counted_at`, `fs_rx`, `fs_pending` | Offline policy, scoped watchers, debounce and generation ordering; suspension disconnects results |
+| Network/watch / live interval | `last_fetch`, `fetched_at`, `fetch_time_asked`, `network_paused`, `watcher`, `watches`, `watch_cancel`, `resuming`, `resume_select`, `resume_diff`, `poller`, `counting_worktrees`, `recount_worktrees`, `counted_at`, `fs_rx`, `fs_pending` | Offline policy, scoped watchers, debounce and generation ordering; suspension disconnects results |
 | Terminal / tab including parked/hidden | `terminals`, `active_terminal`, `terminal_open`, `terminal_error` → terminal owner | Agent/custom launch and handoff share add/select/error transitions; hide preserves shells; closing/dropping releases owned PTYs |
 | Composition / tab and parked tabs | `popouts`, `ghost`, `queued`, `dropped_patch`, `open_request`, `open_when_done`, `parked`, `parked_status`, `agents`, `bakeoff`, `finished`, `custom` | Explicit coordination with window/worktree lifecycle; parked active terminals prevent idle suspension |
 
@@ -244,6 +314,11 @@ typed model reads and writes the markers (#193). Timeline records serialize
 `UndoEntry` with `undo`/`redo: Vec<Vec<String>>`, optional guarded HEAD pair,
 defaulted id and agent. This disk format stays as it is: see "The saved format
 stays version 1" below.
+
+Push preflight acts on a push written as `push`, with `-c` settings before it at
+most. No producer writes one any other way, but an edited timeline can: inside a
+best-effort step, or behind other global options.
+`collect_command_envelopes` refuses such a plan before its first step runs.
 
 ### Operation sentinel inventory
 
@@ -492,17 +567,24 @@ task context, conflict decisions, terminals, offline mode). `RepoTab::additional
 (`core_seams/palette_actions.rs`) only composes: one line per named position, in palette
 order. The coordinator's own commands (behaviour runs and linked copies; staging,
 committing and search; reload and cleanup; the folder; the forge page; new branch and tag)
-are private functions beside it. There is no registry; the order is the order of those
-lines. `palette/mod.rs` puts the selection's entries, the fixed commands, the branch verbs
+are functions beside it, private but for the forge page. There is no registry; the order is the order of those
+lines. `palette/mod.rs` puts the selection's entries, the everyday commands, the branch verbs
 and the keyboard commands before these, and drops a later entry whose label repeats an earlier one.
+Its everyday commands (`command_items`) are composed from contributors in the same way, some of
+them shared with `additional_palette_items` (reflog, submodules, LFS transfers, CI, the forge
+page). The verbs bound to a key of their own (staging, committing, undo, redo, stashing, search,
+reload), the folder and new refs are still written there.
 
 To add an entry, put it in the owning feature's `palette.rs` (create one, declared from the
 feature's module, if it has none) and add one line where it belongs in
 `additional_palette_items`, or extend an existing contributor of that feature at the
-position it already has. `core_seams/palette_snapshot.txt` pins every entry the composed
+position it already has. An everyday entry goes into `command_items` instead, where local CI,
+email, dev containers and patches are: an entry in both lists is shown at its position there.
+`core_seams/palette_snapshot.txt` pins every entry the composed
 palette emits in four repository contexts (label, hint, keys and intent, in order). Those
 contexts leave most gates closed, so `core_seams/palette_gates.rs` pins the slots of the
-gated contributions (rerere, submodules, LFS, hotfix, release, new refs) and what the
+gated contributions (rerere, submodules, LFS, hotfix, release, new refs, and among the
+everyday commands the forge page, submodules, LFS and CI) and what the
 rerere, hotfix, release and LFS fetch entries run; extend it when a new entry is gated. Record the snapshot again
 (`GITCRAFT_WRITE_PALETTE_SNAPSHOT=1`) only for an intended palette change, and review its
 diff. Each contributor that is a free function is one item visible beyond its domain, so

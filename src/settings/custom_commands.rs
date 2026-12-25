@@ -44,7 +44,29 @@ pub(super) fn page(settings: &mut Settings, ui: &mut Ui, f: &Filter) {
         f,
         "Repository commands",
         Some(crate::i18n::text("interaction-preferences-repo-intro")),
-        |card| trusted(card, &mut settings.trusted_command_files),
+        |card| {
+            let repos = settings.trusted_command_files.iter().map(|f| &*f.repo);
+            let texts = [
+                "interaction-preferences-forget-help",
+                "interaction-preferences-none-trusted",
+            ];
+            if let Some(i) = trusted(card, repos.collect(), texts) {
+                settings.trusted_command_files.remove(i);
+            }
+        },
+    );
+    section(
+        ui,
+        f,
+        "Repository generators",
+        Some(crate::i18n::text("generators-settings-intro")),
+        |card| {
+            let repos = settings.allowed_generators.iter().map(|a| &*a.repo);
+            let texts = ["generators-withdraw-tip", "generators-settings-none"];
+            if let Some(i) = trusted(card, repos.collect(), texts) {
+                settings.allowed_generators.remove(i);
+            }
+        },
     );
 }
 
@@ -225,17 +247,19 @@ fn prompts_ui(ui: &mut Ui, i: usize, prompts: &mut Vec<Prompt>) {
     }
 }
 
-/// The repositories whose file was trusted, each with a button to forget it.
-fn trusted(card: &mut Card, list: &mut Vec<custom_commands::TrustedFile>) {
+/// The repositories trusted, each with a button to forget it: the one to forget. `texts`: what
+/// forgetting does, and what is said when there are none.
+fn trusted(card: &mut Card, repos: Vec<&str>, texts: [&'static str; 2]) -> Option<usize> {
+    let [forget_help, none] = texts;
     let mut forget = None;
-    for (i, file) in list.iter().enumerate() {
-        card.full(&format!("{} trusted repository", file.repo), |ui| {
+    for (i, repo) in repos.iter().enumerate() {
+        card.full(&format!("{repo} trusted repository"), |ui| {
             ui.horizontal(|ui| {
-                ui.label(crate::remote::display(std::path::Path::new(&file.repo)));
+                ui.label(crate::remote::display(std::path::Path::new(repo)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .button(crate::i18n::text("interaction-preferences-forget"))
-                        .on_hover_text(crate::i18n::text("interaction-preferences-forget-help"))
+                        .on_hover_text(crate::i18n::text(forget_help))
                         .clicked()
                     {
                         forget = Some(i);
@@ -244,17 +268,12 @@ fn trusted(card: &mut Card, list: &mut Vec<custom_commands::TrustedFile>) {
             });
         });
     }
-    if let Some(i) = forget {
-        list.remove(i);
-    }
-    if list.is_empty() {
+    if repos.is_empty() {
         card.full("trusted repository none", |ui| {
-            layout::note(
-                ui,
-                crate::i18n::text("interaction-preferences-none-trusted"),
-            );
+            layout::note(ui, crate::i18n::text(none));
         });
     }
+    forget
 }
 
 #[cfg(test)]

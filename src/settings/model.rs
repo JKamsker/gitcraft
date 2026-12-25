@@ -158,6 +158,8 @@ pub struct Settings {
     pub custom_commands: Vec<crate::custom_commands::CustomCommand>,
     /// The repositories' command files the user trusted, as they were then.
     pub trusted_command_files: Vec<crate::custom_commands::TrustedFile>,
+    /// The repositories' generators the user allowed to run, as they were then.
+    pub allowed_generators: Vec<crate::git::AllowedGenerators>,
     /// Agents connected over `gitcraft mcp` may change repositories (through the window, as
     /// steps of the undo list); otherwise they only read.
     pub agent_writes: bool,
@@ -247,6 +249,7 @@ impl Default for Settings {
             ai: Default::default(),
             custom_commands: Vec::new(),
             trusted_command_files: Vec::new(),
+            allowed_generators: Vec::new(),
             agent_writes: true,
             show_agents: false,
             context_menus: Default::default(),

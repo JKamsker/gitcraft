@@ -142,8 +142,11 @@ impl RepoTab {
         }
         view.polled = Some(Instant::now());
         let request = view.request;
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            // Asked again at the next poll.
+            |_| Vec::new(),
             move || {
                 running
                     .into_iter()

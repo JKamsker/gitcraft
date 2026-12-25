@@ -249,7 +249,7 @@ impl RepoTab {
         {
             let (repo, path, opened) = (self.path.clone(), ed.path.clone(), ed.opened().to_owned());
             let generation = ed.generation;
-            spawn(&self.tx, ctx, move || {
+            spawn_or(&self.tx, ctx, Msg::JobPanicked, move || {
                 let changed = crate::repo::conflict::changed_on_disk(&repo, &path, &opened);
                 // Nothing to say when it didn't, nor when it couldn't be read: a dropped
                 // connection is no reason to drop the choices made.
@@ -288,8 +288,9 @@ impl RepoTab {
         let mut emails: Vec<String> = self.history.iter().map(|c| c.email.clone()).collect();
         emails.sort();
         emails.dedup();
-        self.forge_then(
+        self.forge_then_or(
             ctx,
+            |_| Vec::new(),
             move || hosting.forge.provider().avatars(&repo, &hosting, &emails),
             |_, hints, ctx| {
                 for (email, hint) in hints {

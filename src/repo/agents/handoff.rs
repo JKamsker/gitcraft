@@ -26,6 +26,8 @@ pub(crate) struct Tray {
     loaded: bool,
     /// The tray kept for the worktree has been read: before, a save would write over it.
     read: bool,
+    /// It couldn't be read: the next change asks for it again, and is saved only after it.
+    unreadable: bool,
     /// Something changed before it was read: saved once it is.
     unsaved: bool,
     pub(in crate::repo) target: Option<LineTarget>,
@@ -81,14 +83,19 @@ impl RepoTab {
             move || handoff::load(&repo),
             |tab, result, ctx| {
                 let tray = &mut tab.agents.tray;
-                tray.read = true;
                 match result {
                     Ok(mut notes) => {
+                        tray.read = true;
                         // Written meanwhile: kept after those read.
                         notes.append(&mut tray.notes);
                         tray.notes = notes;
                     }
-                    Err(e) => tab.status = Some(crate::repo::Notice::plain((e, true))),
+                    // What is kept there isn't known: nothing is written over it.
+                    Err(e) => {
+                        tray.unreadable = true;
+                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        return;
+                    }
                 }
                 if std::mem::take(&mut tab.agents.tray.unsaved) {
                     tab.save_tray(ctx);
@@ -98,8 +105,12 @@ impl RepoTab {
     }
 
     fn save_tray(&mut self, ctx: &egui::Context) {
-        if !self.agents.tray.read {
-            self.agents.tray.unsaved = true;
+        let tray = &mut self.agents.tray;
+        if !tray.read {
+            tray.unsaved = true;
+            if std::mem::take(&mut tray.unreadable) {
+                tray.loaded = false;
+            }
             return;
         }
         let seq = handoff::next_change();

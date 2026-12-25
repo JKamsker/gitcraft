@@ -119,6 +119,7 @@ pub(super) fn display(raw: &str) -> &str {
         "Repository commands" => {
             crate::i18n::text("interaction-settings-label-repository-commands")
         }
+        "Repository generators" => crate::i18n::text("generators-settings-title"),
         "Resident watcher" => crate::i18n::text("interaction-settings-label-resident-watcher"),
         "Review prompt" => crate::i18n::text("interaction-settings-label-review-prompt"),
         "SSH private key" => crate::i18n::text("interaction-settings-label-ssh-private-key"),

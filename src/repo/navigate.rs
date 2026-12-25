@@ -20,7 +20,7 @@ pub(super) use target::PendingGoto;
 
 use super::{
     Compare, CompareData, DiffKey, DiffView, Msg, RepoTab, WIP_HASH, conflict, diff, file_text,
-    file_view, spawn,
+    file_view, spawn_or,
 };
 use crate::git;
 use crate::settings::Settings;
@@ -252,7 +252,8 @@ impl RepoTab {
             c.target.clone(),
             c.since_fork,
         );
-        spawn(&self.tx, ctx, move || {
+        let failed = move |e| Msg::Compare(request, Err(e));
+        spawn_or(&self.tx, ctx, failed, move || {
             let result = (|| {
                 let base = git::resolve(&path, &base)?;
                 let to = target.map(|t| git::resolve(&path, &t)).transpose()?;

@@ -90,15 +90,28 @@ impl RepoTab {
         self.then(
             ctx,
             move || {
-                paths
-                    .into_iter()
-                    .map(|p| {
-                        let r = review::of_file(&ws, &p);
-                        (p, r)
-                    })
-                    .collect::<Vec<_>>()
+                Ok::<Vec<_>, String>(
+                    paths
+                        .into_iter()
+                        .map(|p| {
+                            let r = review::of_file(&ws, &p);
+                            (p, r)
+                        })
+                        .collect(),
+                )
             },
             move |tab, files, _| {
+                let files = match files {
+                    Ok(files) => files,
+                    // Closed, to be opened again.
+                    Err(e) => {
+                        if let Some(run) = tab.resolver.run.as_mut().filter(|r| r.id == id) {
+                            run.review = None;
+                        }
+                        tab.status = Some(crate::repo::Notice::plain((e, true)));
+                        return;
+                    }
+                };
                 let review = tab
                     .resolver
                     .run

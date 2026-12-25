@@ -178,3 +178,15 @@ fn storage_in_the_tab() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A listing lost before it ran lets the next one (and one asked for meanwhile) run.
+#[test]
+fn a_lost_listing_is_asked_again() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/lfs-lost".into(), &ctx);
+    let lose = crate::repo::messages::lose_jobs;
+    for _ in 0..2 {
+        assert_eq!(lose(&mut tab, &ctx, RepoTab::list_lfs_files), 1);
+        assert!(!tab.lfs_storage.listing && tab.lfs_storage.files_error.is_some());
+    }
+}

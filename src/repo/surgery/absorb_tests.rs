@@ -371,3 +371,19 @@ fn the_commits_made_again_are_signed_when_the_config_says_so() {
     // Whatever the format the config picks (here a stand-in for gpg, or ssh set globally).
     assert!(raw.contains("\ngpgsig "), "{raw}");
 }
+
+/// A check lost before it ran gives the editor back with why.
+#[test]
+fn a_lost_check_leaves_the_editor_usable() {
+    let dir = repo("absorb-lost", HISTORY);
+    sh(
+        &dir,
+        "printf '1\\nZWEI\\n3\\n4\\n5\\n6\\n7\\n8\\nneun\\n10\\n' > 'f é.txt' && git add 'f é.txt'",
+    );
+    let (mut tab, ctx) = opened(&dir);
+    open(&mut tab, &ctx);
+    let lost = crate::repo::messages::lose_jobs(&mut tab, &ctx, RepoTab::check_absorb);
+    let after = tab.absorb.as_ref().map(|a| (a.busy, a.error.is_some()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!((lost, after), (1, Some((false, true))));
+}

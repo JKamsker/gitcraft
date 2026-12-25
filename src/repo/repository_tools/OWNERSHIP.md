@@ -43,10 +43,11 @@ files belong to another active agent and are intentionally untouched here.
 
 Pure/source validation (no full Cargo/application/process tests):
 
-- python3 src/repo/repository_tools/pure_checks.py: 15 owner/cache/lifecycle/adapter
-  tests plus 3 effect-routing tests pass. The harness compiles actual production
+- python3 src/repo/repository_tools/pure_checks.py: 10 owner/cache/lifecycle tests plus
+  3 effect-routing tests pass. The adapter's lifetime checks (`lifetime_checks.rs`) run
+  with `cargo test` since #195, on a real tab. The harness compiles actual production
   owner, lifecycle, context adapter and cache declarations/implementation; only
-  external payloads/settings/tab plumbing are inert. It covers A→B→A old success
+  external payloads/settings/tab plumbing are inert. Together they cover A→B→A old success
   and error, same-id detached owner epoch rejection, alpha/beta out-of-order,
   close/reopen, suspend/resume, connection/sign-in transitions and cache reset.
 - Source assertions check production mutation op_done ordering, invalidation's

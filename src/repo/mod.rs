@@ -173,7 +173,7 @@ mod worktree_tests;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 use crate::forge::{Forge, Hosting, PullRequest};
@@ -186,7 +186,7 @@ use actions::abort_action;
 pub(crate) use actions::{Action, fast_forward_action, merge_action, rebase_action};
 pub use dialogs::Dialog;
 pub(crate) use drafts::DraftShape;
-use messages::{Msg, spawn};
+use messages::{Msg, spawn_or};
 pub(crate) use palette::{PaletteGeneration, PaletteItem, PaletteRun, Pick};
 pub(crate) use state::{Compare, CompareData, DiffKey, DiffView, Refresh, Reword, Undo, UndoEntry};
 use state::{OpKind, PendingOp, Search};

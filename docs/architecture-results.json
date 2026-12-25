@@ -1,68 +1,68 @@
 {
-  "schema": 2,
-  "source_revision": "c4e010ac0b4d81346636c37340805d99237dbeb0",
-  "source_tree": "cb5218376cdafa65191e896cd652906bf3d80e8a",
+  "schema": 3,
+  "source_revision": "2990cf6bc52db40947356747fe75793afe66f7b4",
+  "source_tree": "b655bf7712b22f6a41d4f2fc0995a1c99241e4c4",
   "method": "Lexical, all tracked Rust in src/ and crates/, including tests and cfg branches; see docs/architecture.md",
   "summary": {
-    "rust_files": 2905,
-    "rust_lines": 624627,
-    "functions": 21253,
+    "rust_files": 3029,
+    "rust_lines": 642313,
+    "functions": 22107,
     "largest_function_lines": 461,
-    "function_lines_p95": 74,
-    "repo_tab_fields": 248,
-    "constructor_lines": 270,
-    "dispatcher_lines": 341,
-    "root_action_variants": 171
+    "function_lines_p95": 73,
+    "repo_tab_fields": 253,
+    "constructor_lines": 275,
+    "dispatcher_lines": 328,
+    "root_action_variants": 172
   },
   "central_declarations": {
     "repo_tab_fields": {
       "path": "src/repo/tab_owner/model.rs",
       "line": 4,
-      "lines": 415
+      "lines": 427
     },
     "constructor": {
       "path": "src/repo/tab_owner/construction.rs",
       "line": 13,
-      "lines": 270
+      "lines": 275
     },
     "action": {
       "path": "src/repo/actions.rs",
       "line": 14,
-      "lines": 330
+      "lines": 332
     },
     "dispatcher": {
       "path": "src/repo/apply.rs",
-      "line": 32,
-      "lines": 341
+      "line": 33,
+      "lines": 328
     }
   },
   "history_window": {
     "first_parent_commits": 207,
-    "median_text_files_per_commit": 17,
+    "median_text_files_per_commit": 18,
     "central_files": {
       "src/repo/actions.rs": {
-        "commits": 71,
-        "added": 1072,
-        "deleted": 1099
+        "commits": 69,
+        "added": 946,
+        "deleted": 1069
       },
       "src/repo/apply.rs": {
-        "commits": 71,
-        "added": 920,
-        "deleted": 954
+        "commits": 70,
+        "added": 727,
+        "deleted": 939
       },
       "src/repo/mod.rs": {
-        "commits": 83,
-        "added": 704,
-        "deleted": 852
+        "commits": 81,
+        "added": 668,
+        "deleted": 846
       },
       "src/repo/tab_owner/construction.rs": {
-        "commits": 6,
-        "added": 366,
+        "commits": 9,
+        "added": 371,
         "deleted": 2
       },
       "src/repo/tab_owner/model.rs": {
-        "commits": 6,
-        "added": 421,
+        "commits": 9,
+        "added": 433,
         "deleted": 3
       }
     }
@@ -85,219 +85,462 @@
       ]
     },
     "overall": {
-      "newest": "c4e010ac0b4d81346636c37340805d99237dbeb0",
-      "oldest": "d433890f8fc68589166c3f2330dc3ab353ac9210",
+      "newest": "2990cf6bc52db40947356747fe75793afe66f7b4",
+      "oldest": "74027116e8f20334716a6b1208717bb33c9c6280",
       "commits": 207,
       "touches": {
-        "repo_tab_fields": 71,
-        "constructor": 71,
+        "repo_tab_fields": 73,
+        "constructor": 73,
         "action": 64,
         "dispatcher": 70,
-        "any": 89
+        "any": 91
       },
       "shares": {
-        "repo_tab_fields": 0.343,
-        "constructor": 0.343,
+        "repo_tab_fields": 0.3527,
+        "constructor": 0.3527,
         "action": 0.3092,
         "dispatcher": 0.3382,
-        "any": 0.43
+        "any": 0.4396
       }
     },
     "window_commits": 69,
     "windows": [
       {
-        "newest": "c4e010ac0b4d81346636c37340805d99237dbeb0",
-        "oldest": "ec0b246066cd1c16ef0e561eda4360b676b1b1dd",
+        "newest": "2990cf6bc52db40947356747fe75793afe66f7b4",
+        "oldest": "8e69afb7df4141eada62495793a9645d181abe0e",
         "commits": 69,
         "touches": {
           "repo_tab_fields": 6,
           "constructor": 6,
-          "action": 8,
-          "dispatcher": 11,
-          "any": 14
+          "action": 5,
+          "dispatcher": 6,
+          "any": 10
         },
         "shares": {
           "repo_tab_fields": 0.087,
           "constructor": 0.087,
-          "action": 0.1159,
-          "dispatcher": 0.1594,
-          "any": 0.2029
+          "action": 0.0725,
+          "dispatcher": 0.087,
+          "any": 0.1449
         }
       },
       {
-        "newest": "c6d5a2bb8e4f933b5709f9b36e4e7b1e7a6a97a5",
-        "oldest": "49be9ebb375dca3bbad7b85aec0cb2b7b8efa163",
+        "newest": "4189435a20d21f5f334332d71d7230fe184571c5",
+        "oldest": "65e43e5ad9851579091b17ce82ad9f37fcb8f4bf",
         "commits": 69,
         "touches": {
-          "repo_tab_fields": 37,
-          "constructor": 36,
-          "action": 34,
-          "dispatcher": 34,
-          "any": 41
+          "repo_tab_fields": 18,
+          "constructor": 17,
+          "action": 16,
+          "dispatcher": 19,
+          "any": 25
         },
         "shares": {
-          "repo_tab_fields": 0.5362,
-          "constructor": 0.5217,
-          "action": 0.4928,
-          "dispatcher": 0.4928,
-          "any": 0.5942
+          "repo_tab_fields": 0.2609,
+          "constructor": 0.2464,
+          "action": 0.2319,
+          "dispatcher": 0.2754,
+          "any": 0.3623
         }
       },
       {
-        "newest": "8c2f3d4ce5d2e14cd4d59a2d3b8b3551c4d9b037",
-        "oldest": "d433890f8fc68589166c3f2330dc3ab353ac9210",
+        "newest": "f06f784d9e8c0c0db89b9d015435842a0897e43e",
+        "oldest": "74027116e8f20334716a6b1208717bb33c9c6280",
         "commits": 69,
         "touches": {
-          "repo_tab_fields": 28,
-          "constructor": 29,
-          "action": 22,
-          "dispatcher": 25,
-          "any": 34
+          "repo_tab_fields": 49,
+          "constructor": 50,
+          "action": 43,
+          "dispatcher": 45,
+          "any": 56
         },
         "shares": {
-          "repo_tab_fields": 0.4058,
-          "constructor": 0.4203,
-          "action": 0.3188,
-          "dispatcher": 0.3623,
-          "any": 0.4928
+          "repo_tab_fields": 0.7101,
+          "constructor": 0.7246,
+          "action": 0.6232,
+          "dispatcher": 0.6522,
+          "any": 0.8116
         }
       }
     ]
   },
   "fitness": {
-    "baseline_cross_feature_mutations": 251,
-    "cross_feature_mutations": 251,
-    "cross_feature_mutation_sites": 775,
+    "baseline_cross_feature_mutations": 208,
+    "cross_feature_mutations": 208,
+    "cross_feature_mutation_sites": 708,
     "mutating_domains": 16,
-    "repo_tab_fields": 248
+    "repo_tab_fields": 253
   },
+  "feature_isolation": {
+    "overall": {
+      "newest": "2990cf6bc52db40947356747fe75793afe66f7b4",
+      "oldest": "74027116e8f20334716a6b1208717bb33c9c6280",
+      "commits": 207,
+      "feature_changes": 145,
+      "isolated": 51,
+      "isolated_share": 0.3517,
+      "median_files": 14,
+      "median_production_files": 9,
+      "median_outside_files": 5,
+      "confined": 11,
+      "confined_share": 0.2157
+    },
+    "window_commits": 69,
+    "windows": [
+      {
+        "newest": "2990cf6bc52db40947356747fe75793afe66f7b4",
+        "oldest": "8e69afb7df4141eada62495793a9645d181abe0e",
+        "commits": 69,
+        "feature_changes": 41,
+        "isolated": 19,
+        "isolated_share": 0.4634,
+        "median_files": 11,
+        "median_production_files": 4,
+        "median_outside_files": 2,
+        "confined": 9,
+        "confined_share": 0.4737
+      },
+      {
+        "newest": "4189435a20d21f5f334332d71d7230fe184571c5",
+        "oldest": "65e43e5ad9851579091b17ce82ad9f37fcb8f4bf",
+        "commits": 69,
+        "feature_changes": 36,
+        "isolated": 10,
+        "isolated_share": 0.2778,
+        "median_files": 12.5,
+        "median_production_files": 9.0,
+        "median_outside_files": 3.5,
+        "confined": 2,
+        "confined_share": 0.2
+      },
+      {
+        "newest": "f06f784d9e8c0c0db89b9d015435842a0897e43e",
+        "oldest": "74027116e8f20334716a6b1208717bb33c9c6280",
+        "commits": 69,
+        "feature_changes": 68,
+        "isolated": 22,
+        "isolated_share": 0.3235,
+        "median_files": 19.5,
+        "median_production_files": 17.0,
+        "median_outside_files": 12.5,
+        "confined": 0,
+        "confined_share": 0.0
+      }
+    ]
+  },
+  "function_trend": [
+    {
+      "revision": "2990cf6bc52db40947356747fe75793afe66f7b4",
+      "production": {
+        "functions": 13183,
+        "median": 13,
+        "p95": 79,
+        "largest": 461,
+        "over_100": 391,
+        "over_200": 64,
+        "over_300": 15
+      },
+      "test": {
+        "functions": 8924,
+        "median": 17.0,
+        "p95": 65,
+        "largest": 348,
+        "over_100": 111,
+        "over_200": 7,
+        "over_300": 1
+      }
+    },
+    {
+      "revision": "4189435a20d21f5f334332d71d7230fe184571c5",
+      "production": {
+        "functions": 12370,
+        "median": 14.0,
+        "p95": 81,
+        "largest": 461,
+        "over_100": 389,
+        "over_200": 65,
+        "over_300": 15
+      },
+      "test": {
+        "functions": 7940,
+        "median": 17.0,
+        "p95": 67,
+        "largest": 348,
+        "over_100": 107,
+        "over_200": 7,
+        "over_300": 1
+      }
+    },
+    {
+      "revision": "f06f784d9e8c0c0db89b9d015435842a0897e43e",
+      "production": {
+        "functions": 6255,
+        "median": 12,
+        "p95": 59,
+        "largest": 544,
+        "over_100": 68,
+        "over_200": 6,
+        "over_300": 2
+      },
+      "test": {
+        "functions": 3827,
+        "median": 13,
+        "p95": 47,
+        "largest": 575,
+        "over_100": 12,
+        "over_200": 1,
+        "over_300": 1
+      }
+    },
+    {
+      "revision": "74027116e8f20334716a6b1208717bb33c9c6280",
+      "production": {
+        "functions": 1789,
+        "median": 12,
+        "p95": 67,
+        "largest": 476,
+        "over_100": 27,
+        "over_200": 4,
+        "over_300": 1
+      },
+      "test": {
+        "functions": 765,
+        "median": 10,
+        "p95": 41,
+        "largest": 547,
+        "over_100": 2,
+        "over_200": 1,
+        "over_300": 1
+      }
+    }
+  ],
   "compare": {
-    "revision": "a532ed25578a7e3db5bb0af04bd16ecbf0332839",
+    "revision": "c4e010ac0b4d81346636c37340805d99237dbeb0",
     "metrics": {
       "rust_files": {
-        "before": 949,
-        "after": 2905,
-        "delta": 1956
+        "before": 2905,
+        "after": 3029,
+        "delta": 124
       },
       "rust_lines": {
-        "before": 308573,
-        "after": 624627,
-        "delta": 316054
+        "before": 624627,
+        "after": 642313,
+        "delta": 17686
       },
       "functions": {
-        "before": 12157,
-        "after": 21253,
-        "delta": 9096
+        "before": 21253,
+        "after": 22107,
+        "delta": 854
       },
       "largest_function_lines": {
-        "before": 620,
+        "before": 461,
         "after": 461,
-        "delta": -159
+        "delta": 0
       },
       "function_lines_p95": {
-        "before": 59,
-        "after": 74,
-        "delta": 15
+        "before": 74,
+        "after": 73,
+        "delta": -1
       },
       "repo_tab_fields": {
-        "before": 185,
-        "after": 248,
-        "delta": 63
+        "before": 248,
+        "after": 253,
+        "delta": 5
       },
       "constructor_lines": {
-        "before": 205,
-        "after": 270,
-        "delta": 65
+        "before": 270,
+        "after": 275,
+        "delta": 5
       },
       "dispatcher_lines": {
-        "before": 419,
-        "after": 341,
-        "delta": -78
+        "before": 341,
+        "after": 328,
+        "delta": -13
       },
       "root_action_variants": {
-        "before": 162,
-        "after": 171,
-        "delta": 9
+        "before": 171,
+        "after": 172,
+        "delta": 1
       },
       "amplification_commits": {
-        "before": null,
+        "before": 207,
         "after": 207,
-        "delta": null
+        "delta": 0
       },
       "commits_touching_repo_tab_fields": {
-        "before": null,
-        "after": 71,
-        "delta": null
+        "before": 71,
+        "after": 73,
+        "delta": 2
       },
       "share_touching_repo_tab_fields": {
-        "before": null,
-        "after": 0.343,
-        "delta": null
+        "before": 0.343,
+        "after": 0.3527,
+        "delta": 0.0097
       },
       "commits_touching_constructor": {
-        "before": null,
-        "after": 71,
-        "delta": null
+        "before": 71,
+        "after": 73,
+        "delta": 2
       },
       "share_touching_constructor": {
-        "before": null,
-        "after": 0.343,
-        "delta": null
+        "before": 0.343,
+        "after": 0.3527,
+        "delta": 0.0097
       },
       "commits_touching_action": {
+        "before": 64,
+        "after": 64,
+        "delta": 0
+      },
+      "share_touching_action": {
+        "before": 0.3092,
+        "after": 0.3092,
+        "delta": 0.0
+      },
+      "commits_touching_dispatcher": {
+        "before": 70,
+        "after": 70,
+        "delta": 0
+      },
+      "share_touching_dispatcher": {
+        "before": 0.3382,
+        "after": 0.3382,
+        "delta": 0.0
+      },
+      "commits_touching_any": {
+        "before": 89,
+        "after": 91,
+        "delta": 2
+      },
+      "share_touching_any": {
+        "before": 0.43,
+        "after": 0.4396,
+        "delta": 0.0096
+      },
+      "isolation_isolated": {
+        "before": null,
+        "after": 51,
+        "delta": null
+      },
+      "isolation_isolated_share": {
+        "before": null,
+        "after": 0.3517,
+        "delta": null
+      },
+      "isolation_median_files": {
+        "before": null,
+        "after": 14,
+        "delta": null
+      },
+      "isolation_median_production_files": {
+        "before": null,
+        "after": 9,
+        "delta": null
+      },
+      "isolation_median_outside_files": {
+        "before": null,
+        "after": 5,
+        "delta": null
+      },
+      "isolation_confined_share": {
+        "before": null,
+        "after": 0.2157,
+        "delta": null
+      },
+      "production_function_functions": {
+        "before": null,
+        "after": 13183,
+        "delta": null
+      },
+      "production_function_median": {
+        "before": null,
+        "after": 13,
+        "delta": null
+      },
+      "production_function_p95": {
+        "before": null,
+        "after": 79,
+        "delta": null
+      },
+      "production_function_largest": {
+        "before": null,
+        "after": 461,
+        "delta": null
+      },
+      "production_function_over_100": {
+        "before": null,
+        "after": 391,
+        "delta": null
+      },
+      "production_function_over_200": {
         "before": null,
         "after": 64,
         "delta": null
       },
-      "share_touching_action": {
+      "production_function_over_300": {
         "before": null,
-        "after": 0.3092,
+        "after": 15,
         "delta": null
       },
-      "commits_touching_dispatcher": {
+      "test_function_functions": {
         "before": null,
-        "after": 70,
+        "after": 8924,
         "delta": null
       },
-      "share_touching_dispatcher": {
+      "test_function_median": {
         "before": null,
-        "after": 0.3382,
+        "after": 17.0,
         "delta": null
       },
-      "commits_touching_any": {
+      "test_function_p95": {
         "before": null,
-        "after": 89,
+        "after": 65,
         "delta": null
       },
-      "share_touching_any": {
+      "test_function_largest": {
         "before": null,
-        "after": 0.43,
+        "after": 348,
+        "delta": null
+      },
+      "test_function_over_100": {
+        "before": null,
+        "after": 111,
+        "delta": null
+      },
+      "test_function_over_200": {
+        "before": null,
+        "after": 7,
+        "delta": null
+      },
+      "test_function_over_300": {
+        "before": null,
+        "after": 1,
         "delta": null
       },
       "fitness_baseline_cross_feature_mutations": {
-        "before": null,
-        "after": 251,
-        "delta": null
+        "before": 251,
+        "after": 208,
+        "delta": -43
       },
       "fitness_cross_feature_mutations": {
-        "before": null,
-        "after": 251,
-        "delta": null
+        "before": 251,
+        "after": 208,
+        "delta": -43
       },
       "fitness_cross_feature_mutation_sites": {
-        "before": null,
-        "after": 775,
-        "delta": null
+        "before": 775,
+        "after": 708,
+        "delta": -67
       },
       "fitness_mutating_domains": {
-        "before": null,
+        "before": 16,
         "after": 16,
-        "delta": null
+        "delta": 0
       },
       "fitness_repo_tab_fields": {
-        "before": null,
-        "after": 248,
-        "delta": null
+        "before": 248,
+        "after": 253,
+        "delta": 5
       }
     }
   }

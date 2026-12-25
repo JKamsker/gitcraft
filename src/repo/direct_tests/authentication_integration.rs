@@ -183,7 +183,7 @@ fn unverified_alias_authentication_keeps_undo_without_authorizing_retry() -> Res
 #[test]
 fn an_operation_that_panics_leaves_the_tab_idle() {
     use crate::repo::messages::spawn_or;
-    use crate::repo::{Msg, Refresh, RepoTab, spawn};
+    use crate::repo::{Msg, Refresh, RepoTab};
     let dir = repo("job-panics");
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
@@ -203,7 +203,7 @@ fn an_operation_that_panics_leaves_the_tab_idle() {
     let op_status = tab.status.as_deref().cloned().map(|(s, _)| s);
     // Work nothing waits for says so.
     tab.status = None;
-    spawn(&tab.tx, &ctx, || {
+    spawn_or(&tab.tx, &ctx, Msg::JobPanicked, || {
         std::panic::resume_unwind(Box::new("bang".to_owned()))
     });
     for _ in 0..400 {

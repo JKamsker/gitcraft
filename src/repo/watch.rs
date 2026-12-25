@@ -8,16 +8,27 @@ use std::time::Duration;
 
 mod config;
 use super::RepoTab;
-use super::messages::{Msg, spawn};
+use super::messages::{Msg, spawn_or};
+use crate::tasks::Cancellation;
 
 impl RepoTab {
+    /// A new setup of the watching, in `lifetime`: its number, and what cancels it. Only the
+    /// latest counts, and it cancels the one before: still queued, that one never walks the
+    /// tree; walking it, it ends once that is done. Suspending the tab cancels it with the
+    /// tab's other jobs.
+    pub(super) fn next_watch(&mut self, lifetime: &Cancellation) -> (u64, Cancellation) {
+        self.watch_cancel.cancel();
+        self.watch_cancel = lifetime.child();
+        self.watches += 1;
+        (self.watches, self.watch_cancel.clone())
+    }
+
     /// Watches the folder so changes made elsewhere (editor, terminal) show up by themselves.
     /// Setting that up walks every folder of the worktree (a big `node_modules` is tens of
     /// thousands), so it is done in the background; the watcher comes back as a message.
     pub(super) fn watch(&mut self, ctx: &egui::Context) {
         self.staged_watching(true, ctx);
-        self.watches += 1;
-        let watch = self.watches;
+        let (watch, cancel) = self.next_watch(&self.tx.cancel.clone());
         let (tx, rx) = channel();
         self.fs_rx = Some(rx);
         let path = self.path.clone();
@@ -30,7 +41,8 @@ impl RepoTab {
             self.poller = Some(poller);
             return;
         }
-        spawn(&self.tx, ctx, move || {
+        let failed = move |_| Msg::Watcher(watch, None);
+        spawn_or(&self.tx.ending_with(cancel), ctx, failed, move || {
             Msg::Watcher(watch, start_watcher(&path, tx, events_ctx).map(Box::new))
         });
     }
@@ -133,8 +145,17 @@ fn start_watcher(
     // Git keeps a symbolic link as a link: nothing behind one changes what it reports, and
     // following them (pnpm's `node_modules` is full of them) walks the same folders over.
     let config = notify::Config::default().with_follow_symlinks(false);
+    let cancel = crate::tasks::cancellation();
+    if cancel.is_cancelled() {
+        return None;
+    }
     let mut watcher = notify::RecommendedWatcher::new(handler, config).ok()?;
+    // The walk of the whole tree is notify's own, and can't be stopped: one no longer wanted
+    // ends here instead, and the watcher goes.
     watcher.watch(path, notify::RecursiveMode::Recursive).ok()?;
+    if cancel.is_cancelled() {
+        return None;
+    }
     let mut recursive = vec![path.to_owned()];
     if let Some((own, common)) = &linked {
         recursive.push(own.clone());
@@ -257,3 +278,7 @@ pub(super) fn fs_change(path: &Path, git_dirs: &[PathBuf]) -> Option<FsChange> {
         None => Some(FsChange::Files),
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests/watcher_setup_tests.rs"]
+mod setup_tests;

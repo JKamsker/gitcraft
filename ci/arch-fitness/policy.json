@@ -90,12 +90,7 @@
       "domain": "tooling"
     }
   ],
-  "ignored_files": [
-    {
-      "path": "src/repo/repository_tools/lifetime_checks.rs",
-      "reason": "compiled only by src/repo/repository_tools/pure_checks.py through a #[path] module it writes"
-    }
-  ],
+  "ignored_files": [],
   "layers": [
     {
       "name": "platform",

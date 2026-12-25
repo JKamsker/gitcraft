@@ -294,8 +294,10 @@ impl RepoTab {
             )));
         }
         let repo = self.path.clone();
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| vec![(e, true)],
             move || {
                 // Who commits here wrote the notes; a decision used again keeps its author.
                 let by = git::identity(&repo).name;

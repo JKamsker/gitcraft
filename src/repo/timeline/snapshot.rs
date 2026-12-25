@@ -110,20 +110,64 @@ pub(crate) fn release(repo: &Path, key: &str, ids: &[u64]) -> Result<(), String>
     Ok(())
 }
 
-/// Lets go of the refs of the timeline `key` that belong to no entry of `ids` any more
-/// (forgotten while gitcraft couldn't, or by another copy of it).
-pub(crate) fn release_others(repo: &Path, key: &str, ids: &HashSet<u64>) -> Result<(), String> {
+/// Makes the refs of the timeline `key` those of `entries`: lets go of the ones of no entry any
+/// more (forgotten while gitcraft couldn't, or by another copy of it), and keeps the commits of
+/// an entry without one (its tab closed, or gitcraft quit, before [`keep`] ran). A ref past
+/// `newest`, the last id given when `entries` were read, is one [`keep`] made since.
+pub(crate) fn match_refs(
+    repo: &Path,
+    key: &str,
+    entries: &[Entry],
+    newest: u64,
+) -> Result<(), String> {
     let prefix = format!("{UNDO}{key}/");
     let listed = git::run(
         Some(repo),
         &["for-each-ref", "--format=%(refname)", &prefix],
     )?;
-    let stale: Vec<u64> = listed
+    let kept: HashSet<u64> = listed
         .lines()
         .filter_map(|name| name.strip_prefix(&prefix)?.parse().ok())
-        .filter(|id| !ids.contains(id))
         .collect();
-    release(repo, key, &stale)
+    let stale: Vec<u64> = kept
+        .iter()
+        .filter(|id| **id <= newest && !entries.iter().any(|e| e.id == **id))
+        .copied()
+        .collect();
+    let released = release(repo, key, &stale);
+
+    let unkept: Vec<(&Entry, Vec<String>)> = entries
+        .iter()
+        .filter(|e| !kept.contains(&e.id))
+        .map(|e| (e, commits_of(e)))
+        .filter(|(_, commits)| !commits.is_empty())
+        .collect();
+    if unkept.is_empty() {
+        return released;
+    }
+    // Asked once for all: those git has let go of already can't be kept, on this start or a
+    // later one.
+    let wanted: HashSet<&str> = unkept
+        .iter()
+        .flat_map(|(_, commits)| commits.iter().map(String::as_str))
+        .collect();
+    let input = wanted
+        .into_iter()
+        .fold(String::new(), |all, c| all + c + "\n");
+    let there = git::run_input(
+        Some(repo),
+        &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        &input,
+    )?;
+    let there: HashSet<&str> = there
+        .lines()
+        .filter_map(|line| line.strip_suffix(" commit"))
+        .collect();
+    for (entry, mut commits) in unkept {
+        commits.retain(|c| there.contains(c.as_str()));
+        keep(repo, key, entry.id, &entry.label, &commits)?;
+    }
+    released
 }
 
 /// The git steps that put the branches and HEAD back as `target` has them, from `now` (as the

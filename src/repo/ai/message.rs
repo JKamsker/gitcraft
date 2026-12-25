@@ -184,8 +184,10 @@ impl RepoTab {
         self.ai.suggestion = None;
         let repo = self.path.clone();
         let question = Question::CommitMessage { amend: self.amend };
-        self.then(
+        self.then_or(
             ctx,
+            false,
+            |e| Err(ai::RunError::Failed(e)),
             move || ai::ask(&repo, &settings, &question, ai::TIMEOUT, &cancel),
             move |tab, answer, _| tab.message_answered(id, answer),
         );

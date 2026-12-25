@@ -224,12 +224,16 @@ impl RepoTab {
                 let found = crate::git::offline(|| {
                     history::read(&path, &project, &recorded, &current, &mut memory)
                 });
-                (found, memory)
+                Ok((found, memory))
             },
-            move |tab, (found, memory), _| {
-                if clock.load(Ordering::SeqCst) == epoch {
-                    tab.deploy_history_arrived(request, found, memory);
+            move |tab, answer, _| {
+                if clock.load(Ordering::SeqCst) != epoch {
+                    return;
                 }
+                // Lost: nothing found, and what was remembered stays.
+                let (found, memory) =
+                    answer.unwrap_or_else(|_| (HashMap::new(), tab.deploy_markers.memory.clone()));
+                tab.deploy_history_arrived(request, found, memory);
             },
         );
     }
@@ -326,13 +330,15 @@ impl RepoTab {
         let asked = deployed.clone();
         self.then(
             ctx,
-            move || Answer {
-                contained: crate::git::offline(|| {
+            move || {
+                let contained = crate::git::offline(|| {
                     crate::insights::deploy::contains(&path, &commit, &asked)
-                }),
-                commit,
+                });
+                Ok::<_, String>(Answer { contained, commit })
             },
-            move |tab, answer: Answer, ctx| {
+            move |tab, answer, ctx| {
+                // Lost before it answered: the status line says why.
+                let Ok(answer) = answer else { return };
                 // Asked in another forge, account or repository than now (even before the
                 // next frame retires its markers), or of markers since read again with another
                 // commit: the answer no longer fits what is shown.

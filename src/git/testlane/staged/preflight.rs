@@ -259,3 +259,15 @@ pub(super) fn materialize(repo: &Path, root: &Path, entries: &[Entry]) -> Result
 
 #[cfg(test)]
 mod materialize_tests;
+
+/// Writes the files of `tree` that `wanted` picks into the snapshot at `root` again; nothing may
+/// be in their place.
+pub(super) fn rewrite(
+    root: &Path,
+    tree: &str,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let mut entries = manifest(root, tree, root)?;
+    entries.retain(|entry| wanted(&entry.path));
+    materialize::write(root, root, &entries)
+}

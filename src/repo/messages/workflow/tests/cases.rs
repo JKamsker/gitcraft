@@ -47,7 +47,7 @@ mod unity;
 mod versions;
 mod working_drafts;
 
-pub(super) const ROWS: &[Case] = &crate::repo::messages::workflow::ordered::<_, 332>(&[
+pub(super) const ROWS: &[Case] = &crate::repo::messages::workflow::ordered::<_, 333>(&[
     atlas::ROWS,
     history_activity::ROWS,
     line_dossier::ROWS,

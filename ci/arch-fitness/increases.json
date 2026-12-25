@@ -355,6 +355,22 @@
     "owner": "@JKamsker",
     "remediation": "Narrow the listed exported-but-unused runtime items (diagnostics, network, portable) and ratchet the budget."
   },
+  "173-staged-generators-api": {
+    "changes": [
+      "budget/git/exported=1025"
+    ],
+    "reason": "Issue #173 item 11 runs a repository's generators in the staged snapshot of git::testlane::staged. Its window is in the bisect domain (repo::test_lane::generators), so what it shows and calls crosses the boundary: the definitions and their file name, the run and its report types, the diff and freshness reads, the patch to stage, and the consent record that the settings keep. The snapshot, index parsing, digest and comparison stay private to git::testlane::staged.",
+    "owner": "@JKamsker",
+    "remediation": "Move the staged test lane and its generators behind one narrower facade when git::testlane is split from its views, then ratchet the budget."
+  },
+  "173-staged-generators-consent-setting": {
+    "changes": [
+      "budget/settings/symbols=183"
+    ],
+    "reason": "Issue #173 item 11 keeps the user's consent to run a repository's generators in the settings, outside the repository whose authors write them: one field of type git::AllowedGenerators, next to trusted_command_files. No new domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Keep per-repository consents in one settings-owned record type shared by custom commands and generators, then ratchet the budget."
+  },
   "173-cherry-plan-patch-ledger": {
     "changes": [
       "budget/insights/exported=371",
@@ -537,6 +553,25 @@
     "owner": "@JKamsker",
     "remediation": "Merge a feature's contributors when its entries can share one palette position, or narrow the composition once the palette no longer needs fixed cross-feature ordering."
   },
+  "178-palette-command-contributors": {
+    "changes": [
+      "budget/bisect/exported=63",
+      "budget/repo-core/symbols=645",
+      "budget/sync/exported=53",
+      "budget/terminal/exported=38"
+    ],
+    "reason": "Issue #178 §4: the palette's fixed command list (RepoTab::command_items) composes feature contributors too. Local CI (bisect), dev containers (terminal) and fetch/pull/push (sync) each expose one palette function for the entries the core built inline; the core names those and the ones for patches and email. The reflog, submodule, LFS and CI entries reuse contributors that already existed. The composed palette is unchanged (palette_snapshot.txt).",
+    "owner": "@JKamsker",
+    "remediation": "As in 178-palette-contributors: merge contributors that can share a palette position, or narrow the composition once the palette no longer needs a fixed cross-feature order."
+  },
+  "173-178-combined-repo-core-symbols-646": {
+    "changes": [
+      "budget/repo-core/symbols=646"
+    ],
+    "reason": "Plain merge combines #178's palette command contributors (642 -> 645) with #173's cherry-pick planner and patch ledger, whose RepoTab field insight_drafts adds one (642 -> 643): 646 combined. Both published declarations stay unchanged.",
+    "owner": "@JKamsker",
+    "remediation": "Follow 178-palette-command-contributors and 173-cherry-plan-patch-ledger; each removal lowers the combined budget."
+  },
   "203-sonar-findings-overlay": {
     "changes": [
       "budget/diff/exported=150",
@@ -598,7 +633,7 @@
     "changes": [
       "budget/diff/exported=163",
       "budget/forge/exported=280",
-      "budget/git/exported=1011"
+      "budget/git/exported=1026"
     ],
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+2, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct and DiffView holds diff::annotations::Overlay. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
     "owner": "@JKamsker",
