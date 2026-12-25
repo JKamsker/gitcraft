@@ -156,9 +156,9 @@ fn any_name_and_kind_of_file_is_staged_and_taken_back() -> Result<(), String> {
         }
         Ok(repo.git(&["write-tree"])?.trim().to_owned())
     };
-    let mut names = vec!["a b/c d", "über/文", "a/b/c", "x b/x", "[*]"];
+    let mut names = vec!["a b/c d", "über/文", "a/b/c", "x b/x", "[x]"];
     if cfg!(unix) {
-        names.extend(["q\"uo\\te", "tab\tnew\nline"]);
+        names.extend(["*", "q\"uo\\te", "tab\tnew\nline"]);
     }
     let (file, link, program) = ("100644", "120000", "100755");
     let mut before = vec![
