@@ -104,11 +104,12 @@ fn start_watcher(
         .flat_map(|(own, common)| [own.clone(), common.clone()])
         .collect();
     let configurations = config::paths(path);
-    let watched_configurations = configurations.clone();
-    let watched_parents = config::parents(&watched_configurations);
+    let watched_parents = config::parents(&configurations);
     let retry = tx.clone();
     let retry_ctx = ctx.clone();
     let root = path.to_owned();
+    let roots = std::iter::once(&root).chain(&git_dirs).cloned().collect();
+    let watched = config::Watched::new(configurations.clone(), roots);
     let handler = move |res: notify::Result<notify::Event>| {
         let Ok(event) = res else { return };
         if matches!(event.kind, notify::EventKind::Access(_)) {
@@ -122,14 +123,10 @@ fn start_watcher(
                 | notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
         );
         for path in &event.paths {
-            let change = if config::changed(&configurations, path, structural) {
-                Some(FsChange::Git)
-            } else if config::covers(path, &root)
-                || git_dirs.iter().any(|d| config::covers(path, d))
-            {
-                fs_change(path, &git_dirs)
-            } else {
-                None
+            let change = match watched.place(path, structural) {
+                config::Place::Configuration => Some(FsChange::Git),
+                config::Place::Root => fs_change(path, &git_dirs),
+                config::Place::Elsewhere => None,
             };
             if let Some(change) = change {
                 saw(&root, path);
@@ -181,7 +178,7 @@ fn start_watcher(
     // Cover dependencies changed during registration, before their parent watch
     // existed. The receiver rebuilds again while keeping the verdict unverified.
     let latest = config::paths(path);
-    if latest != watched_configurations || config::parents(&latest) != watched_parents {
+    if latest != configurations || config::parents(&latest) != watched_parents {
         let _ = retry.send(FsChange::Git);
         retry_ctx.request_repaint();
     }
