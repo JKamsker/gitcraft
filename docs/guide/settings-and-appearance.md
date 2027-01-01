@@ -65,6 +65,9 @@ Settings, themes, the title bar, commit signing, profiles and accessibility.
     under the buttons.
   - For any theme: your own accent colour, rounder or square corners, and the graph's lanes in
     the theme's hues, gitcraft's classic ones or colour-blind-safe ones (Okabe–Ito).
+- Letters that gitcraft's own fonts lack (Chinese, Japanese, Korean, Thai, Arabic…) are drawn
+  with the fonts installed on the computer, read once the first such letter is on screen. Boxes
+  that stay mean that no installed font has them; on Linux, a package like `fonts-noto-cjk` does.
 
 ## Avatars
 

@@ -168,6 +168,7 @@
         "gitcraft::svg",
         "gitcraft::image_cache",
         "gitcraft::image_fit",
+        "gitcraft::system_fonts",
         "gitcraft::vscode_theme",
         "gitcraft::tab_look",
         "gitcraft::keymap",

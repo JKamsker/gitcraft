@@ -21,6 +21,8 @@ native-highlighting = ["syntect/default-onig", "two-face/syntect-default-onig"]
 symbol-history = ["dep:tree-sitter", "dep:tree-sitter-rust", "dep:tree-sitter-python", "dep:tree-sitter-javascript", "dep:tree-sitter-typescript", "dep:tree-sitter-go", "dep:tree-sitter-c", "dep:tree-sitter-cpp"]
 
 [dependencies]
+# Looks into the system's fonts before egui takes them (the version egui uses).
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 tree-sitter = { version = "0.25", optional = true }
 tree-sitter-rust = { version = "0.24.2", optional = true }
 tree-sitter-python = { version = "0.25", optional = true }

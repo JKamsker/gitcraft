@@ -142,13 +142,13 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 /// `gsettings get org.gnome.desktop.interface enable-animations` printed `false`.
 #[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
-pub(crate) fn gnome_reduced(out: &str) -> bool {
+pub(super) fn gnome_reduced(out: &str) -> bool {
     out.trim() == "false"
 }
 
 /// KDE's animation speed is 0 ("Instant").
 #[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
-pub(crate) fn kde_reduced(out: &str) -> bool {
+pub(super) fn kde_reduced(out: &str) -> bool {
     out.trim().parse::<f32>().is_ok_and(|factor| factor == 0.0)
 }
 

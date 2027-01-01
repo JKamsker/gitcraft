@@ -44,7 +44,8 @@ Assets and their licences are listed in [ATTRIBUTION.md](../ATTRIBUTION.md).
 | `src/analysis/` | code-analysis providers (SonarQube): client, verdicts, findings and their places in a diff, and the last results cached on disk |
 | `src/update/` | new-release check |
 | `src/desktop_entry.rs` | applications menu entry for the AppImage |
-| `src/shell_path.rs` | on macOS, the login shell's PATH for the commands gitcraft starts |
+| `src/shell_path.rs` | on macOS, the login shell's PATH for the commands gitcraft starts; on Linux and macOS, what stands in for a Git before 2.44 |
+| `src/system_fonts.rs` | the system's fonts for letters that the bundled ones lack |
 | `src/package/` | what a crate or npm package will publish: the tool's listing, what looks wrong, the registry's version |
 | `src/repo/package/` | the panel that shows it |
 | `src/remote/` | repositories in WSL or over SSH: their paths, the shells kept open there, their files |
