@@ -1,6 +1,7 @@
 //! A worktree's files as they are now, untracked ones git doesn't ignore included, written as a
 //! tree through an index of gitcraft's own: the worktree's own index, its files and whatever
-//! runs in it are left alone. Used by the bake-off and by agent checkpoints.
+//! runs in it are left alone. Used by the bake-off, by agent checkpoints and for the analyzers
+//! of uncommitted changes.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -17,6 +18,40 @@ pub(crate) fn take(wt: &Path) -> Result<String, String> {
     let result = write(wt, &index, copied);
     remove(wt, &index);
     result
+}
+
+/// The tree of what is staged in the worktree at `wt` and, when `files` is set, the tree
+/// [`take`] gives, both of the same index. Fails while the index has conflicts.
+pub(crate) fn take_staged(wt: &Path, files: bool) -> Result<(String, Option<String>), String> {
+    let index = temporary_index(wt, "staged")?;
+    let copied = copy(wt, &git_path(wt, "index")?, &index);
+    let result = write_staged(wt, &index, copied, files);
+    // Also when the job was cancelled: git ends then, this has to be done.
+    crate::tasks::with_cancellation(Default::default(), || remove(wt, &index));
+    result
+}
+
+fn write_staged(
+    wt: &Path,
+    index: &str,
+    copied: bool,
+    files: bool,
+) -> Result<(String, Option<String>), String> {
+    let env = [("GIT_INDEX_FILE", index)];
+    let step = |args: &[&str]| git::run_env(Some(wt), args, &env);
+    if !copied {
+        // Before the first `git add` there is none to copy, and nothing is staged.
+        if git::run(Some(wt), &["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
+            return Err(crate::i18n::text("backend-index-unread").to_owned());
+        }
+        step(&["read-tree", "--empty"])?;
+    }
+    if !step(&["ls-files", "--unmerged"])?.is_empty() {
+        return Err(crate::i18n::text("backend-index-has-conflicts").to_owned());
+    }
+    let staged = step(&["write-tree"])?.trim().to_owned();
+    let files = files.then(|| write(wt, index, true)).transpose()?;
+    Ok((staged, files))
 }
 
 fn git_path(wt: &Path, what: &str) -> Result<String, String> {

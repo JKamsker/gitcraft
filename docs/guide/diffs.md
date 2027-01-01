@@ -318,8 +318,9 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   annotations and summaries (see [the analyzer protocol](../analyzer-protocol.md)). It lists them
   in `.gitcraft/analyzers.json`:
   `{ "analyzers": [ { "name": "Style", "command": "python3 tools/style.py", "timeout": 60 } ] }`.
-- With _Analyzers in diffs_ on (Settings › Git › Diffs, or the palette), the diff of a commit, or
-  of two commits compared, says over it that there are some. Nothing runs by itself:
+- With _Analyzers in diffs_ on (Settings › Git › Diffs, or the palette), the diff of a commit, of
+  two commits compared or of uncommitted changes says over it that there are some. Nothing runs
+  by itself:
   - First _Review what would run_ and trust it. Your trust is for the exact text of the file in
     this repository, and _Stop trusting them_ takes it back. When the file changes, you are
     asked again. The trust doesn't cover the scripts the commands start, which run with your
@@ -333,4 +334,7 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
 - An analyzer that fails, times out, is cancelled or doesn't support the comparison is named with
   the reason. That is never shown as finding nothing, and it doesn't affect the others.
 - Results are kept for the exact commits compared (the last 8 comparisons) until the tab closes.
-  Uncommitted changes can't be analyzed.
+- On uncommitted changes, the analyzers get the staged or unstaged changes as they are when you
+  ask, not only the file shown. After an edit the diff says that they aren't those the analyzers
+  ran on any more, and shows no annotations until you run them again or take the edit back.
+  Conflicts, and what a merge resolved, can't be analyzed.

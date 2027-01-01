@@ -5,7 +5,8 @@ use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use super::annotations::{AnnotationsAct, Note, Overlay, Progress, Shown, Status, Why};
 use crate::analysis::external::config::File;
-use crate::analysis::external::{Annotation, Report, Revisions, Severity, Side};
+use crate::analysis::external::request::Comparison;
+use crate::analysis::external::{Annotation, HeadKind, Report, Revisions, Severity, Side};
 use crate::i18n::{message, text as t};
 use crate::repo::Action;
 use crate::repo::diff::DiffAct;
@@ -87,12 +88,25 @@ pub(super) fn paint_mark(
     crate::a11y::a11y(&resp, egui::WidgetType::Label, || name.clone());
 }
 
-fn revisions(r: &Revisions) -> String {
-    let short = |id: &str| id.chars().take(8).collect::<String>();
-    match &r.base {
-        Some(base) => format!("{}..{}", short(base), short(&r.head)),
-        None => short(&r.head),
-    }
+/// What the analyzers are asked about, as the messages take it: which kind, and its commits.
+pub(super) fn compared(shown: &Shown) -> [(&'static str, crate::i18n::Value<'static>); 2] {
+    // A branch's name stays whole.
+    let id = |rev: &str| rev.len() >= 40 && rev.bytes().all(|b| b.is_ascii_hexdigit());
+    let short = |rev: &str| rev[..if id(rev) { 8 } else { rev.len() }].to_owned();
+    let (kind, commits) = match (&shown.uncommitted, &shown.revisions) {
+        (Some(Comparison::Staged), _) => ("staged", String::new()),
+        (Some(Comparison::Since(from)), _) => ("since", short(from)),
+        (Some(_), _) => ("unstaged", String::new()),
+        (None, Some(Revisions { base, head, .. })) => (
+            "commits",
+            match base {
+                Some(base) => format!("{}..{}", short(base), short(head)),
+                None => short(head),
+            },
+        ),
+        (None, None) => ("commits", String::new()),
+    };
+    [("kind", kind.into()), ("revisions", commits.into())]
 }
 
 /// The line over the diff about the analyzers, and what unfolds under it; nothing while they
@@ -117,8 +131,8 @@ pub(super) fn banner(ui: &mut Ui, overlay: &Overlay, on: bool, acts: &mut Vec<Ac
             ui.set_width(ui.available_width());
             match status {
                 Status::NoAnalyzers => {}
-                Status::NoCommits => {
-                    let said = t("diff-annotations-uncommitted");
+                Status::Unsupported => {
+                    let said = t("diff-annotations-unsupported");
                     ui.label(RichText::new(said).small().color(tokens.text_dim));
                 }
                 Status::Failed(why) => {
@@ -172,7 +186,7 @@ fn found(report: &Report) -> String {
 }
 
 fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) {
-    let of = ("revisions", revisions(&shown.revisions).into());
+    let [kind, of] = compared(shown);
     ui.horizontal_wrapped(|ui| {
         let small = |s: String| RichText::new(s).small().color(tokens.text_dim);
         if shown.active() {
@@ -185,6 +199,7 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             ui.label(small(message(
                 "diff-annotations-running",
                 &[
+                    kind,
                     of,
                     ("done", done.into()),
                     ("count", shown.analyzers.len().into()),
@@ -195,15 +210,20 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             }
             return;
         }
-        let (said, run) = if shown.ran() {
-            let args = [of, ("marked", shown.marked().into())];
+        let (said, run) = if shown.stale {
+            (
+                message("diff-annotations-stale", &[kind, of]),
+                "diff-annotations-run-again",
+            )
+        } else if shown.ran() {
+            let args = [kind, of, ("marked", shown.marked().into())];
             (
                 message("diff-annotations-current", &args),
                 "diff-annotations-run-again",
             )
         } else {
             (
-                message("diff-annotations-not-run", &[of]),
+                message("diff-annotations-not-run", &[kind, of]),
                 "diff-annotations-run",
             )
         };
@@ -220,6 +240,9 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             acts.push(act(AnnotationsAct::Distrust));
         }
     });
+    if shown.stale {
+        return;
+    }
     // No report is said outright: it must not read as nothing found.
     for (name, progress) in &shown.analyzers {
         if let Progress::Failed(failure) = progress {
@@ -321,7 +344,7 @@ fn listed(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) {
                             .add_sized([ui.available_width(), ROW_H], label)
                             .on_hover_text(note_text(name, a));
                         if row.clicked()
-                            && let Some(open) = open(a, &shown.revisions)
+                            && let Some(open) = open(a, shown.revisions.as_ref())
                         {
                             acts.push(open);
                         }
@@ -331,8 +354,10 @@ fn listed(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) {
 }
 
 /// Opens the file of `a` at its line, at the revision of its side.
-pub(super) fn open(a: &Annotation, revisions: &Revisions) -> Option<Action> {
+pub(super) fn open(a: &Annotation, revisions: Option<&Revisions>) -> Option<Action> {
+    let revisions = revisions?;
     let rev = match a.side {
+        Side::New if revisions.kind == HeadKind::WorkingTree => None,
         Side::New => Some(revisions.head.clone()),
         Side::Old => Some(revisions.base.clone()?),
     };

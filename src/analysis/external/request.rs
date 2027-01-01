@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::{PROTOCOL, Revisions, VERSION};
+use super::{HeadKind, PROTOCOL, Revisions, VERSION};
 use crate::git::{self, changed_lines::FileHunks};
 
 /// The comparison to analyze, as a diff names it.
@@ -15,6 +15,12 @@ pub(crate) enum Comparison {
     Commit(String),
     /// One commit against another.
     Range { from: String, to: String },
+    /// What is staged, against the commit checked out.
+    Staged,
+    /// The files as they are on disk, against what is staged.
+    Unstaged,
+    /// The files as they are on disk, against a commit.
+    Since(String),
 }
 
 #[derive(Serialize)]
@@ -23,6 +29,7 @@ struct Request<'a> {
     version: u32,
     base: Option<&'a str>,
     head: &'a str,
+    head_kind: HeadKind,
     files: Vec<File<'a>>,
 }
 
@@ -78,9 +85,11 @@ impl Prepared {
     }
 }
 
-/// The commits `comparison` is of now.
-pub(crate) fn resolve(repo: &Path, comparison: &Comparison) -> Result<Revisions, String> {
-    Ok(match comparison {
+/// The commits a comparison of commits is of now; none for one of uncommitted changes.
+pub(crate) fn resolve(repo: &Path, comparison: &Comparison) -> Result<Option<Revisions>, String> {
+    let kind = HeadKind::Commit;
+    Ok(Some(match comparison {
+        Comparison::Staged | Comparison::Unstaged | Comparison::Since(_) => return Ok(None),
         Comparison::Commit(commit) => {
             let head = git::resolve(repo, commit)?;
             let line = git::run(
@@ -88,13 +97,14 @@ pub(crate) fn resolve(repo: &Path, comparison: &Comparison) -> Result<Revisions,
                 &["rev-list", "--parents", "-n", "1", &head, "--"],
             )?;
             let base = line.split_whitespace().nth(1).map(str::to_owned);
-            Revisions { base, head }
+            Revisions { base, head, kind }
         }
         Comparison::Range { from, to } => Revisions {
             base: Some(git::resolve(repo, from)?),
             head: git::resolve(repo, to)?,
+            kind,
         },
-    })
+    }))
 }
 
 /// Reads from git what the request for `revisions` says.
@@ -108,6 +118,7 @@ pub(crate) fn prepare(repo: &Path, revisions: &Revisions) -> Result<Prepared, St
         version: VERSION,
         base: revisions.base.as_deref(),
         head: &revisions.head,
+        head_kind: revisions.kind,
         files: files.iter().map(file).collect(),
     };
     let json = serde_json::to_value(&request).map_err(|e| e.to_string())?;

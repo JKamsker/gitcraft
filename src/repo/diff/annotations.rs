@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::{DiffData, Kind};
 use crate::analysis::external::config::File;
+use crate::analysis::external::request::Comparison;
 use crate::analysis::external::{Annotation, Failure, Report, Revisions, Side};
 use crate::repo::diff::DiffAct;
 use crate::repo::{Action, DiffKey, DiffView, RepoTab};
@@ -64,7 +65,12 @@ pub(in crate::repo) struct Note {
 /// The analyzers and what they said of what the diff compares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::repo) struct Shown {
-    pub(in crate::repo) revisions: Revisions,
+    /// The commits compared; not known for uncommitted changes that weren't asked about.
+    pub(in crate::repo) revisions: Option<Revisions>,
+    /// The comparison, when it is of uncommitted changes.
+    pub(in crate::repo) uncommitted: Option<Comparison>,
+    /// The run is of uncommitted changes that are others by now: nothing it found is here.
+    pub(in crate::repo) stale: bool,
     /// Each one's name and how far it got, in the file's order.
     pub(in crate::repo) analyzers: Vec<(String, Progress)>,
     /// By line shown (a removed one by its old number, any other by its new one): the
@@ -94,7 +100,7 @@ impl Shown {
             .any(|(_, p)| matches!(p, Progress::Waiting | Progress::Running))
     }
 
-    /// Whether any was run for these revisions.
+    /// Whether any was run for this comparison.
     pub(super) fn ran(&self) -> bool {
         self.analyzers.iter().any(|(_, p)| *p != Progress::NotRun)
     }
@@ -105,8 +111,8 @@ impl Shown {
 pub(in crate::repo) enum Status {
     /// The repository brings no analyzers.
     NoAnalyzers,
-    /// The diff is of changes that aren't committed.
-    NoCommits,
+    /// The diff is of what a merge resolved, or of a conflict.
+    Unsupported,
     /// The analyzers' file, or what the diff compares, couldn't be read: why.
     Failed(String),
     /// The user hasn't trusted the analyzers' file, or not as it is now.
@@ -114,16 +120,18 @@ pub(in crate::repo) enum Status {
     Shown(Arc<Shown>),
 }
 
-/// The commits the diff compares.
+/// What the diff compares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::repo) enum Compared {
     /// Not read yet.
     #[default]
     Unknown,
-    /// It compares something that isn't committed.
-    NoCommits,
+    /// Nothing that analyzers are asked about.
+    Unsupported,
     Failed(String),
     Commits(Revisions),
+    /// Uncommitted changes, and the commits made of them as they are now once that was needed.
+    Uncommitted(Comparison, Option<Revisions>),
 }
 
 /// Numbers each read, so only the latest one's answer is taken.

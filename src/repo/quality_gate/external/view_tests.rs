@@ -5,6 +5,8 @@
 use egui_kittest::{Harness, kittest::Queryable};
 
 use super::*;
+use crate::analysis::external::config::Runnable;
+use crate::analysis::external::{HeadKind, Revisions};
 use crate::repo::diff::DiffAct;
 use crate::repo::file_view::FileViewAct;
 use crate::repo::messages;
@@ -13,19 +15,19 @@ use crate::settings::Settings;
 
 type Job = Box<dyn FnOnce() -> messages::Msg + Send>;
 
-struct Shown {
-    tab: RepoTab,
+pub(super) struct Shown {
+    pub(super) tab: RepoTab,
     /// Jobs started but not run while `hold` is set.
-    held: Vec<Job>,
-    hold: bool,
-    opened: Vec<(String, Option<String>, usize)>,
+    pub(super) held: Vec<Job>,
+    pub(super) hold: bool,
+    pub(super) opened: Vec<(String, Option<String>, usize)>,
     /// How often the view asked for something of the annotations.
     asked: usize,
 }
 
 impl Shown {
     /// Runs the jobs `work` starts, and those they start, or holds them.
-    fn settle(&mut self, ctx: &egui::Context, work: impl FnOnce(&mut RepoTab)) {
+    pub(super) fn settle(&mut self, ctx: &egui::Context, work: impl FnOnce(&mut RepoTab)) {
         let ((), mut jobs) = messages::record_jobs(|| work(&mut self.tab));
         if self.hold {
             self.held.append(&mut jobs);
@@ -39,7 +41,7 @@ impl Shown {
     }
 }
 
-const FAKE: &str = r#"in=$(cat); echo ran >> .git/fake-ran
+pub(super) const FAKE: &str = r#"in=$(cat); echo ran >> .git/fake-ran
 base=$(printf '%s' "$in" | sed 's/.*"base":"\([^"]*\)".*/\1/')
 head=$(printf '%s' "$in" | sed 's/.*"head":"\([^"]*\)".*/\1/')
 printf '{"protocol":"gitcraft-analyzer","version":1,"base":"%s","head":"%s",' "$base" "$head"
@@ -50,6 +52,19 @@ printf '%s' '"status":"ok","summaries":[{"title":"Two files read"}],"annotations
 
 /// A repository with a fake analyzer and a broken one, and the diff of its last commit open.
 fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Shown>), String> {
+    harness_of(name, |_, two| {
+        Ok(DiffKey::Commit {
+            hash: two,
+            path: "src/lib.rs".into(),
+        })
+    })
+}
+
+/// That repository with the diff open that `key` gives, which may change it first.
+pub(super) fn harness_of(
+    name: &str,
+    key: impl FnOnce(&crate::git::fixture::Repo, String) -> Result<DiffKey, String>,
+) -> Result<(crate::git::fixture::Repo, Harness<'static, Shown>), String> {
     let repo = crate::git::fixture::Repo::new(name)?;
     let file = serde_json::json!({ "analyzers": [
         { "name": "fake", "command": FAKE },
@@ -63,12 +78,9 @@ fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Sh
         ],
     )?;
     let two = repo.commit("two", &[("src/lib.rs", Some("fn a() {\n    1\n}\n"))])?;
+    let key = key(&repo, two)?;
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred(repo.path().to_path_buf(), &ctx);
-    let key = DiffKey::Commit {
-        hash: two,
-        path: "src/lib.rs".into(),
-    };
     let data =
         crate::repo::diff::load(repo.path(), &key, crate::git::DiffOptions::default(), false)?;
     let mut view = DiffView::new(key);
@@ -116,15 +128,15 @@ fn harness(name: &str) -> Result<(crate::git::fixture::Repo, Harness<'static, Sh
     Ok((repo, h))
 }
 
-fn t(id: &'static str) -> &'static str {
+pub(super) fn t(id: &'static str) -> &'static str {
     crate::i18n::text(id)
 }
 
-fn counted(id: &'static str, count: usize) -> String {
+pub(super) fn counted(id: &'static str, count: usize) -> String {
     crate::i18n::message(id, &[("count", count.into())])
 }
 
-fn error_mark() -> String {
+pub(super) fn error_mark() -> String {
     crate::i18n::message(
         "diff-annotations-mark",
         &[
@@ -134,16 +146,16 @@ fn error_mark() -> String {
     )
 }
 
-fn shows(h: &Harness<'_, Shown>, text: &str) -> bool {
+pub(super) fn shows(h: &Harness<'_, Shown>, text: &str) -> bool {
     h.query_by_label(text).is_some()
 }
 
-fn click(h: &mut Harness<'_, Shown>, label: &str) {
+pub(super) fn click(h: &mut Harness<'_, Shown>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(4);
 }
 
-fn trust(h: &mut Harness<'_, Shown>) {
+pub(super) fn trust(h: &mut Harness<'_, Shown>) {
     h.run_steps(4);
     assert!(shows(h, &counted("diff-annotations-untrusted", 2)));
     if !shows(h, FAKE) {
@@ -278,6 +290,7 @@ fn two_run_at_once_whatever_they_compare() -> Result<(), String> {
         tab.run_analyzers(&ctx);
         let of = Compared::Commits(Revisions {
             base: None,
+            kind: HeadKind::Commit,
             head: one,
         });
         if let Some(view) = tab.diff.as_mut() {

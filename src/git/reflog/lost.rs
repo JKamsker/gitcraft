@@ -64,7 +64,9 @@ pub fn lost_commits(repo: &Path, cancel: &Cancel) -> Result<Vec<LostCommit>, Str
     }
     cancel.check()?;
     let live = live_stashes(repo);
-    found.retain(|c| !live.contains(&c.hash));
+    found.retain(|c| {
+        !live.contains(&c.hash) && !crate::git::uncommitted::is_one(&c.author, &c.summary)
+    });
     let mut found = settle_stashes(found);
     found.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.hash.cmp(&b.hash)));
     Ok(found)

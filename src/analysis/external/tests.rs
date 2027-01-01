@@ -4,12 +4,16 @@
 use std::time::{Duration, Instant};
 
 use super::config::{FILE, File, Runnable};
-use super::request::{Comparison, Prepared, prepare, resolve};
+use super::request::{Comparison, Prepared, prepare};
 use super::response::read;
 use super::run::run;
 use super::*;
 use crate::git::fixture::Repo;
 use crate::tasks::Cancellation;
+
+fn resolve(repo: &std::path::Path, of: &Comparison) -> Result<Revisions, String> {
+    super::request::resolve(repo, of)?.ok_or_else(|| "uncommitted".to_owned())
+}
 
 /// Reads the request and takes its revisions from it, as an analyzer's first lines.
 const ASKED: &str = r#"in=$(cat)
@@ -72,6 +76,14 @@ fn the_request_names_both_revisions_and_every_file() -> Result<(), String> {
     assert_eq!(json["head"], request.revisions.head.as_str());
     assert_eq!(json["base"].as_str(), request.revisions.base.as_deref());
     assert_eq!(json["head_checked_out"], true);
+    assert_eq!(json["head_kind"], "commit");
+    let staged = Revisions {
+        kind: HeadKind::Staged,
+        ..request.revisions.clone()
+    };
+    let staged = prepare(repo.path(), &staged)?.json(repo.path());
+    let staged = String::from_utf8_lossy(&staged).into_owned();
+    assert!(staged.contains(r#""head_kind":"staged""#), "{staged}");
     let file = |path: &str, old: Option<&str>, status: &str| serde_json::json!({ "path": path, "old_path": old, "status": status, "binary": false });
     assert_eq!(
         json["files"],
@@ -230,6 +242,7 @@ fn an_analyzer_is_stopped_at_its_timeout_and_when_cancelled() -> Result<(), Stri
 #[test]
 fn an_answer_that_breaks_the_protocol_is_refused_whole() {
     let revisions = Revisions {
+        kind: HeadKind::Commit,
         base: None,
         head: "abc".into(),
     };

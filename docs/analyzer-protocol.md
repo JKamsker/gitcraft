@@ -1,8 +1,8 @@
 # The analyzer protocol
 
 A repository can bring its own analyzers: linters, architecture rules, generators of review
-notes. gitcraft runs them on the two commits a diff compares and shows what they answer beside
-the lines (see [the repository's own analyzers](guide/diffs.md#the-repositorys-own-analyzers)).
+notes. gitcraft runs them on the two commits a diff compares, uncommitted changes included
+([as commits made for it](#uncommitted-changes)), and shows what they answer beside the lines (see [the repository's own analyzers](guide/diffs.md#the-repositorys-own-analyzers)).
 An analyzer is any program that reads one JSON object on its standard input and writes one on
 its standard output. This is version 1 of the protocol.
 
@@ -68,6 +68,7 @@ only after the user has read the file and trusted it:
   "version": 1,
   "base": "4f0c…40 or 64 hex digits…",
   "head": "9a1e…40 or 64 hex digits…",
+  "head_kind": "commit",
   "head_checked_out": true,
   "files": [
     { "path": "src/lib.rs", "old_path": null, "status": "modified", "binary": false },
@@ -80,12 +81,35 @@ only after the user has read the file and trusted it:
 | --- | --- |
 | `base` | the full id of the commit compared against; `null` for a root commit, where everything is new |
 | `head` | the full id of the commit to analyze |
+| `head_kind` | what `head` is: `commit`, or for [uncommitted changes](#uncommitted-changes) `staged` or `working_tree` |
 | `head_checked_out` | whether HEAD is `head` when the analyzer is started. The working tree can still have uncommitted edits |
 | `files` | the files that differ, renames followed: `status` is `added`, `modified`, `deleted`, `renamed` or `copied`; `path` is the name in `head` (in `base` for a deleted file); `old_path` is the name in `base` of a renamed or copied one |
 
 An answer must be about `head`, not about whatever is checked out. Read the files with
 `git show <head>:<path>` unless `head_checked_out` is true and edits don't matter. Ignore fields
 you don't know: later gitcrafts may add some without a new version.
+
+### Uncommitted changes
+
+For a diff of uncommitted changes, gitcraft first makes commits of them, so an analyzer that
+reads `head` with git needs nothing special:
+
+| Diff | `base` | `head` | `head_kind` |
+| --- | --- | --- | --- |
+| Staged changes | the commit checked out (`null` before the first one) | what is staged | `staged` |
+| Unstaged changes | what is staged; the commit checked out when nothing is | the files on disk | `working_tree` |
+| A commit against the working tree | that commit | the files on disk | `working_tree` |
+
+- The files on disk include new ones that git doesn't ignore, so `files` can list some that the
+  diff doesn't.
+- The commits are on no branch and nothing refers to them, so `git gc` removes them in time. The
+  index, the files and the branches stay as they are. Their author is `Not Committed Yet`.
+- `head_checked_out` is `false` for them. With `working_tree` the files on disk are `head`'s,
+  unless they were edited since it was made. With `staged` they can differ.
+- They are made only when the user runs analyzers, and after that when a diff of the same changes
+  is read, to see whether they are still the ones analyzed. An analyzer that writes files git
+  doesn't ignore into the repository changes them itself, and its answer isn't shown.
+- While there are conflicts, staged and unstaged changes can't be analyzed.
 
 ## Answer
 
