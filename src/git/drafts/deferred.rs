@@ -69,12 +69,12 @@ macro_rules! owned_alias {
 #[cfg(target_os = "macos")]
 const OWNED_ALIAS: &str = owned_alias!(
     "LC_ALL=C stat -L -f '%d:%i'",
-    r#"GIT_COMMON_DIR="$common" git --no-lazy-fetch --git-dir="$metadata" --work-tree=. "$@""#
+    r#"GIT_COMMON_DIR="$common" "${GITCRAFT_GIT:-git}" --no-lazy-fetch --git-dir="$metadata" --work-tree=. "$@""#
 );
 #[cfg(not(target_os = "macos"))]
 const OWNED_ALIAS: &str = owned_alias!(
     "LC_ALL=C stat -L -c '%d:%i' /dev/stdin",
-    r#"GIT_COMMON_DIR=/dev/fd/8 git --no-lazy-fetch --git-dir=/dev/fd/7 --work-tree=. "$@""#
+    r#"GIT_COMMON_DIR=/dev/fd/8 "${GITCRAFT_GIT:-git}" --no-lazy-fetch --git-dir=/dev/fd/7 --work-tree=. "$@""#
 );
 
 pub fn start(

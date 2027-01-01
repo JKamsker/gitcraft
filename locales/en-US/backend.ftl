@@ -2218,6 +2218,7 @@ backend-this-forge-does-not-support-commit-to-pr-history-evidence-6f1ca1 = This 
 backend-this-forge-uses-its-http-api-60dbf1 = This forge uses its HTTP API
 backend-this-git-can-t-show-what-a-merge-resolved-err-a2ad9f = This git can't show what a merge resolved: { $detail }
 backend-this-git-cannot-disable-lazy-fetching-in-a-repository-with-promis-0cc400 = This Git cannot disable lazy fetching in a repository with promisor/partial-clone configuration. Upgrade Git before inspecting or exporting bundles; missing objects will not be fetched automatically.
+backend-this-git-is-too-old = This Git is too old for gitcraft: install Git 2.44 or newer.
 backend-this-git-cannot-migrate-refs-while-preserving-reflogs-install-a-c-8bf101 = This Git cannot migrate refs while preserving reflogs. Install a current Git (refs migrate was introduced in 2.46).
 backend-this-gitlab-discussion-cannot-be-resolved-e50df6 = This GitLab discussion cannot be resolved.
 backend-this-independence-operation-is-already-active-15ac1c = this independence operation is already active

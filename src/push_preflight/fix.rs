@@ -174,7 +174,7 @@ pub(crate) fn fix(repo: &Path, plan: &Plan, kind: &str) -> Result<String, String
                     );
                 }
                 let command = format!(
-                    "!git --no-lazy-fetch cat-file blob {} | git lfs clean -- {}",
+                    "!\"${{GITCRAFT_GIT:-git}}\" --no-lazy-fetch cat-file blob {} | git lfs clean -- {}",
                     parts[2],
                     crate::remote::sh_quote(path)
                 );

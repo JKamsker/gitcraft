@@ -2,6 +2,9 @@
 //! without Homebrew's folders, where git, gh, glab and editors' commands usually are. The
 //! commands gitcraft starts get the PATH of the user's login shell instead.
 
+#[cfg(unix)]
+mod old_git;
+
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::PathBuf;
@@ -115,8 +118,24 @@ fn executable_in(program: &str, dirs: &std::ffi::OsStr) -> Option<PathBuf> {
         })
 }
 
-/// Gives `cmd` that PATH.
+/// The `git` to run: the installed one, or what stands in for one too old for the options
+/// gitcraft passes (see [`old_git`]). [`executable`] gives the installed one.
+#[cfg(unix)]
+pub fn git() -> Option<PathBuf> {
+    let installed = executable("git")?;
+    Some(old_git::wrapper_folder(&installed).map_or(installed, |folder| folder.join("git")))
+}
+
+/// Gives `cmd` that PATH, in which `git` is the one of [`git`].
 pub fn apply(cmd: &mut Command) {
+    #[cfg(unix)]
+    if let Some(folder) = executable("git").and_then(|git| old_git::wrapper_folder(&git)) {
+        let own = std::env::var_os("PATH").unwrap_or_default();
+        if let Some(path) = old_git::first(&folder, path().unwrap_or(&own)) {
+            cmd.env("PATH", path);
+            return;
+        }
+    }
     if let Some(path) = path() {
         cmd.env("PATH", path);
     }

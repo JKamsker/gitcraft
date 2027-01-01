@@ -2218,6 +2218,7 @@ backend-this-forge-does-not-support-commit-to-pr-history-evidence-6f1ca1 = Diese
 backend-this-forge-uses-its-http-api-60dbf1 = Diese Forge verwendet ihre HTTP-API.
 backend-this-git-can-t-show-what-a-merge-resolved-err-a2ad9f = Dieses Git kann die Konfliktlösung eines Merges nicht anzeigen: { $detail }
 backend-this-git-cannot-disable-lazy-fetching-in-a-repository-with-promis-0cc400 = Dieses Git kann verzögertes Nachladen in einem Repository mit Promisor-/Partial-Clone-Konfiguration nicht deaktivieren. Vor dem Prüfen oder Exportieren von Bundles Git aktualisieren; fehlende Objekte werden nicht automatisch geladen.
+backend-this-git-is-too-old = Dieses Git ist zu alt für gitcraft: Installiere Git 2.44 oder neuer.
 backend-this-git-cannot-migrate-refs-while-preserving-reflogs-install-a-c-8bf101 = Dieses Git kann Refs nicht unter Erhalt der Reflogs migrieren. Installiere ein aktuelles Git (refs migrate wurde mit 2.46 eingeführt).
 backend-this-gitlab-discussion-cannot-be-resolved-e50df6 = Diese GitLab-Diskussion kann nicht als erledigt markiert werden.
 backend-this-independence-operation-is-already-active-15ac1c = Dieser Vorgang zum Unabhängigmachen ist bereits aktiv.
