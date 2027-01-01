@@ -118,6 +118,13 @@ fn a_late_answer_leaves_the_dialog_open_by_then_alone() -> Result<(), String> {
     let before = git::resolve(path, "HEAD~1")?;
     checks(
         path,
+        || Action::Rewrite(crate::repo::rewrite::RewriteAct::FoldInto(before.clone())),
+        |dialog| matches!(dialog, Dialog::Fold(_)),
+        "Fold into",
+    )?;
+    git::run(Some(path), &["reset", "-q", "--hard"])?;
+    checks(
+        path,
         || {
             Action::Dco(DcoAct::PlanFix {
                 base: "main".into(),
@@ -127,14 +134,7 @@ fn a_late_answer_leaves_the_dialog_open_by_then_alone() -> Result<(), String> {
         |dialog| matches!(dialog, Dialog::Confirm { .. }),
         "Sign off",
     )?;
-    checks(
-        path,
-        || Action::Rewrite(crate::repo::rewrite::RewriteAct::FoldInto(before.clone())),
-        |dialog| matches!(dialog, Dialog::Fold(_)),
-        "Fold into",
-    )?;
     // Listed before HEAD leaves commits no branch has.
-    git::run(Some(path), &["reset", "-q", "--hard"])?;
     git::run(Some(path), &["switch", "-q", "--detach"])?;
     git::run(
         Some(path),
