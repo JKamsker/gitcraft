@@ -141,10 +141,14 @@ impl App {
             .iter_mut()
             .chain(self.windows.parked.values_mut().flat_map(|w| &mut w.tabs))
         {
-            if let Tab::Repo(r) = tab
-                && let Some(work) = r.unfinished_anywhere()
-            {
-                let name = r.label(true).repo;
+            let unfinished = match tab {
+                Tab::Repo(r) => r
+                    .unfinished_anywhere()
+                    .map(|work| (r.label(true).repo, work)),
+                Tab::Review(r) => r.unsent().then(|| (r.name(), "review draft")),
+                _ => None,
+            };
+            if let Some((name, work)) = unfinished {
                 self.toasts.push(Toast::new(
                     crate::i18n::message(
                         "interaction-tabs-unfinished",

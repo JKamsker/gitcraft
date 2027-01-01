@@ -5,6 +5,7 @@ use egui::{RichText, Ui};
 use super::work::Ask;
 use super::{CloneFreeReview, Intent, say};
 use crate::i18n::text;
+use crate::repo::pr_review::comment_box;
 use crate::repo::pr_view::blocks;
 use crate::repo::pr_view::page::sections::{checks, chips, commits, section, title};
 use crate::repo::pr_view::timeline::timeline;
@@ -79,7 +80,7 @@ impl CloneFreeReview {
         }
         ui.add_space(6.0);
         ui.label(
-            RichText::new(text("clone-free-read-only"))
+            RichText::new(text("clone-free-about"))
                 .color(t.text_faint)
                 .small(),
         );
@@ -123,6 +124,8 @@ impl CloneFreeReview {
             width,
             acts,
         );
+        section(ui, text("repo-workflows-pr_view-page-bc4bf274"));
+        comment_box(ui, &mut self.draft, acts);
         section(
             ui,
             &crate::i18n::message(

@@ -21,6 +21,14 @@ pub(crate) struct DraftShape {
 }
 
 impl DraftShape {
+    /// That of a pull request in a tab of its own, with text in `boxes` of its boxes.
+    pub(crate) fn of_review(boxes: usize) -> Self {
+        Self {
+            pull_requests: boxes,
+            ..Self::default()
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(commit: bool, rebase: bool, pull_requests: usize) -> Self {
         Self {

@@ -1,6 +1,7 @@
 //! A pull request reviewed without a clone of its repository: a tab of the window, beside those
 //! of repositories. Everything in it is asked of the forge ([`crate::forge::clone_free`]), each
-//! file only once it is looked at. It reads and never writes; a clone is made only when asked for.
+//! file only once it is looked at. What the user says on it goes there too ([`speak`]); nothing
+//! is written here but what was typed and not sent, and a clone is made only when asked for.
 
 mod arrive;
 mod file;
@@ -8,6 +9,7 @@ mod files;
 mod page;
 mod recent;
 mod say;
+mod speak;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -42,6 +44,8 @@ pub(crate) enum Intent {
         https: String,
         ssh: String,
     },
+    /// What to say of something sent, and whether it failed.
+    Say(String, bool),
 }
 
 /// Which text of the file open is shown.
@@ -98,8 +102,12 @@ pub(crate) struct CloneFreeReview {
     dark: bool,
     find: Find,
     markdown: CommonMarkCache,
-    /// The page's cards take one; nothing is ever typed into it.
+    /// What is typed and not sent, and what it is kept under on disk.
     draft: PrDraft,
+    kept_as: std::path::PathBuf,
+    sending: Option<speak::Sending>,
+    /// To be said by the window, and whether it is an error.
+    notice: Option<(String, bool)>,
 }
 
 impl CloneFreeReview {
@@ -107,6 +115,7 @@ impl CloneFreeReview {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         Self {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            kept_as: speak::key(&source),
             source,
             renamed: None,
             pending: Vec::new(),
@@ -134,6 +143,8 @@ impl CloneFreeReview {
             find: Find::default(),
             markdown: CommonMarkCache::default(),
             draft: PrDraft::default(),
+            sending: None,
+            notice: None,
         }
     }
 

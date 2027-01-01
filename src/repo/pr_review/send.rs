@@ -1,16 +1,84 @@
 //! The tab's drafts of pull requests: what the page asks for, sent on a thread of its own, and
-//! what becomes of the draft once the answer comes.
+//! what becomes of the draft once the answer comes. What a [`PrDraft`] does itself is the same
+//! for a pull request reviewed without a clone (`pr_view::clone_free`), which is in no tab here.
 
 use crate::pr_post::{LineComment, Target};
 use crate::pull_request::PrDetails;
 use crate::repo::messages::spawn_or;
 use crate::repo::{Action, DiffKey, Msg, RepoTab};
 
-use super::lines::{DiffReview, line_marks};
+use super::lines::DiffReview;
 use super::{Posted, PrAct, PrDraft};
 
 /// Something to send, on a thread of its own.
-type PostJob = Box<dyn FnOnce(&dyn Target) -> Result<(), String> + Send>;
+pub(in crate::repo) type PostJob = Box<dyn FnOnce(&dyn Target) -> Result<(), String> + Send>;
+
+impl PrDraft {
+    /// Does what only changes the draft; gives back what has to be sent.
+    pub(in crate::repo) fn act(&mut self, act: PrAct) -> Option<PrAct> {
+        match act {
+            PrAct::OpenLine(target) => {
+                // The text being sent is only cleared once it has been, so it stays where it is.
+                if !self.posting {
+                    self.target = Some(target);
+                    self.line_head = None;
+                    self.focus_line = true;
+                }
+            }
+            PrAct::CloseLine => self.target = None,
+            PrAct::StartDismiss(review) => self.dismissing = Some(review),
+            PrAct::CancelDismiss => {
+                self.dismissing = None;
+                self.dismiss_text.clear();
+            }
+            PrAct::AskMerge => {
+                self.confirm_merge = true;
+                self.reveal_merge = true;
+            }
+            PrAct::CancelMerge => self.confirm_merge = false,
+            act => return Some(act),
+        }
+        None
+    }
+
+    /// What `act` sends of this draft, which then waits for the answer. `None` for what sends
+    /// nothing, and while something else is on its way: what's shown may be about to change
+    /// with the answer.
+    pub(in crate::repo) fn start(
+        &mut self,
+        act: PrAct,
+        details: &PrDetails,
+    ) -> Option<(Posted, PostJob)> {
+        if self.posting {
+            return None;
+        }
+        let job = post_job(act, self, details)?;
+        self.posting = true;
+        self.error = None;
+        Some(job)
+    }
+
+    /// The answer to `what`: what to say of it and whether that is an error, when the pull
+    /// request has to be read again too.
+    pub(in crate::repo) fn posted(
+        &mut self,
+        what: Posted,
+        result: Result<(), String>,
+    ) -> Option<(String, bool)> {
+        self.posting = false;
+        match result {
+            Ok(()) => {
+                self.sent(what);
+                Some((what.done().to_owned(), false))
+            }
+            Err(e) => {
+                self.error = Some((what.place(), e.clone()));
+                // Said here too, as the box with the error goes if it was merged after all.
+                what.catches_up_after_failure().then_some((e, true))
+            }
+        }
+    }
+}
 
 impl RepoTab {
     fn pr_draft(&mut self) -> Option<&mut PrDraft> {
@@ -40,7 +108,11 @@ impl RepoTab {
         if *from != files.from || *to != files.to || files.to != details.head_oid {
             return None;
         }
-        let mut marks = line_marks(&details.extras.threads, path);
+        let target = self
+            .pr_drafts
+            .of(view.number)
+            .and_then(|d| d.target.as_ref());
+        let mut review = DiffReview::new(&details.extras.threads, path, target);
         for (id, target) in view.relocations().into_iter().flatten() {
             if target.path == *path {
                 let count = details
@@ -49,19 +121,11 @@ impl RepoTab {
                     .iter()
                     .find(|t| &t.id == id)
                     .map_or(0, |t| t.comments.len());
-                *marks.entry((target.side, target.line)).or_insert(0) += count;
+                let spot = (target.side, target.line);
+                *review.marks.entry(spot).or_insert(0) += count;
             }
         }
-        Some(DiffReview {
-            marks,
-            target: self
-                .pr_drafts
-                .of(view.number)
-                .and_then(|d| d.target.clone())
-                .filter(|t| t.path == *path),
-            path: path.clone(),
-            local: false,
-        })
+        Some(review)
     }
 
     /// Whether a thread is open under a diff, which `Esc` then closes first.
@@ -97,43 +161,9 @@ impl RepoTab {
 
     /// Does what the page, the review box or a thread asked for.
     pub(in crate::repo) fn pr_act(&mut self, act: PrAct, ctx: &egui::Context) {
-        match act {
-            PrAct::OpenLine(target) => {
-                // The text being sent is only cleared once it has been, so it stays where it is.
-                if let Some(draft) = self.pr_draft().filter(|draft| !draft.posting) {
-                    draft.target = Some(target);
-                    draft.line_head = None;
-                    draft.focus_line = true;
-                }
-            }
-            PrAct::CloseLine => {
-                if let Some(draft) = self.pr_draft() {
-                    draft.target = None;
-                }
-            }
-            PrAct::StartDismiss(review) => {
-                if let Some(draft) = self.pr_draft() {
-                    draft.dismissing = Some(review);
-                }
-            }
-            PrAct::CancelDismiss => {
-                if let Some(draft) = self.pr_draft() {
-                    draft.dismissing = None;
-                    draft.dismiss_text.clear();
-                }
-            }
-            PrAct::AskMerge => {
-                if let Some(draft) = self.pr_draft() {
-                    draft.confirm_merge = true;
-                    draft.reveal_merge = true;
-                }
-            }
-            PrAct::CancelMerge => {
-                if let Some(draft) = self.pr_draft() {
-                    draft.confirm_merge = false;
-                }
-            }
-            act => self.pr_send(act, ctx),
+        let to_send = self.pr_draft().and_then(|draft| draft.act(act));
+        if let Some(act) = to_send {
+            self.pr_send(act, ctx);
         }
     }
 
@@ -151,19 +181,12 @@ impl RepoTab {
             return;
         };
         let number = view.number;
-        let draft = self.pr_drafts.edit(number);
-        // One thing at a time: what's shown may be about to change with the answer.
-        if draft.posting {
-            return;
-        }
-        let Some((what, job)) = post_job(act, draft, details) else {
+        let Some((what, job)) = self.pr_drafts.edit(number).start(act, details) else {
             return;
         };
         // What says something on the pull request is made where it's sent: finding its login can
         // run a credential helper, which mustn't hold the window up.
         let (repo, details) = (self.path.clone(), details.clone());
-        draft.posting = true;
-        draft.error = None;
         // Lost before it was sent, it failed: the draft is let go of and says why.
         let lost = Box::new(hosting.clone());
         let failed = move |error| Msg::PrPosted {
@@ -192,21 +215,8 @@ impl RepoTab {
         result: Result<(), String>,
         ctx: &egui::Context,
     ) {
-        let draft = self.pr_drafts.edit(number);
-        draft.posting = false;
-        let outcome = match result {
-            Ok(()) => {
-                draft.sent(what);
-                (what.done().to_owned(), false)
-            }
-            Err(e) => {
-                draft.error = Some((what.place(), e.clone()));
-                if !what.catches_up_after_failure() {
-                    return;
-                }
-                // Said here too, as the box with the error goes if it was merged after all.
-                (e, true)
-            }
+        let Some(outcome) = self.pr_drafts.edit(number).posted(what, result) else {
+            return;
         };
         self.toast(crate::repo::Notice::plain(outcome));
         // Until the page shows the new state, anything sent would go by the old one.

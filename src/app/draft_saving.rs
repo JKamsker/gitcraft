@@ -8,6 +8,7 @@ use super::panels::Toast;
 use super::{App, Tab};
 use crate::drafts::{self, RepoDrafts};
 use crate::repo::DraftShape;
+use crate::repo::pr_view::clone_free::CloneFreeReview;
 
 /// What the start says after a crash.
 pub(super) const RESTORED: &str =
@@ -45,15 +46,18 @@ impl App {
 
     /// Saves what tab `i` has typed now, as it is being closed.
     pub(super) fn save_closing_tab(&self, i: usize) {
-        if let Some(Tab::Repo(r)) = self.tabs.get(i) {
-            save_now(r);
+        match self.tabs.get(i) {
+            Some(Tab::Repo(r)) => save_now(r),
+            Some(Tab::Review(r)) => save_review(r),
+            _ => {}
         }
     }
 
-    /// Saves what every repository tab has typed now, as they are all being closed (a switch
+    /// Saves what every tab has typed now, as they are all being closed (a switch
     /// of profiles).
     pub(super) fn save_all_tabs(&self) {
         self.repo_tabs().for_each(save_now);
+        self.reviews().for_each(save_review);
     }
 
     /// Saves the drafts when it is time to, and says when saving failed. Every frame.
@@ -91,12 +95,26 @@ impl App {
             })
     }
 
+    /// The pull requests open without a clone.
+    fn reviews(&self) -> impl Iterator<Item = &CloneFreeReview> {
+        self.tabs
+            .iter()
+            .chain(self.windows.parked.values().flat_map(|w| &w.tabs))
+            .filter_map(|tab| match tab {
+                Tab::Review(r) => Some(&**r),
+                _ => None,
+            })
+    }
+
     fn all_drafts(&self) -> Vec<(PathBuf, RepoDrafts)> {
-        self.repo_tabs().flat_map(|r| r.all_drafts()).collect()
+        let repos = self.repo_tabs().flat_map(|r| r.all_drafts());
+        repos.chain(self.reviews().map(|r| r.drafts())).collect()
     }
 
     fn draft_shapes(&self) -> Vec<(PathBuf, DraftShape)> {
-        self.repo_tabs().flat_map(|r| r.draft_shapes()).collect()
+        let repos = self.repo_tabs().flat_map(|r| r.draft_shapes());
+        let reviews = self.reviews().map(|r| r.draft_shape());
+        repos.chain(reviews).collect()
     }
 }
 
@@ -106,6 +124,11 @@ pub(super) fn save_now(tab: &crate::repo::RepoTab) {
     for (path, drafts) in tab.all_drafts() {
         drafts::save(&path, drafts);
     }
+}
+
+fn save_review(review: &CloneFreeReview) {
+    let (key, drafts) = review.drafts();
+    drafts::save(&key, drafts);
 }
 
 /// Keeps no drafts and no session marker in this process: for tools that drive the window

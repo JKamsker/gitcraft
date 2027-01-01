@@ -7,6 +7,7 @@ use crate::a11y::Named;
 use crate::i18n::{message, text};
 use crate::keymap::{self, Command};
 use crate::pull_request as pr;
+use crate::repo::pr_review::PrAct;
 use crate::repo::pr_view::only_web_links;
 use crate::repo::{Action, widgets};
 use crate::theme::Tokens;
@@ -36,7 +37,11 @@ impl CloneFreeReview {
         only_web_links(&ctx);
         // What was picked shows its spinner at once rather than on the next event.
         self.update(&ctx);
-        intent
+        intent.or_else(|| {
+            self.notice
+                .take()
+                .map(|(text, error)| Intent::Say(text, error))
+        })
     }
 
     fn bar(&mut self, ui: &mut Ui, intent: &mut Option<Intent>) {
@@ -88,10 +93,12 @@ impl CloneFreeReview {
         for act in acts {
             match act {
                 Action::OpenUrl(url) => open_url(ctx, &url),
-                Action::Pr(crate::repo::pr_review::PrAct::OpenLine(line)) => {
+                Action::Pr(PrAct::OpenLine(line)) => {
                     let path = line.path.clone();
-                    self.open_file(&path, Some(line));
+                    self.open_file(&path, Some(line.clone()));
+                    self.speak(PrAct::OpenLine(line), ctx);
                 }
+                Action::Pr(act) => self.speak(act, ctx),
                 // The diff that goes with the line above, and nothing else is offered here.
                 _ => {}
             }

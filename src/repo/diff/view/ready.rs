@@ -144,14 +144,8 @@ pub(super) fn line_comment_panel(
             let current = draft
                 .target
                 .as_ref()
-                .filter(|t| t.side == DiffSide::Right)
-                .and_then(|t| {
-                    data.lines
-                        .iter()
-                        .find(|l| l.kind != Kind::Del && l.new.map(u64::from) == Some(t.line))
-                        .and_then(|l| l.raw.get(1..))
-                });
-            pr_review::line_panel(ui, pr, draft, current, acts);
+                .and_then(|target| pr_review::current_line(data, target));
+            pr_review::line_panel(ui, pr_review::LineView::of(pr), draft, current, acts);
             pr_view::only_web_links(ui.ctx());
         });
 }

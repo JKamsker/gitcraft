@@ -29,6 +29,7 @@ impl RepoTab {
             egui::Panel::bottom("continuous-line-comment")
                 .resizable(true)
                 .show(ui, |ui| {
+                    let view = crate::repo::pr_review::LineView::of(view);
                     crate::repo::pr_review::line_panel(ui, view, draft, None, acts);
                 });
         }

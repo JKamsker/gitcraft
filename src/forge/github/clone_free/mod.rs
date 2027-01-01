@@ -8,6 +8,8 @@ use crate::forge::cli::api;
 use crate::forge::clone_free::{FilesPage, ReadError};
 use crate::forge::discovery::{DiscoveryError, Response};
 use crate::forge::{Hosting, Provider};
+use crate::i18n::text;
+use crate::pr_post::Target;
 use crate::pull_request::PrDetails;
 
 const JSON: &str = "application/vnd.github+json";
@@ -134,6 +136,21 @@ pub(in crate::forge) fn conversation(
     } else {
         Err(ReadError::Moved)
     }
+}
+
+/// Does `job` to the pull request `details`, with a login that may be used for its host.
+pub(in crate::forge) fn say(
+    hosting: &Hosting,
+    details: &PrDetails,
+    job: impl FnOnce(&dyn Target) -> Result<(), String>,
+) -> Result<(), ReadError> {
+    api::authorize(hosting)?;
+    // As for the conversation, any folder does.
+    let target = super::post::GitHubTarget::of(&std::env::temp_dir(), hosting, details)
+        .ok_or_else(|| {
+            ReadError::Other(text("repo-workflows-pr_review-pr-send-73ed2a2f").into())
+        })?;
+    job(&target).map_err(ReadError::Other)
 }
 
 /// A rate limit `gh` reported without its end: asking for that costs nothing of the limit.

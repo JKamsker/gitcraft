@@ -40,7 +40,7 @@ impl PrDrafts {
 
     /// How many boxes have text in them, over all pull requests.
     pub(in crate::repo) fn boxes_with_text(&self) -> usize {
-        self.by_number.values().map(boxes_with_text).sum()
+        self.by_number.values().map(PrDraft::boxes_with_text).sum()
     }
 
     /// What is kept across restarts, by number. `head`: the pull request shown and its latest
@@ -54,7 +54,7 @@ impl PrDrafts {
                     .filter(|(shown, _)| shown == number)
                     .map(|(_, head)| head)
                     .or(draft.line_head.as_deref());
-                pr_text(draft, head).map(|text| (*number, text))
+                draft.text(head).map(|text| (*number, text))
             })
             .collect()
     }
@@ -84,22 +84,7 @@ impl RepoTab {
         texts: impl IntoIterator<Item = (u64, PrText)>,
     ) {
         for (number, text) in texts {
-            let draft = self.pr_drafts.edit(number);
-            draft.comment = text.comment;
-            draft.review = text.review;
-            draft.line_text = text.line_text;
-            if let Some(line) = text.line {
-                draft.target = Some(LineTarget {
-                    path: line.path,
-                    line: line.line,
-                    side: if line.new_side {
-                        DiffSide::Right
-                    } else {
-                        DiffSide::Left
-                    },
-                });
-                draft.line_head = Some(line.head);
-            }
+            self.pr_drafts.edit(number).restore(text);
         }
     }
 
@@ -110,37 +95,58 @@ impl RepoTab {
     }
 }
 
-/// How many of `draft`'s boxes have text in them.
-fn boxes_with_text(draft: &PrDraft) -> usize {
-    [&draft.comment, &draft.review, &draft.line_text]
-        .iter()
-        .filter(|text| !text.trim().is_empty())
-        .count()
-}
-
-/// What `draft` has typed, if anything. `head` is the pull request's latest commit when its
-/// page is open: a line picked is kept only with it (it is let go of when the page is left).
-fn pr_text(draft: &PrDraft, head: Option<&str>) -> Option<PrText> {
-    if boxes_with_text(draft) == 0 {
-        return None;
+impl PrDraft {
+    /// Puts back what was typed in the last run.
+    pub(in crate::repo) fn restore(&mut self, text: PrText) {
+        self.comment = text.comment;
+        self.review = text.review;
+        self.line_text = text.line_text;
+        if let Some(line) = text.line {
+            self.target = Some(LineTarget {
+                path: line.path,
+                line: line.line,
+                side: if line.new_side {
+                    DiffSide::Right
+                } else {
+                    DiffSide::Left
+                },
+            });
+            self.line_head = Some(line.head);
+        }
     }
-    let line = draft
-        .target
-        .as_ref()
-        .zip(head)
-        .filter(|_| !draft.line_text.trim().is_empty())
-        .map(|(target, head)| LineDraft {
-            path: target.path.clone(),
-            line: target.line,
-            new_side: target.side == DiffSide::Right,
-            head: head.to_owned(),
-        });
-    Some(PrText {
-        comment: draft.comment.clone(),
-        review: draft.review.clone(),
-        line_text: draft.line_text.clone(),
-        line,
-    })
+
+    /// How many boxes have text in them.
+    pub(in crate::repo) fn boxes_with_text(&self) -> usize {
+        [&self.comment, &self.review, &self.line_text]
+            .iter()
+            .filter(|text| !text.trim().is_empty())
+            .count()
+    }
+
+    /// What is typed, if anything. `head` is the pull request's latest commit when its page is
+    /// open: a line picked is kept only with it (it is let go of when the page is left).
+    pub(in crate::repo) fn text(&self, head: Option<&str>) -> Option<PrText> {
+        if self.boxes_with_text() == 0 {
+            return None;
+        }
+        let line = self
+            .target
+            .as_ref()
+            .zip(head)
+            .filter(|_| !self.line_text.trim().is_empty())
+            .map(|(target, head)| LineDraft {
+                path: target.path.clone(),
+                line: target.line,
+                new_side: target.side == DiffSide::Right,
+                head: head.to_owned(),
+            });
+        Some(PrText {
+            comment: self.comment.clone(),
+            review: self.review.clone(),
+            line_text: self.line_text.clone(),
+            line,
+        })
+    }
 }
 
 #[cfg(test)]

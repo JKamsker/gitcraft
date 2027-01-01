@@ -1,6 +1,6 @@
 # Reviewing without a clone
 
-A GitHub pull request can be read before, or without, cloning its repository. Paste its link into
+A GitHub pull request can be read and reviewed before, or without, cloning its repository. Paste its link into
 the start page's field or the palette (Ctrl+P), or open it from the browser as a
 [`gitcraft://` link](command-line.md#links-from-the-browser-gitcraft):
 
@@ -18,10 +18,26 @@ is very large; the page says so. The whole of a text file can still be shown (up
 binary one, its size. In a whole file, lines are picked and copied as in a repository's tab; search
 (Ctrl+F) is not there. F5 loads the pull request again.
 
-It uses the login of the [GitHub CLI](https://cli.github.com) (`gh auth login`), or the account
-chosen in the connection settings; nothing is written to disk and no Git folder is made.
+## Commenting and reviewing
 
-- **Check out locally…** is for commenting, editing and running it. It opens the pull request in
+- **A comment on the pull request:** under the conversation, _Add a comment_.
+- **A comment on a line:** in a file's _Changes_, click the line's numbers. _Comment now_ sends it
+  at once; _Add to review_ keeps it in a pending review that only you see until you send it.
+  _Suggest a change_ starts from the line as it is.
+- **A discussion:** its line (_Line 12_ above the file, or the circle in the line's numbers) opens
+  it under the changes, to reply to or to resolve.
+- **The review** is under the list of files: what you write there, the comments waiting, and
+  _Comment_, _Approve_ and _Request changes_. A review you started on GitHub is the same one.
+- It goes out on the commit shown, also when there are newer ones by then. A line you had picked is
+  let go of once a new version is loaded, as its number may be another line's; the text stays.
+- Text you haven't sent is kept on this computer, also when you close the tab or gitcraft, and is
+  back when you open the pull request again.
+
+It uses the login of the [GitHub CLI](https://cli.github.com) (`gh auth login`), or the account
+chosen in the connection settings. Apart from unsent text, nothing is written to disk, and no Git
+folder is made.
+
+- **Check out locally…** is for editing, running and merging it. It opens the pull request in
   the clone you have, else the clone dialog (HTTPS or SSH) and then the pull request in the new
   clone. The branch is only switched to when you check it out there.
 - **Not signed in, refused, not found, or another account chosen:** the page says which, with the way
@@ -40,6 +56,6 @@ chosen in the connection settings; nothing is written to disk and no Git folder 
   to another forge offers to clone the repository, as before.
 - GitHub's list doesn't say when a file's mode changed. For a symbolic link, _File after_ and _File
   before_ show the file it leads to; its _Changes_ show where that is.
-- It reads only: comments, reviews and merging need the pull request checked out here, or the
-  browser.
+- Merging, applying a suggested change and dismissing a review need the pull request checked out
+  here, or the browser. So do answers to a discussion on a whole file or on an earlier version.
 - The tab isn't opened again when gitcraft starts, and goes when the profile is switched.

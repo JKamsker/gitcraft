@@ -1,13 +1,16 @@
 //! Under a diff of the pull request: the threads on a line and the comment being written on it,
 //! and the marks in the diff's gutter that open them.
 
+use std::collections::HashMap;
+
 use egui::{Align2, RichText, Ui, pos2};
+use egui_commonmark::CommonMarkCache;
 
 use crate::git;
 use crate::icons;
 use crate::pr_post::Suggestion;
 use crate::pr_threads::{Thread, ThreadComment};
-use crate::pull_request::DiffSide;
+use crate::pull_request::{Block, DiffSide, PrDetails};
 use crate::repo::Action;
 use crate::repo::pr_view::{self, PrView};
 use crate::theme::{self, Tokens};
@@ -17,11 +20,37 @@ use super::{LineTarget, Place, PrAct, PrDraft, error_label, pr_acts};
 
 const THREAD_MAX_H: f32 = 260.0;
 
+/// What the panel shows of a pull request.
+pub(in crate::repo) struct LineView<'a> {
+    /// `None` when it couldn't be read.
+    pub details: Option<&'a PrDetails>,
+    /// Where the threads of an earlier version are now, by thread.
+    pub relocated: HashMap<String, LineTarget>,
+    pub bodies: &'a HashMap<String, Vec<Block>>,
+    pub suggestions: &'a HashMap<String, String>,
+    pub markdown: &'a mut CommonMarkCache,
+    /// A coding agent is at hand to send a thread to.
+    pub agent: bool,
+}
+
+impl<'a> LineView<'a> {
+    pub(in crate::repo) fn of(view: &'a mut PrView) -> Self {
+        Self {
+            relocated: view.relocations().cloned().unwrap_or_default(),
+            details: view.details.as_ref().and_then(|d| d.as_ref().ok()),
+            bodies: &view.thread_bodies,
+            suggestions: &view.suggestions,
+            markdown: &mut view.markdown,
+            agent: true,
+        }
+    }
+}
+
 /// The panel under a diff: the threads on the line, and the comment being written on it.
 /// `current` is the line as it is in the pull request, to suggest a change to.
 pub(in crate::repo) fn line_panel(
     ui: &mut Ui,
-    view: &mut PrView,
+    view: LineView<'_>,
     draft: &mut PrDraft,
     current: Option<&str>,
     acts: &mut Vec<Action>,
@@ -176,7 +205,7 @@ struct ThreadsShown {
 /// The threads on `target`.
 fn threads(
     ui: &mut Ui,
-    view: &mut PrView,
+    view: LineView<'_>,
     draft: &PrDraft,
     target: &LineTarget,
     acts: &mut Vec<Action>,
@@ -189,7 +218,7 @@ fn threads(
         open: false,
         pending_supported: false,
     };
-    let Some(Ok(details)) = &view.details else {
+    let Some(details) = view.details else {
         return shown;
     };
     let extras = &details.extras;
@@ -201,10 +230,14 @@ fn threads(
     shown.pending_exists = extras.pending_review.is_some();
     shown.open = details.state == "OPEN";
     let open = shown.open;
-    let relocated = view.relocations().cloned().unwrap_or_default();
-    let markdown = &mut view.markdown;
-    let bodies = &view.thread_bodies;
-    let suggestions = &view.suggestions;
+    let LineView {
+        relocated,
+        bodies,
+        suggestions,
+        markdown,
+        agent,
+        ..
+    } = view;
     egui::ScrollArea::vertical()
         .id_salt("pr-line-thread")
         .max_height(THREAD_MAX_H)
@@ -222,14 +255,15 @@ fn threads(
                 if thread.can_reply && shown.reply_to.is_none() {
                     shown.reply_to = Some(thread.id.clone());
                 }
-                if ui
-                    .small_button(crate::i18n::text(
-                        "repo-workflows-pr_review-threads-77a860cb",
-                    ))
-                    .on_hover_text(crate::i18n::text(
-                        "repo-workflows-pr_review-threads-60d238f1",
-                    ))
-                    .clicked()
+                if agent
+                    && ui
+                        .small_button(crate::i18n::text(
+                            "repo-workflows-pr_review-threads-77a860cb",
+                        ))
+                        .on_hover_text(crate::i18n::text(
+                            "repo-workflows-pr_review-threads-60d238f1",
+                        ))
+                        .clicked()
                 {
                     let comments: Vec<(String, String)> = thread
                         .comments

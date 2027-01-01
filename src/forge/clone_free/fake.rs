@@ -14,11 +14,29 @@ pub(crate) const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 pub(crate) const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 pub(crate) const MERGE_BASE: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
-/// An endpoint asked for is a file named after it; `gh pr view` and GraphQL have one each.
+/// An endpoint asked for is a file named after it; `gh pr view` and GraphQL have one each. What
+/// is sent is written down, and taken unless there is a file that says otherwise: a mutation's
+/// is named as it is, another's after its endpoint, behind `sent_`.
 const SCRIPT: &str = r#"#!/bin/sh
 here=${0%/*}
 printf '%s\n' "$*" >> "$here/log"
-for arg; do case "$arg" in repos/*|rate_limit) endpoint=$arg;; esac; done
+sends=
+for arg; do case "$arg" in repos/*|rate_limit) endpoint=$arg;; --input) sends=1;; esac; done
+key=
+if test "$sends"; then
+  input=$(cat)
+  case "$input" in
+  *'"mutation('*) key=$(printf '%s' "$input" | sed 's/.*{ \([A-Za-z]*\)(input.*/\1/');;
+  *'"query"'*) ;;
+  *) key=sent_$(printf '%s' "$endpoint" | tr -c 'A-Za-z0-9' '_');;
+  esac
+fi
+if test "$key"; then
+  printf '%s %s\n' "$key" "$input" >> "$here/sent"
+  if test -f "$here/$key.error"; then cat "$here/$key.error" >&2; exit 1; fi
+  if test -f "$here/$key"; then cat "$here/$key"; else printf '{}'; fi
+  exit 0
+fi
 case "$1 $2" in
 'auth token') printf fixture-token; exit 0;;
 'pr view') key=pr_view;;
@@ -111,6 +129,19 @@ impl FakeGh {
     /// Every command run so far, one a line.
     pub(crate) fn log(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("log")).unwrap_or_default()
+    }
+
+    /// What was sent so far, oldest first: where to (see [`SCRIPT`]), and what.
+    pub(crate) fn sent(&self) -> Vec<(String, Value)> {
+        let sent = std::fs::read_to_string(self.dir.path().join("sent")).unwrap_or_default();
+        sent.lines()
+            .filter_map(|line| line.split_once(' '))
+            .map(|(to, what)| {
+                let what: Value = serde_json::from_str(what).unwrap_or_default();
+                let input = what.pointer("/variables/input").cloned();
+                (to.to_owned(), input.unwrap_or(what))
+            })
+            .collect()
     }
 
     /// How many commands so far had `part` in them.

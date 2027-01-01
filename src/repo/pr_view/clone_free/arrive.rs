@@ -68,6 +68,15 @@ impl CloneFreeReview {
             base: details.base_oid.clone(),
             head: details.head_oid.clone(),
         });
+        let restored = self.draft.line_head.take();
+        let before = self.version.as_ref();
+        if before
+            .is_some_and(|v| (&v.head, &v.base_branch) != (&details.head_oid, &details.base_branch))
+            || restored.is_some_and(|head| head != details.head_oid)
+        {
+            // The number of the line picked may be another line's now.
+            self.draft.head_moved();
+        }
         if self.version == version {
             self.pending.retain(|p| p.ask != Ask::Conversation);
             // What failed is asked for again too, once it is looked at.
@@ -138,7 +147,7 @@ impl CloneFreeReview {
     fn show_details(&mut self, mut details: PrDetails) {
         // The checks open in the browser: the view of a pipeline is one of a repository's tab.
         details.forge = None;
-        // Nothing is written from here, so no review is offered to be dismissed.
+        // A review is dismissed by those who maintain the repository, and they have a clone.
         for entry in &mut details.timeline {
             entry.review_id = None;
         }

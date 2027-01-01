@@ -1,6 +1,7 @@
 //! The tabs of pull requests reviewed without a clone (see [`crate::repo::pr_view::clone_free`]): how a
 //! link gets one, and how a clone is made of one when it is asked for.
 
+use super::panels::Toast;
 use super::{App, Tab};
 use crate::forge::Hosting;
 use crate::forge::clone_free::Source;
@@ -37,7 +38,7 @@ impl App {
             return;
         };
         self.error = None;
-        let tab = Tab::Review(Box::new(CloneFreeReview::new(source)));
+        let tab = Tab::Review(Box::new(CloneFreeReview::open(source)));
         if matches!(self.tabs.get(self.active), Some(Tab::Home)) {
             self.tabs[self.active] = tab;
         } else {
@@ -53,6 +54,7 @@ impl App {
                 crate::settings::show_page(ctx, crate::settings::Page::Profile);
                 self.open_settings();
             }
+            Intent::Say(text, error) => self.toasts.push(Toast::new(text, error)),
             Intent::CheckOut { urls, https, ssh } => {
                 let links: Result<Vec<_>, _> = urls.iter().map(|url| parse_web_url(url)).collect();
                 match links {
