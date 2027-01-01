@@ -3,7 +3,7 @@ use super::*;
 
 /// SSH command-line identities are additive with ~/.ssh/config's IdentityFile entries.
 /// Refuse another effective identity rather than silently pushing as another account.
-pub(crate) fn validate_ssh_identities(
+pub(super) fn validate_ssh_identities(
     key: &str,
     config: &str,
     ssh_args: &[String],

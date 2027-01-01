@@ -123,9 +123,7 @@ impl RepoTab {
                     issues.join()?,
                 );
                 let path = path.as_path();
-                let forge_config = forge::gitcraft_config(path);
-                let gerrit = crate::gerrit::detect(&remotes, &forge_config);
-                let forge_remotes = forge::detect_remotes(&forge_config, &remotes);
+                let (gerrit, forge_remotes) = forge::detect_servers(path, &remotes);
                 Ok(Box::new(Loaded {
                     refs,
                     history,
@@ -296,7 +294,7 @@ impl RepoTab {
         let generation = crate::connections::generation();
         if self.connection_generation == generation
             && generation != u64::MAX
-            && crate::connections::is_current(&self.connection_context)
+            && self.connection_context.is_current()
         {
             return;
         }

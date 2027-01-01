@@ -90,7 +90,7 @@ impl owner::Scope {
             && *connection == tab.connection_context
             // The git config is the selected connection's own.
             && *profile == selected_connection.git_config
-            && crate::connections::is_current(selected_connection)
+            && selected_connection.is_current()
             && crate::settings::Settings::with(ctx, |settings| {
                 let same = |now: &crate::settings::UserProfile| {
                     *profile_id == now.id && *choices == now.connections

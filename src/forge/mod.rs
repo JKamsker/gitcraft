@@ -378,9 +378,11 @@ pub(crate) use gitea::{selected_tea_metadata, selected_tea_secret};
 pub(crate) use http::environment_proxy;
 
 mod routing;
+#[cfg(test)]
+pub(crate) use routing::detect_remotes;
 use routing::*;
 pub use routing::{detect, location, web_url};
-pub(crate) use routing::{detect_remotes, gitcraft_config, hosting_without_clone};
+pub(crate) use routing::{detect_servers, gitcraft_config, hosting_without_clone};
 
 mod followup;
 use followup::*;

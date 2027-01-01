@@ -28,6 +28,18 @@ pub(super) fn detect_with(
         .or_else(|| remotes.iter().find_map(|r| detect_remote(r, config, tea)))
 }
 
+/// The Gerrit server and all usable forge remotes, with one look at git's config.
+pub(crate) fn detect_servers(
+    repo: &Path,
+    remotes: &[Remote],
+) -> (Option<crate::gerrit::Server>, Vec<(String, Hosting)>) {
+    let config = gitcraft_config(repo);
+    (
+        crate::gerrit::detect(remotes, &config),
+        detect_remotes(&config, remotes),
+    )
+}
+
 /// All usable forge remotes, detected locally even while offline. A local/unrecognized
 /// `origin` must not prevent another usable remote from being selected.
 /// `config` is [`gitcraft_config`]'s.

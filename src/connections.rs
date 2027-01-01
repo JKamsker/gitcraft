@@ -242,15 +242,6 @@ pub(crate) fn current() -> Context {
     with_current(|now| now.cloned().unwrap_or_default())
 }
 
-/// Whether `context` is the one in use, without the copy [`current`] makes: each tab asks
-/// several times whenever it is looked after.
-pub(crate) fn is_current(context: &Context) -> bool {
-    with_current(|now| match now {
-        Some(now) => now == context,
-        None => *context == Context::default(),
-    })
-}
-
 /// `read` gets the context in use, `None` before one was ever set.
 fn with_current<T>(read: impl FnOnce(Option<&Context>) -> T) -> T {
     PINNED.with(|pinned| match &*pinned.borrow() {
@@ -265,6 +256,15 @@ fn with_current<T>(read: impl FnOnce(Option<&Context>) -> T) -> T {
 }
 
 impl Context {
+    /// Whether this is the one in use, without the copy [`current`] makes: each tab asks
+    /// several times whenever it is looked after.
+    pub(crate) fn is_current(&self) -> bool {
+        with_current(|now| match now {
+            Some(now) => now == self,
+            None => *self == Self::default(),
+        })
+    }
+
     /// Nested jobs keep the initiating profile even if the UI switches meanwhile.
     pub fn run<T>(&self, job: impl FnOnce() -> T) -> T {
         struct Restore(Option<Context>);

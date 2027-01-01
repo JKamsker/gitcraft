@@ -175,9 +175,8 @@ impl RepoTab {
     /// What the command palette offers for this repository: what can be done with the
     /// selection first, then the commands, then the verbs that pick a branch next.
     pub(crate) fn palette_items(&self, ctx: &egui::Context) -> Vec<PaletteItem> {
-        let keys = crate::keymap::Labels::now(ctx);
         let mut items = self.selection_items();
-        items.extend(self.command_items(&keys));
+        items.extend(self.command_items(ctx));
         items.extend(self.pick_items());
         for command in crate::keymap::LOCAL_ROWS
             .iter()
@@ -194,7 +193,7 @@ impl RepoTab {
                         "keyboard selection",
                         Action::Key(command),
                     )
-                    .shortcut(&keys.of(command)),
+                    .shortcut(&crate::keymap::label(ctx, command)),
                 );
             }
         }
@@ -218,7 +217,7 @@ impl RepoTab {
             if !commands.insert(command) {
                 return false;
             }
-            let keys = keys.of(command);
+            let keys = crate::keymap::label(ctx, command);
             item.shortcut = (!keys.is_empty()).then_some(keys);
             item.run = PaletteRun::Action(Action::Key(command));
             true
@@ -228,7 +227,7 @@ impl RepoTab {
 
     /// The repository's commands, whatever is selected: the everyday ones first. A feature's
     /// own entries come from its `palette` contributor, as in [`Self::additional_palette_items`].
-    fn command_items(&self, keys: &crate::keymap::Labels) -> Vec<PaletteItem> {
+    fn command_items(&self, ctx: &egui::Context) -> Vec<PaletteItem> {
         let mut items = contributed(super::push::palette::commands(self.gerrit.is_some()));
         items.extend(contributed(super::reflog::palette::items()));
         items.extend([
@@ -289,7 +288,7 @@ impl RepoTab {
                 _ => None,
             };
             if let Some(command) = command {
-                item.shortcut = Some(keys.of(command));
+                item.shortcut = Some(crate::keymap::label(ctx, command));
                 // The palette and keyboard now share eligibility and operation dispatch.
                 item.run = PaletteRun::Action(Action::Key(command));
             }
