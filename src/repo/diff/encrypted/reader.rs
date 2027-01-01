@@ -82,8 +82,8 @@ impl Read<'_> {
             "show",
             "--no-show-signature",
             "--no-notes",
-            "-m",
-            "--first-parent",
+            // Not `-m`, which means whatever `log.diffMerges` is set to.
+            "--diff-merges=first-parent",
             "-M",
             "--no-ext-diff",
             "--no-textconv",
@@ -171,8 +171,9 @@ fn read_both(read: &Read<'_>, sides: [At; 2]) -> Result<[Vec<u8>; 2], String> {
                 match git::file_comparison::native_blob(read.repo, &object, MAX_BYTES) {
                     Some(Ok(native)) => *bytes = native,
                     Some(Err(())) => return Err(crate::i18n::text("repo-core-1777").to_owned()),
-                    // It can't be asked for on one line.
-                    None if object.contains('\n') => *bytes = object_by_git(read, &object)?,
+                    // It can't be asked for on a line: that ends at the break, and Git drops
+                    // a carriage return before it (macOS has files named `Icon\r`).
+                    None if object.contains(['\n', '\r']) => *bytes = object_by_git(read, &object)?,
                     None => by_git.push((object, bytes)),
                 }
             }
@@ -416,6 +417,44 @@ mod tests {
                 start.elapsed().as_secs_f64() * 1000.0
             );
         }
+        Ok(())
+    }
+
+    /// What Git lists and reads for a commit when it isn't read in-process.
+    #[test]
+    fn a_merge_and_an_odd_name_are_read_by_git_whatever_the_log_is_set_to() -> Result<(), String> {
+        let repo = Repo::new("raw-commit-sides")?;
+        let root = repo.commit("base", &[("kept", Some("kept\n")), ("Icon", Some("old\n"))])?;
+        repo.git(&["checkout", "-q", "-b", "side"])?;
+        // As macOS names a folder's icon; Windows allows no such name.
+        let odd = if cfg!(windows) { "Icon ü" } else { "Icon\r" };
+        repo.git(&["mv", "Icon", odd])?;
+        let side = repo.commit("side", &[("added", Some("added\n"))])?;
+        repo.git(&["checkout", "-q", "-"])?;
+        let first = repo.commit("main", &[("kept", Some("changed\n"))])?;
+        repo.git(&["merge", "-q", "--no-ff", "-m", "merge", &side])?;
+        let merge = repo.git(&["rev-parse", "HEAD"])?.trim().to_owned();
+        // A shallow repository is left to Git.
+        std::fs::write(repo.path().join(".git/shallow"), format!("{root}\n"))
+            .map_err(|e| e.to_string())?;
+        let read = Read {
+            repo: repo.path(),
+            active: &|| true,
+            deadline: Instant::now() + Duration::from_secs(60),
+        };
+        for format in ["first-parent", "off", "combined", "remerge"] {
+            repo.git(&["config", "log.diffMerges", format])?;
+            let (parent, mut files) = read.commit(&merge)?;
+            assert_eq!(parent.as_deref(), Some(first.as_str()), "{format}");
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+            let files: Vec<_> = files.iter().map(|f| (f.status, f.path.as_str())).collect();
+            assert_eq!(files, [('R', odd), ('A', "added")], "{format}");
+            let sides = [(&first, "Icon"), (&merge, odd)]
+                .map(|(rev, path)| Some((Some(rev.clone()), path.to_owned())));
+            assert_eq!(read_both(&read, sides)?, [b"old\n", b"old\n"], "{format}");
+        }
+        let (parent, files) = read.commit(&root)?;
+        assert_eq!((parent, files.len()), (None, 2));
         Ok(())
     }
 }

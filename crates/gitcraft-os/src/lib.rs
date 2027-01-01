@@ -57,6 +57,10 @@ pub use bounded_input::BoundedInput;
 mod controller_reaper;
 #[cfg(unix)]
 mod group_members;
+#[cfg(unix)]
+mod open_files;
+#[cfg(unix)]
+pub use open_files::allow_many_open_files;
 mod owned_child;
 #[cfg(windows)]
 mod process_job;

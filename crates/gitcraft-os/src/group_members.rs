@@ -153,14 +153,10 @@ mod owned_tests {
     }
 
     #[test]
-    fn a_job_still_in_the_group_is_seen_until_it_ends() -> io::Result<()> {
+    fn a_job_still_in_the_group_is_seen() -> io::Result<()> {
         let (nothing, mut child) = run("sleep 0.3 >/dev/null & sleep 0.02")?;
         assert!(!nothing);
-        let until = Instant::now() + Duration::from_secs(10);
-        while !child.left_nothing() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        // Whether whoever adopts it has collected it is up to the machine, so only its end is.
+        // Its own end isn't awaited: when an orphan is collected is up to the machine.
         child.finish()?;
         Ok(())
     }

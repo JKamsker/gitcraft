@@ -49,7 +49,7 @@ fn watching_again_cancels_the_setup_under_way() -> Result<(), String> {
 }
 
 /// Every Git command opens the config files that all tabs watch. The watcher isn't even told
-/// of files opened and read, or of one closed after it was written (#327).
+/// of files opened, read and closed (#327).
 #[test]
 fn files_only_read_make_no_events() -> Result<(), String> {
     use notify::Watcher;

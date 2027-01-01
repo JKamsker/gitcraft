@@ -1,19 +1,10 @@
 use super::*;
 
-pub(super) fn operation_template(
-    label: &str,
-    depth: usize,
-    family: PaintFamily,
-) -> Option<Painted> {
-    use std::sync::OnceLock;
-    struct Template {
-        pattern: regex::Regex,
-        id: &'static str,
-        args: &'static [(&'static str, bool)],
-    }
-    static TEMPLATES: OnceLock<Vec<Template>> = OnceLock::new();
-    let templates = TEMPLATES.get_or_init(|| {
-        review::TEMPLATES.iter().chain(workflow::TEMPLATES).copied().chain([
+/// Every template, in the order they are tried.
+pub(super) fn templates() -> &'static label_index::Index {
+    static TEMPLATES: std::sync::OnceLock<label_index::Index> = std::sync::OnceLock::new();
+    TEMPLATES.get_or_init(|| {
+        label_index::Index::new(review::TEMPLATES.iter().chain(workflow::TEMPLATES).copied().chain([
             ("(?s)^Inspect\\ shared\\ Git\\ directories\\ and\\ donors;\\ make\\ a\\ clone\\ independent$", "repo-core-0085", &[][..]),
             ("(?s)^Subtrees:\\ register,\\ update,\\ inspect\\ and\\ publish\\ vendored\\ folders…$", "repo-core-0082", &[][..]),
             ("(?s)^Push\\ outbox:\\ queue\\ exact\\ commit\\ or\\ send\\ selected\\ entries…$", "repo-core-0080", &[][..]),
@@ -226,35 +217,18 @@ pub(super) fn operation_template(
             ("(?s)^Pop\\ (.*?)$", "repo-core-3512", &[("name", false)][..]),
             ("(?s)^(Move|Squash|Fixup)\\ (.*?)\\ (above|below|into)\\ (.*?)$", "repo-core-2447", &[("verb", false), ("hash", false), ("word", false), ("target", false)][..]),
             ("(?s)^(.*?)\\ (.*?)$", "repo-core-2999", &[("label", false), ("path", false)][..]),
-        ]).map(|(pattern, id, args)| {
-            // Invalid source-owned patterns are bugs, never an opaque-diagnostic fallback.
-            // The exhaustive pure map test initializes every pattern in both locales.
-            #[expect(clippy::expect_used, reason = "fixed source-owned regexes must fail loudly if malformed")]
-            let pattern = regex::Regex::new(pattern).expect("fixed operation label pattern");
-            Template { pattern, id, args }
-        }).collect()
-    });
+        ]))
+    })
+}
+
+pub(super) fn operation_template(
+    label: &str,
+    depth: usize,
+    family: PaintFamily,
+) -> Option<Painted> {
     if depth < 4 {
-        'template: for template in templates {
-            let source_family = if template.id.starts_with("repo-workflows-review-") {
-                PaintFamily::Review
-            } else if template.id.starts_with("repo-workflows-") {
-                PaintFamily::Workflow
-            } else {
-                PaintFamily::Legacy
-            };
-            if family == PaintFamily::WorkflowFixed {
-                if source_family != PaintFamily::Workflow || !template.args.is_empty() {
-                    continue;
-                }
-            } else if family == PaintFamily::CoreLines {
-                if template.id != "repo-core-0164" {
-                    continue;
-                }
-            } else if family != source_family {
-                continue;
-            }
-            let Some(captures) = template.pattern.captures(label) else {
+        'template: for template in templates().candidates(family, label) {
+            let Some(captures) = template.captures(label) else {
                 continue;
             };
             if matches!(family, PaintFamily::Workflow | PaintFamily::WorkflowFixed) {

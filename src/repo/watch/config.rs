@@ -5,7 +5,8 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
 }
 /// Whether something has to be watched that wasn't when `known` and their `watched` folders
 /// were worked out: a file that one of them includes since, or a folder made above one.
-/// Git isn't asked for the origins again, as what the known files include says it all.
+/// Git isn't asked for the origins again: what the known files include is seen in them, and
+/// a new `config.worktree` is in the git folder, whose changes count anyway.
 pub(super) fn grew(repo: &Path, known: &[PathBuf], watched: &[PathBuf]) -> bool {
     let keys: std::collections::BTreeSet<_> = known.iter().map(|file| key(file)).collect();
     parents(known) != watched
