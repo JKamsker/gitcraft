@@ -48,6 +48,9 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Holds the dependencies of both Clippy steps: a hit on an older cache is never saved again.
+          key: with-minimal-v1
       - name: Linux build dependencies
         run: |
           sudo apt-get update
@@ -58,8 +61,8 @@ jobs:
       - name: Clippy
         run: python ci/clippy_packages.py
       - name: Clippy without default features
-        # The app without its optional features, for building with no C compiler: #311 broke it
-        # unseen. A step here, as a job of its own would wait for a runner and build it all again.
+        # The app without its optional features: #311 broke that build unseen. A step here, as a
+        # job of its own would wait for a runner and build every dependency again.
         run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
 
   test:

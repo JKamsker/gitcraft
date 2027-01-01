@@ -21,11 +21,14 @@ fn partial(name: &str) -> Result<Repo, String> {
     let fetching = |args: &[&str]| {
         let mut git = std::process::Command::new("git");
         let done = git.arg("-C").arg(clone.path()).args(args).output();
-        done.map(|o| o.status.success()).map_err(|e| e.to_string())
+        done.map_err(|e| e.to_string())
     };
-    assert!(fetching(&["checkout", "-q", "-B", "main", "origin/main"])?);
-    assert!(!fetching(&["merge", "-q", "origin/side"])?);
-    assert_eq!(unmerged(clone.path())?, 8);
+    let checkout = fetching(&["checkout", "-q", "-B", "main", "origin/main"])?;
+    assert!(checkout.status.success(), "{checkout:?}");
+    let merge = fetching(&["merge", "-q", "origin/side"])?;
+    assert!(!merge.status.success(), "{merge:?}");
+    // A merge that failed for another reason than its conflicts says so here.
+    assert_eq!(unmerged(clone.path())?, 8, "{merge:?}");
     write(clone.path(), "b.txt", "b by hand\n")?;
     clone.git(&["add", "b.txt"])?;
     Ok(clone) // `from` is removed here: nothing can be fetched any more.

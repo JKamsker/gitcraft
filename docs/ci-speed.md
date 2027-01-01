@@ -186,8 +186,9 @@ timestamps, queueing excluded:
 | [52733498301](https://github.com/JKamsker/gitcraft/actions/runs/52733498301) | 553 | 100 | 403 |
 | [52951703643](https://github.com/JKamsker/gitcraft/actions/runs/52951703643) (failed) | 704 | 118 | 422 |
 
-The log timestamps of run 51798406937 give the parked-merge tests (`resolver::park::`, 50 tests)
-263 of core's 672 test seconds. They flush every file and folder they park for real, which is
-slow on Windows runners (see the `recovery recording` job in `ci.yml`). They now run on `repo-s`, one of the two shortest shards.
-That should leave about 430 seconds on `core` and 370 on `repo-s`, no more than `git-rest` takes.
+In run 51798406937 the parked-merge tests (`resolver::park::`, about 70) ran from 14:33:28 to
+14:38:12, almost alone: over 260 of core's 672 test seconds. They flush every file and folder they
+park for real, which is slow on Windows runners (see the `recovery recording` job in `ci.yml`).
+They now run on `repo-s`, one of the two shortest shards. On average that should leave about 430
+seconds on `core` and 370 on `repo-s`, close to the longest other shard.
 Runners, test threads, the selection of tests and the time limits are unchanged.

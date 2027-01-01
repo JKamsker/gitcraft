@@ -11,13 +11,13 @@ readme = "README.md"
 
 [features]
 # Oniguruma is substantially faster for the syntax grammars used while opening diffs.
-# `--no-default-features` retains the pure-Rust regex backend for builds without a C compiler.
+# `--no-default-features` retains the pure-Rust regex backend, with less C code to compile.
 default = ["native-highlighting", "native-git", "symbol-history"]
 # Local read operations use gitoxide; all unsupported operations retain the installed Git.
 native-git = ["dep:gix"]
 native-highlighting = ["syntect/default-onig", "two-face/syntect-default-onig"]
 
-# Structural biography parsing uses bundled grammars; optional so minimal builds need no C compiler.
+# Structural biography parsing uses bundled grammars, which are C code; optional for minimal builds.
 symbol-history = ["dep:tree-sitter", "dep:tree-sitter-rust", "dep:tree-sitter-python", "dep:tree-sitter-javascript", "dep:tree-sitter-typescript", "dep:tree-sitter-go", "dep:tree-sitter-c", "dep:tree-sitter-cpp"]
 
 [dependencies]
