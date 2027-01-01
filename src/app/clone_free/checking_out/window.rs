@@ -71,9 +71,10 @@ pub(super) fn click(window: &mut Window, label: &str) {
 pub(super) fn check_out(window: &mut Window, name: &str, pr: &Proposed) {
     let ctx = window.ctx.clone();
     let link = format!("https://github.com/{name}/pull/{}", pr.number);
-    match crate::launch::link::parse_web_url(&link) {
-        Ok(link) => window.state_mut().review_link(link, &ctx),
-        Err(why) => panic!("{link}: {why}"),
+    let link = crate::launch::link::parse_web_url(&link);
+    assert!(link.is_ok(), "{link:?}");
+    if let Ok(link) = link {
+        window.state_mut().review_link(link, &ctx);
     }
     let (title, number) = (pr.title(), format!("#{}", pr.number));
     until(window, "review", |w| shows(w, &title) && shows(w, &number));

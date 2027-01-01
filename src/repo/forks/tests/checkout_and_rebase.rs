@@ -43,6 +43,42 @@ fn a_forks_branch_is_checked_out_so_that_a_plain_push_goes_back_to_it_and_undo_t
     assert_eq!(run(&w.me, &["branch", "--show-current"]).trim(), "main");
 }
 
+/// As `git checkout` alone would, without a word.
+#[test]
+fn an_ignored_file_the_forks_branch_has_too_is_kept() {
+    let w = World::new("ignored");
+    let read = || std::fs::read_to_string(w.me.join(".env")).unwrap_or_default();
+    let write = |text: &str| assert!(std::fs::write(w.me.join(".env"), text).is_ok());
+    let ignore = w.me.join(".git/info/exclude");
+    assert!(std::fs::write(ignore, ".env\n").is_ok());
+    run(&w.ann, &["checkout", "-q", "fix"]);
+    commit(&w.ann, ".env");
+    run(&w.ann, &["push", "-q", "fork", "fix"]);
+    write("mine");
+    let steps = |locals: &[&str]| {
+        let locals: Vec<String> = locals.iter().map(|&l| l.to_owned()).collect();
+        let plan = w.checkout(&locals);
+        plan.map(|p| p.steps).unwrap_or_default()
+    };
+    let first = steps(&["main"]);
+    let refused = run_steps(&w.me, &first, OpKind::plain(), None).0;
+    assert!(
+        refused.is_err_and(|e| e.contains("would be overwritten")),
+        "the checkout went on"
+    );
+    assert_eq!(read(), "mine");
+    // Out of the way, it goes on, also to the branch that is set up by then.
+    assert!(std::fs::remove_file(w.me.join(".env")).is_ok());
+    let again = steps(&["main"]);
+    let done = run_steps(&w.me, &again, OpKind::plain(), None).0;
+    assert!(done.is_ok(), "{done:?}");
+    run(&w.me, &["checkout", "-q", "main"]);
+    write("mine");
+    let back = steps(&["main", "fix"]);
+    assert!(run_steps(&w.me, &back, OpKind::plain(), None).0.is_err());
+    assert_eq!(read(), "mine");
+}
+
 #[test]
 fn a_branch_name_taken_here_still_pushes_to_the_forks_name() {
     let w = World::new("taken");

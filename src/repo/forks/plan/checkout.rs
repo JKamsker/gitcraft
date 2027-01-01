@@ -15,6 +15,9 @@ pub(crate) struct Checkout {
     pub undo: Vec<Vec<String>>,
 }
 
+/// An ignored file (`.env`) in the way stops a checkout, which would replace it unasked.
+const KEEP: &str = "--no-overwrite-ignore";
+
 /// Whether a remote URL is reached over SSH: `ssh://…`, or `user@host:path`.
 pub(super) fn is_ssh(url: &str) -> bool {
     url.starts_with("ssh://")
@@ -172,8 +175,8 @@ pub(crate) fn checkout(
     // Already set up for it: just check it out.
     if let Some(b) = setup.pushing_to(&remote, &info.branch) {
         let local = b.name.clone();
-        steps = steps.git(&["checkout", &local, "--"]);
-        undo = undo.git(&["checkout", previous, "--"]);
+        steps = steps.git(&["checkout", KEEP, &local, "--"]);
+        undo = undo.git(&["checkout", KEEP, previous, "--"]);
         return Ok(Checkout {
             remote,
             new_remote,
@@ -208,11 +211,11 @@ pub(crate) fn checkout(
         )
     })?;
     steps = steps
-        .git(&["checkout", "-b", &local, "--track", &tracking])
+        .git(&["checkout", KEEP, "-b", &local, "--track", &tracking])
         .git(&["config", &format!("branch.{local}.pushRemote"), &remote]);
     // Back to what was checked out, the branch deleted only while it has nothing new.
     undo = undo
-        .git(&["checkout", previous, "--"])
+        .git(&["checkout", KEEP, previous, "--"])
         .expect_ref(&format!("refs/heads/{local}"))
         .git(&["branch", "-D", "--", &local]);
     if new_remote {
