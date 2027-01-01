@@ -58,6 +58,13 @@ pub(super) fn mark_text(worst: Severity, count: usize) -> String {
     )
 }
 
+/// What `notes` say, on hover.
+pub(super) fn said(ui: &mut Ui, (shown, notes): (&Shown, &[Note])) {
+    for (name, a) in notes.iter().filter_map(|&n| shown.note(n)) {
+        ui.label(note_text(name, a));
+    }
+}
+
 /// Paints the mark of `notes` (most severe first) just before the `+`/`−` of the line `rect`,
 /// whose numbers end at `left`: a triangle in the colour of the most severe.
 pub(super) fn paint_mark(
@@ -79,11 +86,7 @@ pub(super) fn paint_mark(
     let hit = Rect::from_min_size(pos2(x - 1.0, rect.top()), vec2(9.0, rect.height()));
     let resp = ui
         .interact(hit, ui.id().with(("diff_annotations", i)), Sense::hover())
-        .on_hover_ui(|ui| {
-            for (name, a) in notes.iter().filter_map(|&n| shown.note(n)) {
-                ui.label(note_text(name, a));
-            }
-        });
+        .on_hover_ui(|ui| said(ui, (shown, notes)));
     let name = mark_text(worst, notes.len());
     crate::a11y::a11y(&resp, egui::WidgetType::Label, || name.clone());
 }

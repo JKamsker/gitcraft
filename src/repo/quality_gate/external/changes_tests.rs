@@ -168,6 +168,10 @@ fn what_was_found_is_shown_for_those_changes_only() -> Result<(), String> {
     assert!(shows(&h, &said("diff-annotations-current", "unstaged")));
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
 
+    // Its line can be picked to be staged, and still says what was found.
+    h.get_by_label(&error_mark()).hover();
+    h.run_steps(8);
+    assert!(h.query_by_label_contains("a bare number").is_some());
     // What has no line here opens the file as it is on disk.
     click(&mut h, &counted("diff-annotations-listed", 1));
     click(&mut h, &elsewhere());
