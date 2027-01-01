@@ -15,6 +15,10 @@ pub(super) fn window<'a>() -> Window<'a> {
     let mut window = Harness::builder()
         .with_size([1400.0, 1000.0])
         .build_eframe(|cc| App::new(cc, None));
+    // A busy machine may take long between a button's press and its release.
+    window
+        .ctx
+        .options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
     window.step();
     window
 }
@@ -48,7 +52,10 @@ pub(super) fn shows(window: &Window, text: &str) -> bool {
 
 /// Waits for what is called `label` and presses it, with the secondary button for its menu.
 pub(super) fn press(window: &mut Window, label: &str, menu: bool) {
-    until(window, label, |w| w.query_by_label(label).is_some());
+    until(window, label, |w| {
+        w.query_by_label(label)
+            .is_some_and(|node| !node.accesskit_node().is_disabled())
+    });
     // What just opened is where it stays from its second frame on.
     for _ in 0..4 {
         window.step();
@@ -57,7 +64,8 @@ pub(super) fn press(window: &mut Window, label: &str, menu: bool) {
     if menu {
         node.click_secondary();
     } else {
-        node.click();
+        // Not where it is: what arrives from the forge meanwhile may move it.
+        node.click_accesskit();
     }
     window.step();
     window.step();

@@ -37,7 +37,7 @@ impl RepoTab {
             return;
         };
         let path = self.path.clone();
-        self.forge_then(
+        self.then(
             ctx,
             move || Ok::<_, String>(missing.fetch(&path, leave)),
             move |tab, fetch, ctx| {
