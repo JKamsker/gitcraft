@@ -97,8 +97,9 @@ so only the second one is clear.
 
 - **A command that writes ends up to about 20 ms later**, and the cycles for checkout and commit run two each. The app
   used to be told at once when a command ended; now it looks every 20 ms. Since #324 it notices the end of
-  a read that can start nothing almost at once (since #327, of any command that left nothing running). Writes, diffs with the working tree and patches that may use a textconv driver
+  a read that can start nothing almost at once. In this version writes, diffs with the working tree and patches that may use a textconv driver
   still wait on purpose: stopping what a finished command left running any sooner would cut off a hook's background job.
+  Since #327 they wait only when they left something running.
 - **Opening a document or a file's diff** takes about 1.3 to 2.2 times as long. For `documents/model.bin` the app
   runs 15 Git commands instead of 6: it now looks up the size of each side before reading it, for example. At 40 ms each here that
   is most of the difference.
@@ -142,7 +143,8 @@ The costs above were looked at again in #327. Measured on a machine of the same 
 release builds of `ba56e6a4` and of the change, run in turn. "By Git" is a machine where the app leaves every read to
 `git` (a `GIT_CONFIG_*` variable is set there, as here). "In-process" is the same machine without those variables,
 where the app reads most things itself, as it does on most machines. Many tabs: medians of three runs.
-The others: one run, medians of its samples.
+The others: one run, medians of its samples. A later single run on a busier machine had 19.5 s before and 14.1 s after
+for 50 tabs by Git, so the seconds vary more than the number of commands.
 
 | | By Git, before | after | In-process, before | after |
 | --- | ---: | ---: | ---: | ---: |
@@ -157,7 +159,7 @@ The others: one run, medians of its samples.
 | `documents/model.bin` | 460 ms | 311 ms | 0.9 ms | 0.8 ms |
 | `documents/spec.docx` | 499 ms | 458 ms | 84 ms | 78 ms |
 | `diff/open/*` (two files) | 456–508 ms | 298–303 ms | 6.2–9.3 ms | 6.3–9.4 ms |
-| `ui/palette-items` | 9.1 ms | 2.1 ms | 9.1 ms | 2.0 ms |
+| `ui/palette-items` | 10.0 ms | 2.5 ms | 9.7 ms | 2.7 ms |
 
 - **Writes**: the end of a command counts at once when nothing that it started is left in its process group. A hook's
   background job still has its moment to leave (see [process orchestration](../process-orchestration.md#lifetime)).
