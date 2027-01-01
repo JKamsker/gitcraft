@@ -25,6 +25,7 @@ fn run_of(head: &str, file: &File) -> Result<Run, String> {
         number: 1,
         revisions: Some(revisions(head)),
         uncommitted: None,
+        outdated: false,
         digest: file.digest.clone(),
         analyzers: analyzers.collect(),
         prepared: None,
@@ -98,7 +99,7 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
     ]);
     let trusted = file.trusted(Some(&file.digest)).ok_or("not trusted")?;
     let compared = Compared::Commits(revisions("head"));
-    let shown = place::shown(&compared, trusted, Some((&run, false)), "new.rs", &data);
+    let shown = place::shown(&compared, trusted, Some(&run), "new.rs", &data);
     let on = |side, line| {
         let notes = shown.lines.get(&(side, line));
         messages(&shown, notes.map(Vec::as_slice).unwrap_or_default())
@@ -127,13 +128,7 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
     // Of a file shown converted, no line shown is one of its own.
     let mut converted = data;
     converted.textconv = Some("tail".into());
-    let shown = place::shown(
-        &compared,
-        trusted,
-        Some((&run, false)),
-        "new.rs",
-        &converted,
-    );
+    let shown = place::shown(&compared, trusted, Some(&run), "new.rs", &converted);
     assert_eq!(shown.marked(), 0);
     let own = shown.listed.iter().filter(|(_, w)| *w == Why::Converted);
     assert_eq!((own.count(), shown.listed.len()), (6, 8));

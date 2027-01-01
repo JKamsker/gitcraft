@@ -2,7 +2,7 @@
 //! compares, nothing of the repository but its objects changes for it, and what they found is
 //! shown for those changes only.
 
-use super::view_tests::{click, counted, error_mark, harness_of, shows, t, trust};
+use super::view_tests::{click, counted, elsewhere, error_mark, harness_of, shows, t, trust};
 use super::*;
 use crate::analysis::external::{HeadKind, Revisions};
 use crate::git::fixture::Repo;
@@ -124,7 +124,13 @@ fn an_index_with_conflicts_is_refused_with_the_reason() -> Result<(), String> {
 /// Reads the diff open again, as when the working tree changed.
 fn read_again(h: &mut egui_kittest::Harness<'_, super::view_tests::Shown>) {
     let ctx = h.ctx.clone();
-    h.state_mut().settle(&ctx, |tab| tab.refresh_diff(&ctx));
+    h.state_mut().settle(&ctx, |tab| {
+        // Its status still lists the file.
+        if let Some(DiffKey::Work(file)) = tab.diff.as_ref().map(|view| view.key.clone()) {
+            tab.work.unstaged = vec![file];
+        }
+        tab.refresh_work_diff(&ctx);
+    });
     h.run_steps(4);
 }
 
@@ -164,9 +170,7 @@ fn what_was_found_is_shown_for_those_changes_only() -> Result<(), String> {
 
     // What has no line here opens the file as it is on disk.
     click(&mut h, &counted("diff-annotations-listed", 1));
-    h.get_by(|n| n.label().is_some_and(|l| l.contains("elsewhere")))
-        .click();
-    h.run_steps(4);
+    click(&mut h, &elsewhere());
     let opened = h.state().opened.last().cloned();
     assert_eq!(opened, Some(("src/other.rs".into(), None, 7)));
 
@@ -176,23 +180,22 @@ fn what_was_found_is_shown_for_those_changes_only() -> Result<(), String> {
     assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
     assert!(!shows(&h, t("diff-annotations-summaries")));
-    // Also when it is another file that changed.
-    write(&repo, "src/lib.rs", edited)?;
-    write(&repo, "other", "x\n")?;
+    // That is known now: nothing more is written of them, until they are analyzed again.
+    let before = objects()?;
+    write(&repo, "src/lib.rs", "fn a() {\n    2\n    4\n}\n")?;
     read_again(&mut h);
     assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
-    // As they were: what was found is there again.
-    std::fs::remove_file(repo.path().join("other")).map_err(|e| e.to_string())?;
-    read_again(&mut h);
-    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
-
-    // Run again on other changes, in place of the run before.
-    write(&repo, "src/lib.rs", "fn a() {\n    2\n    3\n}\n")?;
-    read_again(&mut h);
+    assert_eq!(objects()?, before);
     click(&mut h, t("diff-annotations-run-again"));
     h.run_steps(4);
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
     assert_eq!(h.state().tab.quality_gate.external.runs.len(), 1);
+    // The same changes, read again: still shown. Another file changed: not any more.
+    read_again(&mut h);
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
+    write(&repo, "other", "x\n")?;
+    read_again(&mut h);
+    assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
 
     // No longer trusted: forgotten, and nothing more is written of the changes.
     click(&mut h, t("diff-annotations-distrust"));
@@ -261,5 +264,88 @@ fn changes_made_while_the_analyzers_run_are_not_called_analyzed() -> Result<(), 
     assert!(repo.path().join(".git/fake-ran").exists());
     assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
     assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn analyzers_can_be_cancelled_while_their_changes_are_looked_at() -> Result<(), String> {
+    let (repo, mut h) = harness_of("changes-looking", |repo, _| {
+        write(repo, "src/lib.rs", "fn a() {\n    2\n}\n")?;
+        Ok(work("src/lib.rs", Area::Unstaged))
+    })?;
+    trust(&mut h);
+    click(&mut h, t("diff-annotations-run"));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    // The same changes, read again, and the look at them takes its time.
+    if let Some(run) = h.state_mut().tab.quality_gate.external.runs.back_mut() {
+        run.analyzers[1].1 = Progress::Running;
+    }
+    h.state_mut().hold = true;
+    if let Some(view) = h.state_mut().tab.diff.as_mut() {
+        view.data_request += 1;
+    }
+    h.run_steps(4);
+    assert_eq!(h.state().held.len(), 1);
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
+    click(&mut h, t("diff-annotations-cancel"));
+    assert!(shows(&h, t("diff-annotations-checking")));
+    let state = h.state_mut();
+    state.hold = false;
+    let answer = state.held.remove(0)();
+    state.settle(&ctx, |tab| tab.handle(answer, &ctx));
+    h.run_steps(4);
+    // Still those changes: what was found is there, and what was cancelled says so.
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
+    let cancelled = format!("broken: {}", Failure::Cancelled.text());
+    assert!(shows(&h, &cancelled));
+    drop(repo);
+    Ok(())
+}
+
+#[test]
+fn the_changes_since_a_commit_are_followed_too() -> Result<(), String> {
+    let (repo, mut h) = harness_of("changes-since", |repo, two| {
+        write(repo, "src/lib.rs", "fn a() {\n    2\n}\n")?;
+        Ok(DiffKey::Range {
+            from: two,
+            to: None,
+            path: "src/lib.rs".into(),
+        })
+    })?;
+    trust(&mut h);
+    click(&mut h, t("diff-annotations-run"));
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
+    write(&repo, "src/lib.rs", "fn a() {\n    3\n}\n")?;
+    read_again(&mut h);
+    assert!(shows(&h, t("diff-annotations-run-again")));
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_conflict_since_ends_the_run_and_it_can_be_asked_for_again() -> Result<(), String> {
+    let (repo, mut h) = harness_of("changes-then-conflict", |repo, _| {
+        write(repo, "src/lib.rs", "fn a() {\n    2\n}\n")?;
+        Ok(work("src/lib.rs", Area::Unstaged))
+    })?;
+    trust(&mut h);
+    click(&mut h, t("diff-annotations-run"));
+    h.run_steps(4);
+    let blob = repo.git(&["rev-parse", "HEAD:src/lib.rs"])?;
+    let entry = |stage| format!("100644 {} {stage}\tclash\n", blob.trim());
+    let entries = entry(1) + &entry(2) + &entry(3);
+    crate::git::run_input(
+        Some(repo.path()),
+        &["update-index", "--index-info"],
+        &entries,
+    )?;
+    read_again(&mut h);
+    assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
+    click(&mut h, t("diff-annotations-run-again"));
+    h.run_steps(4);
+    let why = Failure::NotRun(crate::i18n::text("backend-index-has-conflicts").into());
+    assert!(shows(&h, &format!("fake: {}", why.text())));
     Ok(())
 }

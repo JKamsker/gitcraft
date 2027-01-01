@@ -107,8 +107,9 @@ reads `head` with git needs nothing special:
 - `head_checked_out` is `false` for them. With `working_tree` the files on disk are `head`'s,
   unless they were edited since it was made. With `staged` they can differ.
 - They are made only when the user runs analyzers, and after that when a diff of the same changes
-  is read, to see whether they are still the ones analyzed. An analyzer that writes files git
-  doesn't ignore into the repository changes them itself, and its answer isn't shown.
+  is read, to see whether they are still the ones analyzed. Once they aren't, the analyzers that
+  still run on them are ended. One that writes files git doesn't ignore into the repository
+  changes them itself, and its answer isn't shown.
 - While there are conflicts, staged and unstaged changes can't be analyzed.
 
 ## Answer

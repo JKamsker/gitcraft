@@ -71,6 +71,8 @@ pub(in crate::repo) struct Shown {
     pub(in crate::repo) uncommitted: Option<Comparison>,
     /// The run is of uncommitted changes that are others by now: nothing it found is here.
     pub(in crate::repo) stale: bool,
+    /// Whether they are is being looked at, and nothing it found is here until that is known.
+    pub(in crate::repo) checking: bool,
     /// Each one's name and how far it got, in the file's order.
     pub(in crate::repo) analyzers: Vec<(String, Progress)>,
     /// By line shown (a removed one by its old number, any other by its new one): the
@@ -98,6 +100,18 @@ impl Shown {
         self.analyzers
             .iter()
             .any(|(_, p)| matches!(p, Progress::Waiting | Progress::Running))
+    }
+
+    /// This until it is known whether the uncommitted changes are still those; `None` for
+    /// commits, whose marks may be of other lines.
+    fn unconfirmed(&self) -> Option<Self> {
+        self.uncommitted.as_ref()?;
+        Some(Self {
+            checking: self.ran() && !self.stale,
+            lines: HashMap::new(),
+            listed: Vec::new(),
+            ..self.clone()
+        })
     }
 
     /// Whether any was run for this comparison.
@@ -181,12 +195,16 @@ impl Overlay {
     }
 
     /// Starts a read for `reading` of the diff at `head`; returns its ticket. The marks go: they
-    /// may be of other lines. Anything else said stays until the answer, as long as HEAD does.
+    /// may be of other lines. Anything else said stays until the answer, as long as HEAD does:
+    /// with uncommitted changes that is often, and analyzers that run can be cancelled.
     pub(in crate::repo) fn begin(&mut self, reading: u64, head: &str) -> u64 {
         let same = self.asked.as_ref().is_some_and(|(_, at)| at == head);
         let status = self.status.take();
         *self = Self {
-            status: status.filter(|s| same && !matches!(s, Status::Shown(_))),
+            status: status.filter(|_| same).and_then(|status| match status {
+                Status::Shown(shown) => Some(Status::Shown(Arc::new(shown.unconfirmed()?))),
+                other => Some(other),
+            }),
             asked: Some((reading, head.to_owned())),
             ticket: TICKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
             ..Self::default()
@@ -195,11 +213,14 @@ impl Overlay {
     }
 
     /// Takes the answer of read `ticket`, unless a later read (or the toggle) replaced it.
-    pub(in crate::repo) fn accept(&mut self, ticket: u64, compared: Compared) {
-        if self.ticket == ticket {
+    /// Returns whether it took it.
+    pub(in crate::repo) fn accept(&mut self, ticket: u64, compared: Compared) -> bool {
+        let latest = self.ticket == ticket;
+        if latest {
             self.compared = compared;
             self.placed = None;
         }
+        latest
     }
 
     /// Asks for everything again: the analyzers' file isn't what it was.
@@ -228,16 +249,16 @@ impl RepoTab {
         Some((view.key.clone(), ticket))
     }
 
-    /// What the diff of `key` compares, unless another one is open by now.
+    /// What the diff of `key` compares, unless another one is open or a later read was begun
+    /// by now: whether it was taken.
     pub(in crate::repo) fn annotations_arrived(
         &mut self,
         key: &DiffKey,
         ticket: u64,
         compared: Compared,
-    ) {
-        if let Some(view) = self.diff.as_mut().filter(|view| view.key == *key) {
-            view.annotations.accept(ticket, compared);
-        }
+    ) -> bool {
+        let view = self.diff.as_mut().filter(|view| view.key == *key);
+        view.is_some_and(|view| view.annotations.accept(ticket, compared))
     }
 
     /// Shows `status`, worked out for the `lines` lines of the open diff.

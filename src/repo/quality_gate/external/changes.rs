@@ -14,8 +14,14 @@ pub(super) fn resolve(repo: &Path, of: &Comparison) -> Result<Revisions, String>
     if let Some(revisions) = request::resolve(repo, of)? {
         return Ok(revisions);
     }
-    // None before the first commit.
-    let checked_out = git::resolve(repo, "HEAD").ok();
+    // None before the first commit: HEAD names a branch without one.
+    let checked_out = match git::resolve(repo, "HEAD") {
+        Ok(head) => Some(head),
+        Err(why) => {
+            git::run(Some(repo), &["symbolic-ref", "-q", "HEAD"]).map_err(|_| why)?;
+            None
+        }
+    };
     let checked_out = checked_out.as_deref();
     if let Comparison::Since(from) = of {
         let base = Some(git::resolve(repo, from)?);

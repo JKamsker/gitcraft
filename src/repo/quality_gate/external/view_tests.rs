@@ -146,6 +146,20 @@ pub(super) fn error_mark() -> String {
     )
 }
 
+/// The row of the annotation that is of another file.
+pub(super) fn elsewhere() -> String {
+    crate::i18n::message(
+        "diff-annotations-row",
+        &[
+            ("analyzer", "fake".into()),
+            ("severity", t("diff-annotations-info").into()),
+            ("place", "src/other.rs:7".into()),
+            ("message", "elsewhere".into()),
+            ("why", t("diff-annotations-why-other-file").into()),
+        ],
+    )
+}
+
 pub(super) fn shows(h: &Harness<'_, Shown>, text: &str) -> bool {
     h.query_by_label(text).is_some()
 }
@@ -196,17 +210,7 @@ fn a_trusted_analyzers_annotations_are_marked_and_listed() -> Result<(), String>
     assert!(shows(&h, "Two files read"));
     // What has no line here is listed, and opens its file.
     click(&mut h, &counted("diff-annotations-listed", 1));
-    let row = crate::i18n::message(
-        "diff-annotations-row",
-        &[
-            ("analyzer", "fake".into()),
-            ("severity", t("diff-annotations-info").into()),
-            ("place", "src/other.rs:7".into()),
-            ("message", "elsewhere".into()),
-            ("why", t("diff-annotations-why-other-file").into()),
-        ],
-    );
-    click(&mut h, &row);
+    click(&mut h, &elsewhere());
     let opened = h.state().opened.last().cloned().ok_or("not opened")?;
     assert_eq!((opened.0.as_str(), opened.2), ("src/other.rs", 7));
 

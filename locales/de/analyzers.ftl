@@ -48,6 +48,7 @@ diff-annotations-not-run = { $kind ->
     [since] Die Analysatoren wurden für die Änderungen seit { $revisions } noch nicht ausgeführt.
    *[commits] Die Analysatoren wurden für { $revisions } noch nicht ausgeführt.
 }
+diff-annotations-checking = Es wird geprüft, ob das noch die Änderungen sind, für die die Analysatoren liefen …
 diff-annotations-stale = { $kind ->
     [staged] Die gestagten Änderungen sind nicht mehr die, für die die Analysatoren liefen.
     [unstaged] Die nicht gestagten Änderungen sind nicht mehr die, für die die Analysatoren liefen.

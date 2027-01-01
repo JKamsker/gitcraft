@@ -3,7 +3,7 @@
 //! (`repo::diff::annotations`). They run only when asked to, only once trusted, and a run is
 //! kept with the exact commits and the exact file it was made with, so it is never shown for
 //! others. Uncommitted changes are made commits when a run is asked for (`changes`), and again
-//! when a diff of them is read, to see whether they are still those.
+//! when a diff of them is read, to see whether they are still those, until they aren't.
 
 mod changes;
 #[cfg(test)]
@@ -64,11 +64,16 @@ fn comparison(key: &DiffKey) -> Option<Comparison> {
     }
 }
 
-/// The commits that `of` compares in `repo`. Those of uncommitted changes are made only when
-/// `known`: a run was asked for on them, and may be of what they are now.
-fn compared(repo: &Path, of: Comparison, known: bool) -> Compared {
-    let uncommitted = !matches!(of, Comparison::Commit(_) | Comparison::Range { .. });
-    if uncommitted && !known {
+/// Whether `of` is of changes that aren't committed.
+fn uncommitted(of: &Comparison) -> bool {
+    !matches!(of, Comparison::Commit(_) | Comparison::Range { .. })
+}
+
+/// The commits that `of` compares in `repo`. Those of uncommitted changes are made only to
+/// `look` whether they are still those of a run.
+fn compared(repo: &Path, of: Comparison, look: bool) -> Compared {
+    let uncommitted = uncommitted(&of);
+    if uncommitted && !look {
         return Compared::Uncommitted(of, None);
     }
     match changes::resolve(repo, &of) {
@@ -98,16 +103,18 @@ impl RepoTab {
             }
             AnnotationsAct::Run => self.run_analyzers(ctx),
             AnnotationsAct::Cancel => {
-                let external = &mut self.quality_gate.external;
-                if let Some(view) = &self.diff
-                    && let Some((_, Ok(Some(file)))) = &external.file
-                    && let Some((run, _)) =
-                        external.run_for(view.annotations.compared(), &file.digest)
-                {
-                    let number = run.number;
-                    if let Some(run) = external.run_mut(number) {
-                        run.end(&Failure::Cancelled);
-                    }
+                if let Some(view) = &self.diff {
+                    // By what the diff is of: whether the changes are still those may not be
+                    // known yet.
+                    let of = comparison(&view.key).filter(uncommitted);
+                    let compared = view.annotations.compared();
+                    let runs = self.quality_gate.external.runs.iter_mut();
+                    runs.filter(|r| match (&of, compared) {
+                        (Some(_), _) => r.uncommitted == of,
+                        (None, Compared::Commits(of)) => r.revisions.as_ref() == Some(of),
+                        _ => false,
+                    })
+                    .for_each(|r| r.end(&Failure::Cancelled));
                 }
                 // Others run in their place once they ended.
             }
@@ -123,24 +130,47 @@ impl RepoTab {
         };
         let number = self.quality_gate.external.next();
         let (repo, comparison) = (self.path.clone(), comparison(&key));
-        // Only then is there something to compare uncommitted changes with.
-        let ran =
-            |tab: &RepoTab, of: &Comparison| tab.quality_gate.external.run_of_changes(of).is_some();
-        let known = comparison.as_ref().is_some_and(|of| ran(self, of));
+        let run = comparison.as_ref().and_then(|of| self.to_look_at(of, ctx));
+        if let (Some(of), true) = (&comparison, run.is_some()) {
+            // Meanwhile its analyzers show as running, and can be cancelled.
+            self.annotations_arrived(&key, ticket, Compared::Uncommitted(of.clone(), None));
+        }
+        self.quality_gate.external.looking = Scope::default();
+        let looking = self.quality_gate.external.looking.0.clone();
+        let (number_of_run, digest) = run.unzip();
+        let of = comparison.clone();
         self.then_or(
             ctx,
             false,
             |why| (Err(why.clone()), Compared::Failed(why)),
             move || {
                 crate::git::offline(|| {
+                    let file = config::read(&repo).map(|f| f.map(Arc::new));
+                    // Nothing is written for a file that isn't the one trusted.
+                    let now = file.as_ref().ok().and_then(Option::as_ref);
+                    let look = digest.is_some() && now.map(|f| &f.digest) == digest.as_ref();
                     let compared = match comparison {
                         None => Compared::Unsupported,
-                        Some(of) => compared(&repo, of, known),
+                        Some(of) if look => {
+                            tasks::with_cancellation(looking, || compared(&repo, of, look))
+                        }
+                        Some(of) => compared(&repo, of, look),
                     };
-                    (config::read(&repo).map(|f| f.map(Arc::new)), compared)
+                    (file, compared)
                 })
             },
             move |tab, (file, compared), _| {
+                // Which run is of the changes as they are; of none when they can't be taken.
+                let (compared, looked) = match (compared, number_of_run, of) {
+                    (Compared::Failed(_), Some(run), Some(of)) if file.is_ok() => {
+                        (Compared::Uncommitted(of, None), Some((run, None)))
+                    }
+                    (Compared::Uncommitted(of, Some(now)), Some(run), _) => {
+                        let looked = Some((run, Some(now.clone())));
+                        (Compared::Uncommitted(of, Some(now)), looked)
+                    }
+                    (compared, ..) => (compared, None),
+                };
                 let external = &mut tab.quality_gate.external;
                 if external.file.as_ref().is_none_or(|(n, _)| *n < number) {
                     // What another file listed isn't shown any more, so it couldn't be
@@ -154,14 +184,23 @@ impl RepoTab {
                     }
                     external.file = Some((number, file));
                 }
-                // Run since this read began: whether on these changes isn't known.
-                let unknown = matches!(&compared, Compared::Uncommitted(of, None) if ran(tab, of));
-                tab.annotations_arrived(&key, ticket, compared);
-                if unknown {
-                    tab.reload_diff_annotations();
+                if tab.annotations_arrived(&key, ticket, compared)
+                    && let Some((run, now)) = looked
+                {
+                    tab.quality_gate.external.looked(run, now.as_ref());
                 }
             },
         );
+    }
+
+    /// The run on the uncommitted changes `of`, by its number and its analyzers' file, when it
+    /// has to be looked at whether they are still those it was asked about: not once they
+    /// weren't, nor when that file isn't trusted any more.
+    fn to_look_at(&self, of: &Comparison, ctx: &egui::Context) -> Option<(u64, String)> {
+        let run = self.quality_gate.external.run_of_changes(of)?;
+        let trusted = trusted_digest(ctx, &self.path)?;
+        let look = run.checking(None) && run.digest == trusted;
+        look.then(|| (run.number, run.digest.clone()))
     }
 
     /// Works out what the diff open shows of the analyzers.
@@ -221,7 +260,7 @@ impl RepoTab {
         };
         if external
             .run_for(compared, &file.digest)
-            .is_some_and(|(run, _)| run.active())
+            .is_some_and(Run::active)
         {
             return;
         }
@@ -230,13 +269,14 @@ impl RepoTab {
             number: 0,
             revisions: asked.clone().ok(),
             uncommitted: asked.clone().err(),
+            outdated: false,
             digest: file.digest.clone(),
             analyzers: analyzers.collect(),
             prepared: None,
             scope: Scope::default(),
         };
         let number = external.next();
-        let (repo, key, cancel) = (self.path.clone(), view.key.clone(), run.scope.0.clone());
+        let (repo, cancel) = (self.path.clone(), run.scope.0.clone());
         external.add(Run { number, ..run });
         let prepare = move || {
             let revisions = asked.or_else(|of| changes::resolve(&repo, &of))?;
@@ -249,29 +289,30 @@ impl RepoTab {
             move || tasks::with_cancellation(cancel, || crate::git::offline(prepare)),
             move |tab, prepared, ctx| {
                 let external = &mut tab.quality_gate.external;
-                match prepared {
-                    Ok(prepared) => external.prepared(number, prepared),
-                    Err(why) => {
-                        if let Some(run) = external.run_mut(number) {
-                            run.end(&Failure::NotRun(why));
+                let mut taken = None;
+                if let Some(run) = external.run_mut(number) {
+                    match prepared {
+                        Ok(prepared) => {
+                            run.revisions = Some(prepared.revisions.clone());
+                            run.prepared = Some(Arc::new(prepared));
+                            taken = run.uncommitted.clone();
                         }
+                        Err(why) => run.end(&Failure::NotRun(why)),
                     }
                 }
-                tab.changes_taken(&key, number, ctx);
+                if let Some(of) = taken {
+                    tab.changes_taken(&of, ctx);
+                }
                 tab.next_analyzers(ctx);
             },
         );
     }
 
-    /// The uncommitted changes run `number` was asked for are known. The diff of them, when it
-    /// is still open, may have been read before they were made: it is read again, and with it
-    /// what it compares.
-    fn changes_taken(&mut self, key: &DiffKey, number: u64, ctx: &egui::Context) {
-        let external = &mut self.quality_gate.external;
-        let taken = external
-            .run_mut(number)
-            .is_some_and(|run| run.uncommitted.is_some() && run.revisions.is_some());
-        if taken && self.diff.as_ref().is_some_and(|view| view.key == *key) {
+    /// The uncommitted changes `of` were taken for a run. A diff of them that is open may have
+    /// been read before they were made: it is read again, and then looked at what it compares.
+    fn changes_taken(&mut self, of: &Comparison, ctx: &egui::Context) {
+        let open = self.diff.as_ref().and_then(|view| comparison(&view.key));
+        if open.as_ref() == Some(of) {
             self.refresh_diff(ctx);
         }
     }

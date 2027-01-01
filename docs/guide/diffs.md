@@ -336,5 +336,5 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
 - Results are kept for the exact commits compared (the last 8 comparisons) until the tab closes.
 - On uncommitted changes, the analyzers get the staged or unstaged changes as they are when you
   ask, not only the file shown. After an edit the diff says that they aren't those the analyzers
-  ran on any more, and shows no annotations until you run them again or take the edit back.
+  ran on any more, ends those still running and shows no annotations until you run them again.
   Conflicts, and what a merge resolved, can't be analyzed.

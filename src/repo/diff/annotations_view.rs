@@ -210,6 +210,11 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             }
             return;
         }
+        if shown.checking {
+            ui.add(crate::spinner::Spinner::new().size(10.0));
+            ui.label(small(t("diff-annotations-checking").to_owned()));
+            return;
+        }
         let (said, run) = if shown.stale {
             (
                 message("diff-annotations-stale", &[kind, of]),
@@ -240,7 +245,7 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             acts.push(act(AnnotationsAct::Distrust));
         }
     });
-    if shown.stale {
+    if shown.stale || shown.checking {
         return;
     }
     // No report is said outright: it must not read as nothing found.

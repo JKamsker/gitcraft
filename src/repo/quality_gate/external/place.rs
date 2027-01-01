@@ -49,26 +49,27 @@ impl Lines {
 }
 
 /// What the diff `data` of the file `path`, comparing `compared`, shows of `analyzers` and
-/// their `run`, which is stale when it is of uncommitted changes that are others by now: then
-/// nothing it found is shown.
+/// their `run`. Nothing it found is shown when it is of uncommitted changes that are others by
+/// now, or may be.
 pub(super) fn shown(
     compared: &Compared,
     analyzers: Trusted<'_>,
-    run: Option<(&Run, bool)>,
+    run: Option<&Run>,
     path: &str,
     data: &DiffData,
 ) -> Shown {
-    let stale = run.is_some_and(|(_, stale)| stale);
-    let run = run.map(|(run, _)| run);
     let (revisions, uncommitted) = match compared {
         Compared::Commits(revisions) => (Some(revisions), None),
         Compared::Uncommitted(of, now) => (now.as_ref(), Some(of)),
         _ => (None, None),
     };
+    let stale = run.is_some_and(|run| run.outdated);
+    let checking = run.is_some_and(|run| run.checking(revisions));
     let mut shown = Shown {
         revisions: revisions.cloned(),
         uncommitted: uncommitted.cloned(),
         stale,
+        checking,
         analyzers: match run {
             Some(run) => run
                 .analyzers
@@ -83,7 +84,7 @@ pub(super) fn shown(
         lines: Default::default(),
         listed: Vec::new(),
     };
-    if stale {
+    if stale || checking {
         return shown;
     }
     let old_path = run

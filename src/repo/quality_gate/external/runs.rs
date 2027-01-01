@@ -24,6 +24,8 @@ pub(in crate::repo::quality_gate) struct State {
     number: u64,
     /// The analyzers started and not ended, those told to stop included.
     pub(super) live: usize,
+    /// The last look at uncommitted changes, ended when the next one starts.
+    pub(super) looking: Scope,
 }
 
 /// The analyzers of one file run on one comparison.
@@ -34,6 +36,8 @@ pub(super) struct Run {
     /// The comparison it was asked for, when that is of uncommitted changes: what it compares
     /// next may be something else.
     pub(super) uncommitted: Option<Comparison>,
+    /// The uncommitted changes it is of were others when last looked at.
+    pub(super) outdated: bool,
     /// The analyzers' file it is of.
     pub(super) digest: String,
     pub(super) analyzers: Vec<(Runnable, Progress)>,
@@ -46,6 +50,15 @@ impl Run {
     pub(super) fn active(&self) -> bool {
         let active = |p: &Progress| matches!(p, Progress::Waiting | Progress::Running);
         self.analyzers.iter().any(|(_, p)| active(p))
+    }
+
+    /// Whether it has to be looked at first if the changes it is of, which are `now` as far as
+    /// known, are still those.
+    pub(super) fn checking(&self, now: Option<&Revisions>) -> bool {
+        self.uncommitted.is_some()
+            && !self.outdated
+            && self.revisions.is_some()
+            && self.revisions.as_ref() != now
     }
 
     /// Ends what hasn't, as `failure`.
@@ -82,29 +95,26 @@ impl State {
         runs.find(|r| r.uncommitted.as_ref() == Some(of))
     }
 
-    /// The run of the file `digest` to show for what a diff compares, and whether it is of
-    /// uncommitted changes that are others by now.
-    pub(super) fn run_for(&self, compared: &Compared, digest: &str) -> Option<(&Run, bool)> {
-        let (of, now) = match compared {
-            Compared::Commits(revisions) => (None, Some(revisions)),
-            Compared::Uncommitted(of, now) => (Some(of), now.as_ref()),
-            _ => return None,
-        };
-        let same = now.and_then(|now| self.run_of(now, digest));
-        same.map(|run| (run, false)).or_else(|| {
-            let run = self.run_of_changes(of?).filter(|r| r.digest == digest)?;
-            Some((run, run.revisions.is_some()))
-        })
+    /// The run of the file `digest` to show for what a diff compares. One of uncommitted
+    /// changes is the last one on them, which may be of what they were
+    /// ([`Run::outdated`], [`Run::checking`]).
+    pub(super) fn run_for(&self, compared: &Compared, digest: &str) -> Option<&Run> {
+        match compared {
+            Compared::Commits(revisions) => self.run_of(revisions, digest),
+            Compared::Uncommitted(of, _) => self.run_of_changes(of).filter(|r| r.digest == digest),
+            _ => None,
+        }
     }
 
-    /// Takes what run `number` compares, once that is known.
-    pub(super) fn prepared(&mut self, number: u64, prepared: Prepared) {
-        let revisions = Some(prepared.revisions.clone());
-        self.runs
-            .retain(|r| r.number == number || r.revisions != revisions);
-        if let Some(run) = self.run_mut(number) {
-            run.revisions = revisions;
-            run.prepared = Some(Arc::new(prepared));
+    /// Takes that the uncommitted changes of run `number` are `now` (`None`: they can't be
+    /// made commits any more). When that isn't what it was asked about, it ends, and what it
+    /// found is of no use: no diff shows those changes.
+    pub(super) fn looked(&mut self, number: u64, now: Option<&Revisions>) {
+        if let Some(run) = self.run_mut(number)
+            && run.revisions.as_ref() != now
+        {
+            run.outdated = true;
+            run.end(&Failure::Cancelled);
         }
     }
 
