@@ -7,7 +7,7 @@ use std::path::Path;
 use super::{NO_SIGNATURE, UTF8, run};
 
 /// The shortest abbreviation counted as a mention: shorter ones match by chance.
-pub const MIN_MENTION: usize = 7;
+const MIN_MENTION: usize = 7;
 
 /// How many mentioning commits are listed at most.
 pub const BACKLINK_CAP: usize = 200;

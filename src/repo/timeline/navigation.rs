@@ -19,7 +19,7 @@ impl RepoTab {
         let label = format!("Undo {}", entry.label);
         match entry.undo {
             Some(undo) => {
-                let steps = undo.undo.clone();
+                let steps = super::super::plans::safe_steps(&undo.undo, &undo.redo);
                 self.run_ops(&label, steps, Refresh::All, OpKind::Undo(undo), ctx);
             }
             None => {
@@ -44,7 +44,7 @@ impl RepoTab {
         let label = format!("Redo {}", entry.label);
         match entry.undo {
             Some(undo) => {
-                let steps = undo.redo.clone();
+                let steps = super::super::plans::safe_steps(&undo.redo, &undo.undo);
                 self.run_ops(&label, steps, Refresh::All, OpKind::Redo(undo), ctx);
             }
             None => {

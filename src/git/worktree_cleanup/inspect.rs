@@ -57,6 +57,8 @@ pub(super) fn at(
     let mut wt = wt.clone();
     if captured {
         wt.prunable = None;
+        // Held for the move itself. Otherwise it is another window's, which may be moving it.
+        wt.locked = wt.locked.filter(|why| !super::recovery::held(why));
     }
     listed_blockers(&wt, target, &mut found.blockers);
     if wt.prunable.is_some() || wt.bare || !path.is_dir() {

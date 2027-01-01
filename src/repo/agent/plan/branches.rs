@@ -66,7 +66,7 @@ pub(super) fn create_branch(
     }
     let at = commit_of(repo, start.unwrap_or("HEAD"))?;
     let steps = if checkout {
-        git_op(&["switch", "-c", name, &at])
+        git_op(&["switch", "--no-overwrite-ignore", "-c", name, &at])
     } else {
         git_op(&["branch", name, &at])
     };
@@ -129,12 +129,12 @@ pub(super) fn checkout(repo: &Path, here: &Here, branch: &str) -> Result<Plan, S
     )?;
     let previous = here.checked_out();
     // `--`: the name is a branch, never a file to throw the changes of away.
-    let run = git_op(&["checkout", branch, "--"]);
+    let run = git_op(&["checkout", "--no-overwrite-ignore", branch, "--"]);
     let undo = if previous.is_empty() {
         Undo::None
     } else {
         Undo::Custom {
-            undo: git_op(&["checkout", &previous, "--"]),
+            undo: git_op(&["checkout", "--no-overwrite-ignore", &previous, "--"]),
             redo: run.clone(),
         }
     };

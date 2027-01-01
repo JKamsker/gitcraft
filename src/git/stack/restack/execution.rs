@@ -141,16 +141,22 @@ pub(super) fn finish(repo: &Path, pending: &Pending) -> Result<Outcome, String> 
 }
 
 /// Checks `head` (`refs/heads/<branch>` or a commit) out here, unless it is already.
-pub(super) fn checkout_back(repo: &Path, head: &str) -> Result<(), String> {
+pub(in crate::git::stack) fn checkout_back(repo: &Path, head: &str) -> Result<(), String> {
     let now = run_ok_codes(Some(repo), &["symbolic-ref", "-q", "HEAD"], &[0, 1])?;
     let now = now.trim();
     if let Some(branch) = head.strip_prefix("refs/heads/") {
         if now != head {
             // A branch's name never starts with `-`.
-            run(Some(repo), &["checkout", "-q", branch])?;
+            run(
+                Some(repo),
+                &["checkout", "-q", "--no-overwrite-ignore", branch],
+            )?;
         }
     } else if !head.is_empty() && (!now.is_empty() || git::head(repo) != head) {
-        run(Some(repo), &["checkout", "-q", "--detach", head])?;
+        run(
+            Some(repo),
+            &["checkout", "-q", "--no-overwrite-ignore", "--detach", head],
+        )?;
     }
     Ok(())
 }

@@ -54,15 +54,34 @@ fn starting_here_saves_the_same_argv() {
     let cases: [(Source, &[&[&str]]); 3] = [
         (
             Source::New { from: from.into() },
-            &[&["checkout", "-b", "7-fix", "--no-track", from, "--"]],
+            &[&[
+                "checkout",
+                "--no-overwrite-ignore",
+                "-b",
+                "7-fix",
+                "--no-track",
+                from,
+                "--",
+            ]],
         ),
         (
             Source::Track { from: from.into() },
-            &[&["checkout", "-b", "7-fix", "--track", from, "--"]],
+            &[&[
+                "checkout",
+                "--no-overwrite-ignore",
+                "-b",
+                "7-fix",
+                "--track",
+                from,
+                "--",
+            ]],
         ),
         (
             Source::Exists,
-            &[&["worktree", "prune"], &["checkout", "7-fix", "--"]],
+            &[
+                &["worktree", "prune"],
+                &["checkout", "--no-overwrite-ignore", "7-fix", "--"],
+            ],
         ),
     ];
     for (source, steps) in cases {
@@ -134,6 +153,7 @@ fn starting_from_a_fetched_base_saves_the_same_argv() {
     ];
     expected.extend(ops(&[&[
         "checkout",
+        "--no-overwrite-ignore",
         "-b",
         "7-fix",
         "--no-track",

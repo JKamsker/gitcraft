@@ -266,3 +266,91 @@ fn nothing_is_lost_or_left_behind() {
     );
     assert!(left.is_err(), "the branch was left behind");
 }
+
+/// The folder for the new branch is a worktree of the user's already (`a-b` for the branch
+/// `a/b`), or one git still lists whose folder is away: neither is touched.
+#[test]
+fn a_worktree_where_the_commits_would_be_played_is_left_alone() -> Result<(), String> {
+    let dir = repo("remove-occupied");
+    let old = git::head(&dir);
+    for message in ["removed", "later"] {
+        git_ok(&dir, &["commit", "-q", "--allow-empty", "-m", message]);
+    }
+    let (arg, folder) = super::remove::folder(&dir, "my/work");
+    let _ = std::fs::remove_dir_all(&folder);
+    git_ok(
+        &dir,
+        &["worktree", "add", "-q", "-b", "my/work", "--", &arg],
+    );
+    std::fs::write(folder.join("unsaved.txt"), "mine").map_err(|e| e.to_string())?;
+    let plan = super::remove::Plan {
+        id: 1,
+        branch: "main".to_owned(),
+        old,
+        new: git_ok(&dir, &["rev-parse", "HEAD~1"]),
+        now: git::head(&dir),
+        removed: Vec::new(),
+        removed_total: 1,
+        later: vec![git::head(&dir)],
+        later_listed: Vec::new(),
+    };
+    let occupied = super::remove::replay(&dir, &plan, "my-work");
+    let kept = std::fs::read_to_string(folder.join("unsaved.txt"));
+    let away = folder.with_extension("away");
+    let moved = std::fs::rename(&folder, &away);
+    let missing = super::remove::replay(&dir, &plan, "my-work");
+    let back = std::fs::rename(&away, &folder);
+    let status = git::run(Some(&folder), &["status", "--porcelain"]);
+    let made = git::resolve(&dir, "refs/heads/my-work");
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&away);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(occupied.is_err(), "{occupied:?}");
+    assert_eq!(kept.ok().as_deref(), Some("mine"));
+    assert!(moved.is_ok() && back.is_ok());
+    assert!(missing.is_err(), "{missing:?}");
+    assert_eq!(status.as_deref().map(str::trim), Ok("?? unsaved.txt"));
+    assert!(made.is_err(), "a branch was left behind");
+    Ok(())
+}
+
+/// Git takes an empty folder for the worktree: where a hook fails after that, it goes again, and
+/// the branch with it.
+#[test]
+fn a_replay_that_fails_in_an_empty_folder_leaves_nothing() -> Result<(), String> {
+    let dir = repo("remove-empty-folder");
+    let old = git::head(&dir);
+    for message in ["removed", "later"] {
+        git_ok(&dir, &["commit", "-q", "--allow-empty", "-m", message]);
+    }
+    let (_, folder) = super::remove::folder(&dir, "my-work");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let hook = dir.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(dir.join(".git/hooks"))
+        .and_then(|()| std::fs::write(&hook, "#!/bin/sh\nexit 1\n"))
+        .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .map_err(|e| e.to_string())?;
+    let plan = super::remove::Plan {
+        id: 1,
+        branch: "main".to_owned(),
+        old,
+        new: git_ok(&dir, &["rev-parse", "HEAD~1"]),
+        now: git::head(&dir),
+        removed: Vec::new(),
+        removed_total: 1,
+        later: vec![git::head(&dir)],
+        later_listed: Vec::new(),
+    };
+    let failed = super::remove::replay(&dir, &plan, "my-work");
+    let made = git::resolve(&dir, "refs/heads/my-work");
+    let worktrees = git::run(Some(&dir), &["worktree", "list"])?;
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(failed.is_err(), "{failed:?}");
+    assert!(made.is_err(), "a branch was left behind");
+    assert_eq!(worktrees.lines().count(), 1, "{worktrees}");
+    Ok(())
+}

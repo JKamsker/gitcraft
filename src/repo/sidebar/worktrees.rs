@@ -332,13 +332,22 @@ fn worktree_menu_items(
             .show(ui)
             .clicked()
         {
+            // Detached, no branch stays to hold the commits made there.
+            let (asks, force) = if wt.branch.is_some() {
+                ("repo-core-3598", "repo-core-3599")
+            } else {
+                (
+                    "repo-worktree-remove-detached",
+                    "repo-worktree-remove-detached-force",
+                )
+            };
             acts.push(Action::Dialog(Dialog::confirm(
                 "Remove worktree",
-                crate::i18n::message("repo-core-3598", &[("path", path.to_string().into())]),
+                crate::i18n::message(asks, &[("path", path.to_string().into())]),
                 crate::i18n::text("repo-core-0305"),
                 remove_worktree(&path, false),
                 Some((
-                    crate::i18n::text("repo-core-3599").to_owned(),
+                    crate::i18n::text(force).to_owned(),
                     remove_worktree(&path, true),
                 )),
             )));

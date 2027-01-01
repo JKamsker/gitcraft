@@ -32,6 +32,73 @@ fn ignored_write_after_final_inspection_is_never_deleted() -> Result {
     Ok(())
 }
 
+/// Opening a pull request in another tab prunes: git deletes the metadata of worktrees whose
+/// folder isn't there, as while one is on its way out.
+#[test]
+fn a_prune_while_the_tree_is_captured_takes_nothing() -> Result {
+    let f = Fixture::new("prune during capture")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let preview = inspect(f.repo.path(), &target)?;
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    f.repo.git(&["worktree", "prune"])?;
+    let said = captured.rollback("stopped");
+    assert_eq!(said, "stopped");
+    drop(captured);
+    assert_eq!(f.git(&wt, &["status", "--porcelain"])?, "");
+    // Nor is it left locked, back or put away.
+    assert_eq!(inspect(f.repo.path(), &target)?, preview);
+    let outcome = remove(f.repo.path(), &target, &preview, None, false);
+    assert!(matches!(outcome, Outcome::Removed { .. }), "{outcome:?}");
+    let items = Store::recoveries(f.repo.path())?;
+    assert!(!items[0].0.join("git-state/locked").exists());
+    Store::restore_recovery(f.repo.path(), &items[0].0)?;
+    assert_eq!(inspect(f.repo.path(), &target)?.blockers, preview.blockers);
+    Ok(())
+}
+
+/// Cut short, a capture leaves its lock: deleting the retained folder lets go of git's metadata
+/// too.
+#[test]
+fn a_capture_cut_short_leaves_nothing_locked_for_good() -> Result {
+    let f = Fixture::new("capture cut short")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    let directory = captured.tree().parent().ok_or("no folder")?.to_path_buf();
+    drop(captured);
+    Store::purge_recovery(f.repo.path(), &directory, |_| Ok(None))?;
+    f.repo.git(&["worktree", "prune"])?;
+    // The branch can be used again.
+    f.repo.git(&["checkout", "-q", "done"])?;
+    Ok(())
+}
+
+/// Another worktree has the name and the place of one put away: it stays held while it is away
+/// itself.
+#[test]
+fn a_purge_lets_go_of_no_other_worktree() -> Result {
+    let f = Fixture::new("purge beside another")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let preview = inspect(f.repo.path(), &target)?;
+    let outcome = remove(f.repo.path(), &target, &preview, None, false);
+    assert!(matches!(outcome, Outcome::Removed { .. }), "{outcome:?}");
+    let first = Store::recoveries(f.repo.path())?[0].0.clone();
+    let folder = wt.to_string_lossy();
+    f.repo.git(&["worktree", "add", "-q", &folder, "done"])?;
+    let target = f.target(&wt, "done")?;
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    Store::purge_recovery(f.repo.path(), &first, |_| Ok(None))?;
+    f.repo.git(&["worktree", "prune"])?;
+    assert_eq!(captured.rollback("stopped"), "stopped");
+    assert_eq!(f.git(&wt, &["status", "--porcelain"])?, "");
+    Ok(())
+}
+
 /// Its files, branch and commit are as they were, only its reflog knows of the commit.
 #[test]
 fn a_commit_made_and_left_after_final_inspection_is_kept() -> Result {

@@ -246,3 +246,36 @@ fn adopting_with_nothing_of_its_own_takes_the_file_as_it_is() {
     assert_eq!(t.seen, Some(state("main", &[("main", A)])));
     assert!(t.get(two).is_some());
 }
+
+/// Undo saved before it learned to keep staged changes and ignored files runs as it does now.
+#[test]
+fn steps_an_earlier_version_saved_run_as_safe_ones() {
+    let read = |step: &[&str]| {
+        let step: Vec<String> = step.iter().map(|w| (*w).to_owned()).collect();
+        super::plans::safe_steps(&[step], &[]).concat().join(" ")
+    };
+    assert_eq!(read(&["reset", "--merge", "a1"]), "reset --keep a1");
+    assert_eq!(
+        read(&["checkout", "main", "--"]),
+        "checkout --no-overwrite-ignore main --"
+    );
+    assert_eq!(
+        read(&["switch", "-c", "new", "a1"]),
+        "switch --no-overwrite-ignore -c new a1"
+    );
+    // Deleted only while it is where it was made, which its redo says.
+    let one = |words: [&str; 3]| vec![words.map(str::to_owned).to_vec()];
+    let delete = super::plans::safe_steps(
+        &one(["branch", "-D", "old"]),
+        &one(["branch", "old", "a1"]),
+    );
+    let (_, now) = super::plans::branch_at("old", "a1");
+    assert!(matches!(now, crate::repo::Undo::Custom { undo, .. } if undo == delete));
+    for same in [
+        &["checkout", "--no-overwrite-ignore", "main", "--"][..],
+        &["reset", "--soft", "a1"],
+        &["checkout", "HEAD", "--", "a.txt"],
+    ] {
+        assert_eq!(read(same), same.join(" "));
+    }
+}

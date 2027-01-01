@@ -113,7 +113,7 @@ pub(super) fn vars(text: &str) -> Option<Vars> {
 /// About how many more commits are tested before the first bad one is known, with
 /// `candidates` commits that can still be it: git's own estimate (`estimate_bisect_steps`),
 /// which counts the halvings left, one fewer when the range is just over a power of two.
-pub fn steps_left(candidates: usize) -> u32 {
+pub(super) fn steps_left(candidates: usize) -> u32 {
     if candidates < 3 {
         return 0;
     }

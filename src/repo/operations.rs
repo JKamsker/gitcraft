@@ -63,6 +63,9 @@ mod preconditions;
 #[allow(unused_imports)]
 pub(crate) use preconditions::*;
 #[cfg(test)]
+#[path = "operation_plan/ignored_reset_tests.rs"]
+mod ignored_reset_tests;
+#[cfg(test)]
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;
 #[cfg(test)]
@@ -72,11 +75,17 @@ mod push_dispatch_tests;
 #[path = "operation_plan/real_git_tests.rs"]
 mod real_git_tests;
 #[cfg(test)]
+#[path = "operation_plan/reset_loss_tests.rs"]
+mod reset_loss_tests;
+#[cfg(test)]
 #[path = "operation_plan/sentinel_inventory_tests.rs"]
 mod sentinel_inventory;
 #[cfg(test)]
 #[path = "operation_plan/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "operation_plan/worktree_removal_tests.rs"]
+mod worktree_removal_tests;
 
 #[cfg(test)]
 mod signout_tests {

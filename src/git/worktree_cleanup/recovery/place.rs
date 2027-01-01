@@ -69,22 +69,42 @@ pub(super) fn link(tree: &Path, admin: &Path) -> Result<(), String> {
 }
 
 /// Why git holds on to metadata whose tree is on its way: as `git worktree lock` notes it.
-const HELD: &str = "gitcraft is restoring this worktree";
+const HELD: &str = "gitcraft is moving this worktree";
+/// The same, as noted before worktrees on their way out were held too.
+const RESTORING: &str = "gitcraft is restoring this worktree";
+
+/// Whether `why` is what [`hold`] notes, and no lock of the user's.
+pub(in super::super) fn held(why: &str) -> bool {
+    matches!(why, HELD | RESTORING)
+}
 
 /// Has git keep the metadata `admin` while its tree isn't there: `git worktree prune` would
-/// delete it.
-pub(super) fn hold(admin: &Path) -> Result<(), String> {
+/// delete it. Whether this is what holds it: a lock can be the user's, or of another window at
+/// the same worktree.
+pub(super) fn hold(admin: &Path) -> Result<bool, String> {
     let locked = admin.join("locked");
-    if vacant(&locked) {
-        std::fs::write(&locked, HELD).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    let new = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&locked);
+    let mut file = match new {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(e) => return Err(e.to_string()),
+    };
+    let written = file.write_all(HELD.as_bytes());
+    drop(file);
+    // Half written (the disk is full), it would be taken for a lock of the user's.
+    written.map(|()| true).map_err(|e| {
+        let _ = std::fs::remove_file(&locked);
+        e.to_string()
+    })
 }
 
 /// Undoes [`hold`], also of an earlier attempt, but no lock of the user's.
 pub(super) fn release(admin: &Path) {
     let locked = admin.join("locked");
-    if std::fs::read_to_string(&locked).is_ok_and(|why| why == HELD) {
+    if std::fs::read_to_string(&locked).is_ok_and(|why| held(why.trim_end())) {
         let _ = std::fs::remove_file(&locked);
     }
 }

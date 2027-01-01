@@ -85,7 +85,7 @@ fn a_jump_checks_first_then_moves_branches_then_head() {
     assert_eq!(
         runs,
         [
-            &s(&["checkout", "feat", "--"]),
+            &s(&["checkout", "--no-overwrite-ignore", "feat", "--"]),
             &s(&[
                 "update-ref",
                 "-m",
@@ -103,7 +103,7 @@ fn a_jump_checks_first_then_moves_branches_then_head() {
     let Ok(steps) = restore_steps(&now, &detached, &[]) else {
         unreachable!();
     };
-    assert!(steps.contains(&s(&["checkout", "--detach", A, "--"])));
+    assert!(steps.contains(&s(&["checkout", "--no-overwrite-ignore", "--detach", A, "--"])));
     // What it says it changes.
     assert_eq!(
         describe(&now, &target),

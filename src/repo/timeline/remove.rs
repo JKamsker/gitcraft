@@ -201,7 +201,8 @@ pub(crate) fn folder(repo: &Path, name: &str) -> (String, PathBuf) {
 
 /// Plays `plan`'s later commits again on its branch as it was before the entry, on the new
 /// branch `name`, in a worktree beside the repository. Done, the worktree goes and the branch
-/// stays; stopped on a conflict, both stay, to resolve there.
+/// stays; stopped on a conflict, both stay, to resolve there. Anything in that folder already
+/// (another worktree, `a-b` for `a/b`) is someone's, and stays: git refuses it then.
 pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, String> {
     let (arg, path) = folder(repo, name);
     let tip = |rev: &str| {
@@ -227,8 +228,13 @@ pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, St
         &["worktree", "add", "-q", "-b", name, "--", &arg, &plan.old],
     ) {
         // git makes the branch before the folder (and a hook may fail after both): neither
-        // is left behind. The branch didn't exist before: it is this attempt's.
-        let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
+        // is left behind, but what was in that folder before is someone's: only the worktree
+        // that has the new branch is this one.
+        let ours = git::worktree_list(repo, None)
+            .is_ok_and(|all| all.iter().any(|w| w.branch.as_deref() == Some(name)));
+        if ours {
+            let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
+        }
         let _ = git::run(Some(repo), &["branch", "-D", "--", name]);
         return Err(crate::i18n::message(
             "repo-workflows-timeline-replay-fddf601c",

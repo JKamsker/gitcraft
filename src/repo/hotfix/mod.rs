@@ -6,6 +6,8 @@
 mod palette;
 pub(crate) mod plan;
 #[cfg(test)]
+mod retry_tests;
+#[cfg(test)]
 mod tests;
 mod view;
 

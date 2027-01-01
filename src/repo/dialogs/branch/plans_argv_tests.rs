@@ -30,7 +30,7 @@ fn creating_a_branch_saves_the_same_argv() {
 
 #[test]
 fn creating_and_switching_to_a_branch_saves_the_same_argv() {
-    let switch: &[&str] = &["switch", "-c", "feat", "c1"];
+    let switch: &[&str] = &["switch", "--no-overwrite-ignore", "-c", "feat", "c1"];
     assert_eq!(
         create_branch("feat", "c1", true, "main"),
         Planned {
@@ -38,7 +38,7 @@ fn creating_and_switching_to_a_branch_saves_the_same_argv() {
             undo: custom(
                 ops(&[
                     &[EXPECT, "refs/heads/feat", "c1"],
-                    &["checkout", "main", "--"],
+                    &["checkout", "--no-overwrite-ignore", "main", "--"],
                     &["branch", "-D", "--", "feat"],
                 ]),
                 ops(&[switch]),
@@ -61,7 +61,7 @@ fn undoing_a_branch_made_from_no_checkout_saves_the_same_argv() {
         create_branch_undo("-x", "c1", true, "\0expect"),
         ops(&[
             &[EXPECT, "refs/heads/-x", "c1"],
-            &["checkout", "\0expect", "--"],
+            &["checkout", "--no-overwrite-ignore", "\0expect", "--"],
             &["branch", "-D", "--", "-x"],
         ])
     );

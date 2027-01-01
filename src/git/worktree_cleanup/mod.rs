@@ -7,7 +7,7 @@
 pub(crate) mod archive;
 pub(crate) mod build_output;
 mod execute;
-mod files;
+pub(in crate::git) mod files;
 pub(crate) mod hibernation;
 mod inspect;
 mod recovery;

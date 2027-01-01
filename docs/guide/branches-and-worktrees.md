@@ -72,7 +72,8 @@ The left panel: local and remote branches, stacked branches, worktrees, submodul
 
 - Worktrees: a yellow dot in place of the folder icon marks the others with uncommitted changes,
   here and in the switcher. Add (existing or new branch), open in the same tab (the tab then shows the branch, a searchable switcher and a button to close the worktree, and what you left keeps running; can be turned off in Settings) or a new one, open a terminal there, lock, remove,
-  prune.
+  prune. A worktree on no branch is removed only when forced while no branch, tag or remote branch
+  has the commit checked out there.
 - Add worktree has a **Default worktrees root**, saved for this repository when you add.
   By default it is a sibling folder, `../<repo>.wt/`; branch names keep their subfolders:
   `feat/awesome-stuff` in `gitcraft` goes to `../gitcraft.wt/feat/awesome-stuff`.

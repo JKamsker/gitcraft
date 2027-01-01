@@ -46,13 +46,9 @@ impl Finish {
         // Into the development branch first, so that it ends on the main one.
         for t in self.targets(c).into_iter().rev() {
             let message = merge_message(&h.name, &t.name, &self.main.name);
-            steps = steps.git(&["checkout", &t.name, "--"]).git(&[
-                "merge",
-                "--no-ff",
-                "-m",
-                &message,
-                &hotfix_ref,
-            ]);
+            steps = steps
+                .git(&["checkout", "--no-overwrite-ignore", &t.name, "--"])
+                .git(&["merge", "--no-ff", "-m", &message, &hotfix_ref]);
         }
         steps = steps.git(&self.tag_step(c));
         if c.delete {
@@ -109,13 +105,22 @@ impl Finish {
         }
         undo = undo.expect_ref(&format!("refs/tags/{}", c.tag.trim()));
         if c.delete {
-            // Not made again since.
+            // Not made again since. Made by the checkout: where that is refused (a file is in the
+            // way), nothing has changed, and undoing can be tried again.
             undo = undo
                 .expect_ref_at(&format!("refs/heads/{}", h.name), "")
-                .git(&["branch", &h.name, &h.head])
+                .git(&[
+                    "checkout",
+                    "--no-overwrite-ignore",
+                    "-b",
+                    &h.name,
+                    &h.head,
+                    "--",
+                ])
                 .then(upstream_back(h));
+        } else {
+            undo = undo.git(&["checkout", "--no-overwrite-ignore", &h.name, "--"]);
         }
-        undo = undo.git(&["checkout", &h.name, "--"]);
         for t in self.targets(c) {
             undo = undo.git(&["update-ref", &format!("refs/heads/{}", t.name), &t.head]);
         }
@@ -133,6 +138,11 @@ impl Finish {
     ) -> Vec<Vec<String>> {
         let tag_ref = format!("refs/tags/{}", c.tag.trim());
         let mut redo = self.unfinished(c).expect_ref_at(&tag_ref, "");
+        // The files first: where that is refused, nothing has changed, and redoing can be tried
+        // again.
+        if let Some((_, at)) = merged.iter().find(|(name, _)| *name == self.main.name) {
+            redo = redo.git(&["checkout", "--no-overwrite-ignore", "--detach", at, "--"]);
+        }
         for (name, at) in merged {
             let old = self
                 .targets(c)
@@ -142,9 +152,12 @@ impl Finish {
                 .unwrap_or_default();
             redo = redo.git(&["update-ref", &format!("refs/heads/{name}"), at, &old]);
         }
-        redo =
-            redo.git(&["update-ref", &tag_ref, tag, ""])
-                .git(&["checkout", &self.main.name, "--"]);
+        redo = redo.git(&["update-ref", &tag_ref, tag, ""]).git(&[
+            "checkout",
+            "--no-overwrite-ignore",
+            &self.main.name,
+            "--",
+        ]);
         if c.delete {
             redo = redo.git(&["branch", "-D", "--", &self.hotfix.name]);
         }

@@ -114,8 +114,12 @@ fn branch_requests_plan_the_same_argv() -> Result<(), String> {
         let delete: &[&str] = &["branch", "-D", "--", "new"];
         let (create, undo): (&[&str], &[&[&str]]) = if checkout {
             (
-                &["switch", "-c", "new", &head],
-                &[guard, &["checkout", "main", "--"], delete],
+                &["switch", "--no-overwrite-ignore", "-c", "new", &head],
+                &[
+                    guard,
+                    &["checkout", "--no-overwrite-ignore", "main", "--"],
+                    delete,
+                ],
             )
         } else {
             (&["branch", "new", &head], &[guard, delete])
@@ -136,11 +140,14 @@ fn branch_requests_plan_the_same_argv() -> Result<(), String> {
     let switched = repo.plan(WriteOp::Checkout {
         branch: "side".to_owned(),
     })?;
-    let there: &[&str] = &["checkout", "side", "--"];
+    let there: &[&str] = &["checkout", "--no-overwrite-ignore", "side", "--"];
     assert_eq!(switched.ops, ops(&[there]));
     assert_eq!(
         switched.undo,
-        custom(&[&["checkout", "main", "--"]], &[there])
+        custom(
+            &[&["checkout", "--no-overwrite-ignore", "main", "--"]],
+            &[there]
+        )
     );
     for (force, flag) in [(false, "-d"), (true, "-D")] {
         let deleted = repo.plan(WriteOp::DeleteBranch {
