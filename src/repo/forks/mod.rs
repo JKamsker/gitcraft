@@ -129,6 +129,7 @@ impl RepoTab {
         if self.forks.running.as_ref().is_some_and(|(label, _)| {
             self.busy_op.as_ref() != Some(label)
                 && self.dialog.is_none()
+                && self.pushes_waiting.iter().all(|o| &o.label != label)
                 && self.last_op.as_ref().is_none_or(|o| &o.label != label)
         }) {
             self.forks.running = None;
@@ -247,6 +248,7 @@ impl RepoTab {
             scope.invalidate();
         }
         self.close_fork_confirmation();
+        self.forget_waiting_fork_push();
         if self
             .last_op
             .as_ref()
@@ -276,6 +278,14 @@ impl RepoTab {
         (self.forks.scope_label.as_deref() == Some(label))
             .then(|| self.forks.scope.clone())
             .flatten()
+    }
+
+    /// Lets go of the push to the fork that waits for a dialog to be closed: what it was bound
+    /// to goes.
+    fn forget_waiting_fork_push(&mut self) {
+        if let Some(label) = &self.forks.scope_label {
+            self.pushes_waiting.retain(|push| &push.label != label);
+        }
     }
 
     /// Reads again which fork remotes nothing uses (a branch made in a terminal since counts),

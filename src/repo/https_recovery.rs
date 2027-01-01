@@ -58,11 +58,19 @@ impl RepoTab {
     /// while the operation ran: signing in is then left to its next run, and the status line
     /// says so.
     pub(super) fn ask_to_sign_in(&mut self, ticket: Option<Ticket>, dialog: Dialog) {
-        if self.dialog_open() {
-            self.say(crate::repo::Notice::plain((
-                crate::i18n::text("repo-core-late-sign-in").into(),
-                true,
-            )));
+        // Only a release asks without a ticket: its own window is the one to be resumed.
+        let taken = match ticket {
+            Some(_) => self.dialog_open(),
+            None => self.dialog_open_beside_release(),
+        };
+        if taken {
+            let why = crate::i18n::text("repo-core-late-sign-in");
+            // What failed is said already, and named there.
+            if self.status.as_deref().is_some_and(|(_, failed)| *failed) {
+                self.add_to_failure(&why);
+            } else {
+                self.say(crate::repo::Notice::plain((why.into(), true)));
+            }
             return;
         }
         if ticket.is_some() {

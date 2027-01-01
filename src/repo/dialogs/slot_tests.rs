@@ -62,3 +62,18 @@ fn a_late_answer_opens_its_dialog_only_over_none() {
     tab.agent_act(crate::repo::agents::AgentAct::OpenStart, &ctx);
     assert!(!tab.may_open_late("Merge side"));
 }
+
+/// Every window that takes the rest of the tab counts; a release's own sign-in asks past it.
+#[test]
+fn the_windows_of_features_count_as_a_dialog() {
+    let ctx = egui::Context::default();
+    let mut tab = tab();
+    assert!(!tab.dialog_open());
+    tab.open_fence(&ctx);
+    assert!(tab.dialog_open() && tab.dialog_open_beside_release());
+    tab.fence.editor = None;
+    tab.bake_act(crate::repo::bakeoff::BakeAct::OpenPicker, &ctx);
+    assert!(tab.dialog_open() && tab.dialog_open_beside_release());
+    tab.bake_act(crate::repo::bakeoff::BakeAct::ClosePicker, &ctx);
+    assert!(!tab.dialog_open());
+}

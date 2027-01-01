@@ -19,7 +19,7 @@ impl RepoTab {
         let Some(plan) = &self.forks.after_conflict else {
             return;
         };
-        if self.work.in_progress.is_some() || self.loading || self.dialog.is_some() {
+        if self.work.in_progress.is_some() || self.loading || self.dialog_open() {
             return;
         }
         let plan = plan.clone();
@@ -134,6 +134,7 @@ impl RepoTab {
             .as_ref()
             .is_some_and(|s| s.check().is_err())
         {
+            self.forget_waiting_fork_push();
             self.forks.running = None;
             self.forks.scope = None;
             self.forks.scope_label = None;

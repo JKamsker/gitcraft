@@ -382,7 +382,7 @@ impl RepoTab {
                             if tab.path != path || crate::settings::Settings::get(ctx).profile() != profile
                                 || crate::connections::current() != context || tab.connection_context != context
                                 || tab.https_generation != generation || tab.busy_op.is_some()
-                                || tab.dialog.is_some() || tab.echo_push_pending()
+                                || tab.dialog_open() || tab.echo_push_pending()
                             {
                                 tab.say(crate::repo::Notice::plain(("The repository, sign-in or operation changed after local sign-off. Choose Push again; nothing was sent.".into(), true)));
                                 return;

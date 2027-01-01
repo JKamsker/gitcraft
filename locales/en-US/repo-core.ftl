@@ -3343,4 +3343,5 @@ repo-core-incomplete-parked-archive = { $count ->
        *[other] { $count } put-asides were interrupted before their archives were complete. Their merges were never cleared from the worktree, so nothing is lost. Their leftovers can be removed, the first being the folder { $path } and the ref { $ref }.
     }
 repo-core-late-dialog = { $label }: not started, because another dialog was open by then. Start it again.
-repo-core-late-sign-in = Sign-in needed, but another dialog was open by then. Run the operation again to sign in.
+repo-core-late-sign-in = Sign-in needed, but another dialog was open by then. Run the operation again, or resume it, to sign in.
+repo-core-push-waits = { $label }: starts once the open dialog is closed.

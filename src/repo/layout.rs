@@ -32,6 +32,10 @@ impl RepoTab {
         }
         self.publish_custom_commands(&ctx);
         let mut acts: Vec<Action> = self.take_queued_actions();
+        // Behind what was confirmed last: that may be the next operation.
+        if acts.is_empty() {
+            self.start_waiting_push(&ctx);
+        }
         self.dco_frame(&ctx);
         self.owners_frame(&ctx);
         self.forks_frame(&ctx);

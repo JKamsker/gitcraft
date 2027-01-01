@@ -141,6 +141,9 @@ impl RepoTab {
             // One that waited for another operation comes late.
             if self.may_open_late("Push") {
                 self.show_dialog(dialog);
+            } else {
+                // What waits behind it was asked for on top of this push.
+                self.after_op(false, false, ctx);
             }
             return;
         }

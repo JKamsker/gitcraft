@@ -296,10 +296,12 @@ These were found while writing this page, and have been fixed since. Each item s
     commits a checkout would leave behind, the fork rebase plan, the unused fork remotes, the
     fence's confirmation, a sign-in (after an operation, a release step or a rejected
     account), a blocked checkout, a tag's deletion and the empty first commit on another
-    machine, the review of a push that follows an operation, and Gerrit's for a Push that
-    waited. They now ask `RepoTab::may_open_late` (`ask_to_sign_in` for a sign-in) and, with
+    machine, Gerrit's review for a Push that waited, and the review of an undo with a push in
+    it. They now ask `RepoTab::may_open_late` (`ask_to_sign_in` for a sign-in) and, with
     a dialog open, leave it alone and say that nothing was started. None of them waits for
-    that dialog to close: what it was going to ask about may have changed by then.
+    that dialog to close: what it was going to ask about may have changed by then. The review
+    of a push that follows an operation does wait (`follow_with_push`): that operation is
+    done, so asking for it again would not push, and the review reads the repository anew.
     The same way, a worktree setup recipe that is saved closes only the dialog that waits for
     it, and a mutation of the Repository tools dialog retires that dialog before its end is
     handled, so that a sign-in it needs can open.

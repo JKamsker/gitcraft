@@ -229,6 +229,8 @@ pub struct RepoTab {
     pub(in crate::repo) preflight_pending: Option<PendingOp>,
     pub(in crate::repo) preflight_selection: Option<git::repository_tools::routes::PreparedPush>,
     pub(in crate::repo) preflight_after: Option<(String, PendingOp)>,
+    /// Pushes that follow an operation already done, until the dialog open then is closed.
+    pub(in crate::repo) pushes_waiting: Vec<PendingOp>,
     pub(in crate::repo) preflight_timeline: Option<Option<u64>>,
     /// HTTPS credentials typed in this session, used for every later git command of the tab.
     pub(in crate::repo) credentials: Option<git::Credentials>,

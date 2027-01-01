@@ -205,24 +205,31 @@ fn a_tag_and_a_first_commit_are_not_asked_about_over_another_dialog() -> Result<
     Ok(())
 }
 
-/// The push that follows an operation starts with its review. With a dialog open it isn't
-/// started, rather than reviewed in that dialog's place.
+/// A push to follow `Tag v1`, or another operation already done.
+fn push(label: &str) -> PendingOp {
+    PendingOp {
+        label: label.into(),
+        ops: ops(&[&["push", "origin", "refs/tags/v1"]]),
+        refresh: Refresh::All,
+        kind: OpKind::plain(),
+        quiet: false,
+    }
+}
+
+fn reviews(tab: &RepoTab) -> bool {
+    matches!(&*tab.dialog, Some(Dialog::PushLoading { .. }))
+}
+
+/// The push that follows an operation starts with its review. With a dialog open it waits until
+/// that one is closed and what it confirmed has run: the operation before it is done, so asking
+/// for it again would not push.
 #[test]
-fn a_push_that_follows_an_operation_is_not_reviewed_over_another_dialog() {
+fn a_push_that_follows_an_operation_waits_for_the_open_dialog() {
     let ctx = egui::Context::default();
     for other in [false, true] {
         let mut tab = RepoTab::new_deferred("/recording-only/push-after".into(), &ctx);
         tab.busy_op = Some("Tag v1".into());
-        tab.preflight_after = Some((
-            "Tag v1".into(),
-            PendingOp {
-                label: "Push after Tag v1".into(),
-                ops: ops(&[&["push", "origin", "refs/tags/v1"]]),
-                refresh: Refresh::All,
-                kind: OpKind::plain(),
-                quiet: false,
-            },
-        ));
+        tab.preflight_after = Some(("Tag v1".into(), push("Push after Tag v1")));
         if other {
             tab.show_dialog(typed());
         }
@@ -236,11 +243,88 @@ fn a_push_that_follows_an_operation_is_not_reviewed_over_another_dialog() {
                 &ctx,
             );
         });
-        assert_eq!(is_typed(&tab), other);
-        let reviews = matches!(&*tab.dialog, Some(Dialog::PushLoading { .. }));
-        assert_eq!(reviews, !other, "{}", said(&tab));
-        assert_eq!(tab.preflight_pending.is_some(), !other);
         assert!(tab.preflight_after.is_none() && tab.busy_op.is_none());
-        assert_eq!(said(&tab).contains("another dialog was open"), other);
+        assert_eq!(is_typed(&tab), other);
+        assert_eq!(reviews(&tab), !other, "{}", said(&tab));
+        if !other {
+            continue;
+        }
+        assert!(tab.preflight_pending.is_none());
+        assert_eq!(
+            said(&tab),
+            "Push after Tag v1: starts once the open dialog is closed."
+        );
+        tab.start_waiting_push(&ctx);
+        assert!(is_typed(&tab));
+        tab.close_dialog();
+        tab.busy_op = Some("Create branch".into());
+        tab.start_waiting_push(&ctx);
+        assert!(tab.dialog.is_none() && tab.pushes_waiting.len() == 1);
+        tab.busy_op = None;
+        record_jobs(|| tab.start_waiting_push(&ctx));
+        assert!(reviews(&tab) && tab.pushes_waiting.is_empty());
+        assert!(
+            tab.preflight_pending
+                .as_ref()
+                .is_some_and(|p| p.label == "Push after Tag v1")
+        );
     }
+}
+
+/// Two that wait are reviewed one after the other, the first one first.
+#[test]
+fn pushes_that_wait_are_reviewed_one_at_a_time() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/recording-only/pushes-after".into(), &ctx);
+    tab.show_dialog(typed());
+    tab.follow_with_push(push("Push hotfix 1.0.1"), &ctx);
+    tab.follow_with_push(push("Push after Tag v1"), &ctx);
+    tab.close_dialog();
+    for label in ["Push hotfix 1.0.1", "Push after Tag v1"] {
+        record_jobs(|| {
+            tab.start_waiting_push(&ctx);
+            tab.start_waiting_push(&ctx);
+        });
+        assert!(reviews(&tab));
+        assert!(
+            tab.preflight_pending
+                .as_ref()
+                .is_some_and(|p| p.label == label)
+        );
+        tab.close_dialog();
+    }
+    assert!(tab.pushes_waiting.is_empty());
+}
+
+/// An undo with a push in it, asked for while the repository was read, comes late too.
+#[test]
+fn a_late_undo_of_a_push_is_not_reviewed_over_another_dialog() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/recording-only/undo-push".into(), &ctx);
+    let undo = crate::repo::state::UndoEntry {
+        id: 1,
+        agent: None,
+        label: "Push".into(),
+        undo: ops(&[&["push", "origin", "refs/tags/v1"]]),
+        redo: Vec::new(),
+        heads: None,
+    };
+    tab.show_dialog(typed());
+    let steps = undo.undo.clone();
+    tab.run_ops(
+        "Undo Push",
+        steps.clone(),
+        Refresh::All,
+        OpKind::Undo(undo.clone()),
+        &ctx,
+    );
+    assert!(is_typed(&tab) && tab.preflight_pending.is_none());
+    assert!(
+        said(&tab).starts_with("Undo Push: not started"),
+        "{}",
+        said(&tab)
+    );
+    tab.close_dialog();
+    record_jobs(|| tab.run_ops("Undo Push", steps, Refresh::All, OpKind::Undo(undo), &ctx));
+    assert!(reviews(&tab), "{}", said(&tab));
 }

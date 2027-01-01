@@ -55,9 +55,22 @@ impl RepoTab {
         free
     }
 
-    /// Whether a dialog of this tab is open, the agent ones included.
+    /// Whether a dialog of this tab is open, those with a window of their own included. Not the
+    /// windows that leave the rest of the tab usable: work goes on beside them.
     pub(in crate::repo) fn dialog_open(&self) -> bool {
-        self.dialog.is_some() || self.agents.dialog.is_some()
+        self.release.is_some() || self.dialog_open_beside_release()
+    }
+
+    /// [`Self::dialog_open`], but for the release, which stays open and waits for its sign-in.
+    pub(in crate::repo) fn dialog_open_beside_release(&self) -> bool {
+        self.dialog.is_some()
+            || self.agents.dialog.is_some()
+            || self.package.is_some()
+            || self.hotfix.finish.is_some()
+            || self.bakeoff.picker.is_some()
+            || self.stacks.modal_open()
+            || self.issue_picker_open()
+            || self.fence.editor.is_some()
     }
 
     /// Closes the dialog, whichever is open.

@@ -588,6 +588,8 @@ Four seams are the coordinator's own, for what every feature does:
   With another dialog open by then it shows nothing, counts as dismissed, and the status
   line says that nothing was started. `ask_to_sign_in` (`https_recovery.rs`) does the same
   for a sign-in, and a blocked checkout falls back to the ordinary explanation of a failure.
+  A push that follows an operation already done is given to `follow_with_push`
+  (`operation_plan/follow.rs`), which starts it once no dialog is open.
 
 `RepoTab::status` and `RepoTab::dialog` can be read as the `Option` each one is. Only
 these methods can put something in them, as what is inside is private to those two files;

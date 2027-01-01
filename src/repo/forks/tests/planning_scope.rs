@@ -122,15 +122,49 @@ fn a_late_rebase_plan_does_not_replace_the_dialog_open_by_then() {
     let mut tab = recorded_tab(&w, &ctx);
     let (_, gate) = record_plan(&w);
     tab.plan_fork_rebase(7, &ctx);
-    tab.show_dialog(Dialog::ContentRecovery);
+    tab.show_dialog(crate::repo::Dialog::ContentRecovery);
     let _ = gate.send(());
     drain_until(&mut tab, &ctx, |t| {
         t.status
             .as_deref()
             .is_some_and(|(said, _)| said.contains("another dialog was open"))
     });
-    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    assert!(matches!(
+        *tab.dialog,
+        Some(crate::repo::Dialog::ContentRecovery)
+    ));
     assert!(tab.forks.running.is_none() && tab.forks.scope.is_none());
+}
+/// The push of a rebased pull request that waits for a dialog to be closed keeps what it may
+/// push to; once another fork action takes that over, it goes.
+#[test]
+fn a_fork_push_that_waits_keeps_its_scope() {
+    let w = World::new("waiting-push");
+    let ctx = egui::Context::default();
+    let mut tab = recorded_tab(&w, &ctx);
+    let scope = |tab: &crate::repo::RepoTab| {
+        let hosting = tab.forge_remotes.first().map(|(_, h)| h.clone());
+        hosting.map(|h| super::guard::Scope::new(tab.forge_generation, h, tab.remotes[0].clone()))
+    };
+    let plan = synthetic_plan(&w);
+    let pending = plan.push_pending(&plan.head);
+    let label = pending.label.clone();
+    tab.forks.scope = scope(&tab);
+    tab.forks.scope_label = Some(label.clone());
+    tab.forks.running = Some((label.clone(), plan));
+    tab.show_dialog(crate::repo::Dialog::ContentRecovery);
+    tab.follow_with_push(pending, &ctx);
+    tab.close_dialog();
+    tab.forks_frame(&ctx);
+    assert!(tab.forks.running.is_some() && tab.fork_execution_scope(&label).is_some());
+    assert_eq!(tab.pushes_waiting.len(), 1);
+
+    let other = scope(&tab);
+    assert!(other.is_some());
+    if let Some(other) = other {
+        tab.replace_fork_scope(other);
+    }
+    assert!(tab.pushes_waiting.is_empty() && tab.forks.running.is_none());
 }
 #[test]
 fn review14_queued_rebase_plan_cannot_repopulate_new_forge() {

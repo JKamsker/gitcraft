@@ -207,17 +207,16 @@ impl RepoTab {
             );
             if let Some(push) = run.push {
                 let tag = label.trim_start_matches("Finish hotfix ").to_owned();
-                let label = format!("Push hotfix {tag}");
-                // Its review is a dialog.
-                if self.may_open_late(&label) {
-                    self.run_ops(
-                        &label,
-                        super::operations::git_op(&push),
-                        Refresh::All,
-                        super::OpKind::plain(),
-                        ctx,
-                    );
-                }
+                self.follow_with_push(
+                    super::PendingOp {
+                        label: format!("Push hotfix {tag}"),
+                        ops: super::operations::git_op(&push),
+                        refresh: Refresh::All,
+                        kind: super::OpKind::plain(),
+                        quiet: false,
+                    },
+                    ctx,
+                );
             }
             return;
         }
