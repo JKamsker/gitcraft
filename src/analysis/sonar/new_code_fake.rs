@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::super::gate::Analysis;
 use super::super::{Failure, Query, Target};
 use super::client::{Auth, Client};
-use super::new_code::PAGE_SIZE;
+use super::new_code_issues::PAGE_SIZE;
 use super::{Account, Edition};
 
 pub(super) const HEAD: &str = "be6c75b85da526349c44e3978374c95e0b80a96d";
@@ -19,6 +19,9 @@ pub(super) struct Server {
     pub version: &'static str,
     pub measures: Vec<Answer>,
     pub issues: Box<dyn Fn(usize) -> Answer>,
+    /// `(severity, page)`: what it answers when asked for one severity; else as without.
+    pub of_severity: Option<fn(&str, usize) -> Answer>,
+    /// The newest analysis of a branch; empty: the project is gone.
     pub newest_key: &'static str,
     pub pr_sha: &'static str,
 }
@@ -31,6 +34,7 @@ impl Default for Server {
                 r#"{"component":{"key":"my:project","measures":[]}}"#.into()
             )],
             issues: Box::new(|_| page(0, 1)),
+            of_severity: None,
             newest_key: "AX-1",
             pr_sha: HEAD,
         }
@@ -71,18 +75,28 @@ pub(super) fn client(
                 r#"{{"pullRequests":[{{"key":"42","analysisDate":"2024-01-02T03:04:05+0000","commit":{{"sha":"{}"}}}}]}}"#,
                 server.pr_sha
             )),
+            "api/project_analyses/search" if server.newest_key.is_empty() => {
+                Err(Failure::Http(404))
+            }
             "api/project_analyses/search" => Ok(format!(
                 r#"{{"analyses":[{{"key":"{}","date":"2024-01-02T03:04:05+0000","revision":"{HEAD}"}}]}}"#,
                 server.newest_key
             )),
-            "api/measures/component" => measures.next().unwrap_or(Err(Failure::Http(400))),
+            "api/measures/component" => measures.next().unwrap_or(Err(Failure::Http(404))),
             "api/issues/search" => {
                 let p = path
                     .split('&')
                     .find_map(|kv| kv.strip_prefix("p="))
                     .and_then(|p| p.parse().ok())
                     .unwrap_or(0);
-                (server.issues)(p)
+                let severity = path
+                    .split('&')
+                    .find_map(|kv| kv.split_once("everities="))
+                    .map(|(_, severity)| severity);
+                match (server.of_severity, severity) {
+                    (Some(answer), Some(severity)) => answer(severity, p),
+                    _ => (server.issues)(p),
+                }
             }
             _ => Err(Failure::Http(404)),
         }

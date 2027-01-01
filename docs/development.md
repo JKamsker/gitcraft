@@ -114,6 +114,11 @@ set -a; . ./forges.env; set +a
 cargo test --lib forge::gitea::live -- --ignored --nocapture
 ```
 
+### Against a real SonarQube
+
+`ci/sonar-server.sh` starts one in Docker with projects to read; see
+[Live tests](sonarqube.md#live-tests).
+
 ### Remote repositories, against real machines
 
 The tests of `src/remote/live_tests.rs` run only when given a machine:

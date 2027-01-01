@@ -1,31 +1,16 @@
 //! New-code metrics and findings of one analysis (issue #203, slice 2): `api/measures/component`
-//! and paged `api/issues/search` for the branch or pull request, then a second read of the
+//! and paged `api/issues/search` (`new_code_issues.rs`) for the branch or pull request, then a second read of the
 //! analysis identity, so that results read while another analysis landed are never presented
 //! as the observed analysis's.
 
-use std::collections::HashSet;
-
-use super::super::findings::{Finding, Metric, Report};
+use super::super::findings::{Metric, Report};
 use super::super::gate::Analysis;
 use super::super::{Failure, Query, Target};
-use super::Edition;
 use super::client::{Auth, Client, encoded, project};
-use super::parse::{self, Version};
+use super::new_code_issues::Found;
+use super::parse;
 
-/// Issues per page. The API allows 500; smaller pages keep answers far below the body bound.
-pub(super) const PAGE_SIZE: usize = 100;
-/// Pages read at most (1,000 findings); more are counted but not listed.
-pub(super) const MAX_PAGES: usize = 10;
-
-/// `components` replaced `componentKeys` in Server 10.2 (still accepted there as deprecated).
-const COMPONENTS_SINCE: Version = Version {
-    major: 10,
-    minor: 2,
-};
-/// `inNewCodePeriod` replaced `sinceLeakPeriod` in Server 9.4.
-const IN_NEW_CODE_SINCE: Version = Version { major: 9, minor: 4 };
-
-/// Metric sets, newest first. A server that does not know a key answers 400 ("The following
+/// Metric sets, newest first. A server that does not know a key answers 404 ("The following
 /// metric keys are not found"), and the next, older set is asked: software-quality counts
 /// (Server 10.8+, Cloud), security hotspots (8.2+), and what every supported version has.
 const METRIC_SETS: [&str; 3] = [
@@ -77,7 +62,7 @@ fn normalize(raw: Vec<(String, f64)>) -> Vec<(Metric, f64)> {
 
 /// Which analysis of the project the requests select.
 #[derive(Clone, Copy, Debug)]
-enum Scope<'a> {
+pub(super) enum Scope<'a> {
     /// Asked without a branch parameter, as slice 1 asks the main branch.
     Main(&'a str),
     Branch(&'a str),
@@ -85,7 +70,7 @@ enum Scope<'a> {
 }
 
 impl Scope<'_> {
-    fn params(self) -> String {
+    pub(super) fn params(self) -> String {
         match self {
             Scope::Main(_) => String::new(),
             Scope::Branch(name) => format!("&branch={}", encoded(name)),
@@ -95,7 +80,7 @@ impl Scope<'_> {
 
     /// Whether an issue the server labelled so belongs here. Issues of the main branch carry
     /// no label; a label of another branch or pull request is never accepted.
-    fn owns(self, issue: &parse::Issue) -> bool {
+    pub(super) fn owns(self, issue: &parse::Issue) -> bool {
         let pull_request = issue.pull_request.as_deref();
         match self {
             Scope::Main(name) | Scope::Branch(name) => {
@@ -133,7 +118,12 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             }
         };
         let measures = self.measures(&key, scope)?;
-        let (findings, total, foreign) = self.issues(&key, &query.project, scope)?;
+        let Found {
+            findings,
+            total,
+            foreign,
+            ..
+        } = self.issues(&key, &query.project, scope)?;
         let unchanged = self.same_analysis(&key, scope, analysis)?;
         let mut report = Report {
             measures,
@@ -152,82 +142,16 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
                 "api/measures/component?component={key}{}&metricKeys={keys}",
                 scope.params()
             );
-            match project(self.get(&path)) {
+            match self.get(&path) {
                 Ok(body) => return Ok(normalize(parse::measures(&body)?)),
-                Err(Failure::Http(400)) => {}
+                // Not "project not found", although that is a 404 as well: the project has just
+                // answered, and if it vanished since, the analysis read after the findings says so.
+                Err(Failure::Http(400 | 404)) => {}
                 Err(e) => return Err(e),
             }
         }
         // No set is known: the metrics are missing, not the findings.
         Ok(Vec::new())
-    }
-
-    /// The unchanging part of every page's query.
-    fn issue_query(&self, key: &str, scope: Scope<'_>) -> String {
-        let cloud = self.account.edition == Edition::Cloud;
-        let older = |since| self.version.is_some_and(|v| v < since);
-        let component = if cloud || older(COMPONENTS_SINCE) {
-            "componentKeys"
-        } else {
-            "components"
-        };
-        let new_code = match scope {
-            // A pull request's analysis is all new code.
-            Scope::PullRequest(_) => "",
-            _ if cloud || older(IN_NEW_CODE_SINCE) => "&sinceLeakPeriod=true",
-            _ => "&inNewCodePeriod=true",
-        };
-        format!(
-            "{component}={key}{}{new_code}&resolved=false&s=FILE_LINE&asc=true&ps={PAGE_SIZE}",
-            scope.params()
-        )
-    }
-
-    /// Reads pages until the server's total is reached, at most [`MAX_PAGES`]. Returns the
-    /// findings (each once), the total and whether any issue belonged elsewhere.
-    fn issues(
-        &mut self,
-        key: &str,
-        project_key: &str,
-        scope: Scope<'_>,
-    ) -> Result<(Vec<Finding>, usize, bool), Failure> {
-        let query = self.issue_query(key, scope);
-        let link = format!(
-            "{}/project/issues?id={key}{}&open=",
-            self.account.base(),
-            scope.params()
-        );
-        let mut seen = HashSet::new();
-        let mut findings = Vec::new();
-        let mut total = 0;
-        let mut foreign = false;
-        for page in 1..=MAX_PAGES {
-            let body = project(self.get(&format!("api/issues/search?{query}&p={page}")))?;
-            let answer = parse::issues(&body, project_key)?;
-            total = answer.total;
-            let count = answer.issues.len();
-            for issue in answer.issues {
-                if !scope.owns(&issue) {
-                    foreign = true;
-                } else if seen.insert(issue.key.clone()) {
-                    findings.push(Finding {
-                        link: format!("{link}{}", encoded(&issue.key)),
-                        key: issue.key,
-                        rule: issue.rule,
-                        message: issue.message,
-                        path: issue.path,
-                        line: issue.line,
-                        severity: issue.class.severity,
-                        qualities: issue.class.qualities,
-                        status: issue.status,
-                    });
-                }
-            }
-            if count < PAGE_SIZE || page.saturating_mul(PAGE_SIZE) >= total {
-                break;
-            }
-        }
-        Ok((findings, total.max(seen.len()), foreign))
     }
 
     /// Whether the newest analysis is still the observed one after the reads.

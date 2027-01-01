@@ -96,7 +96,7 @@ when they are older than 5 minutes. After any failed read they are only the *las
 
 **Findings are reused.** Every read asks for the quality gate and which analysis is the newest.
 If that is the same analysis (key, date and commit) whose findings were read less than 30
-minutes ago, the metrics and findings are not read again, which saves up to 15 of the about 23
+minutes ago, the metrics and findings are not read again, which saves up to 20 of the about 28
 requests. The popup then says when they were read. An issue resolved in SonarQube without a new
 analysis can therefore stay listed until the first read after those 30 minutes, about 35
 minutes while reads run regularly: **Refresh** always reads everything.
@@ -134,8 +134,9 @@ open commit), the popup also shows that analysis's **New code** block:
   issues), most severe first, then by file and line. Filter by a minimum severity and by
   software quality. Hover a finding for its rule and status; click it to open its file at
   its line in gitcraft (see [Findings in a diff](#findings-in-a-diff)), right-click it to
-  open it in SonarQube. At most 1,000 findings are listed (ten pages of 100); the count says how many
-  the server has.
+  open it in SonarQube. At most 1,000 findings are listed; the count says how many the server
+  has. When it has more, gitcraft asks for them severity by severity, so the ones left out are
+  the least severe.
 
 The block is **hidden** whenever the gate is not of the open commit: a **Stale** badge says
 so instead of showing another commit's findings, and new-code results are not even read for
@@ -165,7 +166,7 @@ Version differences handled:
 | Project parameter of `api/issues/search` | `componentKeys` | `componentKeys` | `components` | `componentKeys` |
 | New-code filter | `sinceLeakPeriod` | `inNewCodePeriod` | `inNewCodePeriod` | `sinceLeakPeriod` |
 
-`api/measures/component` answers 400 for a metric key the server does not know; gitcraft
+`api/measures/component` answers 404 for a metric key the server does not know; gitcraft
 then asks again without the software-quality counts, then without security hotspots (8.2+).
 New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 
@@ -177,7 +178,7 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
 | Organization | none | required; gitcraft checks the project belongs to it (`api/components/show`), since Cloud project keys are global |
 | Authentication | `Authorization: Bearer` from 10.0; token as Basic login with empty password before 10.0 (chosen from `api/server/version`) | `Authorization: Bearer` |
 | Oldest supported | 7.7 (branch and PR parameters of `project_status`) | always current |
-| Branches / pull requests | Developer edition and above; Community Build analyzes the main branch only (pull requests show *not supported by this edition*) | all plans |
+| Branches / pull requests | Developer edition and above; Community Build analyzes the main branch only (pull requests show *not supported by this edition*). With the third-party community branch plugin, branches work, but its pull requests name no commit, so they are always **Stale** | all plans |
 | Rate limits | rare | HTTP 429: gitcraft waits as long as `Retry-After` says (at least a minute) |
 
 ## Security
@@ -198,7 +199,7 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
   refused so that the token cannot be replayed to another host: configure the server's
   final address.
 - Only `GET` requests of the endpoints above are sent. A refresh with new-code results makes
-  at most about 23 requests (most of them issue pages for a large backlog).
+  at most about 28 requests (most of them issue pages for a large backlog).
 - Finding messages are shown as plain text (control characters removed, 500 characters at
   most). A finding's link is built from the configured address, the project key and the
   URL-encoded issue key; no URL the server sends is opened.
@@ -290,8 +291,26 @@ a diff takes time in proportion to the findings plus the changed files. Tests in
 `src/repo/quality_gate/performance_tests.rs` cover placing in a change of 20,000 files, a saved
 report of the longest messages, and the popup's list.
 
+## Live tests
+
+`ci/sonar-server.sh` starts a throwaway SonarQube in Docker, has the real scanner analyze small
+projects on it and writes what `src/analysis/sonar/live_tests.rs` needs (Linux, about two
+minutes):
+
+```sh
+ci/sonar-server.sh 9000 sonar.env    # SONAR_IMAGE=sonarqube:9.9-community for an older one
+set -a; . ./sonar.env; set +a
+cargo test sonar::live -- --ignored
+docker rm -f -v gitcraft-sonar-9000
+```
+
+They cover the gate, metrics and findings of an analyzed commit, more than 1,000 findings, a
+queued and a refused analysis, a wrong token, a user without Browse, and unknown projects,
+branches and pull requests. They passed on Community Build 26.12 and on 9.9.8 on 2027-01-01. CI
+doesn't run them.
+
 ## Not verified yet
 
-The requests were checked against the published Web API documentation and tested against a
-mocked server only. They still need a check against a real SonarQube Server and a private
-SonarQube Cloud project.
+Pull requests and branches of the commercial Server editions, and SonarQube Cloud, were checked
+against the published Web API documentation and a mocked server only. They still need a check
+against a private SonarQube Cloud project.

@@ -7,6 +7,7 @@
 
 mod client;
 mod new_code;
+mod new_code_issues;
 mod parse;
 mod transport;
 pub(crate) mod ui;
@@ -15,6 +16,8 @@ pub(crate) mod ui;
 mod account_tests;
 #[cfg(test)]
 mod client_tests;
+#[cfg(test)]
+mod live_tests;
 #[cfg(test)]
 mod new_code_failure_tests;
 #[cfg(test)]
