@@ -256,9 +256,17 @@ pub(crate) fn start_ops(start: &Start, link: &IssueLink) -> Vec<Vec<String>> {
         (Place::Here, Some(from)) => {
             // Made and checked out in one: a checkout refused (changes in the way) makes no
             // branch either.
-            plan = plan.git(&["checkout", "-b", name, track, from, "--"]);
+            plan = plan.git(&[
+                "checkout",
+                "--no-overwrite-ignore",
+                "-b",
+                name,
+                track,
+                from,
+                "--",
+            ]);
         }
-        (Place::Here, None) => plan = plan.git(&["checkout", name, "--"]),
+        (Place::Here, None) => plan = plan.git(&["checkout", "--no-overwrite-ignore", name, "--"]),
         (Place::NewWorktree(path), Some(from)) => {
             plan = plan.git(&["worktree", "add", track, "-b", name, "--", path, from]);
         }
@@ -391,7 +399,10 @@ mod tests {
         let firsts = |s: &Start| -> Vec<String> {
             start_ops(s, &link)
                 .iter()
-                .map(|op| op[..2].join(" "))
+                .map(|op| {
+                    let words = op.iter().filter(|w| *w != "--no-overwrite-ignore");
+                    words.take(2).cloned().collect::<Vec<_>>().join(" ")
+                })
                 .collect()
         };
         assert_eq!(
@@ -422,7 +433,10 @@ mod tests {
         };
         let ops = start_ops(&fetched, &link);
         assert_eq!(ops[0][2..], ["fetch", "origin", "dev"]);
-        assert_eq!(ops[1][..3], ["checkout", "-b", "1-x"]);
+        assert_eq!(
+            ops[1][..4],
+            ["checkout", "--no-overwrite-ignore", "-b", "1-x"]
+        );
         Ok(())
     }
 }

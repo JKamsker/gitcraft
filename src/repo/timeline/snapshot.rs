@@ -252,13 +252,19 @@ pub(crate) fn restore_steps(
     let mut made = false;
     if !same_place {
         if target.branch.is_empty() {
-            steps = steps.git(&["checkout", "--detach", &target.head, "--"]);
+            steps = steps.git(&[
+                "checkout",
+                "--no-overwrite-ignore",
+                "--detach",
+                &target.head,
+                "--",
+            ]);
         } else {
             if let Some((name, None, new)) = target_moves {
                 steps = steps.git(&update(name, None, *new));
                 made = true;
             }
-            steps = steps.git(&["checkout", &target.branch, "--"]);
+            steps = steps.git(&["checkout", "--no-overwrite-ignore", &target.branch, "--"]);
         }
     }
     // Then every other branch, the one checked out before among them.

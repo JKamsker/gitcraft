@@ -180,7 +180,8 @@ impl RepoTab {
                 fix,
                 None,
             )
-            .undo(Undo::HeadMove { mode: "--merge" }),
+            // Not `--merge`, which throws away what was staged since.
+            .undo(Undo::HeadMove { mode: "--keep" }),
         );
     }
 

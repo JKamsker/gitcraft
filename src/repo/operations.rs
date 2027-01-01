@@ -61,6 +61,12 @@ mod preconditions;
 #[allow(unused_imports)]
 pub(crate) use preconditions::*;
 #[cfg(test)]
+#[path = "operation_plan/ignored_reset_tests.rs"]
+mod ignored_reset_tests;
+#[path = "operation_plan/worktree_removal.rs"]
+mod worktree_removal;
+pub(in crate::repo) use worktree_removal::*;
+#[cfg(test)]
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;
 #[cfg(test)]
@@ -75,6 +81,9 @@ mod sentinel_inventory;
 #[cfg(test)]
 #[path = "operation_plan/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "operation_plan/worktree_removal_tests.rs"]
+mod worktree_removal_tests;
 
 #[cfg(test)]
 mod signout_tests {

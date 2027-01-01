@@ -66,7 +66,7 @@ fn a_jump_checks_the_branch_it_checks_out() {
         A.to_owned(),
         String::new(),
     ];
-    let checkout = vec!["checkout".to_owned(), "new".to_owned(), "--".to_owned()];
+    let checkout = ["checkout", "--no-overwrite-ignore", "new", "--"].map(str::to_owned).to_vec();
     assert_eq!(runs, [&made, &checkout]);
 }
 

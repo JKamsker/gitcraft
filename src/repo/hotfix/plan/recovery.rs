@@ -32,9 +32,12 @@ pub(crate) fn recover(f: &Finish, c: &Choices, now: &Now) -> Option<Vec<Vec<Stri
         changed = true;
     }
     if now.head != hotfix_ref {
-        steps = steps
-            .expect_symref("HEAD", &now.head)
-            .git(&["checkout", &h.name, "--"]);
+        steps = steps.expect_symref("HEAD", &now.head).git(&[
+            "checkout",
+            "--no-overwrite-ignore",
+            &h.name,
+            "--",
+        ]);
         changed = true;
     }
     for t in f.targets(c) {

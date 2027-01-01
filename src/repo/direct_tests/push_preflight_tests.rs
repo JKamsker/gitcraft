@@ -442,3 +442,32 @@ fn approval_from_a_different_profile_cannot_start_a_push() -> Result<(), String>
     assert_eq!(f.receiver_head()?, before);
     Ok(())
 }
+
+/// Undoing a fix of the outgoing history keeps what was staged since.
+#[test]
+fn undoing_a_history_fix_keeps_what_was_staged_since() -> Result<(), String> {
+    let f = Fixture::new()?;
+    f.commit("feature", "one", "Feature")?;
+    let before = f.git(&["rev-parse", "HEAD"])?;
+    let plan = f.plan(crate::settings::profiles::UserProfile::default())?;
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(f.repo.clone(), &ctx);
+    tab.fix_preflight(plan, "author", &ctx);
+    let Some(Dialog::Confirm { undo, .. }) = &*tab.dialog else {
+        return Err("no dialog asks about the fix".into());
+    };
+    // As the fix would: another commit with the same files.
+    f.git(&["commit", "-q", "--amend", "-m", "Fixed"])?;
+    let heads = format!("{before}\0{}\0refs/heads/main", crate::git::head(&f.repo));
+    let kind = OpKind::Normal(undo.clone(), heads);
+    let undo = crate::repo::operations::undo_entry("Fix", &kind).ok_or("no undo")?;
+    std::fs::write(f.repo.join("feature"), "staged since").map_err(|e| e.to_string())?;
+    f.git(&["add", "feature"])?;
+    let steps = undo.undo.clone();
+    let done = crate::repo::operations::run_steps(&f.repo, &steps, OpKind::Undo(undo), None).0;
+    done?;
+    assert_eq!(f.git(&["rev-parse", "HEAD"])?, before);
+    let now = std::fs::read_to_string(f.repo.join("feature")).map_err(|e| e.to_string())?;
+    assert_eq!(now, "staged since");
+    Ok(())
+}

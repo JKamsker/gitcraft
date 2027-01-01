@@ -13,6 +13,9 @@ Almost everything gitcraft does can be undone with Ctrl+Z. For what it can't rea
   commits rewritten are already on the upstream; the git commands it runs, folded; and
   _Ctrl+Z restores this_ when undo covers it. It is read in the background (also for
   repositories in WSL or over SSH); long lists end with _and 340 more_.
+- Undo and jumps keep the files git ignores: when a commit would put its own version over one
+  that differs (a local settings file tracked in an older commit), nothing is changed and the
+  files in the way are named.
 
 ## Reflog and lost commits
 

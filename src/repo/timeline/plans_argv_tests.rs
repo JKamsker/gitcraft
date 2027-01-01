@@ -36,7 +36,10 @@ fn a_branch_at_an_old_tip_saves_the_same_argv() {
         (
             ops(&[make]),
             Undo::Custom {
-                undo: ops(&[&["branch", "-D", "main-was-aaaaaaaa"]]),
+                undo: ops(&[
+                    &[EXPECT, "refs/heads/main-was-aaaaaaaa", A],
+                    &["branch", "-D", "--", "main-was-aaaaaaaa"],
+                ]),
                 redo: ops(&[make]),
             }
         )
@@ -85,7 +88,7 @@ fn a_jump_to_another_branch_or_a_detached_head_saves_the_same_argv() {
             &[EXPECT, "refs/heads/main", B],
             &[EXPECT, "refs/heads/new", ""],
             &["update-ref", "-m", WHY, "refs/heads/new", A, ""],
-            &["checkout", "new", "--"],
+            &["checkout", "--no-overwrite-ignore", "new", "--"],
             &["update-ref", "-m", WHY, "refs/heads/main", A, B],
         ]))
     );
@@ -97,7 +100,7 @@ fn a_jump_to_another_branch_or_a_detached_head_saves_the_same_argv() {
         Ok(ops(&[
             &[EXPECT_SYMREF, "HEAD", ""],
             &[EXPECT, "HEAD", C],
-            &["checkout", "--detach", A, "--"],
+            &["checkout", "--no-overwrite-ignore", "--detach", A, "--"],
         ]))
     );
 }
@@ -112,7 +115,10 @@ fn every_saved_step_reads_back_as_the_step_it_was_built_from() {
     let Undo::Custom { undo, redo } = undo else {
         unreachable!("a branch at an old tip is undone with its own steps");
     };
-    assert_eq!(read_back(&undo), ["git"]);
+    assert_eq!(
+        read_back(&undo),
+        [format!("expect-ref refs/heads/-x {A}"), "git".to_owned()]
+    );
     assert_eq!(read_back(&redo), ["git"]);
     let (undo, redo) = replayed_branch_undo("-x", A);
     assert_eq!(

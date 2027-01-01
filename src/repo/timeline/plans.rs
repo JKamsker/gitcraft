@@ -5,12 +5,14 @@
 use crate::repo::Undo;
 use crate::repo::operations::OperationPlan;
 
-/// Making the branch `name` at `commit`, and how that is undone (deleted) and redone.
+/// Making the branch `name` at `commit`, and how that is undone (deleted, while it is still at
+/// `commit`: commits made on it since may be on no other branch) and redone.
 pub(super) fn branch_at(name: &str, commit: &str) -> (Vec<Vec<String>>, Undo) {
     let make = OperationPlan::default().git(&["branch", name, commit]);
     let undo = Undo::Custom {
         undo: OperationPlan::default()
-            .git(&["branch", "-D", name])
+            .expect_ref_at(&format!("refs/heads/{name}"), commit)
+            .git(&["branch", "-D", "--", name])
             .encode(),
         redo: make.encode(),
     };

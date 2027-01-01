@@ -50,7 +50,7 @@ fn finishing_saves_the_same_argv() {
     let message = |to: &str| merge_message("hotfix/2", to, "main");
     let merge = |to: &str| {
         ops(&[
-            &["checkout", to, "--"],
+            &["checkout", "--no-overwrite-ignore", to, "--"],
             &["merge", "--no-ff", "-m", &message(to), HOTFIX],
         ])
     };
@@ -114,7 +114,7 @@ fn undoing_and_redoing_a_finish_save_the_same_argv() {
             &["branch", "hotfix/2", "h1"],
             &["config", "branch.hotfix/2.remote", "origin"],
             &["config", "branch.hotfix/2.merge", "refs/heads/hf"],
-            &["checkout", "hotfix/2", "--"],
+            &["checkout", "--no-overwrite-ignore", "hotfix/2", "--"],
             &["update-ref", "refs/heads/main", "m1"],
             &["update-ref", "refs/heads/dev", "d1"],
             &["tag", "-d", "v2"],
@@ -126,7 +126,7 @@ fn undoing_and_redoing_a_finish_save_the_same_argv() {
             &["\0expect-symref", "HEAD", "refs/heads/main"],
             &["\0expect", "refs/heads/main", ""],
             &["\0expect", "refs/tags/v2", ""],
-            &["checkout", "hotfix/2", "--"],
+            &["checkout", "--no-overwrite-ignore", "hotfix/2", "--"],
             &["update-ref", "refs/heads/main", "m1"],
             &["tag", "-d", "v2"],
         ])
@@ -143,7 +143,7 @@ fn undoing_and_redoing_a_finish_save_the_same_argv() {
             &["update-ref", "refs/heads/dev", "d2", "d1"],
             &["update-ref", "refs/heads/main", "m2", "m1"],
             &["update-ref", "refs/tags/v2", "o1", ""],
-            &["checkout", "main", "--"],
+            &["checkout", "--no-overwrite-ignore", "main", "--"],
             &["branch", "-D", "--", "hotfix/2"],
         ])
     );
@@ -169,7 +169,7 @@ fn recovering_a_stopped_finish_saves_the_same_argv() {
             &["config", "branch.hotfix/2.remote", "origin"],
             &["config", "branch.hotfix/2.merge", "refs/heads/hf"],
             &["\0expect-symref", "HEAD", "refs/heads/dev"],
-            &["checkout", "hotfix/2", "--"],
+            &["checkout", "--no-overwrite-ignore", "hotfix/2", "--"],
             &["update-ref", "refs/heads/dev", "d1", "d2"],
             &["update-ref", "-d", "refs/tags/v2", "o1"],
         ]))

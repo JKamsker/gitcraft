@@ -91,6 +91,12 @@ impl Execution<'_> {
             actual = ignored_safe_pull(self.path, &actual)?;
         }
         self.check_submodule(&actual)?;
+        check_ignored_reset(op, |args| git::run(Some(self.path), args))?;
+        check_worktree_removal(
+            op,
+            || git::worktree_list(self.path, None),
+            |args| git::run(Some(self.path), args),
+        )?;
         let rewrite_before = self.prepare_rewrite(op)?;
         let reset_result = self.prepare_local_mutation(op, &mut actual)?;
         if let Some(folder) = crate::agent::added_worktree(op) {

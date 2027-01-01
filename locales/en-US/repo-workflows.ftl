@@ -7685,6 +7685,18 @@ repo-checkout-blocked-force-about = Checks out with --force: local changes to tr
 repo-checkout-blocked-carry = Carry files over
 repo-checkout-blocked-carry-about = Keeps these files as they are here: ignored files are written back after checking out and show as changes there; local changes are merged along (conflicts left to resolve).
 repo-checkout-blocked-save-failed = { $label }: couldn't save the files to carry over ({ $error }). Nothing was changed.
+repo-reset-ignored-in-the-way = { $count ->
+        [one] An ignored file is in the way and would be lost: { $files }. Move it out of the repository first.
+       *[other] { $count } ignored files are in the way and would be lost: { $files }. Move them out of the repository first.
+    }
+
+repo-worktree-remove-detached = Remove the worktree at { $path }? Its folder is deleted. It is on no branch: commits made there that no branch, tag or remote branch holds stop the removal, unless it is forced.
+repo-worktree-remove-detached-force = Force, even with uncommitted changes, with commits on no branch or locked
+repo-worktree-remove-loose-commits = { $count ->
+        [one] A commit made in this worktree is on no branch and would be lost. Create a branch at { $head } first, or force the removal.
+       *[other] { $count } commits made in this worktree are on no branch and would be lost. Create a branch at { $head } first, or force the removal.
+    }
+
 repo-checkout-blocked-link = { $path } is a symbolic link; only files can be carried over.
 
 # Review by purpose

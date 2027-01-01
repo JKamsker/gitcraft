@@ -1,0 +1,101 @@
+//! What an undo or a jump never takes along: files git ignores, which it puts a commit's own over
+//! without a word, and what was staged since.
+use super::*;
+use crate::git::stack::test_repo::TestRepo;
+use crate::repo::dialogs::branch::create_branch_undo;
+
+/// `settings ü.ini` was tracked in the first commit (returned), and is ignored from the second on.
+fn world(name: &str) -> Result<(TestRepo, String), String> {
+    let repo = TestRepo::new(&format!("ignored reset {name}"))?;
+    let tracked = repo.commit("settings ü.ini", "theirs\n", "settings")?;
+    repo.git(&["rm", "-q", "settings ü.ini"])?;
+    repo.commit(".gitignore", "settings*\n", "ignore the settings")?;
+    Ok((repo, tracked))
+}
+
+fn write(repo: &Path, text: &str) -> Result<(), String> {
+    std::fs::write(repo.join("settings ü.ini"), text).map_err(|e| e.to_string())
+}
+
+fn read(repo: &Path) -> String {
+    std::fs::read_to_string(repo.join("settings ü.ini")).unwrap_or_default()
+}
+
+fn run(repo: &Path, plan: OperationPlan) -> Result<String, String> {
+    run_steps(repo, &plan.encode(), OpKind::plain(), None).0
+}
+
+fn reset(args: &[&str], to: &str) -> OperationPlan {
+    OperationPlan::default().git(&[args, &[to]].concat())
+}
+
+#[test]
+fn an_undo_by_reset_refuses_to_replace_an_ignored_file() -> Result<(), String> {
+    let (repo, tracked) = world("refuses")?;
+    let head = repo.tip("HEAD")?;
+    write(repo.path(), "mine\n")?;
+    for args in [&["reset", "--keep"][..], &["reset", "-q", "--keep"]] {
+        let refused = run(repo.path(), reset(args, &tracked));
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|e| e.contains("settings ü.ini")),
+            "{refused:?}"
+        );
+        assert_eq!(read(repo.path()), "mine\n");
+        assert_eq!(repo.tip("HEAD")?, head);
+    }
+    // The same as the commit's, nothing is lost; nor is anything when it isn't there.
+    write(repo.path(), "theirs\n")?;
+    run(repo.path(), reset(&["reset", "--keep"], &tracked))?;
+    assert_eq!(repo.tip("HEAD")?, tracked);
+    run(repo.path(), reset(&["reset", "--keep"], &head))?;
+    assert!(!repo.path().join("settings ü.ini").exists());
+    run(repo.path(), reset(&["reset", "--keep"], &tracked))?;
+    assert_eq!(read(repo.path()), "theirs\n");
+    Ok(())
+}
+
+/// A file ignored elsewhere in the tree is in nobody's way.
+#[test]
+fn ignored_files_out_of_the_way_hold_no_undo_back() -> Result<(), String> {
+    let (repo, tracked) = world("elsewhere")?;
+    std::fs::write(repo.path().join("settings-other"), "mine").map_err(|e| e.to_string())?;
+    run(repo.path(), reset(&["reset", "--keep"], &tracked))?;
+    assert!(repo.path().join("settings-other").is_file());
+    Ok(())
+}
+
+/// Undoing a restack resets the worktrees its branches are checked out in.
+#[test]
+fn a_reset_in_another_worktree_looks_there() -> Result<(), String> {
+    let (repo, tracked) = world("worktree")?;
+    let there = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let there = there.path().join("wt");
+    let folder = there.to_string_lossy().into_owned();
+    repo.git(&["worktree", "add", "-q", "-b", "side", &folder])?;
+    write(&there, "mine\n")?;
+    let plan = || reset(&["-C", &folder, "reset", "-q", "--keep"], &tracked);
+    assert!(run(repo.path(), plan()).is_err());
+    assert_eq!(read(&there), "mine\n");
+    std::fs::remove_file(there.join("settings ü.ini")).map_err(|e| e.to_string())?;
+    run(repo.path(), plan())?;
+    assert_eq!(read(&there), "theirs\n");
+    Ok(())
+}
+
+/// Undoing the creation of a branch checks the one before out again.
+#[test]
+fn undoing_a_new_branch_keeps_an_ignored_file() -> Result<(), String> {
+    let (repo, tracked) = world("branch")?;
+    let head = repo.tip("HEAD")?;
+    repo.git(&["branch", "old", &tracked])?;
+    repo.branch("new", "main")?;
+    write(repo.path(), "mine\n")?;
+    let undo = create_branch_undo("new", &head, true, "old");
+    let refused = run_steps(repo.path(), &undo, OpKind::plain(), None).0;
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(read(repo.path()), "mine\n");
+    assert_eq!(repo.tip("new")?, head);
+    Ok(())
+}

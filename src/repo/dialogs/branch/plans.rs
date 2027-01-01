@@ -14,7 +14,7 @@ pub(super) struct Planned {
 /// Creating the branch `name` at `at`, and with `checkout` switching to it from `previous`.
 pub(super) fn create_branch(name: &str, at: &str, checkout: bool, previous: &str) -> Planned {
     let create = if checkout {
-        OperationPlan::default().git(&["switch", "-c", name, at])
+        OperationPlan::default().git(&["switch", "--no-overwrite-ignore", "-c", name, at])
     } else {
         OperationPlan::default().git(&["branch", name, at])
     };
@@ -41,7 +41,7 @@ pub(in crate::repo) fn create_branch_undo(
     let mut undo = OperationPlan::default().expect_ref_at(&format!("refs/heads/{name}"), at);
     if checkout && !previous.is_empty() {
         // `--`: `previous` is a branch or a commit, never a file of that name to check out.
-        undo = undo.git(&["checkout", previous, "--"]);
+        undo = undo.git(&["checkout", "--no-overwrite-ignore", previous, "--"]);
     }
     // `branch -D` rather than deleting the ref: its upstream and other settings go too (a
     // branch pushed meanwhile would otherwise track that again once made anew under the name),
