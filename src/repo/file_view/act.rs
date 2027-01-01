@@ -13,7 +13,10 @@ pub(crate) enum FileViewAct {
         rev: Option<String>,
         tab: FileTab,
     },
+    /// Closes it; one opened from a list of symbols goes back to that.
     Close,
+    /// Closes it for a commit that is shown next: nothing else may cover that.
+    Leave,
     /// The history of lines `range` of `path` (numbered as they are `at`), in the file view.
     LineHistory {
         path: String,
@@ -51,6 +54,7 @@ impl RepoTab {
                     self.symbol_act(SymbolAct::Open, ctx);
                 }
             }
+            FileViewAct::Leave => self.file_view = None,
             FileViewAct::LineHistory { path, at, range } => {
                 self.open_line_history(path, at, range, ctx)
             }

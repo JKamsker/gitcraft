@@ -32,10 +32,10 @@ type Found = (Vec<u8>, u32);
 
 struct Missing {
     find: Find,
-    /// The letters that some font has, or that were looked for.
-    known: HashSet<char>,
-    /// How many were looked for.
-    asked: usize,
+    /// The letters that the fonts of a family have.
+    known: HashSet<(FontFamily, char)>,
+    /// The letters looked for; a font found for them is added to every family.
+    asked: HashSet<char>,
     fonts: usize,
     /// The fonts for the letters asked about last, while they are looked for.
     search: Option<Mutex<Receiver<Vec<Found>>>>,
@@ -46,7 +46,7 @@ impl Missing {
         Self {
             find,
             known: HashSet::new(),
-            asked: 0,
+            asked: HashSet::new(),
             fonts: 0,
             search: None,
         }
@@ -82,33 +82,38 @@ impl egui::Plugin for Missing {
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
-        if !self.settled(ctx) || self.fonts >= FONTS || self.asked >= IN_ALL {
+        if !self.settled(ctx) || self.fonts >= FONTS || self.asked.len() >= IN_ALL {
             return;
         }
         let mut letters = HashSet::new();
         for clipped in &output.shapes {
             foreign(&clipped.shape, &mut letters);
         }
-        letters.retain(|c| !self.known.contains(c));
+        letters.retain(|letter| !self.asked.contains(&letter.1) && !self.known.contains(letter));
         if letters.is_empty() {
             return;
         }
-        let font = FontId::new(13.0, FontFamily::Proportional);
-        let (had, missing): (Vec<char>, Vec<char>) = ctx.fonts_mut(|fonts| {
-            letters.into_iter().partition(|&c| {
-                let drawn = fonts.has_glyph(&font, c);
+        let (had, missing): (Vec<_>, Vec<_>) = ctx.fonts_mut(|fonts| {
+            (letters.into_iter()).partition(|(family, c)| {
+                let drawn = fonts.has_glyph(&FontId::new(13.0, family.clone()), *c);
                 // egui also says no for what is in the font of the box it shows instead.
-                let mut all = fonts.definitions().font_data.values();
-                drawn || all.any(|data| has(&data.font, data.index, c))
+                let all = fonts.definitions();
+                let mut names = all.families.get(family).into_iter().flatten();
+                drawn
+                    || names.any(|name| {
+                        let data = all.font_data.get(name);
+                        data.is_some_and(|data| has(&data.font, data.index, *c))
+                    })
             })
         });
         self.known.extend(had);
+        // One missing in several families is looked for once.
+        let missing: HashSet<char> = missing.into_iter().map(|(_, c)| c).collect();
         let letters: Vec<char> = missing.into_iter().take(AT_ONCE).collect();
         if letters.is_empty() {
             return;
         }
-        self.known.extend(&letters);
-        self.asked += letters.len();
+        self.asked.extend(&letters);
         let (send, receive) = channel();
         let (find, ctx) = (self.find, ctx.clone());
         let search = move || {
@@ -122,12 +127,19 @@ impl egui::Plugin for Missing {
     }
 }
 
-/// The letters of `shape` that the fonts that come with gitcraft may lack.
-fn foreign(shape: &Shape, letters: &mut HashSet<char>) {
+/// The letters of `shape` that the fonts that come with gitcraft may lack, each with the family
+/// it is drawn in.
+fn foreign(shape: &Shape, letters: &mut HashSet<(FontFamily, char)>) {
     match shape {
         Shape::Vec(shapes) => shapes.iter().for_each(|s| foreign(s, letters)),
         Shape::Text(text) if !text.galley.text().is_ascii() => {
-            letters.extend(text.galley.text().chars().filter(|&c| looked_for(c)));
+            for section in &text.galley.job.sections {
+                let range = section.byte_range.start.0..section.byte_range.end.0;
+                let part = text.galley.text().get(range).unwrap_or_default();
+                let family = &section.format.font_id.family;
+                let letter = |c| (family.clone(), c);
+                letters.extend(part.chars().filter(|&c| looked_for(c)).map(letter));
+            }
         }
         _ => {}
     }

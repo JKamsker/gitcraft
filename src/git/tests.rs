@@ -322,3 +322,17 @@ fn assert_hostile_history_queries(dir: &Path, tag: &str, head: &str) -> Result<(
     );
     Ok(())
 }
+
+/// gitcraft's wrapper for an old git may not be installed on another machine, which then says it
+/// in git's own words.
+#[test]
+fn an_old_git_is_named_here_and_on_another_machine() {
+    let old = || "unknown option: --no-lazy-fetch\nusage: git [-v | --version]".to_owned();
+    let there = crate::remote::encode(&crate::remote::Host::Ssh("host".to_owned()), "/code");
+    for path in [Path::new("/code"), &there] {
+        let why = why_no_toplevel(path, old());
+        assert!(why.contains("2.44"), "{why}");
+    }
+    let unreachable = why_no_toplevel(&there, "ssh: timed out".to_owned());
+    assert_eq!(unreachable, "ssh: timed out");
+}

@@ -45,13 +45,14 @@ impl RepoTab {
         linked.sort_by_key(|w| Some(&w.path) != first.as_ref());
         let steps: Vec<Option<String>> = self.hibernated_next_steps();
         let idle = self.busy_op.is_none();
+        let id = self.worktree_storage_window_id();
         let Some(window) = &mut self.worktree_storage.window else {
             return;
         };
         let mut open = true;
         let mut asked = Vec::new();
         egui::Window::new(text("worktree-storage-title"))
-            .id(egui::Id::new(("worktree-storage", &self.path)))
+            .id(id)
             .open(&mut open)
             .default_size([620.0, 520.0])
             .show(ctx, |ui| {
@@ -65,6 +66,10 @@ impl RepoTab {
             asked.push(StorageAct::Close);
         }
         acts.extend(asked.into_iter().map(Action::WorktreeStorage));
+    }
+
+    pub(in crate::repo) fn worktree_storage_window_id(&self) -> egui::Id {
+        egui::Id::new(("worktree-storage", &self.path))
     }
 
     /// Closes the window for Esc (one in which something runs stays); whether it is open.

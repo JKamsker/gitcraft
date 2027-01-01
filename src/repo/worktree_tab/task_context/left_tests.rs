@@ -45,6 +45,24 @@ fn a_window_closed_while_its_save_is_refused_comes_back() -> Result<(), String> 
     Ok(())
 }
 
+/// Typed back to what was saved before, the fields differ from what is being saved.
+#[test]
+fn escape_during_a_save_keeps_what_was_typed_since() -> Result<(), String> {
+    let mut f = Fixture::new("task left escape")?;
+    f.elsewhere("a", "before")?;
+    f.open("a")?;
+    f.type_step("saved")?;
+    f.start(TaskAct::Save);
+    f.type_step("before")?;
+    let mut acts = Vec::new();
+    assert!(f.tab.escape_task_context(&mut acts));
+    assert!(acts.is_empty());
+    settle(&mut f.tab, &f.ctx, read_in)?;
+    assert_eq!(f.window()?.1, "before");
+    assert_eq!(f.step("a")?.as_deref(), Some("saved"));
+    Ok(())
+}
+
 #[test]
 fn what_a_refused_save_held_waits_while_another_branch_is_open() -> Result<(), String> {
     let mut f = Fixture::new("task left other")?;

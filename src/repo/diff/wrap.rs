@@ -42,7 +42,10 @@ pub(super) fn geometry(
     font: &FontId,
 ) -> Arc<Geometry> {
     let width = width.max(1.0);
+    // A font added for letters the others lack changes where lines wrap.
+    let fonts = (ui.ctx()).fonts(|f| f.definitions().families.get(&font.family).cloned());
     let key = (
+        fonts,
         data.source,
         data.geometry_revision,
         data.lines.len(),
@@ -142,5 +145,37 @@ mod tests {
             assert_eq!(g.offsets.len(), data.lines.len() + 1);
         });
         out.textures_delta.clear();
+    }
+    /// A font added for letters the others lack may draw them wider than their boxes.
+    #[test]
+    fn a_font_added_measures_the_lines_again() {
+        let ctx = egui::Context::default();
+        let data = super::super::interdiff_data(&["+text".into()]);
+        let measured = || {
+            let mut found = None;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let font = FontId::monospace(12.0);
+                found = Some(geometry(ui, &data, false, 280.0, &font));
+            });
+            out.textures_delta.clear();
+            found
+        };
+        let same = |a: &Option<Arc<Geometry>>, b: &Option<Arc<Geometry>>| {
+            a.as_ref()
+                .zip(b.as_ref())
+                .is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+        };
+        let first = measured();
+        assert!(same(&first, &measured()));
+        let inter = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+        ctx.add_font(egui::epaint::text::FontInsert::new(
+            "added",
+            egui::FontData::from_static(inter),
+            vec![egui::epaint::text::InsertFontFamily {
+                family: egui::FontFamily::Monospace,
+                priority: egui::epaint::text::FontPriority::Lowest,
+            }],
+        ));
+        assert!(!same(&first, &measured()));
     }
 }

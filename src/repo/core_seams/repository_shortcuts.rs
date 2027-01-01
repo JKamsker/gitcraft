@@ -71,15 +71,29 @@ impl RepoTab {
         }
         symbols
     }
+    /// Esc is for the window in front of those that float over every view, also when that one
+    /// stays open (something typed in it isn't saved); whether any is open.
+    fn escape_front_window(&self, ctx: &egui::Context, acts: &mut Vec<Action>) -> bool {
+        type Escape = fn(&RepoTab, &mut Vec<Action>) -> bool;
+        let mut windows: [(egui::Id, Escape); 3] = [
+            (self.generators_window_id(), Self::escape_generators),
+            (self.task_context_window_id(), Self::escape_task_context),
+            (
+                self.worktree_storage_window_id(),
+                Self::escape_worktree_storage,
+            ),
+        ];
+        let layers: Vec<egui::Id> = ctx.memory(|m| m.layer_ids().map(|layer| layer.id).collect());
+        // The layers are listed from back to front.
+        windows.sort_by_key(|(id, _)| std::cmp::Reverse(layers.iter().position(|l| l == id)));
+        windows.iter().any(|(_, escape)| escape(self, acts))
+    }
     /// Close priority follows the central rendering stack; nested comments win first.
     fn close_innermost_view(&mut self, ctx: &egui::Context, acts: &mut Vec<Action>) {
         let diff_keys =
             self.diff.is_some() && (self.main_keys(ctx, Panel::Diff) || self.conflict.is_some());
         // The windows that float over every view.
-        if self.escape_generators(acts)
-            || self.escape_task_context(acts)
-            || self.escape_worktree_storage(acts)
-        {
+        if self.escape_front_window(ctx, acts) {
         } else if self.file_comparison.is_some() {
             acts.push(Action::Comparison(ComparisonAct::Close));
         } else if self.close_drop_menu() || self.close_page_over(acts) {

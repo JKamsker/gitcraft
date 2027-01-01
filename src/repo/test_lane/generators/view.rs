@@ -40,7 +40,7 @@ impl RepoTab {
         let idle = self.busy_op.is_none();
         let mut open = true;
         egui::Window::new(text("generators-title"))
-            .id(egui::Id::new(("generated-files", &self.path)))
+            .id(self.generators_window_id())
             .open(&mut open)
             .default_size([620.0, 600.0])
             .collapsible(false)

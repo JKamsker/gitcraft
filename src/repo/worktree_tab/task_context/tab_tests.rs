@@ -160,6 +160,61 @@ fn escape_closes_the_window_unless_something_typed_is_unsaved() -> Result<(), St
     Ok(())
 }
 
+/// Of two windows, Esc is for the one in front, even when it has to stay open.
+#[test]
+fn escape_is_for_the_window_in_front() -> Result<(), String> {
+    use crate::repo::worktree_tab::StorageAct;
+    let repo = TestRepo::new("task in front")?;
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut tab = opened(&repo, &ctx)?;
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    tab.apply(Action::WorktreeStorage(StorageAct::Open(None)), &ctx);
+    let escape = |tab: &mut RepoTab, front: egui::Id| {
+        let mut acts = Vec::new();
+        // A window comes up in front on its first frame; the one asked for is from the second on.
+        for events in [Vec::new(), Vec::new(), vec![escape_key()]] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                tab.shortcuts(ui.ctx(), &mut acts);
+                tab.task_context_window(ui.ctx(), &mut acts);
+                tab.worktree_storage_window(ui.ctx(), &mut acts);
+            });
+            output.textures_delta.clear();
+            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, front));
+        }
+        acts
+    };
+    let (task, storage) = (
+        tab.task_context_window_id(),
+        tab.worktree_storage_window_id(),
+    );
+    let acts = escape(&mut tab, storage);
+    assert!(matches!(
+        acts[..],
+        [Action::WorktreeStorage(StorageAct::Close)]
+    ));
+    let acts = escape(&mut tab, task);
+    assert!(matches!(acts[..], [Action::TaskContext(TaskAct::Close)]));
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.next_step = "typed".to_owned();
+    assert!(escape(&mut tab, task).is_empty());
+    Ok(())
+}
+
+fn escape_key() -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
 #[test]
 fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
     use super::Read;

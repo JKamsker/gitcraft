@@ -9,7 +9,7 @@ impl RepoTab {
     /// Takes the window away; kept aside while its save is under way.
     pub(super) fn leave_task_context(&mut self) {
         let window = self.task_context.window.take();
-        (self.task_context.left).extend(window.filter(|w| w.saving && w.pending.is_some()));
+        (self.task_context.left).extend(window.filter(Window::saves));
     }
 
     /// The window left on `branch` whose save isn't done, to go on with.
