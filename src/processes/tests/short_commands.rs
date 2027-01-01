@@ -16,7 +16,7 @@ fn the_end_of_a_command_that_leaves_nothing_does_not_wait_for_a_tick() -> Result
 }
 
 /// A command that may leave something (any that writes) is checked for it, and didn't.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_end_of_a_command_that_left_nothing_does_not_wait_for_a_tick() -> Result<(), String> {
     ends_before_a_tick(false)

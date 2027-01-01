@@ -175,8 +175,7 @@ fn start_watcher(
     }
     // Cover dependencies changed during registration, before their parent watch
     // existed. The receiver rebuilds again while keeping the verdict unverified.
-    let latest = config::paths(path);
-    if latest != configurations || config::parents(&latest) != watched_parents {
+    if config::grew(path, &configurations, &watched_parents) {
         let _ = retry.send(FsChange::Git);
         retry_ctx.request_repaint();
     }

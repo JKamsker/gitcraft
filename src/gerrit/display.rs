@@ -200,7 +200,7 @@ mod tests {
             name: "origin".into(),
             url: "ssh://review.example/project".into(),
         }];
-        let server = super::super::detect_with(
+        let server = super::super::detect(
             &remotes,
             &std::collections::HashMap::from([
                 ("gitcraft.forge".into(), "gerrit".into()),

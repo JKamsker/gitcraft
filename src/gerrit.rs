@@ -27,12 +27,8 @@ impl Server {
     }
 }
 
-/// Read on the reload thread, never while drawing. Explicit configuration wins over names.
-pub(crate) fn detect(repo: &Path, remotes: &[Remote]) -> Option<Server> {
-    detect_with(remotes, &crate::forge::gitcraft_config(repo))
-}
-
-fn detect_with(remotes: &[Remote], config: &HashMap<String, String>) -> Option<Server> {
+/// `config` is [`crate::forge::gitcraft_config`]'s: what it says wins over names.
+pub(crate) fn detect(remotes: &[Remote], config: &HashMap<String, String>) -> Option<Server> {
     let remote = remotes
         .iter()
         .find(|r| r.name == "origin")

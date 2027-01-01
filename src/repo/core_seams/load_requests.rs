@@ -123,8 +123,9 @@ impl RepoTab {
                     issues.join()?,
                 );
                 let path = path.as_path();
-                let gerrit = crate::gerrit::detect(path, &remotes);
-                let forge_remotes = forge::detect_remotes(path, &remotes);
+                let forge_config = forge::gitcraft_config(path);
+                let gerrit = crate::gerrit::detect(&remotes, &forge_config);
+                let forge_remotes = forge::detect_remotes(&forge_config, &remotes);
                 Ok(Box::new(Loaded {
                     refs,
                     history,

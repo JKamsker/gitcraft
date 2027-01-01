@@ -136,7 +136,8 @@ fn selecting_a_forge_does_not_write_git_config_refs_or_upstreams() -> Result<(),
     let ctx = egui::Context::default();
     let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
     tab.remotes = crate::git::remotes(&dir)?;
-    tab.forge_remotes = crate::forge::detect_remotes(&dir, &tab.remotes);
+    tab.forge_remotes =
+        crate::forge::detect_remotes(&crate::forge::gitcraft_config(&dir), &tab.remotes);
     tab.take_forge_selection(false, &ctx);
     tab.set_primary_forge(Some("fork".into()), &ctx);
     assert_eq!(tab.primary_forge_remote(), Some("fork"));

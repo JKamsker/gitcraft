@@ -1,6 +1,19 @@
 //! Effective configuration origins, plus absent default files that may be created later.
 use std::path::{Path, PathBuf};
 pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
+    with_includes(repo, origins(repo))
+}
+/// Whether something has to be watched that wasn't when `known` and their `watched` folders
+/// were worked out: a file that one of them includes since, or a folder made above one.
+/// Git isn't asked for the origins again, as what the known files include says it all.
+pub(super) fn grew(repo: &Path, known: &[PathBuf], watched: &[PathBuf]) -> bool {
+    let keys: std::collections::BTreeSet<_> = known.iter().map(|file| key(file)).collect();
+    parents(known) != watched
+        || with_includes(repo, known.to_vec())
+            .iter()
+            .any(|file| !keys.contains(&key(file)))
+}
+fn origins(repo: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if let Ok(raw) = crate::git::run(Some(repo), &["config", "--null", "--list", "--show-origin"]) {
         for pair in raw.split('\0').collect::<Vec<_>>().as_chunks::<2>().0 {
@@ -24,6 +37,10 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
     if let Some(profile) = crate::connections::current().git_config {
         paths.push(profile);
     }
+    paths
+}
+/// `paths` and all they include, each once.
+fn with_includes(repo: &Path, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     // Parse every discovered file without evaluating includeIf conditions: an
     // inactive include can become active after HEAD/config changes. Missing targets
     // remain dependencies, so creating them invalidates before the poll fallback.

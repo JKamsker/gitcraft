@@ -55,8 +55,8 @@ that has closed the output and is about to leave the group has until the tick fo
 - after a Git command that only reads and starts nothing that outlives it
   (`git::hooks::leaves_nothing`);
 - when nothing but the group's own anchor is found in it (`OwnedChild::left_nothing`): on Linux by
-  asking for the group of each process, on Windows by asking the job how many run. On macOS this
-  isn't asked, so there a command that may write still ends at the tick.
+  asking for the group of each process, on macOS by asking for the group's members, on Windows by asking
+  the job how many run.
 
 What is found decides only how long to wait. It is never what gets signalled. `git diff`
 with the working tree counts as a command that may write: it writes the index again when a file was only

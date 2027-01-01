@@ -7,7 +7,7 @@ use super::*;
 /// forgejo`). Otherwise the host's name decides, then the servers `tea` is logged in to, then
 /// the remote's whole URL.
 pub fn detect(repo: &Path, remotes: &[Remote]) -> Option<Hosting> {
-    let hosts = detect_remotes(repo, remotes);
+    let hosts = detect_remotes(&gitcraft_config(repo), remotes);
     hosts
         .iter()
         .find(|(name, _)| name == "origin")
@@ -30,12 +30,15 @@ pub(super) fn detect_with(
 
 /// All usable forge remotes, detected locally even while offline. A local/unrecognized
 /// `origin` must not prevent another usable remote from being selected.
-pub(crate) fn detect_remotes(repo: &Path, remotes: &[Remote]) -> Vec<(String, Hosting)> {
-    let config = gitcraft_config(repo);
+/// `config` is [`gitcraft_config`]'s.
+pub(crate) fn detect_remotes(
+    config: &HashMap<String, String>,
+    remotes: &[Remote],
+) -> Vec<(String, Hosting)> {
     let tea = gitea::tea_servers();
     remotes
         .iter()
-        .filter_map(|remote| Some((remote.name.clone(), detect_remote(remote, &config, &tea)?)))
+        .filter_map(|remote| Some((remote.name.clone(), detect_remote(remote, config, &tea)?)))
         .collect()
 }
 

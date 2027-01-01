@@ -103,3 +103,30 @@ fn a_file_is_read_by_git_only_when_it_may_include_another() -> Result<(), String
     }
     Ok(())
 }
+
+/// What came while the watches were set up calls for a new watcher only when there is more to
+/// watch.
+#[test]
+fn more_to_watch_is_a_new_include_or_a_nearer_folder() -> Result<(), String> {
+    let repo = crate::git::fixture::Repo::new("staged-watch-grew")?;
+    let outside = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let first = outside.path().join("first");
+    let add = |file: &Path| repo.git(&["config", "--add", "include.path", &file.to_string_lossy()]);
+    add(&first)?;
+    let files = paths(repo.path());
+    let watched = parents(&files);
+    assert!(!grew(repo.path(), &files, &watched));
+    repo.git(&["config", "user.name", "Ada"])?;
+    assert!(!grew(repo.path(), &files, &watched), "nothing included");
+    std::fs::write(&first, "[include]\n path = new/second\n").map_err(|e| e.to_string())?;
+    assert!(grew(repo.path(), &files, &watched), "by an included file");
+    let files = paths(repo.path());
+    let watched = parents(&files);
+    assert!(!grew(repo.path(), &files, &watched));
+    std::fs::create_dir(outside.path().join("new")).map_err(|e| e.to_string())?;
+    assert!(grew(repo.path(), &files, &watched), "a folder nearer to it");
+    let files = paths(repo.path());
+    add(&outside.path().join("third"))?;
+    assert!(grew(repo.path(), &files, &parents(&files)), "by the config");
+    Ok(())
+}

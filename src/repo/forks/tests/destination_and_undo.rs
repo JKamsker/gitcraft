@@ -128,7 +128,7 @@ fn refresh_stable_rebase(
     assert!(p.is_ok(), "{p:?}");
     let p = p?;
     let mut tab = crate::repo::RepoTab::new_deferred(w.me.clone(), ctx);
-    tab.forge_remotes = crate::forge::detect_remotes(&w.me, &remotes);
+    tab.forge_remotes = crate::forge::detect_remotes(&crate::forge::gitcraft_config(&w.me), &remotes);
     tab.remotes = remotes;
     tab.take_forge_selection(false, ctx);
     let hosting = tab.hosting.clone();

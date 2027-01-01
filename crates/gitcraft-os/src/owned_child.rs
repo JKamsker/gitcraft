@@ -137,8 +137,8 @@ impl OwnedChild {
     }
 
     /// Whether the child has ended and nothing that it started is left in its group or job, so
-    /// that [`Self::finish`] has nothing to stop. `false` when that can't be told (on macOS,
-    /// and for a controller).
+    /// that [`Self::finish`] has nothing to stop. `false` when that can't be told, as for a
+    /// controller.
     pub fn left_nothing(&mut self) -> bool {
         if !matches!(self.observe(), Ok(Some(_))) {
             return false;

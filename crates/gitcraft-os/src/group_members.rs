@@ -1,6 +1,7 @@
 //! Whether an owned process group has come down to its anchor. What this finds decides only
 //! how long the caller waits: nothing here is signalled, and no number found is handed out.
 
+#[cfg(any(target_os = "linux", test))]
 use std::io;
 
 /// Whether nothing but `anchor`, which leads the group and is alive, is in its group.
@@ -57,7 +58,26 @@ fn alone(
     anchor_seen
 }
 
-#[cfg(not(target_os = "linux"))]
+/// The kernel lists the group itself here, in one call.
+#[cfg(target_os = "macos")]
+pub(super) fn only_anchor(anchor: i32) -> bool {
+    // From <sys/proc_info.h>; `libc` has the function only.
+    const PROC_PGRP_ONLY: u32 = 2;
+    let Ok(group) = u32::try_from(anchor) else {
+        return false;
+    };
+    // Room for a second one is enough to know that there is one.
+    let mut members = [0i32; 4];
+    let size = std::mem::size_of_val(&members) as libc::c_int;
+    // SAFETY: the buffer is ours, and its size is given in bytes.
+    let filled =
+        unsafe { libc::proc_listpids(PROC_PGRP_ONLY, group, members.as_mut_ptr().cast(), size) };
+    // In bytes too; 0 when it failed.
+    let listed = usize::try_from(filled).unwrap_or(0) / std::mem::size_of::<i32>();
+    members.get(..listed) == Some(&[anchor])
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(super) fn only_anchor(_anchor: i32) -> bool {
     false
 }
@@ -96,7 +116,7 @@ mod snapshot_tests {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod owned_tests {
     use crate::OwnedChild;
     use std::io::{self, Read};
