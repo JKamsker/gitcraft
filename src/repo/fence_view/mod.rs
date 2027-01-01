@@ -321,6 +321,11 @@ impl RepoTab {
                     );
                     return;
                 }
+                if !tab.may_open_late(&label) {
+                    // As after the dialog is dismissed: what waited goes with the operation.
+                    tab.after_op(false, false, ctx);
+                    return;
+                }
                 let body = confirm_body(
                     &short,
                     worktree.as_ref().map(|w| w.0.as_str()),

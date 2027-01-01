@@ -47,10 +47,11 @@ impl RepoTab {
             ctx,
             move || git::fold_read(&path, &hash).and_then(Plan::from_read),
             |tab, plan, _| match plan {
-                Ok(plan) if tab.dialog.is_none() => {
-                    tab.show_dialog(Dialog::Fold(Box::new(plan)));
+                Ok(plan) => {
+                    if tab.may_open_late(&plan.label()) {
+                        tab.show_dialog(Dialog::Fold(Box::new(plan)));
+                    }
                 }
-                Ok(_) => {}
                 Err(e) => tab.say(crate::repo::Notice::plain((
                     crate::i18n::message("repo-core-4120", &[("e", e.to_string().into())]),
                     true,
@@ -389,9 +390,6 @@ impl RepoTab {
             Ok(ours.then(|| git::resolve(&path, &branch).ok()).flatten())
         };
         self.then(ctx, theirs, |tab, ours, _| {
-            if tab.dialog.is_some() {
-                return;
-            }
             let action = match (ours, &tab.fold.stopped) {
                 (Ok(Some(fixup)), Some(stopped)) => fold_abort_dialog(stopped, &fixup),
                 (Err(e), _) => {
@@ -403,7 +401,10 @@ impl RepoTab {
                 }
                 _ => abort_action(InProgress::Rebase),
             };
-            if let Action::Dialog(dialog) = action {
+            if let Action::Dialog(dialog) = action
+                && let Dialog::Confirm { title, .. } = &dialog
+                && tab.may_open_late(title)
+            {
                 tab.show_dialog(dialog);
             }
         });

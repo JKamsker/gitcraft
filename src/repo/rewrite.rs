@@ -262,7 +262,7 @@ impl RepoTab {
                 Ok(pinned)
             },
             move |tab, result, ctx| {
-                if tab.plain_rebase_request != requested || tab.dialog.is_some() {
+                if tab.plain_rebase_request != requested {
                     return;
                 }
                 let pinned = match result {
@@ -281,6 +281,9 @@ impl RepoTab {
                         crate::i18n::text("repo-core-3330").into(),
                         true,
                     )));
+                    return;
+                }
+                if !tab.may_open_late(&label) {
                     return;
                 }
                 let ask = git::PreviewAsk::rebase(&branch, &head, &pinned, upstream);

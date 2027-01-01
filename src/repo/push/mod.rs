@@ -138,7 +138,13 @@ impl RepoTab {
             return;
         }
         if let Some(dialog) = self.review_dialog() {
-            self.show_dialog(dialog);
+            // One that waited for another operation comes late.
+            if self.may_open_late("Push") {
+                self.show_dialog(dialog);
+            } else {
+                // What waits behind it was asked for on top of this push.
+                self.after_op(false, false, ctx);
+            }
             return;
         }
         self.push_labelled("Push", None, ctx);

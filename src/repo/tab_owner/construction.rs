@@ -165,6 +165,7 @@ impl RepoTab {
             preflight_pending: None,
             preflight_selection: None,
             preflight_after: None,
+            pushes_waiting: Vec::new(),
             preflight_timeline: None,
             credentials: None,
             connection_generation: crate::connections::generation(),

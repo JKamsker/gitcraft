@@ -157,6 +157,9 @@ impl RepoTab {
                         return;
                     }
                 };
+                if !tab.may_open_late(&format!("Delete tag {name}")) {
+                    return;
+                }
                 tab.show_dialog(
                     Dialog::confirm(
                         "Delete tag",

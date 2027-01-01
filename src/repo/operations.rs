@@ -30,6 +30,8 @@ mod credentials;
 pub(crate) use credentials::*;
 #[path = "operation_plan/completion.rs"]
 mod completion;
+#[path = "operation_plan/follow.rs"]
+mod follow;
 #[allow(unused_imports)]
 pub(crate) use completion::*;
 #[path = "operation_plan/dispatch.rs"]

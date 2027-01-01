@@ -82,7 +82,9 @@ impl RepoTab {
             },
             |tab, branch, _| match branch {
                 Ok(branch) if branch.starts_with("refs/heads/") => {
-                    tab.show_dialog(confirm_dialog(&branch));
+                    if tab.may_open_late(EMPTY_COMMIT_LABEL) {
+                        tab.show_dialog(confirm_dialog(&branch));
+                    }
                 }
                 Ok(_) => {
                     tab.say(crate::repo::Notice::plain((

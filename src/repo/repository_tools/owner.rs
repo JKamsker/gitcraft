@@ -132,6 +132,23 @@ pub(super) fn retires(dialog: &Dialog, teardown: lifecycle::Teardown) -> bool {
     matches!(dialog, Dialog::RepositoryTools(owner) if teardown.retires(owner.id))
 }
 
+impl RepoTab {
+    /// Closes the dialog `teardown` was made for if its operation ended with `outcome` for want
+    /// of a sign-in, which asks in its place: it opens over no other dialog.
+    pub(super) fn make_way_for_sign_in(
+        &mut self,
+        teardown: lifecycle::Teardown,
+        outcome: &Result<String, String>,
+    ) {
+        if outcome
+            .as_ref()
+            .is_err_and(|error| crate::git::is_auth_error(error))
+        {
+            self.close_dialog_if(|open| retires(open, teardown));
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "owner_tests.rs"]
 mod tests;

@@ -40,3 +40,46 @@ fn a_feature_changes_what_its_dialog_holds() {
     assert!(matches!(tab.take_dialog(), Some(Dialog::PushError(e)) if e == "second"));
     assert!(tab.dialog.is_none());
 }
+
+/// An answer that comes late opens nothing over the dialog open by then, the agent ones
+/// included, and says so.
+#[test]
+fn a_late_answer_opens_its_dialog_only_over_none() {
+    let mut tab = tab();
+    assert!(tab.may_open_late("Merge side") && tab.status.is_none());
+    tab.show_dialog(Dialog::ContentRecovery);
+    assert!(!tab.may_open_late("Merge side"));
+    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    let status = tab.take_status().map(|s| s.raw().clone());
+    assert!(
+        status
+            .as_ref()
+            .is_some_and(|(said, failed)| *failed && said.starts_with("Merge side: not started")),
+        "{status:?}"
+    );
+    tab.close_dialog();
+    let ctx = egui::Context::default();
+    tab.agent_act(crate::repo::agents::AgentAct::OpenStart, &ctx);
+    assert!(!tab.may_open_late("Merge side"));
+}
+
+/// The windows of features that take over the tab count too, but for those whose own sign-in
+/// asks past them.
+#[test]
+fn the_windows_of_features_count_as_a_dialog() {
+    let ctx = egui::Context::default();
+    let mut tab = tab();
+    assert!(!tab.dialog_open());
+    tab.open_fence(&ctx);
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
+    tab.fence.editor = None;
+    tab.bake_act(crate::repo::bakeoff::BakeAct::OpenPicker, &ctx);
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
+    tab.bake_act(crate::repo::bakeoff::BakeAct::ClosePicker, &ctx);
+    assert!(!tab.dialog_open());
+    tab.keep_both = Some(crate::repo::conflict::KeepBoth::Reading("file".into()));
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
+    tab.keep_both = None;
+    tab.apply_storage_act(crate::repo::lfs_storage::StorageAct::OpenPanel, &ctx);
+    assert!(tab.dialog_open() && !tab.dialog_open_besides_network_windows());
+}

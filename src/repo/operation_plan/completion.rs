@@ -153,14 +153,7 @@ impl RepoTab {
         if let Some((_, pending)) = self.preflight_after.take_if(|(after, _)| after == &label)
             && result.is_ok()
         {
-            self.run_ops_ex(
-                &pending.label,
-                pending.ops,
-                pending.refresh,
-                pending.kind,
-                pending.quiet,
-                ctx,
-            );
+            self.follow_with_push(pending, ctx);
         }
     }
 }

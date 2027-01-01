@@ -3342,3 +3342,7 @@ repo-core-incomplete-parked-archive = { $count ->
         [one] A put-aside was interrupted before its archive was complete. The merge was never cleared from the worktree, so nothing is lost. Its leftovers can be removed: the folder { $path } and the ref { $ref }.
        *[other] { $count } put-asides were interrupted before their archives were complete. Their merges were never cleared from the worktree, so nothing is lost. Their leftovers can be removed, the first being the folder { $path } and the ref { $ref }.
     }
+repo-core-late-dialog = { $label }: not started, because another dialog was open by then. Start it again.
+repo-core-late-sign-in = { $label }: sign-in needed, but another dialog was open by then. Run it again to sign in.
+repo-core-late-sign-in-resume = Sign-in needed, but another dialog was open by then. Run the operation again, or resume it, to sign in.
+repo-core-push-waits = { $label }: waits until no dialog is open and nothing else runs.

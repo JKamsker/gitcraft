@@ -207,11 +207,14 @@ impl RepoTab {
             );
             if let Some(push) = run.push {
                 let tag = label.trim_start_matches("Finish hotfix ").to_owned();
-                self.run_ops(
-                    &format!("Push hotfix {tag}"),
-                    super::operations::git_op(&push),
-                    Refresh::All,
-                    super::OpKind::plain(),
+                self.follow_with_push(
+                    super::PendingOp {
+                        label: format!("Push hotfix {tag}"),
+                        ops: super::operations::git_op(&push),
+                        refresh: Refresh::All,
+                        kind: super::OpKind::plain(),
+                        quiet: false,
+                    },
                     ctx,
                 );
             }

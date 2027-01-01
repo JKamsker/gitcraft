@@ -45,7 +45,12 @@ impl RepoTab {
                     return;
                 }
                 match result {
-                    Ok(prepared) => tab.review_prepared_push(prepared, ctx),
+                    Ok(prepared) => {
+                        // Its wait is over: the review opens its own dialog, and a push
+                        // refused (another operation started, offline) says so and opens none.
+                        tab.close_dialog();
+                        tab.review_prepared_push(prepared, ctx);
+                    }
                     Err(error) => tab.show_dialog(Dialog::PushError(error)),
                 }
             },

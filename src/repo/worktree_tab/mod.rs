@@ -171,6 +171,7 @@ impl RepoTab {
     fn work(&mut self) -> Unfinished {
         Unfinished {
             operation: self.busy_op.is_some()
+                || !self.pushes_waiting.is_empty()
                 || self.resolver.running()
                 || self.worktree_storage_runs()
                 || self.ssh_setup.as_ref().is_some_and(|s| s.running()),

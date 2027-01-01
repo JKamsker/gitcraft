@@ -73,8 +73,9 @@ impl App {
                     self.show_once_open(root, then);
                 }
             }
-            // Back to the form, asking for credentials.
-            Err(e) if git::is_auth_error(&e) => match self.cloning_form.take() {
+            // Back to the form, asking for credentials: unless another was opened meanwhile,
+            // which keeps what is typed in it.
+            Err(e) if git::is_auth_error(&e) => match self.failed_clone_form() {
                 Some(mut form) => {
                     form.error = Some(if form.auth {
                         "Those credentials were refused.".to_owned()
@@ -90,7 +91,7 @@ impl App {
             Err(e) => {
                 self.clone_failed = true;
                 self.error = Some(format!("Clone failed: {e}").into());
-                if let Some(mut form) = self.cloning_form.take() {
+                if let Some(mut form) = self.failed_clone_form() {
                     form.error = Some(e);
                     form.password.clear();
                     self.clone_form = Some(form);
@@ -98,6 +99,12 @@ impl App {
             }
         }
         self.cloning_form = None;
+    }
+
+    /// The form of the clone that failed, to show again: none while another is open.
+    fn failed_clone_form(&mut self) -> Option<CloneForm> {
+        let form = self.cloning_form.take();
+        form.filter(|_| self.clone_form.is_none())
     }
 
     #[cfg(test)]
@@ -184,6 +191,28 @@ mod review_tests {
                 .is_some_and(|error| error.contains("disconnected"))
         );
         assert!(app.cloning_form.is_none());
+    }
+    /// A clone that fails leaves the form opened for another one meanwhile as it is, and says
+    /// why it failed on the start page.
+    #[test]
+    fn a_failed_clone_does_not_replace_the_form_open_by_then() {
+        let ctx = egui::Context::default();
+        for why in [
+            "disk full",
+            "fatal: Authentication failed for 'https://git.invalid/repo'",
+        ] {
+            let mut app = app();
+            app.recorded_clone_completion(egui::ViewportId::ROOT, PathBuf::from("/virtual/clone"));
+            app.start_clone();
+            app.set_clone_url("https://example.invalid/typed/meanwhile.git");
+            app.finish_clone("/virtual/clone".into(), false, true, Err(why.into()), &ctx);
+            assert_eq!(
+                app.clone_url().as_deref(),
+                Some("https://example.invalid/typed/meanwhile.git")
+            );
+            assert!(app.clone_form.as_ref().is_some_and(|f| f.error.is_none()));
+            assert!(app.error.is_some() && app.cloning_form.is_none());
+        }
     }
     #[test]
     fn clone_submission_reports_occupied_destination_asynchronously()

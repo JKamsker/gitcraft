@@ -583,8 +583,13 @@ Four seams are the coordinator's own, for what every feature does:
   (`dialogs/preview.rs`) for a confirmation whose effect is read first and for a new
   worktree. A feature changes what its own dialog holds through
   `dialog_mut`, and closes it with `close_dialog_if`, which leaves one opened since alone.
-  An answer that comes late should look what is open before it shows a dialog; several
-  older ones don't, and replace a dialog opened since.
+  An answer that comes in the background asks `may_open_late` before it shows a dialog,
+  unless it replaces the waiting dialog it opened itself (`PushLoading`, `BundleLoading`).
+  With another dialog open by then it shows nothing, counts as dismissed, and the status
+  line says that nothing was started. `ask_to_sign_in` (`https_recovery.rs`) does the same
+  for a sign-in, and a blocked checkout falls back to the ordinary explanation of a failure.
+  A push that follows an operation already done is given to `follow_with_push`
+  (`operation_plan/follow.rs`), which starts it once no dialog is open.
 
 `RepoTab::status` and `RepoTab::dialog` can be read as the `Option` each one is. Only
 these methods can put something in them, as what is inside is private to those two files;

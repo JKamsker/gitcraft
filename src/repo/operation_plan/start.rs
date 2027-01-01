@@ -105,6 +105,10 @@ impl RepoTab {
                 self.run_ops_ex(label, ops[..at].to_vec(), refresh, kind, quiet, ctx);
                 return;
             }
+            // An undo that waited for the repository to be read comes late.
+            if matches!(kind, OpKind::Undo(_) | OpKind::Redo(_)) && !self.may_open_late(label) {
+                return;
+            }
             self.preflight_pending = Some(PendingOp {
                 label: label.to_owned(),
                 ops: ops.clone(),

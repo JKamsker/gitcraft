@@ -74,6 +74,11 @@ pub(crate) enum UnityAct {
 }
 
 impl UnityState {
+    /// Whether its panel is open.
+    pub(in crate::repo) fn panel_open(&self) -> bool {
+        self.panel_open
+    }
+
     pub(in crate::repo) fn project(&self) -> Option<&UnityProject> {
         self.project.as_ref()
     }

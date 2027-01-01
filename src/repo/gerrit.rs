@@ -456,6 +456,19 @@ mod integration_tests {
                 ..
             })
         ));
+        // A Push that waited for an operation leaves the dialog opened meanwhile alone.
+        tab.show_dialog(Dialog::ContentRecovery);
+        tab.waiting.push_back(crate::repo::running::Waiter::Push);
+        // What waits behind it goes too, and is named.
+        tab.waiting.push_back(crate::repo::running::Waiter::Fetch);
+        tab.after_op(true, false, &ctx);
+        assert!(tab.waiting.is_empty());
+        assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+        assert!(
+            tab.status
+                .as_deref()
+                .is_some_and(|(said, _)| said.contains("not started") && said.contains("Fetch"))
+        );
         assert!(tab.busy_op.is_none());
         assert!(tab.last_op.is_none());
         assert!(

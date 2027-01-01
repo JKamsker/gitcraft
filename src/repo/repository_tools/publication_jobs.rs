@@ -74,6 +74,7 @@ impl RepoTab {
             return;
         };
         let ticket = state.request(scope, owner::Update::Published);
+        let teardown = state.teardown();
         let control = self.follow_op(&crate::repo::operations::git_op(&["push"]), false, ctx);
         self.begin_op_anew("Publish group");
         self.timeline_op_started(false, crate::repo::Refresh::All);
@@ -114,6 +115,7 @@ impl RepoTab {
                         .into())
                     }
                 });
+                tab.make_way_for_sign_in(teardown, &outcome);
                 tab.op_done(
                     crate::i18n::text("repo-workflows-repository_tools-publish-group-3cc9a2c6")
                         .into(),

@@ -373,6 +373,9 @@ mod request_lifetimes;
 #[path = "direct_tests/lost_jobs.rs"]
 mod lost_jobs;
 
+#[path = "direct_tests/late_dialogs.rs"]
+mod late_dialogs;
+
 #[path = "direct_tests/race_tests.rs"]
 mod race_tests;
 

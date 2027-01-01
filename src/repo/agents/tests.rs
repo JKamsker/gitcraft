@@ -236,3 +236,42 @@ fn a_lost_set_up_starts_no_agent() {
     let (text, failed) = tab.status.as_deref().cloned().unwrap_or_default();
     assert!(failed && text.contains("nothing was started"), "{text}");
 }
+
+/// A recipe saved late closes the dialog that waits for it, not one opened since; a failure is
+/// said in the status line once that dialog is gone.
+#[test]
+fn a_recipe_saved_late_leaves_the_dialog_opened_since_alone() {
+    use super::AgentDialog;
+    use crate::repo::messages::{lose_jobs, record_jobs};
+    let dir = repo("late-recipe");
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred(dir.clone(), &ctx);
+    let save = || AgentAct::SaveRecipe(Recipe::default());
+    for meanwhile in [None, Some(AgentAct::OpenStart)] {
+        let stays = meanwhile.is_some();
+        // What it reads is not waited for.
+        record_jobs(|| tab.agent_act(AgentAct::OpenRecipe, &ctx));
+        let ((), jobs) = record_jobs(|| tab.agent_act(save(), &ctx));
+        if let Some(act) = meanwhile {
+            tab.agent_act(AgentAct::CloseDialog, &ctx);
+            tab.agent_act(act, &ctx);
+        }
+        for job in jobs {
+            tab.handle(job(), &ctx);
+        }
+        let start = matches!(tab.agents.dialog, Some(AgentDialog::Start(_)));
+        assert_eq!((start, tab.agents.dialog.is_some()), (stays, stays));
+        let (said, failed) = tab.status.as_deref().cloned().unwrap_or_default();
+        assert!(!failed && said.contains("recipe saved"), "{said}");
+    }
+    lose_jobs(&mut tab, &ctx, |tab, ctx| tab.agent_act(save(), ctx));
+    assert!(matches!(tab.agents.dialog, Some(AgentDialog::Start(_))));
+    let (said, failed) = tab.status.as_deref().cloned().unwrap_or_default();
+    assert!(
+        failed && said.starts_with("The recipe isn't saved"),
+        "{said}"
+    );
+    if let Some(root) = dir.parent() {
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

@@ -1,11 +1,11 @@
 //! The dialog a tab shows: one at a time (#194). Any feature may ask for one, and a dialog's
 //! fields are its feature's to change. What is open can be read as the `Option<Dialog>` it is;
 //! opening and closing go through the methods below. A feature whose answer comes late is to
-//! close or replace only the dialog it asked for, not one opened since: nothing here checks
-//! that for it.
+//! close or replace only the dialog it asked for, not one opened since: it asks
+//! [`RepoTab::may_open_late`] first, as nothing here checks that for it.
 
 use super::Dialog;
-use crate::repo::RepoTab;
+use crate::repo::{Notice, RepoTab};
 
 /// The dialog open, if any. Only the methods of [`RepoTab`] below put one in it.
 #[derive(Default)]
@@ -32,6 +32,54 @@ impl RepoTab {
     /// [`Self::open_dialog`].
     pub(in crate::repo) fn show_dialog(&mut self, dialog: Dialog) {
         self.dialog.0 = Some(dialog);
+    }
+
+    /// Whether an answer that came in the background may open its dialog, which asks about
+    /// `label`. Not over one opened since: what was typed there would be lost, and an Enter
+    /// meant for it would confirm something else. The answer then counts as a dialog dismissed
+    /// at once, and the status line says that nothing was started.
+    pub(in crate::repo) fn may_open_late(&mut self, label: &str) -> bool {
+        let free = !self.dialog_open();
+        if !free {
+            self.say(Notice::plain((
+                crate::i18n::message(
+                    "repo-core-late-dialog",
+                    &[(
+                        "label",
+                        crate::repo::messages::display_operation(label).into(),
+                    )],
+                ),
+                true,
+            )));
+        }
+        free
+    }
+
+    /// Whether a dialog of this tab is open, those with a window of their own included. Not the
+    /// windows that leave the rest of the tab usable: work goes on beside them.
+    pub(in crate::repo) fn dialog_open(&self) -> bool {
+        self.release.is_some()
+            || self.lfs_storage.panel_open()
+            || self.dialog_open_besides_network_windows()
+    }
+
+    /// [`Self::dialog_open`], but for the windows that stay open while what they started runs
+    /// over the network, and may need a sign-in: a release and the LFS storage.
+    pub(in crate::repo) fn dialog_open_besides_network_windows(&self) -> bool {
+        self.dialog.is_some()
+            || self.agents.dialog.is_some()
+            || self.package.is_some()
+            || self.hotfix.finish.is_some()
+            || self.bakeoff.picker.is_some()
+            || self.stacks.modal_open()
+            || self.issue_picker_open()
+            || self.fence.editor.is_some()
+            || (self.lfs && self.lfs_locks.panel_open())
+            || self.drift.as_ref().is_some_and(|view| !view.hidden)
+            || self.collisions.as_ref().is_some_and(|view| view.shown())
+            || self.owners.lint.is_some()
+            || self.unity.panel_open()
+            || self.keep_both.as_ref().is_some_and(|k| k.modal())
     }
 
     /// Closes the dialog, whichever is open.

@@ -22,6 +22,11 @@ pub enum KeepBoth {
 }
 
 impl KeepBoth {
+    /// Whether it takes over the tab: once written, it is out of the way.
+    pub(in crate::repo) fn modal(&self) -> bool {
+        !matches!(self, KeepBoth::Written(_))
+    }
+
     fn path(&self) -> &str {
         match self {
             KeepBoth::Reading(path) | KeepBoth::Failed { path, .. } => path,
@@ -132,7 +137,7 @@ impl RepoTab {
             contents(ui, &t, state)
         };
         // Once written, out of the way (not modal): the files are checked in the window.
-        let step = if matches!(state, KeepBoth::Written(_)) {
+        let step = if !state.modal() {
             egui::Window::new("keep-both-written")
                 .title_bar(false)
                 .collapsible(false)
