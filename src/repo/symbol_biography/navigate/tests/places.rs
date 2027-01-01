@@ -259,6 +259,14 @@ fn a_place_opened_is_marked_and_closing_it_comes_back() -> Outcome {
     assert!(tab.file_view.is_none() && tab.symbol_page_shown());
     assert_eq!(tab.symbols.navigation.tab, Tab::References);
 
+    // Left for a commit of its blame or history, which the list would cover.
+    tab.apply(Action::OpenPinnedFileLine(place.clone()), &ctx);
+    tab.apply(Action::Symbols(SymbolAct::Opened), &ctx);
+    let leave = crate::repo::file_view::FileViewAct::Leave;
+    tab.apply(Action::FileView(leave), &ctx);
+    tab.apply(Action::SelectHash(after), &ctx);
+    assert!(tab.file_view.is_none() && !tab.symbol_page_shown());
+
     tab.symbol_act(SymbolAct::Close, &ctx);
     tab.apply(Action::OpenPinnedFileLine(place), &ctx);
     tab.apply(close(), &ctx);

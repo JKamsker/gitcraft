@@ -62,6 +62,52 @@ fn a_missing_letter_on_screen_is_looked_for_once() {
     assert_eq!(LOOKED.load(Ordering::Relaxed), 1);
 }
 
+/// A letter is missing where the fonts of the family it is drawn in lack it, whatever others have.
+#[test]
+fn a_letter_only_another_family_has_is_looked_for() {
+    static LOOKED: AtomicUsize = AtomicUsize::new(0);
+    fn inter(letters: Vec<char>) -> Vec<Found> {
+        LOOKED.fetch_add(1, Ordering::Relaxed);
+        chosen(letters, vec![("inter".into(), 0)], |_| Some(INTER.to_vec()))
+    }
+    let ctx = egui::Context::default();
+    let mut fonts = egui::FontDefinitions::empty();
+    for (name, bytes) in [("Inter", INTER), ("Emoji", EMOJI)] {
+        let data = std::sync::Arc::new(FontData::from_static(bytes));
+        fonts.font_data.insert(name.to_owned(), data);
+    }
+    for (family, name) in [
+        (FontFamily::Proportional, "Inter"),
+        (FontFamily::Monospace, "Emoji"),
+        (FontFamily::Name("medium".into()), "Inter"),
+        (FontFamily::Name("semibold".into()), "Inter"),
+    ] {
+        fonts.families.insert(family, vec![name.to_owned()]);
+    }
+    ctx.set_fonts(fonts);
+    ctx.add_plugin(Missing::new(inter));
+    let frame = |mono: bool| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let text = egui::RichText::new("\u{250}");
+            ui.label(if mono { text.monospace() } else { text });
+        });
+        output.textures_delta.clear();
+    };
+    frame(false);
+    frame(false);
+    assert_eq!(LOOKED.load(Ordering::Relaxed), 0);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !ctx.fonts(|f| f.definitions().font_data.contains_key("system-1")) {
+        assert!(Instant::now() < until, "not found");
+        frame(true);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..3 {
+        frame(true);
+    }
+    assert_eq!(LOOKED.load(Ordering::Relaxed), 1);
+}
+
 #[test]
 fn a_file_that_is_no_font_or_lacks_the_letter_is_left_out() {
     let files = ["gone", "text", "inter", "emoji", "again"].map(|name| (name.into(), 0));

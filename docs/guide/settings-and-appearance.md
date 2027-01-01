@@ -68,6 +68,7 @@ Settings, themes, the title bar, commit signing, profiles and accessibility.
 - Letters that gitcraft's own fonts lack (Chinese, Japanese, Korean, Thai, Arabic…) are drawn
   with the fonts installed on the computer, read once the first such letter is on screen. Boxes
   that stay mean that no installed font has them; on Linux, a package like `fonts-noto-cjk` does.
+  A font installed while gitcraft runs is used from its next start on.
 
 ## Avatars
 

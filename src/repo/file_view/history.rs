@@ -155,7 +155,7 @@ impl RepoTab {
                         crate::i18n::text("repo-core-2488")
                     });
                     if resp.double_clicked() {
-                        acts.push(Action::FileView(FileViewAct::Close));
+                        acts.push(Action::FileView(FileViewAct::Leave));
                         acts.push(Action::SelectHash(c.hash.clone()));
                     } else if resp.clicked() && view.lines.is_some() {
                         // Only the part of its diff that changed the lines.

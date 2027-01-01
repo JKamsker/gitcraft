@@ -114,6 +114,10 @@ impl RepoTab {
         })
     }
 
+    pub(in crate::repo) fn generators_window_id(&self) -> egui::Id {
+        egui::Id::new(("generated-files", &self.path))
+    }
+
     /// Closes the window for Esc; whether it is open.
     pub(in crate::repo) fn escape_generators(&self, acts: &mut Vec<Action>) -> bool {
         let open = self.test_lane.generators.open;

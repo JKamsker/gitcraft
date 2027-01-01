@@ -211,7 +211,7 @@ impl RepoTab {
                         ],
                     ));
                     if gutter_resp.clicked() {
-                        acts.push(Action::FileView(FileViewAct::Close));
+                        acts.push(Action::FileView(FileViewAct::Leave));
                         acts.push(Action::SelectHash(line.hash.clone()));
                     }
                 }

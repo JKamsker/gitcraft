@@ -22,7 +22,7 @@ impl RepoTab {
                     | Action::CloseDiff
                     | Action::Diff(DiffAct::BesideGraph(_))
                     | Action::FileView(FileViewAct::Open { .. })
-                    | Action::FileView(FileViewAct::Close)
+                    | Action::FileView(FileViewAct::Close | FileViewAct::Leave)
                     | Action::Reload
             )
         {

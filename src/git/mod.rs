@@ -305,23 +305,27 @@ fn outside_repository(path: &Path) -> String {
     format!("{} is not inside a git repository", path.display())
 }
 
+/// What to say when git names no top-level folder for `path`, from what it said itself.
+fn why_no_toplevel(path: &Path, error: String) -> String {
+    // On another machine too, where gitcraft's wrapper for such a git may not be installed.
+    if errors::is_unguarded_git(&error) {
+        return crate::i18n::text("backend-this-git-is-too-old").to_owned();
+    }
+    // Elsewhere, not reaching the machine (or the folder there) says more.
+    // Nor is a repository git refuses (owned by another user): that is explained.
+    if (crate::remote::is_remote(path) && !error.contains("not a git repository"))
+        || errors::is_dubious_ownership(&error)
+        || errors::is_refused_partial_clone(&error)
+    {
+        return error;
+    }
+    outside_repository(path)
+}
+
 /// The top-level folder of the repository containing `path`.
 pub fn toplevel(path: &Path) -> Result<PathBuf, String> {
-    let out = run(Some(path), &["rev-parse", "--show-toplevel"]).map_err(|e| {
-        // Elsewhere, not reaching the machine (or the folder there) says more.
-        // Nor is a repository git refuses (owned by another user): that is explained.
-        if (crate::remote::is_remote(path) && !e.contains("not a git repository"))
-            || errors::is_dubious_ownership(&e)
-        {
-            e
-        } else if errors::is_unguarded_git(&e) {
-            crate::i18n::text("backend-this-git-is-too-old").to_owned()
-        } else if errors::is_refused_partial_clone(&e) {
-            e
-        } else {
-            outside_repository(path)
-        }
-    })?;
+    let out =
+        run(Some(path), &["rev-parse", "--show-toplevel"]).map_err(|e| why_no_toplevel(path, e))?;
     // Only the line end: a folder's name can end with a space.
     let top = out.trim_end_matches(['\n', '\r']);
     Ok(match crate::remote::parse(path) {

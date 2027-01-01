@@ -120,12 +120,18 @@ impl RepoTab {
         }
     }
 
+    pub(in crate::repo) fn task_context_window_id(&self) -> egui::Id {
+        egui::Id::new(("task-context", &self.path))
+    }
+
     /// Closes the window for Esc, unless something typed in it isn't saved; whether it is open.
+    /// While a save runs, what the fields held before it is no longer what is saved.
     pub(in crate::repo) fn escape_task_context(&self, acts: &mut Vec<Action>) -> bool {
         let Some(window) = &self.task_context.window else {
             return false;
         };
-        acts.extend((window.untouched()).then_some(Action::TaskContext(TaskAct::Close)));
+        let closes = window.untouched() && !window.saves();
+        acts.extend(closes.then_some(Action::TaskContext(TaskAct::Close)));
         true
     }
 
@@ -138,6 +144,7 @@ impl RepoTab {
         self.refresh_task_index(ctx);
         self.recheck_task_branch(ctx);
         let checked_out_here = self.refs.current.clone();
+        let id = self.task_context_window_id();
         let Some(window) = &mut self.task_context.window else {
             return;
         };
@@ -146,7 +153,7 @@ impl RepoTab {
             "task-context-title",
             &[("branch", window.branch.clone().into())],
         ))
-        .id(egui::Id::new(("task-context", &self.path)))
+        .id(id)
         .open(&mut open)
         .default_width(480.0)
         .collapsible(false)

@@ -193,6 +193,11 @@ impl Window {
             && self.new_range.trim().is_empty()
     }
 
+    /// Whether a save of it is under way.
+    fn saves(&self) -> bool {
+        self.saving && self.pending.is_some()
+    }
+
     /// What is saved for the branch when that is another context than the one the fields go
     /// back to: a save is refused first.
     fn differs(&self) -> Option<&Saved> {
