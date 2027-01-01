@@ -12,7 +12,8 @@ The gates are the exact commands CI runs: formatting, the tooling tests, the
 architecture baseline-growth check (against the merge base with `dev` instead of
 CI's event range), the Rust file-size and complexity-policy checks of the committed
 tree (`--revision HEAD`, so commit first), the pure operation-plan compiles, the architecture boundary check
-of the committed tree, and strict all-target Clippy for every package. Cargo and rustc run at the lowest OS priority. Windows shards:
+of the committed tree, and strict all-target Clippy for every package and for the app without
+its default features. Cargo and rustc run at the lowest OS priority. Windows shards:
 after `python ci/windows-test-build.py`,
 `python ci/test-shards.py --check-only` and `python ci/test-shards.py <shard>`
 run the CI shards natively. It stops at the first failure.
@@ -46,6 +47,8 @@ GATES = (
     ("architecture boundaries", ["cargo", "run", "--locked", "--release", "--manifest-path",
                                  "ci/arch-fitness/Cargo.toml", "--", "check", "--revision", "HEAD"]),
     ("clippy and complexity gate", [PYTHON, "ci/clippy_packages.py"]),
+    ("clippy without default features", ["cargo", "clippy", "--locked", "--no-default-features", "--all-targets",
+                                        "--", "-D", "warnings"]),
 )
 
 

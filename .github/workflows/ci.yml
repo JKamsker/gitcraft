@@ -57,7 +57,10 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: python ci/clippy_packages.py
-
+      - name: Clippy without default features
+        # The app without its optional features, for building with no C compiler: #311 broke it
+        # unseen. A step here, as a job of its own would wait for a runner and build it all again.
+        run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
 
   test:
     needs: rust-file-size

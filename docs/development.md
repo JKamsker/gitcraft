@@ -92,6 +92,9 @@ workspace's defaults. A new tracked package is included automatically; there are
 no package exemptions. Missing or linked manifests fail before compilation.
 The isolated recovery harness selects `--cfg recovery_recording`, its intended
 recording profile; other packages use their default features and configuration.
+CI and `ci/check.py` then lint the app once more without its default features
+(`cargo clippy --locked --no-default-features --all-targets -- -D warnings`); in CI that is the
+Linux `lint` job only.
 Only code active for the selected platform, features, and cfg is analyzed. This
 does not claim coverage of every inactive configuration.
 
