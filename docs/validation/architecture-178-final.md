@@ -18,7 +18,7 @@ name. #194 and #195 are still open on GitHub. In short:
   lost are answered, as long as their tab stays open: closing or suspending it drops the answers still to come.
 - **It isn't faster.** Over 118 speed cases the app takes 20% more CPU time in the median than before the first phase, and
   opening ten or more tabs at once takes about twice as long. The [speed section](#speed) says where the
-  time goes. The two versions are seven weeks of new features apart, so the numbers compare the two
+  time goes, and [what changed since](#after-327). The two versions are seven weeks of new features apart, so the numbers compare the two
   states of the app and not the refactoring alone.
 
 ## Central state
@@ -97,7 +97,7 @@ so only the second one is clear.
 
 - **A command that writes ends up to about 20 ms later**, and the cycles for checkout and commit run two each. The app
   used to be told at once when a command ended; now it looks every 20 ms. Since #324 it notices the end of
-  a read that can start nothing almost at once. Writes, diffs with the working tree and patches that may use a textconv driver
+  a read that can start nothing almost at once (since #327, of any command that left nothing running). Writes, diffs with the working tree and patches that may use a textconv driver
   still wait on purpose: stopping what a finished command left running any sooner would cut off a hook's background job.
 - **Opening a document or a file's diff** takes about 1.3 to 2.2 times as long. For `documents/model.bin` the app
   runs 15 Git commands instead of 6: it now looks up the size of each side before reading it, for example. At 40 ms each here that
@@ -135,6 +135,41 @@ The CPU time has two more causes, seen in the time per thread:
 Tabs that aren't shown load only when they are, so opening the app with 50 tabs doesn't do this.
 
 Writing 20,000 files into a watched folder costs the watcher 0.32–0.38 s of CPU, against 0.27–0.30 s.
+
+### After #327
+
+The costs above were looked at again in #327. Measured on a machine of the same kind, with the same `git` wrapper:
+release builds of `ba56e6a4` and of the change, run in turn. "By Git" is a machine where the app leaves every read to
+`git` (a `GIT_CONFIG_*` variable is set there, as here). "In-process" is the same machine without those variables,
+where the app reads most things itself, as it does on most machines. Many tabs: medians of three runs.
+The others: one run, medians of its samples.
+
+| | By Git, before | after | In-process, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| 50 tabs at once | 17.2 s | 10.7 s | 6.6 s | 4.4 s |
+| Git commands for 50 tabs | 1,857 | 1,358 | 860 | 419 |
+| CPU time of the app for 50 tabs | 16.0 s | 3.6 s | 13.6 s | 8.9 s |
+| Git commands for 1 tab | 34 | 24 | 17 | 9 |
+| `operations/checkout-cycle` | 46 ms | 13 ms | 46 ms | 13 ms |
+| `operations/commit-reset-cycle` | 46 ms | 11 ms | 46 ms | 10 ms |
+| `operations/stash-restore-cycle` | 45 ms | 39 ms | 45 ms | 35 ms |
+| `transport/fetch-up-to-date-local` | 23 ms | 9 ms | 23 ms | 9 ms |
+| `documents/model.bin` | 460 ms | 311 ms | 0.9 ms | 0.8 ms |
+| `documents/spec.docx` | 499 ms | 458 ms | 84 ms | 78 ms |
+| `diff/open/*` (two files) | 456–508 ms | 298–303 ms | 6.2–9.3 ms | 6.3–9.4 ms |
+| `ui/palette-items` | 9.1 ms | 2.1 ms | 9.1 ms | 2.0 ms |
+
+- **Writes**: the end of a command counts at once when nothing that it started is left in its process group. A hook's
+  background job still has its moment to leave (see [process orchestration](../process-orchestration.md#lifetime)).
+  A stash and its restore take most of that time themselves.
+- **The folder watcher** no longer asks to be told of opened files (notify 9 lets the app choose). Git is asked what a config
+  file includes only when the file has the word in it, and lists the config once per tab, not twice.
+- **The main loop** compares the connection settings without copying them.
+- **Documents**: the check for encrypted files reads a commit's files and both sides with two Git commands, not eight.
+  Opening a document is still slower than in `760c79bb` where Git does the reading: it runs 9 commands there, not 6.
+- **The palette** tries only those label patterns whose fixed words the label has. The time goes into the translation, which
+  `760c79bb` didn't have.
+- 10 tabs at once take about as long as before in-process (1.1 s), and 2.4 s instead of 2.8 s by Git.
 
 ## Coverage and tests
 
@@ -245,8 +280,8 @@ limit that is named.
 - **#194** is open for a decision: 83 cross-feature mutations are left.
 - **#211** is open. Nothing stops a merge with a failed check yet: that needs a [branch rule](../ci.md) only the
   repository's owner can set.
-- **Speed**: the costs above (writes, documents, many tabs at once) are known and not fixed here. How long the app takes to
-  start wasn't measured.
+- **Speed**: most of the costs above (writes, documents, many tabs at once) were fixed later, in
+  [#327](#after-327). How long the app takes to start wasn't measured.
 - **WSL** isn't covered by CI. Its speed and that of **SSH** weren't measured. CI tests the SSH transport against a real
   OpenSSH server on Linux, not the app's operations on a remote machine.
 - **Windows** runs the tests on every pull request; its speed and coverage weren't measured. The test that cancels between
