@@ -49,6 +49,27 @@ fn refusals_and_rate_limits_are_typed_failures() {
     }
 }
 
+/// A real server answers 404 for a metric it does not know and for a project that is gone, and an
+/// empty list for the findings of one that is gone.
+#[test]
+fn a_project_deleted_mid_read_is_not_found_rather_than_without_metrics() {
+    for query in [branch("main"), query(Target::PullRequest("42".into()))] {
+        let (mut c, _) = client(
+            Edition::Server,
+            Server {
+                measures: Vec::new(),
+                newest_key: "",
+                ..Server::default()
+            },
+        );
+        assert_eq!(
+            c.new_code(&query, &observed()),
+            Err(Failure::ProjectNotFound),
+            "{query:?}"
+        );
+    }
+}
+
 #[test]
 fn a_wrong_branch_or_pull_request_reads_nothing_and_foreign_findings_spoil_the_report()
 -> Result<(), String> {
@@ -111,7 +132,14 @@ fn an_analysis_landing_mid_read_makes_the_report_inconsistent() -> Result<(), St
 
 #[test]
 fn one_client_reads_the_version_branches_and_organization_once() -> Result<(), String> {
-    let (mut c, calls) = client(Edition::Cloud, Server::default());
+    let measures = || Ok(r#"{"component":{"measures":[]}}"#.into());
+    let (mut c, calls) = client(
+        Edition::Cloud,
+        Server {
+            measures: vec![measures(), measures()],
+            ..Server::default()
+        },
+    );
     c.new_code(&branch("main"), &observed())
         .map_err(|e| format!("{e:?}"))?;
     c.new_code(&branch("main"), &observed())

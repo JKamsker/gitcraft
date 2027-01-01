@@ -4,8 +4,8 @@ use super::super::Target;
 use super::super::findings::{Metric, Quality, Severity};
 use super::super::{Failure, Provider};
 use super::Edition;
-use super::new_code::{MAX_PAGES, PAGE_SIZE};
 use super::new_code_fake::*;
+use super::new_code_issues::{LISTED, PAGE_SIZE};
 
 #[test]
 fn paging_reads_past_one_page_until_the_total_and_stops_at_the_cap() -> Result<(), String> {
@@ -42,11 +42,9 @@ fn paging_reads_past_one_page_until_the_total_and_stops_at_the_cap() -> Result<(
         .new_code(&branch("main"), &observed())
         .map_err(|e| format!("{e:?}"))?
         .ok_or("analyzed")?;
-    assert_eq!(issue_calls(&calls).len(), MAX_PAGES);
-    assert_eq!(
-        (report.findings.len(), report.total),
-        (MAX_PAGES * PAGE_SIZE, 5_000)
-    );
+    // One page tells how many there are, then the worst are asked for.
+    assert_eq!(issue_calls(&calls).len(), 1 + LISTED / PAGE_SIZE);
+    assert_eq!((report.findings.len(), report.total), (LISTED, 5_000));
     // A short page ends the read even if the total claims more; repeats are dropped.
     let (mut c, calls) = client(
         Edition::Server,
@@ -67,6 +65,66 @@ fn paging_reads_past_one_page_until_the_total_and_stops_at_the_cap() -> Result<(
         .ok_or("analyzed")?;
     assert_eq!(issue_calls(&calls).len(), 1);
     assert_eq!(report.findings.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_backlog_beyond_the_cap_lists_the_worst_wherever_they_are() -> Result<(), String> {
+    // The parameter that selects what is shown as the severity, the worst one it takes, and how
+    // many severities are asked for until the worst finding is found.
+    for (edition, version, filter, until) in [
+        (Edition::Server, "26.12", "impactSeverities=BLOCKER", 2),
+        (Edition::Server, "10.7", "impactSeverities=HIGH", 1),
+        (Edition::Server, "10.1", "severities=BLOCKER", 2),
+        (Edition::Cloud, "8.0", "impactSeverities=BLOCKER", 2),
+    ] {
+        let (mut c, calls) = client(
+            edition,
+            Server {
+                version,
+                issues: Box::new(|p| page(1_203, p)),
+                of_severity: Some(|severity, p| {
+                    match severity {
+                    "HIGH" | "CRITICAL" => Ok(r#"{"total":1,"issues":[
+                        {"key":"worst","component":"my:project:src/z.rs","line":7,"severity":"CRITICAL"}]}"#
+                        .into()),
+                    "MEDIUM" | "MAJOR" => page(1_202, p),
+                    _ => page(0, 1),
+                }
+                }),
+                ..Server::default()
+            },
+        );
+        let report = c
+            .new_code(&branch("main"), &observed())
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("analyzed")?;
+        assert_eq!((report.findings.len(), report.total), (LISTED, 1_203));
+        assert_eq!(report.findings[0].key, "worst", "{version}");
+        assert_eq!(report.findings[0].severity, Some(Severity::High));
+        let asked = issue_calls(&calls);
+        assert_eq!(asked.len(), 1 + until + LISTED / PAGE_SIZE, "{asked:#?}");
+        assert!(asked[1].contains(&format!("&{filter}&p=1")), "{asked:#?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_backlog_is_listed_by_file_when_a_server_hides_that_it_is_too_old() -> Result<(), String> {
+    let (mut c, _) = client(
+        Edition::Server,
+        Server {
+            version: "",
+            issues: Box::new(|p| page(1_203, p)),
+            of_severity: Some(|_, _| Err(Failure::Http(400))),
+            ..Server::default()
+        },
+    );
+    let report = c
+        .new_code(&branch("main"), &observed())
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("analyzed")?;
+    assert_eq!((report.findings.len(), report.total), (LISTED, 1_203));
     Ok(())
 }
 
@@ -125,7 +183,7 @@ fn parameters_follow_the_server_generation() -> Result<(), String> {
 }
 
 #[test]
-fn missing_metrics_stay_unknown_and_older_metric_sets_are_asked_after_a_400() -> Result<(), String>
+fn missing_metrics_stay_unknown_and_older_metric_sets_are_asked_after_a_404() -> Result<(), String>
 {
     let measures = r#"{"component":{"key":"my:project","measures":[
         {"metric":"new_bugs","period":{"index":1,"value":"2"}},
@@ -138,7 +196,7 @@ fn missing_metrics_stay_unknown_and_older_metric_sets_are_asked_after_a_400() ->
         Edition::Server,
         Server {
             version: "9.9",
-            measures: vec![Err(Failure::Http(400)), Ok(measures.into())],
+            measures: vec![Err(Failure::Http(404)), Ok(measures.into())],
             ..Server::default()
         },
     );

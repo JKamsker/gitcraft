@@ -4,7 +4,7 @@
 //! ```sh
 //! ci/forge-server.sh forgejo 3000 forges.env && ci/forge-server.sh gitea 3001 forges.env
 //! set -a; . ./forges.env; set +a
-//! cargo test live -- --ignored
+//! cargo test forge::gitea::live -- --ignored
 //! ```
 //!
 //! Each run makes a new repository on the server, so a server can be used again.

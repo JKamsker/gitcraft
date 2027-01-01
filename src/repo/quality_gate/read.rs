@@ -5,7 +5,7 @@
 //! A repeated read of an analysis whose findings were read less than [`REUSE_FOR`] ago reuses
 //! them: the gate, which says which analysis is the newest, is always read afresh, and one
 //! analysis's findings only change when somebody changes an issue's status in SonarQube. That
-//! saves up to fifteen requests of every periodic read. A refresh the user asks for never
+//! saves up to twenty requests of every periodic read. A refresh the user asks for never
 //! reuses anything.
 
 use std::sync::Arc;
