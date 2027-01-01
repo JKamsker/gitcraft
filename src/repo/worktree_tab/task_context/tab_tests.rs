@@ -172,7 +172,8 @@ fn escape_is_for_the_window_in_front() -> Result<(), String> {
     tab.apply(Action::WorktreeStorage(StorageAct::Open(None)), &ctx);
     let escape = |tab: &mut RepoTab, front: egui::Id| {
         let mut acts = Vec::new();
-        for events in [Vec::new(), vec![escape_key()]] {
+        // A window comes up in front on its first frame; the one asked for is from the second on.
+        for events in [Vec::new(), Vec::new(), vec![escape_key()]] {
             let input = egui::RawInput {
                 events,
                 ..Default::default()
