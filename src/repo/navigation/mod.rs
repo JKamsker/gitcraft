@@ -274,6 +274,10 @@ impl RepoTab {
     /// Shows `view` again through the actions that open it.
     fn restore_navigation(&mut self, view: &View, ctx: &egui::Context) {
         self.tour = None;
+        // A step back goes to the place it names, not to where a file closed for it was opened.
+        if let Some(view) = &mut self.file_view {
+            view.from_symbols = false;
+        }
         match view {
             View::Graph { selected } => {
                 self.close_pages(true, ctx);

@@ -164,7 +164,8 @@ The centre of the window: unified or side-by-side diffs, pictures, notebooks, bi
   languages aren't listed then), files that take over two seconds to
   parse or to look through, files with syntax errors, files past the first 4,000 (or 64 MiB)
   with the name, occurrences past 2,000 in one file, and references past 2,000.
-- Esc or _Close_ goes back to the diff or file.
+- A place opened from the page has its line marked; _Close_ or Esc there comes back to the list.
+  On the page itself, Esc or _Close_ goes back to the diff or file.
 
 ## Generated files and lockfiles
 

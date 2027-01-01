@@ -66,7 +66,10 @@ impl RepoTab {
         let button =
             crate::icons::small_button(ui, "flask-conical", crate::i18n::text("staged-test"));
         egui::Popup::menu(&button).width(360.0).show(|ui| {
-            self.staged_box(ui, acts);
+            // A menu justifies its content, which would stretch the gaps between the words.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                self.staged_box(ui, acts);
+            });
         });
         if self.test_lane.staged.result.is_some() {
             ui.ctx().request_repaint_after(Duration::from_secs(1));

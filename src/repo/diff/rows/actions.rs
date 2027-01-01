@@ -104,6 +104,17 @@ impl Rows<'_> {
         }
     }
 
+    /// What the coverage report says of line `i`, where it is shown.
+    pub(super) fn coverage_mark(
+        &self,
+        i: usize,
+        side: Side,
+    ) -> Option<super::super::coverage::Mark> {
+        matches!(side, Side::Unified | Side::New)
+            .then(|| self.coverage.and_then(|o| o.mark(self.data, i)))
+            .flatten()
+    }
+
     /// The line's gutter in a pull request's file: its comments, and a click to write one.
     pub(super) fn comment_gutter(
         &self,
@@ -144,8 +155,17 @@ impl Rows<'_> {
             resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         } else {
             resp
-        }
-        .on_hover_text(tip);
+        };
+        // The coverage mark on their edge says something of its own.
+        let mark = super::super::coverage::hover_area(rect, area.right());
+        let on_mark = resp.hovered()
+            && self.coverage_mark(i, side).is_some()
+            && ui.rect_contains_pointer(mark);
+        let resp = if on_mark {
+            resp
+        } else {
+            resp.on_hover_text(tip)
+        };
         let count = review.marks.get(&(spot_side, number)).copied();
         let active = self.is_target((spot_side, number));
         crate::a11y::a11y(&resp, egui::WidgetType::Button, || {

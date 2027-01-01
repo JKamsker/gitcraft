@@ -2031,6 +2031,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "skrifa",
  "syn 2.0.119",
  "syntect",
  "sys-locale",

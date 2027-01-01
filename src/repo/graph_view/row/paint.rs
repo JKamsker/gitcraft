@@ -222,6 +222,12 @@ pub(super) fn truncated(
     painter.galley(at - vec2(0.0, galley.size().y / 2.0), galley, color);
 }
 
+/// How wide [`pill`] draws `text`.
+pub(super) fn pill_width(painter: &Painter, text: &str) -> f32 {
+    let galley = painter.layout_no_wrap(text.to_owned(), theme::medium(11.0), Color32::WHITE);
+    galley.size().x + 12.0
+}
+
 /// A small rounded count label; returns its width.
 pub(in crate::repo) fn pill(
     painter: &Painter,

@@ -91,6 +91,7 @@ impl RepoTab {
         if !git::investigations::oid(&seed.commit) || seed.line == 0 {
             return false;
         }
+        let line = seed.line;
         crate::repo::file_text::focus(
             ctx,
             ("file_view", &seed.path, Some(&seed.commit)),
@@ -104,6 +105,9 @@ impl RepoTab {
             }),
             ctx,
         );
+        if let Some(view) = &mut self.file_view {
+            view.marked_line = Some(line);
+        }
         true
     }
 }

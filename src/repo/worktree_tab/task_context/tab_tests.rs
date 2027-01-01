@@ -140,6 +140,26 @@ fn a_detached_head_has_no_task_context_to_open() -> Result<(), String> {
     Ok(())
 }
 
+/// Esc closes the window, not what is under it, and never loses something typed.
+#[test]
+fn escape_closes_the_window_unless_something_typed_is_unsaved() -> Result<(), String> {
+    let repo = TestRepo::new("task escape")?;
+    let ctx = egui::Context::default();
+    let mut tab = opened(&repo, &ctx)?;
+    let mut acts = Vec::new();
+    assert!(!tab.escape_task_context(&mut acts));
+    act(&mut tab, TaskAct::Open(None), &ctx)?;
+    let window = tab.task_context.window.as_mut().ok_or("not open")?;
+    window.draft.next_step = "typed".to_owned();
+    assert!(tab.escape_task_context(&mut acts));
+    assert!(acts.is_empty());
+    let window = tab.task_context.window.as_mut().ok_or("closed")?;
+    window.draft.next_step.clear();
+    assert!(tab.escape_task_context(&mut acts));
+    assert!(matches!(acts[..], [Action::TaskContext(TaskAct::Close)]));
+    Ok(())
+}
+
 #[test]
 fn the_window_flags_a_moved_or_gone_branch_and_unreadable_files() {
     use super::Read;

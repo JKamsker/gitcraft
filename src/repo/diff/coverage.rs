@@ -232,14 +232,24 @@ pub(super) fn mark_text(mark: Mark) -> String {
     }
 }
 
+/// The bar of a mark on the line `rect`, whose numbers end at `right`.
+fn bar(rect: Rect, right: f32) -> Rect {
+    Rect::from_min_size(
+        pos2(right - 5.0, rect.top() + 2.0),
+        vec2(3.0, rect.height() - 4.0),
+    )
+}
+
+/// Where hovering says what the mark means.
+pub(super) fn hover_area(rect: Rect, right: f32) -> Rect {
+    bar(rect, right).expand2(vec2(3.0, 0.0))
+}
+
 /// Paints `mark` as a bar ending at `right` (the edge of the numbers) on the line `rect`:
 /// filled green when covered, filled red when not, hollow when unknown.
 pub(super) fn paint_mark(ui: &mut Ui, rect: Rect, right: f32, mark: Mark, i: usize) {
     let t = Tokens::get(ui.ctx());
-    let bar = Rect::from_min_size(
-        pos2(right - 5.0, rect.top() + 2.0),
-        vec2(3.0, rect.height() - 4.0),
-    );
+    let bar = bar(rect, right);
     let painter = ui.painter().with_clip_rect(ui.clip_rect());
     match mark {
         Mark::Covered(_) => {
@@ -259,7 +269,7 @@ pub(super) fn paint_mark(ui: &mut Ui, rect: Rect, right: f32, mark: Mark, i: usi
     }
     let resp = ui
         .interact(
-            bar.expand2(vec2(3.0, 0.0)),
+            hover_area(rect, right),
             ui.id().with(("diff_coverage", i)),
             Sense::hover(),
         )

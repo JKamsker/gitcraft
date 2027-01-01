@@ -190,3 +190,61 @@ fn a_gutter_read_again_is_kept_only_pending_and_only_for_the_same_revision() {
     let _unknown = overlay.begin(7, 10, "");
     assert_eq!(overlay.mark(&data, 1), None);
 }
+
+/// On a mark at the edge of the numbers, only what the mark says shows, not what a click on
+/// the numbers does (nor nothing, where they can be clicked).
+#[test]
+fn hovering_a_mark_says_what_it_means_over_numbers_that_take_notes() -> Result<(), String> {
+    use egui_kittest::{Harness, kittest::Queryable};
+    for (local, partial) in [(true, true), (true, false), (false, false)] {
+        let mut overlay = Overlay::default();
+        let ticket = overlay.begin(7, 1, SHA);
+        overlay.accept(ticket, answer(Trust::Current));
+        let mut view = crate::repo::DiffView::new(DiffKey::Commit {
+            hash: SHA.into(),
+            path: "a.rs".into(),
+        });
+        let mut lines = data();
+        lines.spans = vec![None; lines.lines.len()];
+        lines.changed = vec![None; lines.lines.len()];
+        view.data = Some(Ok(lines));
+        let review = crate::repo::pr_review::DiffReview {
+            marks: Default::default(),
+            target: None,
+            path: "a.rs".into(),
+            local,
+        };
+        let fonts = std::cell::Cell::new(false);
+        let mut h = Harness::builder()
+            .with_size([600.0, 300.0])
+            .build_ui(move |ui| {
+                if !fonts.replace(true) {
+                    crate::theme::install_fonts(ui.ctx());
+                    return;
+                }
+                if let Some(Ok(data)) = &view.data {
+                    let mut rows = super::super::rows::Rows::new(
+                        ui,
+                        &view,
+                        data,
+                        Some(&review),
+                        partial,
+                        false,
+                    );
+                    rows.coverage = Some(&overlay);
+                    rows.show(ui, "a.rs", &mut Vec::new());
+                }
+            });
+        h.run_steps(3);
+        let says = mark_text(Mark::Uncovered);
+        h.get_by_label(&says).hover();
+        h.run_steps(60);
+        let shown = h.get_all_by_label(&says).count();
+        assert_eq!(shown, 2, "the mark and its tooltip ({local}, {partial})");
+        let others = ["repo-core-2314", "repo-core-2315", "repo-core-2316"];
+        for other in others.map(crate::i18n::text) {
+            assert!(h.query_by_label(other).is_none(), "{other}");
+        }
+    }
+    Ok(())
+}
