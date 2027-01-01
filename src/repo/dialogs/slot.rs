@@ -58,11 +58,14 @@ impl RepoTab {
     /// Whether a dialog of this tab is open, those with a window of their own included. Not the
     /// windows that leave the rest of the tab usable: work goes on beside them.
     pub(in crate::repo) fn dialog_open(&self) -> bool {
-        self.release.is_some() || self.dialog_open_beside_release()
+        self.release.is_some()
+            || self.lfs_storage.panel_open()
+            || self.dialog_open_besides_network_windows()
     }
 
-    /// [`Self::dialog_open`], but for the release, which stays open and waits for its sign-in.
-    pub(in crate::repo) fn dialog_open_beside_release(&self) -> bool {
+    /// [`Self::dialog_open`], but for the windows that stay open while what they started runs
+    /// over the network, and may need a sign-in: a release and the LFS storage.
+    pub(in crate::repo) fn dialog_open_besides_network_windows(&self) -> bool {
         self.dialog.is_some()
             || self.agents.dialog.is_some()
             || self.package.is_some()
@@ -71,6 +74,12 @@ impl RepoTab {
             || self.stacks.modal_open()
             || self.issue_picker_open()
             || self.fence.editor.is_some()
+            || (self.lfs && self.lfs_locks.panel_open())
+            || self.drift.as_ref().is_some_and(|view| !view.hidden)
+            || self.collisions.as_ref().is_some_and(|view| view.shown())
+            || self.owners.lint.is_some()
+            || self.unity.panel_open()
+            || self.keep_both.as_ref().is_some_and(|k| k.modal())
     }
 
     /// Closes the dialog, whichever is open.

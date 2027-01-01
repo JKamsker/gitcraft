@@ -252,7 +252,7 @@ fn a_push_that_follows_an_operation_waits_for_the_open_dialog() {
         assert!(tab.preflight_pending.is_none());
         assert_eq!(
             said(&tab),
-            "Push after Tag v1: starts once the open dialog is closed."
+            "Push after Tag v1: waits until no dialog is open and nothing else runs."
         );
         tab.start_waiting_push(&ctx);
         assert!(is_typed(&tab));
@@ -269,6 +269,24 @@ fn a_push_that_follows_an_operation_waits_for_the_open_dialog() {
                 .is_some_and(|p| p.label == "Push after Tag v1")
         );
     }
+}
+
+/// Nor does it start in between what is about to run, though nothing is running yet, or while an
+/// operation that was queued has started first.
+#[test]
+fn a_push_that_waits_does_not_come_in_between() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/recording-only/push-between".into(), &ctx);
+    tab.busy_op = Some("Fetch".into());
+    tab.follow_with_push(push("Push after Tag v1"), &ctx);
+    assert!(tab.dialog.is_none() && tab.pushes_waiting.len() == 1);
+    tab.busy_op = None;
+    tab.https_checking = true;
+    tab.start_waiting_push(&ctx);
+    assert!(tab.dialog.is_none() && tab.pushes_waiting.len() == 1);
+    tab.https_checking = false;
+    record_jobs(|| tab.start_waiting_push(&ctx));
+    assert!(reviews(&tab) && tab.pushes_waiting.is_empty());
 }
 
 /// Two that wait are reviewed one after the other, the first one first.

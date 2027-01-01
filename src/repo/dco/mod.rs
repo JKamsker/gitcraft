@@ -40,6 +40,8 @@ pub(crate) struct Dco {
     running: Option<Plan>,
     /// Review waits for both timeline GC retention and the separate rewrite-ref writer.
     review_after: Option<ReviewAfter>,
+    /// That push is being prepared.
+    preparing_review: bool,
 }
 
 struct ReviewAfter {
@@ -322,6 +324,11 @@ impl RepoTab {
         }
     }
 
+    /// Whether the push of a completed sign-off is still to come: another one waits for it.
+    pub(super) fn sign_off_push_due(&self) -> bool {
+        self.dco.review_after.is_some() || self.dco.preparing_review
+    }
+
     /// Whether the commit is made with `--signoff`.
     pub(super) fn signs_off(&self) -> bool {
         self.dco.signs_off()
@@ -373,12 +380,14 @@ impl RepoTab {
                     timeline_kept: false,
                     rewrite_kept: false,
                     then: Box::new(move |tab, ctx| {
+                        tab.dco.preparing_review = true;
                         tab.then_or(ctx, false, Err, move || {
                             let snapshot = crate::git::repository_tools::guard::Snapshot::capture(&repo)?;
                             let prepared = completed_push(&plan, signed, snapshot).ok_or("DCO push target disappeared")?;
                             prepared.snapshot.check_publication(&repo)?;
                             Ok(prepared)
                         }, move |tab, prepared, ctx| {
+                            tab.dco.preparing_review = false;
                             if tab.path != path || crate::settings::Settings::get(ctx).profile() != profile
                                 || crate::connections::current() != context || tab.connection_context != context
                                 || tab.https_generation != generation || tab.busy_op.is_some()

@@ -104,6 +104,11 @@ pub(crate) enum LockAct {
 }
 
 impl LockState {
+    /// Whether its panel is open.
+    pub(in crate::repo) fn panel_open(&self) -> bool {
+        self.panel.is_some()
+    }
+
     /// The lock on `path`, if anyone holds it.
     pub(in crate::repo) fn lock_on(&self, path: &str) -> Option<&LfsLock> {
         self.by_path.get(path).and_then(|&i| self.locks.get(i))

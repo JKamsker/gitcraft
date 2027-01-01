@@ -59,18 +59,20 @@ impl RepoTab {
     /// says so.
     pub(super) fn ask_to_sign_in(&mut self, ticket: Option<Ticket>, dialog: Dialog) {
         // Only a release asks without a ticket: its own window is the one to be resumed.
-        let taken = match ticket {
-            Some(_) => self.dialog_open(),
-            None => self.dialog_open_beside_release(),
-        };
-        if taken {
-            let why = crate::i18n::text("repo-core-late-sign-in");
-            // What failed is said already, and named there.
-            if self.status.as_deref().is_some_and(|(_, failed)| *failed) {
-                self.add_to_failure(&why);
-            } else {
-                self.say(crate::repo::Notice::plain((why.into(), true)));
-            }
+        if self.dialog_open_besides_network_windows()
+            || (ticket.is_some() && self.release.is_some())
+        {
+            let late = match &self.last_op {
+                Some(op) => crate::i18n::message(
+                    "repo-core-late-sign-in",
+                    &[(
+                        "label",
+                        crate::repo::messages::display_operation(&op.label).into(),
+                    )],
+                ),
+                None => crate::i18n::text("repo-core-late-sign-in-resume").into(),
+            };
+            self.say(crate::repo::Notice::plain((late, true)));
             return;
         }
         if ticket.is_some() {
@@ -289,7 +291,7 @@ mod tests {
             ticket.binding = failure.binding.clone();
             let late = |tab: &mut RepoTab| {
                 let said = tab.status.as_deref().map(|(said, _)| said.clone());
-                assert!(said.is_some_and(|said| said.starts_with("Sign-in needed")));
+                assert!(said.is_some_and(|said| said.contains("another dialog was open")));
                 assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
                 assert!(tab.https_challenge.is_none());
             };

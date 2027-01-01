@@ -53,6 +53,11 @@ impl Drop for Running {
 }
 
 impl CollisionView {
+    /// Whether its window is shown, not put aside for a comparison.
+    pub(crate) fn shown(&self) -> bool {
+        !self.hidden
+    }
+
     /// The window for `branches`, those in `ticked` in the matrix, landing on `target`.
     pub(crate) fn new(branches: &[String], ticked: &[String], target: &str) -> Self {
         let picks = branches

@@ -154,9 +154,14 @@ impl RepoTab {
        let hits=if checking{outgoing(&repo,&book,&[vec!["push".into()]])?}else{vec![]};Ok((book,hits))
     },move|tab,result,_|{if tab.review_tools.echo.request!=request{return;}let s=&mut tab.review_tools.echo;s.busy=false;match result{Ok((book,hits))=>{s.book=book;s.hits=hits;s.error=None;},Err(e)=>s.error=Some(e)}});
     }
+
+    /// Whether the echo checks a push or holds one back.
+    pub(in crate::repo) fn echo_holds_push(&self) -> bool {
+        self.review_tools.echo.checking_push || self.review_tools.echo.pending_push.is_some()
+    }
+
     pub(in crate::repo) fn echo_push_pending(&mut self) -> bool {
-        let pending =
-            self.review_tools.echo.checking_push || self.review_tools.echo.pending_push.is_some();
+        let pending = self.echo_holds_push();
         if pending {
             self.review_tools.open = true;
         }

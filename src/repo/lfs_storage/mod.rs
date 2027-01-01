@@ -71,6 +71,11 @@ pub(crate) enum StorageAct {
 }
 
 impl StorageState {
+    /// Whether its panel is open.
+    pub(in crate::repo) fn panel_open(&self) -> bool {
+        self.panel.is_some()
+    }
+
     /// A file of the checkout kept in LFS that is only its pointer on disk.
     pub(in crate::repo) fn only_pointer(&self, path: &str) -> bool {
         self.missing

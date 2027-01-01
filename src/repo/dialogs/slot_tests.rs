@@ -63,17 +63,23 @@ fn a_late_answer_opens_its_dialog_only_over_none() {
     assert!(!tab.may_open_late("Merge side"));
 }
 
-/// Every window that takes the rest of the tab counts; a release's own sign-in asks past it.
+/// The windows of features that take over the tab count too, but for those whose own sign-in
+/// asks past them.
 #[test]
 fn the_windows_of_features_count_as_a_dialog() {
     let ctx = egui::Context::default();
     let mut tab = tab();
     assert!(!tab.dialog_open());
     tab.open_fence(&ctx);
-    assert!(tab.dialog_open() && tab.dialog_open_beside_release());
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
     tab.fence.editor = None;
     tab.bake_act(crate::repo::bakeoff::BakeAct::OpenPicker, &ctx);
-    assert!(tab.dialog_open() && tab.dialog_open_beside_release());
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
     tab.bake_act(crate::repo::bakeoff::BakeAct::ClosePicker, &ctx);
     assert!(!tab.dialog_open());
+    tab.keep_both = Some(crate::repo::conflict::KeepBoth::Reading("file".into()));
+    assert!(tab.dialog_open() && tab.dialog_open_besides_network_windows());
+    tab.keep_both = None;
+    tab.apply_storage_act(crate::repo::lfs_storage::StorageAct::OpenPanel, &ctx);
+    assert!(tab.dialog_open() && !tab.dialog_open_besides_network_windows());
 }

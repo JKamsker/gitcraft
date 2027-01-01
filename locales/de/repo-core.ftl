@@ -3346,5 +3346,6 @@ repo-core-incomplete-parked-archive = { $count ->
        *[other] { $count } Beiseitelegen wurden unterbrochen, bevor ihre Archive vollständig waren. Ihre Merges wurden nie aus dem Arbeitsverzeichnis entfernt, es geht also nichts verloren. Die Reste können entfernt werden, zuerst der Ordner { $path } und die Ref { $ref }.
     }
 repo-core-late-dialog = { $label }: nicht gestartet, weil inzwischen ein anderer Dialog geöffnet war. Starten Sie den Vorgang erneut.
-repo-core-late-sign-in = Anmeldung erforderlich, aber inzwischen war ein anderer Dialog geöffnet. Führen Sie den Vorgang erneut aus, oder setzen Sie ihn fort, um sich anzumelden.
-repo-core-push-waits = { $label }: beginnt, sobald der geöffnete Dialog geschlossen ist.
+repo-core-late-sign-in = { $label }: Anmeldung erforderlich, aber inzwischen war ein anderer Dialog geöffnet. Führen Sie den Vorgang erneut aus, um sich anzumelden.
+repo-core-late-sign-in-resume = Anmeldung erforderlich, aber inzwischen war ein anderer Dialog geöffnet. Führen Sie den Vorgang erneut aus, oder setzen Sie ihn fort, um sich anzumelden.
+repo-core-push-waits = { $label }: wartet, bis kein Dialog mehr geöffnet ist und nichts anderes läuft.
