@@ -156,7 +156,16 @@ pub(crate) fn create(
     }
     let spelled = folder.to_string_lossy();
     git::prepare_worktree_folder(repo, &spelled)?;
-    let complaint = git::add_detached_worktree(repo, &spelled, &wanted.commit).err();
+    let add = [
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--",
+        &spelled,
+        &wanted.commit,
+    ];
+    let complaint = git::run(Some(repo), &add).err();
     // Git takes back a worktree it can't check out. One that is still there is whole: only the
     // `post-checkout` hook, which comes last, failed.
     if let Some(complaint) = &complaint

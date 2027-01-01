@@ -26,7 +26,7 @@ use crate::repo::find::Find;
 use crate::repo::pr_review::{LineTarget, PrDraft};
 use recent::Recent;
 #[cfg(all(test, unix))]
-use work::run_held;
+pub(crate) use work::run_held;
 use work::{Limits, Pending, Whole};
 
 /// What the tab asks of the window.

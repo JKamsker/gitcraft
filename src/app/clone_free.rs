@@ -70,4 +70,6 @@ impl App {
 }
 
 #[cfg(test)]
+mod checking_out;
+#[cfg(test)]
 mod tests;

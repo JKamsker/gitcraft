@@ -110,7 +110,16 @@ fn mark_whole(repo: &Path, id: &str, metadata: &Path) -> Result<(), String> {
 fn check_out(repo: &Path, record: &Record) -> Result<Option<String>, String> {
     let folder = record.path.to_string_lossy();
     git::prepare_worktree_folder(repo, &folder)?;
-    let complaint = git::add_detached_worktree(repo, &folder, &record.head).err();
+    let add = [
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--",
+        &folder,
+        &record.head,
+    ];
+    let complaint = git::run(Some(repo), &add).err();
     match complaint {
         // Git takes back a worktree it can't check out.
         Some(e) if !record.path.join(".git").is_file() => Err(e),

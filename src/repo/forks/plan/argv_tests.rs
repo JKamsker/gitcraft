@@ -160,12 +160,19 @@ fn checking_out_a_fork_saves_the_same_argv() -> Result<(), String> {
         &["remote", "add", "--", "ann", url],
         &["config", "remote.ann.gitcraftFork", "true"],
         &["fetch", "--", "ann", "+refs/heads/fix:refs/remotes/ann/fix"],
-        &["checkout", "-b", "fix", "--track", "refs/remotes/ann/fix"],
+        &[
+            "checkout",
+            "--no-overwrite-ignore",
+            "-b",
+            "fix",
+            "--track",
+            "refs/remotes/ann/fix",
+        ],
         &["config", "branch.fix.pushRemote", "ann"],
     ]);
     assert_eq!(new.steps, [vec![guard.clone()], steps].concat());
     let undo = ops(&[
-        &["checkout", "-main", "--"],
+        &["checkout", "--no-overwrite-ignore", "-main", "--"],
         &["\0expect", "refs/heads/fix", ""],
         &["branch", "-D", "--", "fix"],
         &["remote", "remove", "--", "ann"],
@@ -195,10 +202,13 @@ fn checking_out_a_branch_set_up_for_the_fork_saves_the_same_argv() -> Result<(),
         known.steps,
         ops(&[
             &["fetch", "--", "ann", "+refs/heads/fix:refs/remotes/ann/fix"],
-            &["checkout", "mine", "--"],
+            &["checkout", "--no-overwrite-ignore", "mine", "--"],
         ])
     );
-    assert_eq!(known.undo, ops(&[&["checkout", "main", "--"]]));
+    assert_eq!(
+        known.undo,
+        ops(&[&["checkout", "--no-overwrite-ignore", "main", "--"]])
+    );
     Ok(())
 }
 

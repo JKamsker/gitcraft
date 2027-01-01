@@ -229,7 +229,7 @@ fn review14_stale_conflict_and_auth_completion_cannot_offer_a_fork_push() {
         tab.forks.scope_label = Some(label.clone());
         tab.forks.running = Some((label.clone(), p.clone()));
         tab.busy_op = Some(label.clone());
-        tab.clear_forge_forks();
+        tab.clear_forge_forks(None);
         tab.handle(
             crate::repo::Msg::OpDone {
                 label,

@@ -227,7 +227,7 @@ impl RepoTab {
             return;
         }
         self.invalidate_forge_context();
-        self.clear_forge_forks();
+        self.clear_forge_forks(hosting.as_ref());
         let moved = !super::load::same_repository(self.hosting.as_ref(), hosting.as_ref());
         self.forge_generation += 1;
         if moved || self.forge_repository_generation == 0 {

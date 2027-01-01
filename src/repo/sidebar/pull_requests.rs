@@ -173,6 +173,7 @@ enum PrWorktree {
 #[path = "pull_requests/tests.rs"]
 mod tests;
 
+mod checkout;
 mod row;
 mod row_text;
 mod worktrees;

@@ -240,6 +240,10 @@ impl BadgeIndex {
             if d.starts_with("refs/gitcraft/") || d.starts_with("tag: refs/gitcraft/") {
                 continue;
             }
+            // How git marks where a shallow clone's history ends, and a replaced commit.
+            if matches!(d.as_str(), "grafted" | "replaced") && !local.contains(d) {
+                continue;
+            }
             // With `log.decorate=full` in the user's config, `%D` gives full ref names.
             if let Some(name) = d.strip_prefix("HEAD -> ") {
                 let name = name

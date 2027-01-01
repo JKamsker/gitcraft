@@ -236,7 +236,7 @@ fn review14_running_rebase_stops_before_push_and_records_local_undo() {
     tab.forks.scope = Some(scope);
     tab.forks.scope_label = Some(label.clone());
     tab.forks.running = Some((label.clone(), p.clone()));
-    tab.clear_forge_forks();
+    tab.clear_forge_forks(None);
     assert!(
         tab.forks.running.is_some(),
         "retain active execution for completion cleanup"
@@ -285,4 +285,28 @@ fn review14_disk_edit_between_rebase_and_push_stops_push() {
     assert_ne!(git::head(&w.me), p.head);
     assert_eq!(git::resolve(&w.fork, "fix").unwrap_or_default(), p.seen);
     assert!(git::resolve(&w.upstream, "fix").is_err());
+}
+/// A read under way while a fork is checked out sees the remote the checkout just added.
+#[test]
+fn a_checkout_goes_on_when_its_own_remote_is_read_and_stops_for_other_changes() -> Result<(), String> {
+    let w = World::new("own-remote");
+    let ctx = egui::Context::default();
+    for (added, goes_on) in [("ann", true), ("unrelated", false)] {
+        let mut tab = recorded_tab(&w, &ctx);
+        let url = "https://forge.example/ann/app";
+        let hosting = tab.hosting.clone().ok_or("no forge")?;
+        let scope = super::guard::Scope::new(0, hosting.clone(), tab.remotes[0].clone())
+            .with_fork("ann".into(), url.into(), hosting, true);
+        let label = "Check out #7 to push to ann".to_owned();
+        tab.forks.scope = Some(scope.clone());
+        tab.forks.scope_label = Some(label.clone());
+        tab.busy_op = Some(label);
+        tab.remotes.push(git::Remote {
+            name: added.into(),
+            url: url.into(),
+        });
+        tab.take_forge_selection(true, &ctx);
+        assert_eq!(scope.check().is_ok(), goes_on, "{added}");
+    }
+    Ok(())
 }

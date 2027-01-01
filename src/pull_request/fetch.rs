@@ -31,8 +31,7 @@ pub fn files(
     // The native rev-parse verifier checks commit presence without starting Git.
     let has = |oid: &str| git::resolve(repo, oid).is_ok();
     if !has(&details.head_oid) || !has(&details.base_oid) {
-        let remote = remote_for(remotes, &details.url, hosting)
-            .ok_or("no remote of this repository is the one the pull request belongs to")?;
+        let remote = remote_of(details, remotes, hosting)?;
         if details.forge == Some(Forge::Bitbucket) {
             for (args, use_destination_credentials) in bitbucket_fetches(details, remote)? {
                 let args = args.iter().map(String::as_str).collect::<Vec<_>>();
@@ -47,25 +46,97 @@ pub fn files(
                 )?;
             }
         } else {
-            // No refs and no FETCH_HEAD: nothing here changes but the objects being available.
-            let base = format!("refs/heads/{}", details.base_branch);
-            let mut args = vec!["fetch", "--no-tags", "--no-write-fetch-head", remote];
-            if is_branch_ref(&details.head_ref) {
-                args.push(&details.head_ref);
-            }
-            args.push(&base);
-            // The branches may have moved on since the details were read (a force push even leaves
-            // the old commits out), so the very commits are asked for too.
-            args.extend([details.head_oid.as_str(), details.base_oid.as_str()]);
-            git::run_with(Some(repo), &args, credentials)?;
+            fetch(repo, details, remote, credentials, None)?;
         }
     }
-    let from = git::merge_base(repo, &details.base_oid, &details.head_oid)?;
-    let files = git::diff_files(repo, &from, Some(&details.head_oid))?;
+    let from = match git::merge_base(repo, &details.base_oid, &details.head_oid) {
+        Err(_) if details.forge != Some(Forge::Bitbucket) && is_shallow(repo) => {
+            let remote = remote_of(details, remotes, hosting)?;
+            deepened_merge_base(repo, details, remote, credentials)?
+        }
+        found => found?,
+    };
+    let files = git::asked_for(|| git::diff_files(repo, &from, Some(&details.head_oid)))?;
     Ok(PrFiles {
         from,
         to: details.head_oid.clone(),
         files,
+    })
+}
+
+/// Fetches the commits of `details` from `remote`: no refs and no FETCH_HEAD, nothing here changes
+/// but the objects being available. `deepen`: and so many more commits of a shallow history.
+fn fetch(
+    repo: &Path,
+    details: &PrDetails,
+    remote: &str,
+    credentials: Option<&Credentials>,
+    deepen: Option<u32>,
+) -> Result<(), String> {
+    let base = format!("refs/heads/{}", details.base_branch);
+    let deepen = deepen.map(|by| format!("--deepen={by}"));
+    let mut args = vec!["fetch", "--no-tags", "--no-write-fetch-head"];
+    args.extend(deepen.as_deref());
+    args.push(remote);
+    if is_branch_ref(&details.head_ref) {
+        args.push(&details.head_ref);
+    }
+    args.push(&base);
+    // The branches may have moved on since the details were read (a force push even leaves the
+    // old commits out), so the very commits are asked for too.
+    args.extend([details.head_oid.as_str(), details.base_oid.as_str()]);
+    git::run_with(Some(repo), &args, credentials).map(drop)
+}
+
+/// The merge base in a clone made with a depth, whose history may end before the commit the pull
+/// request branched off: more of it is fetched, in steps, until that commit is there.
+fn deepened_merge_base(
+    repo: &Path,
+    details: &PrDetails,
+    remote: &str,
+    credentials: Option<&Credentials>,
+) -> Result<String, String> {
+    for by in [50, 500, 5000] {
+        fetch(repo, details, remote, credentials, Some(by))?;
+        if let Ok(from) = git::merge_base(repo, &details.base_oid, &details.head_oid) {
+            return Ok(from);
+        }
+        if !is_shallow(repo) {
+            break;
+        }
+    }
+    Err(crate::i18n::text("backend-pr-branched-off-before-shallow-history").to_owned())
+}
+
+/// Whether the history here ends early, as in a clone made with a depth.
+fn is_shallow(repo: &Path) -> bool {
+    git::run(Some(repo), &["rev-parse", "--is-shallow-repository"])
+        .is_ok_and(|said| said.trim() == "true")
+}
+
+/// The remote the pull request is fetched from, or why there is none.
+fn remote_of<'a>(
+    details: &PrDetails,
+    remotes: &'a [Remote],
+    hosting: &forge::Hosting,
+) -> Result<&'a str, String> {
+    if let Some(remote) = remote_for(remotes, &details.url, hosting) {
+        return Ok(remote);
+    }
+    Err(match repo_of_url(&details.url) {
+        // The forge led from the old name to the new one; a clone keeps the one it was made with.
+        Some((host, path))
+            if host.eq_ignore_ascii_case(&hosting.host) && !hosting.same_repository_path(&path) =>
+        {
+            crate::i18n::message(
+                "backend-pr-repository-has-another-name-now",
+                &[
+                    ("now", path.into()),
+                    ("remote", hosting.path.as_str().into()),
+                ],
+            )
+        }
+        _ => crate::i18n::text("backend-pr-of-no-remote-here").to_owned(),
     })
 }
 

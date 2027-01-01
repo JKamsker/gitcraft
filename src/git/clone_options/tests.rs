@@ -84,3 +84,25 @@ fn consent_is_explicit_scoped_and_restored_on_unwind() {
     let _ = std::panic::catch_unwind(|| download_scope(|| std::panic::resume_unwind(Box::new(()))));
     assert!(!downloads_allowed());
 }
+
+#[test]
+fn files_asked_for_are_downloaded_unless_offline() {
+    let asked: [&[&str]; 3] = [
+        &["checkout", "--no-overwrite-ignore", "feature", "--"],
+        &["-c", "x.y=z", "checkout", "feature", "--"],
+        &["worktree", "add", "--", "/folder", "feature"],
+    ];
+    for args in asked {
+        assert!(!passive_object_read(args), "{args:?}");
+        assert_eq!(download_environment(args), "0");
+    }
+    for args in [&["worktree", "list"][..], &["sparse-checkout", "list"]] {
+        assert!(passive_object_read(args), "{args:?}");
+        assert_eq!(download_environment(args), "1");
+    }
+    let _offline = crate::network::test_pause::set(Some(crate::network::Pause::Switch));
+    for args in asked {
+        assert!(passive_object_read(args), "{args:?}");
+        assert_eq!(download_environment(args), "1");
+    }
+}
