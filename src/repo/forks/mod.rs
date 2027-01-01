@@ -283,8 +283,8 @@ impl RepoTab {
     /// Lets go of the push to the fork that waits for a dialog to be closed: what it was bound
     /// to goes.
     fn forget_waiting_fork_push(&mut self) {
-        if let Some(label) = &self.forks.scope_label {
-            self.pushes_waiting.retain(|push| &push.label != label);
+        if let Some(label) = self.forks.scope_label.clone() {
+            self.forget_waiting_push(&label);
         }
     }
 

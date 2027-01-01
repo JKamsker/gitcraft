@@ -30,6 +30,11 @@ impl RepoTab {
         );
     }
 
+    /// Lets go of the push `label` that waits, if it does.
+    pub(in crate::repo) fn forget_waiting_push(&mut self, label: &str) {
+        self.pushes_waiting.retain(|push| push.label != label);
+    }
+
     /// Each frame: once no dialog is open and nothing runs, starts the push waiting longest.
     pub(in crate::repo) fn start_waiting_push(&mut self, ctx: &egui::Context) {
         if self.pushes_waiting.is_empty()
