@@ -7,6 +7,7 @@
 //!   writes it, so what runs is only what a [`config::Trusted`] gives, which exists only for the
 //!   exact text the user trusted. Nothing here runs by itself.
 //! - [`request`]: what an analyzer is told: the two revisions and the files that differ.
+//!   Uncommitted changes are made a commit first, by who asks.
 //! - [`response`]: what it may answer. An answer is taken whole or not at all, and only when it
 //!   names the revisions it was asked about.
 //! - [`run`]: one analyzer run as an owned process, ended at its timeout or when cancelled. One
@@ -19,11 +20,24 @@ pub(crate) mod run;
 #[cfg(test)]
 mod tests;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// What requests and responses call the protocol.
 const PROTOCOL: &str = "gitcraft-analyzer";
 const VERSION: u32 = 1;
+
+/// What the commit `head` of a request is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum HeadKind {
+    /// One of the repository's.
+    #[default]
+    Commit,
+    /// What is staged, made a commit for the request.
+    Staged,
+    /// The files as they were on disk, made a commit for the request.
+    WorkingTree,
+}
 
 /// The two commits compared, as full ids.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -31,6 +45,7 @@ pub(crate) struct Revisions {
     /// `None`: everything in `head` is new (a root commit).
     pub base: Option<String>,
     pub head: String,
+    pub kind: HeadKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]

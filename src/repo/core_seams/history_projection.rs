@@ -219,7 +219,16 @@ impl RepoTab {
     }
 
     /// The diff of a file that's no longer listed (staged, committed…) is stale.
+    /// One of a commit against the working tree is read again, as its list of files is.
     pub(in crate::repo) fn refresh_work_diff(&mut self, ctx: &egui::Context) {
+        if let Some(DiffView {
+            key: DiffKey::Range { to: None, .. },
+            ..
+        }) = &self.diff
+        {
+            self.refresh_diff(ctx);
+            return;
+        }
         let Some(DiffView {
             key: DiffKey::Work(file),
             ..

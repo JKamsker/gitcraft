@@ -98,6 +98,7 @@ impl Rows<'_> {
             let right = rect.left() + gutter_width(side);
             super::super::coverage::paint_mark(ui, rect, right, mark, i);
         }
+        let mut said = None;
         // What is said of an unchanged line is of its new side: shown once, side by side too.
         if kind.is_some_and(|k| side.shows(k) && (k != Kind::Context || side != Side::Old)) {
             let left = rect.left() + gutter_width(side);
@@ -106,6 +107,7 @@ impl Rows<'_> {
             }
             if let Some(notes) = self.annotations.and_then(|o| o.notes(data, i)) {
                 super::super::annotations_view::paint_mark(ui, rect, left, notes, i);
+                said = Some(notes);
             }
         }
         if self.view.keyboard_hunk == Some(i) && self.data.lines[i].kind == Kind::Hunk {
@@ -146,7 +148,13 @@ impl Rows<'_> {
             let resp = ui
                 .interact(marker, ui.id().with(("diff_line", i)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(crate::i18n::text("diff-pick-line"));
+                .on_hover_ui(|ui| {
+                    // This lies over the mark of what analyzers say of the line.
+                    if let Some(notes) = said {
+                        super::super::annotations_view::said(ui, notes);
+                    }
+                    ui.label(crate::i18n::text("diff-pick-line"));
+                });
             crate::a11y::a11y_selected(&resp, || line_label(&data.lines[i]), picked);
             // A right-click on a changed line not picked picks it, for its menu to be about it.
             let unpicked = !self.view.chosen.contains(&i);

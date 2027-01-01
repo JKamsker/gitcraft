@@ -23,8 +23,8 @@ analyzer-file-not-plain = es ist keine gewöhnliche Datei
 # Im Diff (repo::diff::annotations).
 diff-annotations-toggle = Analysatoren in Diffs: zeigen oder ausblenden
 diff-annotations-setting-label = Analysatoren in Diffs
-diff-annotations-setting = Zeigen, was die eigenen Analysatoren des Repositorys zu einem Commit sagen
-diff-annotations-setting-tip = Ein Repository kann in .gitcraft/analyzers.json Analysatoren mitbringen. Ihre Anmerkungen stehen neben den Zeilen im Diff eines Commits, ihre Zusammenfassungen darüber. Sie laufen nur, wenn du es verlangst, und erst, wenn du dieser Datei vertraust.
+diff-annotations-setting = Zeigen, was die eigenen Analysatoren des Repositorys zu einem Diff sagen
+diff-annotations-setting-tip = Ein Repository kann in .gitcraft/analyzers.json Analysatoren mitbringen. Ihre Anmerkungen stehen neben den Zeilen eines Diffs, ihre Zusammenfassungen darüber. Sie laufen nur, wenn du es verlangst, und erst, wenn du dieser Datei vertraust.
 diff-annotations-error = Fehler
 diff-annotations-warning = Warnung
 diff-annotations-info = Hinweis
@@ -32,7 +32,7 @@ diff-annotations-mark = { $count ->
     [one] Analysator-Anmerkung: { $severity }
    *[other] { $count } Analysator-Anmerkungen, die schwerste: { $severity }
 }
-diff-annotations-uncommitted = Analysatoren vergleichen Commits: über nicht committete Änderungen ist nichts bekannt.
+diff-annotations-unsupported = Analysatoren prüfen weder Konflikte noch das, was ein Merge aufgelöst hat.
 diff-annotations-untrusted = { $count ->
     [one] Dieses Repository bringt einen Analysator mit: ein eigenes Programm. Es läuft erst, wenn du ihm vertraust.
    *[other] Dieses Repository bringt { $count } Analysatoren mit: eigene Programme. Keiner läuft, bevor du ihnen vertraust.
@@ -42,12 +42,34 @@ diff-annotations-trust-scope = Diese Befehle laufen mit deinen Rechten im Ordner
 diff-annotations-trust = Diesen Analysatoren vertrauen
 diff-annotations-distrust = Nicht mehr vertrauen
 diff-annotations-distrust-tip = Beendet die laufenden; keiner läuft, bis du der Datei wieder vertraust.
-diff-annotations-not-run = Die Analysatoren wurden für { $revisions } noch nicht ausgeführt.
+diff-annotations-not-run = { $kind ->
+    [staged] Die Analysatoren wurden für die gestagten Änderungen noch nicht ausgeführt.
+    [unstaged] Die Analysatoren wurden für die nicht gestagten Änderungen noch nicht ausgeführt.
+    [since] Die Analysatoren wurden für die Änderungen seit { $revisions } noch nicht ausgeführt.
+   *[commits] Die Analysatoren wurden für { $revisions } noch nicht ausgeführt.
+}
+diff-annotations-checking = Es wird geprüft, ob das noch die Änderungen sind, für die die Analysatoren liefen …
+diff-annotations-unchecked = Es ließ sich nicht prüfen, ob das noch die Änderungen sind, für die die Analysatoren liefen: { $why }
+diff-annotations-stale = { $kind ->
+    [staged] Die gestagten Änderungen sind nicht mehr die, für die die Analysatoren liefen.
+    [unstaged] Die nicht gestagten Änderungen sind nicht mehr die, für die die Analysatoren liefen.
+   *[since] Die Änderungen seit { $revisions } sind nicht mehr die, für die die Analysatoren liefen.
+}
 diff-annotations-run = Analysatoren ausführen
 diff-annotations-run-again = Erneut ausführen
-diff-annotations-running = Analysatoren laufen für { $revisions }: { $done } von { $count } fertig
+diff-annotations-running = { $kind ->
+    [staged] Analysatoren laufen für die gestagten Änderungen: { $done } von { $count } fertig
+    [unstaged] Analysatoren laufen für die nicht gestagten Änderungen: { $done } von { $count } fertig
+    [since] Analysatoren laufen für die Änderungen seit { $revisions }: { $done } von { $count } fertig
+   *[commits] Analysatoren laufen für { $revisions }: { $done } von { $count } fertig
+}
 diff-annotations-cancel = Abbrechen
-diff-annotations-current = Analysatoren für { $revisions }: { $marked } an den gezeigten Zeilen markiert
+diff-annotations-current = { $kind ->
+    [staged] Analysatoren für die gestagten Änderungen: { $marked } an den gezeigten Zeilen markiert
+    [unstaged] Analysatoren für die nicht gestagten Änderungen: { $marked } an den gezeigten Zeilen markiert
+    [since] Analysatoren für die Änderungen seit { $revisions }: { $marked } an den gezeigten Zeilen markiert
+   *[commits] Analysatoren für { $revisions }: { $marked } an den gezeigten Zeilen markiert
+}
 diff-annotations-summaries = Zusammenfassungen
 diff-annotations-found = { $count ->
     [0] nichts gefunden

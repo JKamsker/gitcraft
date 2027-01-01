@@ -1,7 +1,9 @@
 //! Where annotations go, and which runs are kept for which comparison.
 
+use super::runs::KEPT;
 use super::*;
-use crate::analysis::external::{Annotation, Severity, Side};
+use crate::analysis::external::config::File;
+use crate::analysis::external::{Annotation, HeadKind, Revisions, Severity, Side};
 use crate::repo::diff::annotations::{Note, Shown, Why};
 use crate::tasks::Cancellation;
 
@@ -11,6 +13,7 @@ const FILE: &str = r#"{ "analyzers": [
 fn revisions(head: &str) -> Revisions {
     Revisions {
         base: Some("base".into()),
+        kind: HeadKind::Commit,
         head: head.into(),
     }
 }
@@ -20,7 +23,10 @@ fn run_of(head: &str, file: &File) -> Result<Run, String> {
     let analyzers = trusted.analyzers().map(|a| (a, Progress::Running));
     Ok(Run {
         number: 1,
-        revisions: revisions(head),
+        revisions: Some(revisions(head)),
+        uncommitted: None,
+        outdated: false,
+        unchecked: None,
         digest: file.digest.clone(),
         analyzers: analyzers.collect(),
         prepared: None,
@@ -77,7 +83,7 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
         crate::repo::diff::load(repo.path(), &key, crate::git::DiffOptions::default(), false)?;
     let file = File::new(FILE.into());
     let mut run = run_of("head", &file)?;
-    let of = request::resolve(repo.path(), &Comparison::Commit(two))?;
+    let of = changes::resolve(repo.path(), &Comparison::Commit(two))?;
     run.prepared = Some(Arc::new(request::prepare(repo.path(), &of)?));
     run.analyzers[0].1 = done(vec![
         note("new.rs", Side::New, (20, 20), Info),
@@ -93,7 +99,8 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
         note("new.rs", Side::New, (20, 21), Error),
     ]);
     let trusted = file.trusted(Some(&file.digest)).ok_or("not trusted")?;
-    let shown = place::shown(&run.revisions, trusted, Some(&run), "new.rs", &data);
+    let compared = Compared::Commits(revisions("head"));
+    let shown = place::shown(&compared, trusted, Some(&run), "new.rs", &data);
     let on = |side, line| {
         let notes = shown.lines.get(&(side, line));
         messages(&shown, notes.map(Vec::as_slice).unwrap_or_default())
@@ -122,7 +129,7 @@ fn annotations_go_on_the_first_line_shown_of_the_side_they_are_of() -> Result<()
     // Of a file shown converted, no line shown is one of its own.
     let mut converted = data;
     converted.textconv = Some("tail".into());
-    let shown = place::shown(&run.revisions, trusted, Some(&run), "new.rs", &converted);
+    let shown = place::shown(&compared, trusted, Some(&run), "new.rs", &converted);
     assert_eq!(shown.marked(), 0);
     let own = shown.listed.iter().filter(|(_, w)| *w == Why::Converted);
     assert_eq!((own.count(), shown.listed.len()), (6, 8));

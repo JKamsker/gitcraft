@@ -2637,7 +2637,7 @@
   "budgets": {
     "agents": {
       "domains": 18,
-      "exported": 247
+      "exported": 248
     },
     "app": {
       "domains": 18,
@@ -2669,11 +2669,11 @@
     },
     "forge": {
       "domains": 5,
-      "exported": 279
+      "exported": 280
     },
     "git": {
       "domains": 12,
-      "exported": 1059
+      "exported": 1060
     },
     "graph": {
       "domains": 18,

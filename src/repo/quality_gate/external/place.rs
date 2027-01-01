@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use super::Run;
 use crate::analysis::external::config::Trusted;
-use crate::analysis::external::{Annotation, Revisions, Side};
-use crate::repo::diff::annotations::{Note, Progress, Shown, Why};
+use crate::analysis::external::{Annotation, Side};
+use crate::repo::diff::annotations::{Compared, Note, Progress, Shown, Why};
 use crate::repo::diff::{DiffData, Kind};
 
 /// The lines a diff shows: by their number on each side, what their mark is kept under.
@@ -48,17 +48,31 @@ impl Lines {
     }
 }
 
-/// What the diff `data` of the file `path`, comparing `revisions`, shows of `analyzers` and
-/// their `run`.
+/// What the diff `data` of the file `path`, comparing `compared`, shows of `analyzers` and
+/// their `run`. Nothing it found is shown when it is of uncommitted changes that are others by
+/// now, or may be.
 pub(super) fn shown(
-    revisions: &Revisions,
+    compared: &Compared,
     analyzers: Trusted<'_>,
     run: Option<&Run>,
     path: &str,
     data: &DiffData,
 ) -> Shown {
+    let (revisions, uncommitted) = match compared {
+        Compared::Commits(revisions) => (Some(revisions), None),
+        Compared::Uncommitted(of, now) => (now.as_ref(), Some(of)),
+        _ => (None, None),
+    };
+    let stale = run.is_some_and(|run| run.outdated);
+    let checking = run.is_some_and(|run| run.checking(revisions));
     let mut shown = Shown {
-        revisions: revisions.clone(),
+        revisions: revisions.cloned(),
+        uncommitted: uncommitted.cloned(),
+        stale,
+        checking,
+        unchecked: run
+            .filter(|_| checking)
+            .and_then(|run| run.unchecked.clone()),
         analyzers: match run {
             Some(run) => run
                 .analyzers
@@ -73,6 +87,9 @@ pub(super) fn shown(
         lines: Default::default(),
         listed: Vec::new(),
     };
+    if stale || checking {
+        return shown;
+    }
     let old_path = run
         .and_then(|r| r.prepared.as_ref()?.renamed.get(path))
         .map_or(path, String::as_str);

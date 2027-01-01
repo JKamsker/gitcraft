@@ -91,6 +91,7 @@ mod stream;
 mod submodule;
 mod timed;
 mod trees;
+pub(crate) mod uncommitted;
 mod unity;
 #[cfg(test)]
 mod visualization_tests;

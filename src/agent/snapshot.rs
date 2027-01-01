@@ -1,6 +1,7 @@
 //! A worktree's files as they are now, untracked ones git doesn't ignore included, written as a
 //! tree through an index of gitcraft's own: the worktree's own index, its files and whatever
-//! runs in it are left alone. Used by the bake-off and by agent checkpoints.
+//! runs in it are left alone. Used by the bake-off, by agent checkpoints and for the analyzers
+//! of uncommitted changes.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -9,14 +10,58 @@ use crate::git;
 
 /// The tree of the worktree at `wt` as it is now.
 pub(crate) fn take(wt: &Path) -> Result<String, String> {
-    let index = temporary_index(wt, "snapshot")?;
+    with_copy(wt, "snapshot", |index, copied| write(wt, index, copied))
+}
+
+/// What `work` gives with an index of gitcraft's own, and whether the worktree's own could be
+/// copied there as a start: what git knows of the files (no file read again when it didn't
+/// change) and of a sparse checkout (files left out aren't deleted ones).
+fn with_copy<T>(
+    wt: &Path,
+    what: &str,
+    work: impl FnOnce(&str, bool) -> Result<T, String>,
+) -> Result<T, String> {
+    let index = temporary_index(wt, what)?;
     let own = git_path(wt, "index")?;
-    // Its own index as a start: what git knows of the files (no file read again when it didn't
-    // change) and of a sparse checkout (files left out aren't deleted ones).
     let copied = copy(wt, &own, &index);
-    let result = write(wt, &index, copied);
-    remove(wt, &index);
+    let result = work(&index, copied);
+    // Also when the job was cancelled: git ends then, maybe before it let go of the index.
+    crate::tasks::with_cancellation(Default::default(), || {
+        remove(wt, &index);
+        remove(wt, &format!("{index}.lock"));
+    });
     result
+}
+
+/// The tree of what is staged in the worktree at `wt` and, when `files` is set, the tree
+/// [`take`] gives, both of the same index. Fails while the index has conflicts.
+pub(crate) fn take_staged(wt: &Path, files: bool) -> Result<(String, Option<String>), String> {
+    with_copy(wt, "staged", |index, copied| {
+        write_staged(wt, index, copied, files)
+    })
+}
+
+fn write_staged(
+    wt: &Path,
+    index: &str,
+    copied: bool,
+    files: bool,
+) -> Result<(String, Option<String>), String> {
+    let env = [("GIT_INDEX_FILE", index)];
+    let step = |args: &[&str]| git::run_env(Some(wt), args, &env);
+    if !copied {
+        // Before the first `git add` there is none to copy, and nothing is staged.
+        if git::run(Some(wt), &["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
+            return Err(crate::i18n::text("backend-index-unread").to_owned());
+        }
+        step(&["read-tree", "--empty"])?;
+    }
+    if !step(&["ls-files", "--unmerged"])?.is_empty() {
+        return Err(crate::i18n::text("backend-index-has-conflicts").to_owned());
+    }
+    let staged = step(&["write-tree"])?.trim().to_owned();
+    let files = files.then(|| write(wt, index, true)).transpose()?;
+    Ok((staged, files))
 }
 
 fn git_path(wt: &Path, what: &str) -> Result<String, String> {
@@ -49,7 +94,13 @@ fn write(wt: &Path, index: &str, copied: bool) -> Result<String, String> {
             step(&["read-tree", "--empty"])?;
         }
     }
-    step(&["add", "-A", "--", "."])?;
+    let sparse = git::run(Some(wt), &["config", "--type=bool", "core.sparseCheckout"]);
+    if sparse.is_ok_and(|on| on.trim() == "true") {
+        // Files there outside of the sparse checkout would be left as they were, or refused.
+        step(&["add", "--sparse", "-A", "--", "."])?;
+    } else {
+        step(&["add", "-A", "--", "."])?;
+    }
     Ok(step(&["write-tree"])?.trim().to_owned())
 }
 
@@ -159,6 +210,37 @@ mod tests {
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(left.is_empty(), "no index left behind");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sparse_tests {
+    #[test]
+    fn files_there_outside_of_a_sparse_checkout_are_as_they_are() -> Result<(), String> {
+        let repo = crate::git::fixture::Repo::new("snapshot-sparse")?;
+        repo.commit(
+            "one",
+            &[
+                ("in/a", Some("a\n")),
+                ("out/b", Some("b\n")),
+                ("out/gone", Some("g\n")),
+            ],
+        )?;
+        repo.git(&["sparse-checkout", "set", "in"])?;
+        let out = repo.path().join("out");
+        std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+        for (name, text) in [("b", "edited\n"), ("new", "n\n")] {
+            std::fs::write(out.join(name), text).map_err(|e| e.to_string())?;
+        }
+        let (staged, files) = super::take_staged(repo.path(), true)?;
+        assert_eq!(staged, repo.tree("HEAD")?);
+        let files = files.ok_or("no files")?;
+        assert_eq!(files, super::take(repo.path())?);
+        let show = |path: &str| repo.git(&["show", &format!("{files}:{path}")]);
+        assert_eq!(show("out/b")?, "edited\n");
+        assert_eq!(show("out/new")?, "n\n");
+        assert_eq!(show("out/gone")?, "g\n", "left out isn't deleted");
         Ok(())
     }
 }
