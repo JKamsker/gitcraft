@@ -7690,7 +7690,7 @@ repo-reset-ignored-in-the-way = { $count ->
        *[other] { $count } ignored files are in the way and would be lost: { $files }. Move them out of the repository first.
     }
 
-repo-worktree-remove-detached = Remove the worktree at { $path }? Its folder is deleted. It is on no branch: commits made there that no branch, tag or remote branch holds stop the removal, unless it is forced.
+repo-worktree-remove-detached = Remove the worktree at { $path }? Its folder is deleted. It is on no branch: when no branch, tag or remote branch has the commit checked out there, it is only removed when forced.
 repo-worktree-remove-detached-force = Force, even with uncommitted changes, with commits on no branch or locked
 repo-worktree-remove-loose-commits = { $count ->
         [one] A commit made in this worktree is on no branch and would be lost. Create a branch at { $head } first, or force the removal.

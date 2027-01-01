@@ -246,3 +246,24 @@ fn adopting_with_nothing_of_its_own_takes_the_file_as_it_is() {
     assert_eq!(t.seen, Some(state("main", &[("main", A)])));
     assert!(t.get(two).is_some());
 }
+
+/// Undo saved before it learned to keep staged changes and ignored files runs as it does now.
+#[test]
+fn steps_an_earlier_version_saved_run_as_safe_ones() {
+    let read = |step: &[&str]| {
+        let step: Vec<String> = step.iter().map(|w| (*w).to_owned()).collect();
+        super::plans::safe_steps(&[step]).concat().join(" ")
+    };
+    assert_eq!(read(&["reset", "--merge", "a1"]), "reset --keep a1");
+    assert_eq!(
+        read(&["checkout", "main", "--"]),
+        "checkout --no-overwrite-ignore main --"
+    );
+    for same in [
+        &["checkout", "--no-overwrite-ignore", "main", "--"][..],
+        &["reset", "--soft", "a1"],
+        &["checkout", "HEAD", "--", "a.txt"],
+    ] {
+        assert_eq!(read(same), same.join(" "));
+    }
+}

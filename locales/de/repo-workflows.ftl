@@ -7688,7 +7688,7 @@ repo-reset-ignored-in-the-way = { $count ->
        *[other] { $count } ignorierte Dateien sind im Weg und gingen verloren: { $files }. Verschiebe sie zuerst aus dem Repository.
     }
 
-repo-worktree-remove-detached = Worktree bei { $path } entfernen? Sein Ordner wird gelöscht. Er ist auf keinem Branch: Commits von dort, die kein Branch, Tag oder Remote-Branch enthält, verhindern das Entfernen, außer es wird erzwungen.
+repo-worktree-remove-detached = Worktree bei { $path } entfernen? Sein Ordner wird gelöscht. Er ist auf keinem Branch: Enthält kein Branch, Tag oder Remote-Branch den dort ausgecheckten Commit, wird er nur mit Erzwingen entfernt.
 repo-worktree-remove-detached-force = Erzwingen, auch mit nicht committeten Änderungen, mit Commits auf keinem Branch oder Sperre
 repo-worktree-remove-loose-commits = { $count ->
         [one] Ein Commit aus diesem Worktree ist auf keinem Branch und ginge verloren. Erstelle zuerst einen Branch bei { $head } oder erzwinge das Entfernen.

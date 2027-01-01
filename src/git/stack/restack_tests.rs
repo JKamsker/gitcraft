@@ -433,3 +433,27 @@ fn a_worktree_with_an_operation_in_progress_is_refused() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&wt);
     result
 }
+
+/// Aborting puts a branch back where it was: a file it tracked then can be ignored now.
+#[test]
+fn putting_a_branch_back_keeps_an_ignored_file() -> Result<(), String> {
+    let repo = TestRepo::new("restack put back")?;
+    let old = repo.commit("local.ini", "theirs\n", "tracked")?;
+    repo.git(&["rm", "-q", "local.ini"])?;
+    let head = repo.commit(".gitignore", "local.ini\n", "ignored")?;
+    let file = repo.path().join("local.ini");
+    std::fs::write(&file, "mine\n").map_err(|e| e.to_string())?;
+    assert!(super::restack::put_back(repo.path(), &old).is_err());
+    repo.git(&["branch", "old", &old])?;
+    assert!(super::restack::checkout_back(repo.path(), "refs/heads/old").is_err());
+    assert!(super::restack::checkout_back(repo.path(), &old).is_err());
+    assert_eq!(
+        std::fs::read_to_string(&file).ok().as_deref(),
+        Some("mine\n")
+    );
+    assert_eq!(repo.tip("HEAD")?, head);
+    std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+    super::restack::put_back(repo.path(), &old)?;
+    assert_eq!(repo.tip("HEAD")?, old);
+    Ok(())
+}

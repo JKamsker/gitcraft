@@ -11,7 +11,7 @@ use std::path::Path;
 
 use super::{WorkStatus, not_an_option, run};
 
-pub use parse::steps_left;
+use parse::steps_left;
 
 /// The words a bisect calls the two kinds of commits (`git bisect start --term-new=…`).
 #[derive(Clone, Debug, PartialEq, Eq)]

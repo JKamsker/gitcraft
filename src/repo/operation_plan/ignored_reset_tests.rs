@@ -99,3 +99,54 @@ fn undoing_a_new_branch_keeps_an_ignored_file() -> Result<(), String> {
     assert_eq!(repo.tip("new")?, head);
     Ok(())
 }
+
+/// An ignored file where the commit has a folder, an ignored folder where it has a file, and
+/// one in a folder that is ignored as a whole.
+#[test]
+fn a_file_and_a_folder_of_the_same_name_are_in_each_others_way() -> Result<(), String> {
+    for (tracked, mine) in [
+        ("cache/a.txt", "cache"),
+        ("cache", "cache/a.txt"),
+        ("cache/deep/a.txt", "cache/deep"),
+        ("cache/a.txt", "cache/a.txt"),
+    ] {
+        let repo = TestRepo::new("ignored reset folder")?;
+        let old = repo.commit(tracked, "theirs\n", "tracked")?;
+        repo.git(&["rm", "-q", "-r", "cache"])?;
+        let head = repo.commit(".gitignore", "cache\n", "ignored")?;
+        let file = repo.path().join(mine);
+        file.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, "mine\n"))
+            .map_err(|e| e.to_string())?;
+        let refused = run(repo.path(), reset(&["reset", "--keep"], &old));
+        let kept = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(refused.is_err(), "{mine} for {tracked}: {refused:?}");
+        assert_eq!(kept, "mine\n");
+        assert_eq!(repo.tip("HEAD")?, head);
+    }
+    Ok(())
+}
+
+/// Where the file system doesn't tell case apart, neither does what is in the way.
+#[test]
+fn a_name_in_another_case_is_in_the_way_where_case_does_not_count() -> Result<(), String> {
+    let (repo, tracked) = world("case")?;
+    repo.git(&["config", "core.ignorecase", "true"])?;
+    std::fs::write(repo.path().join("Settings ü.INI"), "mine\n").map_err(|e| e.to_string())?;
+    assert!(run(repo.path(), reset(&["reset", "--keep"], &tracked)).is_err());
+    Ok(())
+}
+
+/// Refused at its last step, an undo would leave the branches before it moved.
+#[test]
+fn a_reset_that_will_be_refused_stops_the_steps_before_it() -> Result<(), String> {
+    let (repo, tracked) = world("ahead")?;
+    write(repo.path(), "mine\n")?;
+    let plan = OperationPlan::default()
+        .git(&["branch", "moved", &tracked])
+        .git(&["reset", "--keep", &tracked]);
+    assert!(run(repo.path(), plan).is_err());
+    assert!(repo.tip("moved").is_err());
+    Ok(())
+}

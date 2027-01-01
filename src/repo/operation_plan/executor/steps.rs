@@ -91,7 +91,7 @@ impl Execution<'_> {
             actual = ignored_safe_pull(self.path, &actual)?;
         }
         self.check_submodule(&actual)?;
-        check_ignored_reset(op, |args| git::run(Some(self.path), args))?;
+        git::check_ignored_reset(op, |args| git::run(Some(self.path), args))?;
         check_worktree_removal(
             op,
             || git::worktree_list(self.path, None),

@@ -415,6 +415,14 @@ pub fn resume(repo: &Path) -> Result<Outcome, String> {
     run_from(repo, pending)
 }
 
+/// Puts the branch checked out at `at` back to `tip`. Refused over an ignored file in the way, it
+/// can be asked for again: what is back already is left alone then.
+pub(super) fn put_back(at: &Path, tip: &str) -> Result<String, String> {
+    let reset = ["reset", "-q", "--keep", tip];
+    git::check_ignored_reset(&reset.map(str::to_owned), |args| run(Some(at), args))?;
+    run(Some(at), &reset)
+}
+
 /// Gives up the restack under way: aborts the rebase it stopped in, puts every branch back
 /// where it was, with its recorded base, and checks out again what was checked out here.
 /// A branch with commits made on it after it was restacked is left as it is: its name comes
@@ -442,8 +450,8 @@ pub fn abort(repo: &Path) -> Result<Vec<String>, String> {
         }
         if now != b.tip {
             match place(&worktrees, &b.branch) {
-                Place::Here => run(Some(repo), &["reset", "-q", "--keep", &b.tip])?,
-                Place::Worktree(path) => run(Some(&path), &["reset", "-q", "--keep", &b.tip])?,
+                Place::Here => put_back(repo, &b.tip)?,
+                Place::Worktree(path) => put_back(&path, &b.tip)?,
                 Place::Nowhere => run(
                     Some(repo),
                     &["update-ref", &local_ref(&b.branch), &b.tip, &now],
@@ -467,7 +475,7 @@ pub fn abort(repo: &Path) -> Result<Vec<String>, String> {
 }
 
 mod execution;
-use execution::checkout_back;
+pub(super) use execution::checkout_back;
 use execution::finish;
 use execution::finish_step;
 use execution::rebase_stopped;

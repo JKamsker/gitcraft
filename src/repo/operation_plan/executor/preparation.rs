@@ -45,7 +45,7 @@ impl<'a> Execution<'a> {
                 {
                     return Err(crate::i18n::text("repo-core-4166").into());
                 }
-                Ok(())
+                git::check_ignored_resets(ops, |args| git::run(Some(path), args))
             },
             || capture_draft(path, ops, control),
         )?;

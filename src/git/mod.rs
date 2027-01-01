@@ -48,6 +48,8 @@ pub use global_options::GlobalOptionError;
 pub use global_options::parse_command_envelope;
 pub mod history_scope;
 mod hooks;
+mod ignored_reset;
+pub(crate) use ignored_reset::{check_ignored_reset, check_ignored_resets};
 mod interaction;
 pub(crate) mod investigations;
 mod lfs;

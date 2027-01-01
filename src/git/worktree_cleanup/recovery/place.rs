@@ -79,19 +79,25 @@ pub(in super::super) fn held(why: &str) -> bool {
 }
 
 /// Has git keep the metadata `admin` while its tree isn't there: `git worktree prune` would
-/// delete it.
-pub(super) fn hold(admin: &Path) -> Result<(), String> {
+/// delete it. Whether this is what holds it: a lock can be the user's, or of another window at
+/// the same worktree.
+pub(super) fn hold(admin: &Path) -> Result<bool, String> {
     let locked = admin.join("locked");
-    if vacant(&locked) {
-        std::fs::write(&locked, HELD).map_err(|e| e.to_string())?;
+    let new = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&locked);
+    match new.and_then(|mut file| file.write_all(HELD.as_bytes())) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e.to_string()),
     }
-    Ok(())
 }
 
 /// Undoes [`hold`], also of an earlier attempt, but no lock of the user's.
 pub(super) fn release(admin: &Path) {
     let locked = admin.join("locked");
-    if std::fs::read_to_string(&locked).is_ok_and(|why| held(&why)) {
+    if std::fs::read_to_string(&locked).is_ok_and(|why| held(why.trim_end())) {
         let _ = std::fs::remove_file(&locked);
     }
 }

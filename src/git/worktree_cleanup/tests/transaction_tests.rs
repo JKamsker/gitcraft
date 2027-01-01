@@ -58,6 +58,30 @@ fn a_prune_while_the_tree_is_captured_takes_nothing() -> Result {
     Ok(())
 }
 
+/// Cut short, a capture leaves its lock: before the folder moved, the worktree can still be
+/// cleaned up; after, deleting the retained folder lets go of git's metadata too.
+#[test]
+fn a_capture_cut_short_leaves_nothing_locked_for_good() -> Result {
+    let f = Fixture::new("capture cut short")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let preview = inspect(f.repo.path(), &target)?;
+    let reason = "gitcraft is moving this worktree";
+    let folder = wt.to_string_lossy().into_owned();
+    f.repo
+        .git(&["worktree", "lock", "--reason", reason, &folder])?;
+    assert_eq!(inspect(f.repo.path(), &target)?, preview);
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    let directory = captured.tree().parent().ok_or("no folder")?.to_path_buf();
+    drop(captured);
+    Store::purge_recovery(f.repo.path(), &directory, |_| Ok(None))?;
+    f.repo.git(&["worktree", "prune"])?;
+    // The branch can be used again.
+    f.repo.git(&["checkout", "-q", "done"])?;
+    Ok(())
+}
+
 /// Its files, branch and commit are as they were, only its reflog knows of the commit.
 #[test]
 fn a_commit_made_and_left_after_final_inspection_is_kept() -> Result {

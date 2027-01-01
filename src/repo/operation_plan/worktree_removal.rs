@@ -1,10 +1,10 @@
 use super::*;
 
-/// Refuses `git worktree remove <folder>`, unless forced, when commits made there are on no
-/// branch, tag or remote branch: git deletes the worktree's HEAD and its log with it, the only
-/// things that hold them, and says nothing. Read from git's list, which also knows a worktree
+/// Refuses `git worktree remove <folder>`, unless forced, when the commit checked out there (or one
+/// before it) is on no branch, tag or remote branch: git deletes the worktree's HEAD with it, the
+/// only thing that holds it, and says nothing. Commits only its log still names are not looked for. Read from git's list, which also knows a worktree
 /// whose folder is away. Any other command passes.
-pub(in crate::repo) fn check_worktree_removal(
+pub(super) fn check_worktree_removal(
     op: &[String],
     list: impl FnOnce() -> Result<Vec<git::Worktree>, String>,
     run: impl FnOnce(&[&str]) -> Result<String, String>,

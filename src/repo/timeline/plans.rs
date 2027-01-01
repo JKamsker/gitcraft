@@ -32,6 +32,24 @@ pub(super) fn replayed_branch_undo(
     (undo.encode(), redo.encode())
 }
 
+/// The saved `steps` as they run now: those an earlier version saved could lose something.
+/// `git reset --merge` throws away what is staged, and a plain checkout replaces ignored files.
+pub(super) fn safe_steps(steps: &[Vec<String>]) -> Vec<Vec<String>> {
+    let mut steps = steps.to_vec();
+    for step in &mut steps {
+        match step.as_mut_slice() {
+            [reset, mode, _] if reset == "reset" && mode == "--merge" => {
+                "--keep".clone_into(mode);
+            }
+            [checkout, _, end] if checkout == "checkout" && end == "--" => {
+                step.insert(1, "--no-overwrite-ignore".to_owned());
+            }
+            _ => {}
+        }
+    }
+    steps
+}
+
 #[cfg(test)]
 #[path = "plans_argv_tests.rs"]
 mod argv_tests;

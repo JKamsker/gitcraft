@@ -65,7 +65,7 @@ pub(crate) use preconditions::*;
 mod ignored_reset_tests;
 #[path = "operation_plan/worktree_removal.rs"]
 mod worktree_removal;
-pub(in crate::repo) use worktree_removal::*;
+use worktree_removal::*;
 #[cfg(test)]
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;

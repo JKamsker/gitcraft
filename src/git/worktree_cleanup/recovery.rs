@@ -98,11 +98,13 @@ impl Capture {
         std::fs::write(directory.join("record.json"), json).map_err(|e| e.to_string())?;
         // A prune meanwhile (a pull request opened in another tab) would delete the index and
         // the reflog of a worktree whose folder is away.
-        place::hold(&record.admin)?;
+        let held = place::hold(&record.admin)?;
         // No copy/delete fallback, including across devices. No TempDir destructor may
         // recursively delete this directory once it can contain user content.
         if let Err(e) = rename(&target.path, &directory.join("tree")) {
-            place::release(&record.admin);
+            if held {
+                place::release(&record.admin);
+            }
             return Err(e.to_string());
         }
         let captured = Self {
@@ -312,7 +314,7 @@ fn purge_after_validation(
 ) -> Result<(), String> {
     let _operation = lock::acquire(&root(repo)?, directory)?;
     let held = purge::Purge::open(&root(repo)?, directory)?;
-    record(repo, directory)?;
+    let record = record(repo, directory)?;
     eprintln!(
         "gitcraft confirmed recovery purge requested: {}",
         directory.display()
@@ -326,6 +328,10 @@ fn purge_after_validation(
         }
         Ok(())
     });
+    // Put away half way, git still has its metadata: with the tree gone, a prune may take it.
+    if result.is_ok() && place::belongs(&record.admin, &record.original).is_ok() {
+        place::release(&record.admin);
+    }
     eprintln!(
         "gitcraft recovery purge result for {}: {result:?}",
         directory.display()
