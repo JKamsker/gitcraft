@@ -109,7 +109,7 @@ fn sign_offs(message: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// Whether `message` is signed off by one of `people` (`(name, email)`), as the DCO check reads
 /// it: the name and the email both, without case.
-pub(crate) fn signed_off_by(message: &str, people: &[(&str, &str)]) -> bool {
+pub(super) fn signed_off_by(message: &str, people: &[(&str, &str)]) -> bool {
     sign_offs(message).any(|(name, email)| {
         people.iter().any(|(n, e)| {
             !e.trim().is_empty()

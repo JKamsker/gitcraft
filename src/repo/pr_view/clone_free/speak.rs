@@ -2,7 +2,7 @@
 //! What is only typed is a draft, kept on disk as a repository's are; what is sent goes to the
 //! forge in the background, one thing at a time, and the conversation is read again after it.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::{Context, Ui};
@@ -206,7 +206,7 @@ fn boxed(t: &Tokens) -> egui::Frame {
 
 /// What is kept of the drafts under `key`, for the tests.
 #[cfg(test)]
-pub(super) fn kept(key: &Path) -> RepoDrafts {
+pub(super) fn kept(key: &std::path::Path) -> RepoDrafts {
     drafts::load(key).unwrap_or_default()
 }
 
