@@ -2049,6 +2049,12 @@ repo-core-2699 = detached
 repo-core-2701 = . Newly received commit
 repo-core-2704 = Open Gerrit change { $id }
 repo-core-2707 = Uncommitted changes
+graph-changes-conflicts = { $count ->
+    [one] { $count } conflict
+   *[other] { $count } conflicts
+}
+graph-changes-staged = { $count } staged
+graph-changes-unstaged = { $count } unstaged
 repo-core-2710 = The first bad commit, as the bisect found
 repo-core-2711 = Marked { $word } in the bisect
 repo-core-2712 = Next (Enter)

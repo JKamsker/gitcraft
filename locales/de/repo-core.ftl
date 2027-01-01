@@ -2061,6 +2061,12 @@ repo-core-2699 = losgelöst
 repo-core-2701 = . Neu empfangener Commit
 repo-core-2704 = Gerrit-Änderung { $id } öffnen
 repo-core-2707 = Nicht committete Änderungen
+graph-changes-conflicts = { $count ->
+    [one] { $count } Konflikt
+   *[other] { $count } Konflikte
+}
+graph-changes-staged = { $count } vorgemerkt
+graph-changes-unstaged = { $count } nicht vorgemerkt
 repo-core-2710 = Erster schlechter Commit laut Bisect
 repo-core-2711 = Im Bisect als { $word } markiert
 repo-core-2712 = Weiter (Enter)

@@ -34,9 +34,10 @@ fn a_missing_letter_on_screen_is_looked_for_once() {
     ctx.set_fonts(fonts);
     ctx.add_plugin(Missing::new(emoji));
     let frame = |text: &str| {
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
             ui.label(text);
         });
+        output.textures_delta.clear();
     };
     frame("plain, naïve");
     frame("plain, naïve");
@@ -56,8 +57,9 @@ fn a_missing_letter_on_screen_is_looked_for_once() {
         }
         assert!(!ctx.fonts_mut(|f| f.has_glyph(&font, KANJI)));
     }
+    // Others of the font's letters need no second look.
     for _ in 0..3 {
-        frame(&text);
+        frame(&format!("{text} 😃🚀"));
     }
     assert_eq!(LOOKED.load(Ordering::Relaxed), 1);
 }

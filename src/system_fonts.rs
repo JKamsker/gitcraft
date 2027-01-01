@@ -32,7 +32,10 @@ type Found = (Vec<u8>, u32);
 
 struct Missing {
     find: Find,
-    asked: HashSet<char>,
+    /// The letters that some font has, or that were looked for.
+    known: HashSet<char>,
+    /// How many were looked for.
+    asked: usize,
     fonts: usize,
     /// The fonts for the letters asked about last, while they are looked for.
     search: Option<Mutex<Receiver<Vec<Found>>>>,
@@ -42,13 +45,14 @@ impl Missing {
     fn new(find: Find) -> Self {
         Self {
             find,
-            asked: HashSet::new(),
+            known: HashSet::new(),
+            asked: 0,
             fonts: 0,
             search: None,
         }
     }
 
-    /// Adds what was found; whether nothing is looked for any more.
+    /// Adds what was found; whether nothing is looked for or being added any more.
     fn settled(&mut self, ctx: &egui::Context) -> bool {
         let Some(search) = &mut self.search else {
             return true;
@@ -59,13 +63,16 @@ impl Missing {
             Err(TryRecvError::Disconnected) => Vec::new(),
         };
         self.search = None;
+        let none = found.is_empty();
         for font in found {
             if self.fonts < FONTS {
                 self.fonts += 1;
                 add(ctx, format!("system-{}", self.fonts), font);
+                ctx.request_repaint();
             }
         }
-        true
+        // They are there from the next frame on.
+        none
     }
 }
 
@@ -75,24 +82,27 @@ impl egui::Plugin for Missing {
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
-        if !self.settled(ctx) || self.fonts >= FONTS || self.asked.len() >= IN_ALL {
+        if !self.settled(ctx) || self.fonts >= FONTS || self.asked >= IN_ALL {
             return;
         }
         let mut letters = HashSet::new();
         for clipped in &output.shapes {
             foreign(&clipped.shape, &mut letters);
         }
-        letters.retain(|c| !self.asked.contains(c));
+        letters.retain(|c| !self.known.contains(c));
         if letters.is_empty() {
             return;
         }
         let font = FontId::new(13.0, FontFamily::Proportional);
-        ctx.fonts_mut(|fonts| letters.retain(|&c| !fonts.has_glyph(&font, c)));
-        let letters: Vec<char> = letters.into_iter().take(AT_ONCE).collect();
+        let (had, missing): (Vec<char>, Vec<char>) =
+            ctx.fonts_mut(|fonts| (letters.into_iter()).partition(|&c| fonts.has_glyph(&font, c)));
+        self.known.extend(had);
+        let letters: Vec<char> = missing.into_iter().take(AT_ONCE).collect();
         if letters.is_empty() {
             return;
         }
-        self.asked.extend(&letters);
+        self.known.extend(&letters);
+        self.asked += letters.len();
         let (send, receive) = channel();
         let (find, ctx) = (self.find, ctx.clone());
         let search = move || {
