@@ -37,11 +37,7 @@ impl CloneFreeReview {
         only_web_links(&ctx);
         // What was picked shows its spinner at once rather than on the next event.
         self.update(&ctx);
-        intent.or_else(|| {
-            self.notice
-                .take()
-                .map(|(text, error)| Intent::Say(text, error))
-        })
+        intent
     }
 
     fn bar(&mut self, ui: &mut Ui, intent: &mut Option<Intent>) {

@@ -12,6 +12,7 @@ use crate::keymap;
 
 mod reading;
 mod speaking;
+mod typed;
 mod versions;
 
 type Done = Result<(), Box<dyn std::error::Error>>;

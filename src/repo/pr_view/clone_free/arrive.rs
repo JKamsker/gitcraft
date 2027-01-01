@@ -72,9 +72,10 @@ impl CloneFreeReview {
         let before = self.version.as_ref();
         if before
             .is_some_and(|v| (&v.head, &v.base_branch) != (&details.head_oid, &details.base_branch))
-            || restored.is_some_and(|head| head != details.head_oid)
+            || restored.is_some_and(|head| head != details.head_oid || self.draft.on_old_side())
         {
-            // The number of the line picked may be another line's now.
+            // The number of the line picked may be another line's now. What the old side is
+            // depends on the base branch too, which isn't kept with a line.
             self.draft.head_moved();
         }
         if self.version == version {
@@ -130,6 +131,7 @@ impl CloneFreeReview {
             // Those read before are worth more than the rest being newer.
             return;
         }
+        self.stale = false;
         self.show_details(details);
     }
 

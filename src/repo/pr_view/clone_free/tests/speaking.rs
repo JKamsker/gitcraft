@@ -2,14 +2,13 @@
 
 use serde_json::Value;
 
-use super::super::speak::kept;
 use super::*;
 
 const COMMENTS: &str = "sent_repos_o_r_issues_7_comments";
 const REVIEWS: &str = "sent_repos_o_r_pulls_7_reviews";
 
 /// The pull request as somebody else's, seen by an account that may answer its thread.
-fn theirs(gh: &FakeGh) -> std::io::Result<Value> {
+pub(super) fn theirs(gh: &FakeGh) -> std::io::Result<Value> {
     let mut threads = fake::threads();
     threads["data"]["viewer"] = json!({"login": "bob"});
     let thread = &mut threads["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][0];
@@ -79,12 +78,10 @@ fn a_comment_is_sent_and_then_shown() -> Done {
         [(COMMENTS.into(), json!({"body": "Nice \"work\"\nreally"}))]
     );
     assert!(shows(&page, "Nice work really"));
-    let review = &page.state().review;
+    let review = &mut page.state_mut().review;
     assert!(!review.unsent() && !review.draft.posting);
-    assert_eq!(
-        page.state().intents,
-        [Intent::Say("Comment sent".into(), false)]
-    );
+    let said = review.poll(&egui::Context::default());
+    assert_eq!(said, Some(("Comment sent".into(), false)));
     Ok(())
 }
 
@@ -222,10 +219,97 @@ fn what_could_not_be_sent_stays_and_says_why() -> Done {
     comment_button(&mut page, true)?;
     settle(&mut page);
     assert!(shows(&page, "Must have read access"));
-    let review = &page.state().review;
+    let review = &mut page.state_mut().review;
     assert_eq!(review.draft.comment, "Nice");
     assert!(!review.draft.posting);
     assert_eq!(gh.asked("pr view"), asked, "nothing changed");
+    // The page may not show by then: the window says it too.
+    let said = review.poll(&egui::Context::default());
+    assert!(said.is_some_and(|(why, error)| error && why.contains("read access")));
+    Ok(())
+}
+
+#[test]
+fn what_is_pending_is_not_touched_until_it_was_read_again() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    let threads = with_pending(theirs(&gh)?);
+    gh.says("graphql", &threads.to_string())?;
+    let mut page = read()?;
+    open_line(&mut page, "2");
+    assert!(shows(&page, "Remove the comment"));
+    page.state_mut().review.draft.line_text = "And this".into();
+    page.step();
+    gh.fails("graphql", "connection reset")?;
+    press(&mut page, "Reply");
+    settle(&mut page);
+    assert_eq!(gh.sent().len(), 1);
+    // The one comment shown isn't the only one: without it the review isn't empty.
+    assert!(!shows(&page, "Remove the comment") && !shows(&page, "Approve"));
+    assert!(shows(&page, "couldn't be read again after what you sent"));
+
+    gh.says("graphql", &threads.to_string())?;
+    press(&mut page, "Try again");
+    settle(&mut page);
+    assert!(shows(&page, "Approve"));
+    assert!(!shows(&page, "couldn't be read again after what you sent"));
+    Ok(())
+}
+
+#[test]
+fn what_arrives_while_the_tab_is_hidden_is_not_unsent() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    theirs(&gh)?;
+    let mut page = read()?;
+    page.state_mut().review.draft.comment = "Nice".into();
+    page.step();
+    comment_button(&mut page, true)?;
+    let review = &mut page.state_mut().review;
+    assert!(review.is_sending() && review.poll(&egui::Context::default()).is_none());
+    run_held();
+    // As the window does for every tab: this one isn't drawn.
+    let said = review.poll(&egui::Context::default());
+    assert_eq!(said, Some(("Comment sent".into(), false)));
+    assert!(!review.unsent() && review.drafts().1.is_empty());
+    settle(&mut page);
+    assert!(!page.state().review.draft.posting);
+    Ok(())
+}
+
+#[test]
+fn escape_closes_the_line() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    theirs(&gh)?;
+    let mut page = read()?;
+    open_line(&mut page, "1");
+    assert!(shows(&page, "Comment now"));
+    page.key_press(egui::Key::Escape);
+    page.step();
+    page.step();
+    assert!(!shows(&page, "Comment now"));
+    assert_eq!(page.state().review.open.as_deref(), Some("src/lib.rs"));
+    Ok(())
+}
+
+#[test]
+fn another_account_keeps_a_line_of_the_same_commits() -> Done {
+    let gh = FakeGh::with_pull_request()?;
+    theirs(&gh)?;
+    for pushed in [false, true] {
+        let mut page = read()?;
+        open_line(&mut page, "1");
+        page.state_mut().review.draft.line_text = "Why?".into();
+        if pushed {
+            let mut overview = fake::overview();
+            overview["head"]["sha"] = json!("d".repeat(40));
+            gh.answers("repos/o/r/pulls/7", &overview)?;
+        }
+        page.state_mut().review.source.outdate();
+        page.step();
+        settle(&mut page);
+        let draft = &page.state().review.draft;
+        assert_eq!(draft.target.is_none(), pushed);
+        assert_eq!(draft.line_text, "Why?");
+    }
     Ok(())
 }
 
@@ -289,50 +373,5 @@ fn without_its_threads_no_review_is_offered() -> Done {
     page.state_mut().review.open_file("src/lib.rs", None);
     settle(&mut page);
     assert!(!shows(&page, "Comment on this line"));
-    Ok(())
-}
-
-#[test]
-fn what_is_typed_is_there_the_next_time() -> Done {
-    let gh = FakeGh::with_pull_request()?;
-    theirs(&gh)?;
-    let mut hosting = fake::hosting();
-    hosting.path = "o/kept".into();
-    let source = || Source::new(hosting.clone(), 7).ok_or("github.com");
-    let line = LineTarget {
-        path: "src/lib.rs".into(),
-        line: 1,
-        side: DiffSide::Right,
-    };
-    let mut review = CloneFreeReview::open(source()?);
-    assert!(!review.draft.has_text());
-    review.version = Some(Version {
-        base_branch: "main".into(),
-        base: BASE.into(),
-        head: HEAD.into(),
-    });
-    review.draft.review = "So far so good".into();
-    review.draft.line_text = "Why?".into();
-    review.draft.target = Some(line.clone());
-    let (key, drafts) = review.drafts();
-    assert!(key.to_string_lossy().ends_with("/o/kept/pull/7"));
-    crate::drafts::save(&key, drafts);
-
-    let mut again = CloneFreeReview::open(source()?);
-    assert_eq!(again.draft.review, "So far so good");
-    assert_eq!(again.draft.target, Some(line));
-    // Not loaded yet, it is kept as it was.
-    assert_eq!(again.drafts().1, kept(&key));
-    // The commits it was picked in are still the last ones.
-    again.source = fake::source().ok_or("github.com")?;
-    let ctx = egui::Context::default();
-    again.ask(super::super::work::Ask::Overview, &ctx);
-    run_held();
-    again.update(&ctx);
-    assert!(again.draft.target.is_some() && again.draft.line_head.is_none());
-
-    again.draft = PrDraft::default();
-    crate::drafts::save(&key, again.drafts().1);
-    assert!(kept(&key).is_empty());
     Ok(())
 }

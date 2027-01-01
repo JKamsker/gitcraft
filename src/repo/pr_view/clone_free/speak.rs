@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use egui::{Context, Ui};
 
 use super::work::{Ask, submit};
-use super::{CloneFreeReview, say};
+use super::{CloneFreeReview, Intent, say};
 use crate::drafts::{self, RepoDrafts};
 use crate::forge::clone_free::{ReadError, Source};
 use crate::i18n::{message, text};
@@ -67,10 +67,25 @@ impl CloneFreeReview {
         self.draft.has_text() || self.sending.is_some()
     }
 
+    /// Whether something is on its way, which goes on without the tab.
+    pub(crate) fn is_sending(&self) -> bool {
+        self.sending.is_some()
+    }
+
+    /// Takes in what became of something sent, whether the tab shows or not. What to say of
+    /// it, and whether that is an error.
+    pub(crate) fn poll(&mut self, ctx: &Context) -> Option<(String, bool)> {
+        self.take_sent(ctx);
+        self.notice.take()
+    }
+
     /// Whether what it takes to write a review is known: the conversation was read with its
-    /// threads, and so with the review that may have been started elsewhere.
+    /// threads, and so with the review that may have been started elsewhere. What was read
+    /// before something was sent doesn't count: a review thrown away for having one comment
+    /// could have another by now.
     fn reviewable(&self) -> bool {
         self.talk
+            && (!self.stale || self.draft.posting)
             && self
                 .details
                 .as_ref()
@@ -129,10 +144,14 @@ impl CloneFreeReview {
     }
 
     fn sent(&mut self, what: Posted, result: Result<(), String>, ctx: &Context) {
+        let failed = result.as_ref().err().cloned();
         let Some(outcome) = self.draft.posted(what, result) else {
+            // Said by the window too: the box with the error may not show any more.
+            self.notice = failed.map(|error| (error, true));
             return;
         };
         self.notice = Some(outcome);
+        self.stale = true;
         // Until the page shows the new state, anything sent would go by the old one.
         self.draft.posting = true;
         self.draft.settling = Some(0);
@@ -143,8 +162,17 @@ impl CloneFreeReview {
 
     /// Under the files: the review being written. What's pending stays to send or discard,
     /// whatever has become of the pull request.
-    pub(super) fn review_box(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
+    pub(super) fn review_box(
+        &mut self,
+        ui: &mut Ui,
+        intent: &mut Option<Intent>,
+        acts: &mut Vec<Action>,
+    ) {
         let known = self.reviewable();
+        if self.stale && !known {
+            self.not_current(ui, intent);
+            return;
+        }
         let Some(details) = self.details.as_ref().filter(|_| known) else {
             return;
         };
@@ -161,6 +189,29 @@ impl CloneFreeReview {
             });
     }
 
+    /// In the review's place while what was sent couldn't be read again: why, and what helps.
+    fn not_current(&mut self, ui: &mut Ui, intent: &mut Option<Intent>) {
+        let Some(error) = &self.talk_error else {
+            return;
+        };
+        let t = Tokens::get(ui.ctx());
+        let remedy = egui::Panel::bottom("clone_free_review")
+            .frame(boxed(&t))
+            .show(ui, |ui| {
+                ui.label(text("clone-free-not-current"));
+                say::show(ui, error, intent)
+            })
+            .inner;
+        match remedy {
+            Some(say::Remedy::Again) => {
+                self.talk_error = None;
+                self.ask(Ask::Conversation, ui.ctx());
+            }
+            Some(say::Remedy::Reload) => self.reload(ui.ctx()),
+            None => {}
+        }
+    }
+
     /// What the lines of `path` need to take comments, if they do.
     pub(super) fn lines_of(&self, path: &str) -> Option<DiffReview> {
         let details = self.details.as_ref().filter(|_| self.reviewable())?;
@@ -172,6 +223,12 @@ impl CloneFreeReview {
     pub(super) fn line_box(&mut self, ui: &mut Ui, path: &str) {
         let shown = self.draft.target.as_ref().is_some_and(|t| t.path == path);
         if !shown || !self.reviewable() {
+            return;
+        }
+        let escape =
+            |ui: &Ui| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if !egui::Popup::is_any_open(ui.ctx()) && escape(ui) {
+            self.speak(PrAct::CloseLine, ui.ctx());
             return;
         }
         let t = Tokens::get(ui.ctx());
@@ -204,15 +261,18 @@ fn boxed(t: &Tokens) -> egui::Frame {
         .stroke(egui::Stroke::new(1.0, t.separator))
 }
 
-/// What is kept of the drafts under `key`, for the tests.
-#[cfg(test)]
-pub(super) fn kept(key: &std::path::Path) -> RepoDrafts {
-    drafts::load(key).unwrap_or_default()
-}
-
-/// The comment box, for the tests of the window.
+/// For the tests of the window.
 #[cfg(test)]
 impl CloneFreeReview {
+    /// Has the comment typed be on its way; what is sent here is what became of it.
+    pub(crate) fn sending_comment(&mut self) -> std::sync::mpsc::Sender<Result<(), String>> {
+        let (tx, answer) = channel();
+        self.draft.posting = true;
+        let what = Posted::Comment;
+        self.sending = Some(Sending { what, answer });
+        tx
+    }
+
     pub(crate) fn comment_mut(&mut self) -> &mut String {
         &mut self.draft.comment
     }

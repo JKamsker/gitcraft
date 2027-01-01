@@ -95,7 +95,7 @@ impl App {
             })
     }
 
-    /// The pull requests open without a clone.
+    /// The pull requests open without a clone, and those closed with something on its way.
     fn reviews(&self) -> impl Iterator<Item = &CloneFreeReview> {
         self.tabs
             .iter()
@@ -104,6 +104,7 @@ impl App {
                 Tab::Review(r) => Some(&**r),
                 _ => None,
             })
+            .chain(&self.closed_reviews)
     }
 
     fn all_drafts(&self) -> Vec<(PathBuf, RepoDrafts)> {
@@ -126,7 +127,7 @@ pub(super) fn save_now(tab: &crate::repo::RepoTab) {
     }
 }
 
-fn save_review(review: &CloneFreeReview) {
+pub(super) fn save_review(review: &CloneFreeReview) {
     let (key, drafts) = review.drafts();
     drafts::save(&key, drafts);
 }

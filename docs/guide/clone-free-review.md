@@ -28,10 +28,14 @@ binary one, its size. In a whole file, lines are picked and copied as in a repos
   it under the changes, to reply to or to resolve.
 - **The review** is under the list of files: what you write there, the comments waiting, and
   _Comment_, _Approve_ and _Request changes_. A review you started on GitHub is the same one.
-- It goes out on the commit shown, also when there are newer ones by then. A line you had picked is
-  let go of once a new version is loaded, as its number may be another line's; the text stays.
+- _Comment now_, and a review without waiting comments, go out on the commit shown, also when there
+  are newer ones by then. A pending review stays on the commit it was started on. A line you had
+  picked is let go of once a new version is loaded, as its number may be another line's; the text
+  stays.
 - Text you haven't sent is kept on this computer, also when you close the tab or gitcraft, and is
-  back when you open the pull request again.
+  back when you open the pull request again (by the same address, if the repository was renamed).
+  Closing the tab doesn't stop what is being sent. If gitcraft itself is closed meanwhile, the text
+  comes back too: look whether it arrived.
 
 It uses the login of the [GitHub CLI](https://cli.github.com) (`gh auth login`), or the account
 chosen in the connection settings. Apart from unsent text, nothing is written to disk, and no Git
@@ -43,8 +47,7 @@ folder is made.
 - **Not signed in, refused, not found, or another account chosen:** the page says which, with the way
   to the connection settings.
 - **Too many requests:** if GitHub says from what time on it takes more, so does the page, and
-  nothing is sent until then.
-  What was read stays; the conversation counts against another limit than the files, so one can
+  nothing is read until then. What was read stays; the conversation counts against another limit than the files, so one can
   still load when the other can't.
 - **Pushed to, or proposed to another branch, meanwhile:** files and comments of two versions are
   never mixed. The page says so the next time it reads the list or the conversation; _Load again_ brings the new one.

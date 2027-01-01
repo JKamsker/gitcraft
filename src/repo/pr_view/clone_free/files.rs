@@ -15,7 +15,7 @@ impl CloneFreeReview {
         files_header(ui, &self.files.files, more.as_deref());
         let ctx = ui.ctx().clone();
         let mut acts = Vec::new();
-        self.review_box(ui, &mut acts);
+        self.review_box(ui, intent, &mut acts);
         self.act(&ctx, acts);
         let loading = self.waits(|ask| matches!(ask, super::work::Ask::Files(_)));
         egui::Panel::bottom("clone_free_more_files")

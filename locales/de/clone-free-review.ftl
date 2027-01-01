@@ -57,3 +57,4 @@ clone-free-threads-loading = Die Diskussionen zu dieser Datei werden noch gelese
 clone-free-whole-file = Zur ganzen Datei
 clone-free-not-a-file = Das ist keine Datei, sondern ein Ordner, ein Submodul oder ein Link ins Leere.
 clone-free-send-stopped = Das Senden wurde abgebrochen. Lade den Pull Request erneut, um zu sehen, ob es angekommen ist.
+clone-free-not-current = Nach dem Senden konnten die Diskussionen nicht erneut gelesen werden. Danach geht es hier mit dem Review weiter.

@@ -115,6 +115,13 @@ impl PrDraft {
         }
     }
 
+    /// Whether the line picked is one of the file as it was before.
+    pub(in crate::repo) fn on_old_side(&self) -> bool {
+        self.target
+            .as_ref()
+            .is_some_and(|target| target.side == DiffSide::Left)
+    }
+
     /// How many boxes have text in them.
     pub(in crate::repo) fn boxes_with_text(&self) -> usize {
         [&self.comment, &self.review, &self.line_text]

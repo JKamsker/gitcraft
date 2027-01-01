@@ -93,6 +93,7 @@ impl App {
                 r.poll_parked(ctx);
             }
         }
+        self.poll_reviews(ctx);
         self.advance_patches(ctx);
         self.os_shell(ctx, frame);
         let focused = ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true)));

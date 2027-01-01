@@ -44,8 +44,6 @@ pub(crate) enum Intent {
         https: String,
         ssh: String,
     },
-    /// What to say of something sent, and whether it failed.
-    Say(String, bool),
 }
 
 /// Which text of the file open is shown.
@@ -106,6 +104,8 @@ pub(crate) struct CloneFreeReview {
     draft: PrDraft,
     kept_as: std::path::PathBuf,
     sending: Option<speak::Sending>,
+    /// Something was sent, and what was said on the pull request wasn't read again since.
+    stale: bool,
     /// To be said by the window, and whether it is an error.
     notice: Option<(String, bool)>,
 }
@@ -144,6 +144,7 @@ impl CloneFreeReview {
             markdown: CommonMarkCache::default(),
             draft: PrDraft::default(),
             sending: None,
+            stale: false,
             notice: None,
         }
     }

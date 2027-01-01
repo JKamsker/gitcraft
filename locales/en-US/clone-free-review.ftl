@@ -57,3 +57,4 @@ clone-free-threads-loading = The discussions on this file are still being read.
 clone-free-whole-file = On the whole file
 clone-free-not-a-file = It is not a file: a folder, a submodule, or a link that leads nowhere.
 clone-free-send-stopped = Sending it was stopped. Load the pull request again to see whether it arrived.
+clone-free-not-current = The discussions couldn't be read again after what you sent. You can go on with a review here once they are.

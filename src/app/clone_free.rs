@@ -38,13 +38,48 @@ impl App {
             return;
         };
         self.error = None;
-        let tab = Tab::Review(Box::new(CloneFreeReview::open(source)));
+        // One closed while something was on its way still has it.
+        let hosting = &source.hosting;
+        let closed = self
+            .closed_reviews
+            .iter()
+            .position(|r| r.is_of(&hosting.host, &hosting.path, number));
+        let tab = Tab::Review(Box::new(match closed {
+            Some(i) => self.closed_reviews.remove(i),
+            None => CloneFreeReview::open(source),
+        }));
         if matches!(self.tabs.get(self.active), Some(Tab::Home)) {
             self.tabs[self.active] = tab;
         } else {
             self.tabs.push(tab);
             self.active = self.tabs.len() - 1;
         }
+    }
+
+    /// Takes in what became of what was sent from the reviews: also from tabs that don't show,
+    /// and from closed ones, whose text was kept for the case that it didn't arrive.
+    pub(super) fn poll_reviews(&mut self, ctx: &egui::Context) {
+        let mut said = Vec::new();
+        for tab in self
+            .tabs
+            .iter_mut()
+            .chain(self.windows.parked.values_mut().flat_map(|w| &mut w.tabs))
+        {
+            if let Tab::Review(review) = tab {
+                said.extend(review.poll(ctx));
+            }
+        }
+        self.closed_reviews.retain_mut(|review| {
+            said.extend(review.poll(ctx));
+            if !review.is_sending() {
+                super::draft_saving::save_review(review);
+            }
+            review.is_sending()
+        });
+        let toasts = said
+            .into_iter()
+            .map(|(text, error)| Toast::new(text, error));
+        self.toasts.extend(toasts);
     }
 
     pub(super) fn review_intent(&mut self, intent: Intent, ctx: &egui::Context) {
@@ -54,7 +89,6 @@ impl App {
                 crate::settings::show_page(ctx, crate::settings::Page::Profile);
                 self.open_settings();
             }
-            Intent::Say(text, error) => self.toasts.push(Toast::new(text, error)),
             Intent::CheckOut { urls, https, ssh } => {
                 let links: Result<Vec<_>, _> = urls.iter().map(|url| parse_web_url(url)).collect();
                 match links {

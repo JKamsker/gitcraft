@@ -167,3 +167,47 @@ fn text_not_sent_outlives_the_tab_and_keeps_the_profile() -> Result<(), &'static
     assert_eq!(typed(&mut app)?, "");
     Ok(())
 }
+
+#[test]
+fn closing_the_tab_does_not_lose_what_became_of_a_comment() -> Result<(), Box<dyn std::error::Error>>
+{
+    let ctx = egui::Context::default();
+    let mut app = app();
+    let hosting = Hosting {
+        path: "o/closed".into(),
+        ..hosting()
+    };
+    let open = |app: &mut App| {
+        let hosting = hosting.clone();
+        resolved(app, Then::Review { hosting, number: 7 });
+    };
+    fn review(app: &mut App) -> Result<&mut CloneFreeReview, &'static str> {
+        match app.tabs.as_mut_slice() {
+            [Tab::Review(review)] => Ok(review),
+            _ => Err("one review is open"),
+        }
+    }
+    for refused in [false, true] {
+        open(&mut app);
+        *review(&mut app)?.comment_mut() = "Nice".into();
+        let answer = review(&mut app)?.sending_comment();
+        app.close_tab(0, &ctx);
+        app.poll_reviews(&ctx);
+        assert_eq!((app.closed_reviews.len(), app.toasts.len()), (1, 0));
+        // Opened again meanwhile, it is the same one.
+        open(&mut app);
+        assert!(app.closed_reviews.is_empty() && review(&mut app)?.is_sending());
+        app.close_tab(0, &ctx);
+
+        answer.send(if refused { Err("No".into()) } else { Ok(()) })?;
+        app.poll_reviews(&ctx);
+        assert!(app.closed_reviews.is_empty());
+        assert_eq!(app.toasts.len(), 1);
+        app.toasts.clear();
+        open(&mut app);
+        let typed = std::mem::take(review(&mut app)?.comment_mut());
+        assert_eq!(typed, if refused { "Nice" } else { "" });
+        app.close_tab(0, &ctx);
+    }
+    Ok(())
+}

@@ -173,8 +173,11 @@ pub(crate) struct Notice {
     pub error: bool,
 }
 
-/// The repository's name, as messages give it.
+/// The repository's name, as messages give it: of a pull request without one here, its address.
 fn name_of(repo: &Path) -> String {
+    if repo.starts_with("https:") {
+        return repo.display().to_string();
+    }
     repo.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| repo.display().to_string())
