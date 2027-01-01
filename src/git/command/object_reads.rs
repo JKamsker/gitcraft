@@ -316,7 +316,9 @@ pub(in crate::git) fn recovery_output(
 }
 
 pub(super) fn download_read_error(args: &[&str], error: String) -> String {
+    // The wrapper of a Git too old for partial clones has said what to do.
     if super::super::clone_options::passive_object_read(args)
+        && !super::super::errors::is_refused_partial_clone(&error)
         && [
             "missing blob",
             "missing object",
