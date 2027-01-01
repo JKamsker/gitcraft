@@ -103,7 +103,8 @@ fn start_watcher(
         .iter()
         .flat_map(|(own, common)| [own.clone(), common.clone()])
         .collect();
-    let configurations = config::paths(path);
+    let origins = config::origins(path);
+    let configurations = config::with_includes(path, origins.clone());
     let watched_parents = config::parents(&configurations);
     let retry = tx.clone();
     let retry_ctx = ctx.clone();
@@ -175,7 +176,7 @@ fn start_watcher(
     }
     // Cover dependencies changed during registration, before their parent watch
     // existed. The receiver rebuilds again while keeping the verdict unverified.
-    if config::grew(path, &configurations, &watched_parents) {
+    if config::grew(path, origins, &configurations, &watched_parents) {
         let _ = retry.send(FsChange::Git);
         retry_ctx.request_repaint();
     }
