@@ -107,6 +107,12 @@ fn a_stale_output_is_staged_once_allowed_and_taken_back_by_undo() -> Result<(), 
         staged(&repo, "client.txt").is_ok_and(|text| text == "v1\n")
     })?;
 
+    let mut acts = Vec::new();
+    assert!(tab.escape_generators(&mut acts));
+    assert!(matches!(
+        acts[..],
+        [Action::TestLane(LaneAct::Generators(GeneratorAct::Close))]
+    ));
     // Taken back, the consent no longer lets them run.
     act(&mut tab, GeneratorAct::Withdraw, &ctx)?;
     let runs = tab.test_lane.generators.runs;

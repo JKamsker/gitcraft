@@ -63,6 +63,7 @@ mod shell_path;
 mod spinner;
 pub mod standalone;
 mod svg;
+mod system_fonts;
 mod tab_look;
 mod tasks;
 mod teleport;

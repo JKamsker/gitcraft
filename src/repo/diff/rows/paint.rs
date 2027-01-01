@@ -92,12 +92,6 @@ impl Rows<'_> {
         if let Some(who) = data.authors.get(i).copied().flatten() {
             crate::repo::authorship_view::stripe(ui.painter(), &self.t, rect, who, 4.0);
         }
-        if matches!(side, Side::Unified | Side::New)
-            && let Some(mark) = self.coverage.and_then(|o| o.mark(data, i))
-        {
-            let right = rect.left() + gutter_width(side);
-            super::super::coverage::paint_mark(ui, rect, right, mark, i);
-        }
         let mut said = None;
         // What is said of an unchanged line is of its new side: shown once, side by side too.
         if kind.is_some_and(|k| side.shows(k) && (k != Kind::Context || side != Side::Old)) {
@@ -176,6 +170,10 @@ impl Rows<'_> {
         // Numbers take comments independently of both marker and code interaction.
         if let Some(spot) = spot {
             self.comment_gutter(ui, rect, i, side, spot, acts);
+        }
+        // Over the numbers, or hovering it would say what a click on them does.
+        if let Some(mark) = self.coverage_mark(i, side) {
+            super::super::coverage::paint_mark(ui, rect, rect.left() + gutter_width(side), mark, i);
         }
         let mut right = rect.right().min(ui.clip_rect().right()) - 6.0;
         if kind == Some(Kind::Hunk) && !self.hunk_picks.is_empty() {

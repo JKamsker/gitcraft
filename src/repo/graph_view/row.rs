@@ -347,39 +347,40 @@ impl RepoTab {
             })
     }
 
-    /// The changes row's description: how many files are conflicted, staged and unstaged.
+    /// The changes row's description: how many files are conflicted, staged and unstaged, as far
+    /// as there is room.
     fn wip_description(&self, painter: &Painter, t: &Tokens, row: &Row, background: Color32) {
         let mid = row.mid();
         let mut x = row.gx + row.cols.graph + 6.0;
-        let font = theme::medium(12.5);
-        let r = painter.text(
-            pos2(x, mid),
-            Align2::LEFT_CENTER,
-            crate::i18n::text("repo-core-2707"),
-            font,
-            t.text,
-        );
-        x = r.right() + 10.0;
-        let conflicts = if self.work.conflicted.len() == 1 {
-            "conflict"
-        } else {
-            "conflicts"
-        };
-        for (n, label, color) in [
-            (self.work.conflicted.len(), conflicts, t.danger),
-            (self.work.staged.len(), "staged", t.success),
-            (self.work.unstaged.len(), "unstaged", t.warning),
+        let right = painter.clip_rect().right();
+        let label = crate::i18n::text("repo-core-2707").to_owned();
+        let mut job = egui::text::LayoutJob::simple_singleline(label, theme::medium(12.5), t.text);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
+        let galley = painter.fonts_mut(|f| f.layout_job(job));
+        let width = galley.size().x;
+        painter.galley(pos2(x, mid - galley.size().y / 2.0), galley, t.text);
+        x += width + 10.0;
+        for (n, key, color) in [
+            (
+                self.work.conflicted.len(),
+                "graph-changes-conflicts",
+                t.danger,
+            ),
+            (self.work.staged.len(), "graph-changes-staged", t.success),
+            (
+                self.work.unstaged.len(),
+                "graph-changes-unstaged",
+                t.warning,
+            ),
         ] {
-            if n > 0 {
-                x += pill(
-                    painter,
-                    t,
-                    pos2(x, mid),
-                    &format!("{n} {label}"),
-                    color,
-                    background,
-                ) + 6.0;
+            if n == 0 {
+                continue;
             }
+            let text = crate::i18n::message(key, &[("count", n.into())]);
+            if x + paint::pill_width(painter, &text) > right {
+                break;
+            }
+            x += pill(painter, t, pos2(x, mid), &text, color, background) + 6.0;
         }
     }
 }

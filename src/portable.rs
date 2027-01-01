@@ -104,7 +104,7 @@ pub fn asked() -> bool {
 }
 
 /// Whether the credential store is used: always when installed, as asked when portable.
-pub(crate) fn credential_store_allowed(portable: bool, wanted: bool) -> bool {
+fn credential_store_allowed(portable: bool, wanted: bool) -> bool {
     !portable || wanted
 }
 
@@ -116,7 +116,7 @@ fn program_dir() -> Option<PathBuf> {
 
 /// The folder holding `exe`, or the AppImage it runs from, or (on macOS) the app bundle it is
 /// in (`gitcraft.app/Contents/MacOS/gitcraft`): where the marker and the `data` folder go.
-pub(crate) fn program_dir_of(exe: &Path, appimage: Option<&Path>) -> Option<PathBuf> {
+fn program_dir_of(exe: &Path, appimage: Option<&Path>) -> Option<PathBuf> {
     let program = appimage.unwrap_or(exe);
     let program = if cfg!(target_os = "macos") {
         bundle_of(program).unwrap_or(program)

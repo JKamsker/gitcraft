@@ -314,6 +314,10 @@ pub fn toplevel(path: &Path) -> Result<PathBuf, String> {
             || errors::is_dubious_ownership(&e)
         {
             e
+        } else if errors::is_unguarded_git(&e) {
+            crate::i18n::text("backend-this-git-is-too-old").to_owned()
+        } else if errors::is_refused_partial_clone(&e) {
+            e
         } else {
             outside_repository(path)
         }

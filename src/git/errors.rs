@@ -232,6 +232,17 @@ fn unquote(value: &str) -> String {
     }
 }
 
+/// Whether git doesn't know the option that keeps a read from fetching (before 2.44), and
+/// nothing stands in for it (see `shell_path::git`): then no read works.
+pub(super) fn is_unguarded_git(error: &str) -> bool {
+    (error.lines()).any(|line| line.trim() == "unknown option: --no-lazy-fetch")
+}
+
+/// Whether the wrapper of such a git refused a partial clone: it says why itself.
+pub(super) fn is_refused_partial_clone(error: &str) -> bool {
+    error.starts_with("gitcraft: this repository is a partial clone")
+}
+
 /// Render known application control errors without changing their transport identity.
 /// Provider/Git diagnostics and unknown strings remain opaque.
 pub fn display_error(error: &str) -> String {

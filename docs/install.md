@@ -2,7 +2,9 @@
 
 Ready-made builds are on the [releases page](https://github.com/JKamsker/gitcraft/releases).
 The only thing gitcraft needs besides itself is [git](https://git-scm.com/downloads), installed
-and on the `PATH`; the start page checks for it.
+and on the `PATH`; the start page checks for it. Git 2.44 or newer is best: with an older one, as
+in Ubuntu 24.04 and Debian 12, partial clones don't open, since only newer versions can be told
+not to download missing files while gitcraft reads.
 
 > **macOS:** new releases are built for Windows and Linux only for now (the release workflow's
 > macOS job is off until GitHub's macOS runners pick it up again). On a Mac,

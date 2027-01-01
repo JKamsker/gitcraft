@@ -47,7 +47,7 @@ pub(super) fn blob_secret_lines(
     // line numbers leave this pipeline: neither a matched line nor its secret enters a UI result.
     let pattern = r#"PRIVATE KEY-----|ghp_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|glpat-[A-Za-z0-9_-]{12,}|sk_live_[A-Za-z0-9_]{12,}|xoxb-[A-Za-z0-9-]{12,}|AKIA[A-Z0-9]{16}|(password|passwd|secret|api_key|apikey|access_token|auth_token)[[:space:]\"']*[:=].{8,64}"#;
     let script = format!(
-        "!command -v grep >/dev/null && command -v cut >/dev/null && command -v head >/dev/null || exit 1; {{ {{ git --no-lazy-fetch cat-file blob {} || printf 'READ_ERROR\\n' >&3; }} | grep -ainE {} | cut -d: -f1 | head -n 257; }} 3>&1",
+        "!command -v grep >/dev/null && command -v cut >/dev/null && command -v head >/dev/null || exit 1; {{ {{ \"${{GITCRAFT_GIT:-git}}\" --no-lazy-fetch cat-file blob {} || printf 'READ_ERROR\\n' >&3; }} | grep -ainE {} | cut -d: -f1 | head -n 257; }} 3>&1",
         oid,
         crate::remote::sh_quote(pattern)
     );

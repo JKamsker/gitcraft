@@ -56,16 +56,18 @@ pub(super) fn palette_row(ui: &mut Ui, t: &Tokens, row: &Row<'_>, selected: bool
         right = hint.left() - 12.0;
     }
     let left = rect.left() + 10.0;
-    let job = highlighted(row.label, row.matched, t, (right - left).max(20.0));
+    // The accent hardly shows on the selected row's own colour; the weight still marks the letters.
+    let hit = if selected { t.text } else { t.accent };
+    let job = highlighted(row, t, hit, (right - left).max(20.0));
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter()
         .galley(pos2(left, y - galley.size().y / 2.0), galley, t.text);
     r.clicked()
 }
 
-/// `label` on one line no wider than `width` (cut with an ellipsis), the `matched` characters
-/// in the accent colour and heavier.
-fn highlighted(label: &str, matched: &[usize], t: &Tokens, width: f32) -> LayoutJob {
+/// The label on one line no wider than `width` (cut with an ellipsis), the matched characters in
+/// `hit_color` and heavier.
+fn highlighted(row: &Row<'_>, t: &Tokens, hit_color: egui::Color32, width: f32) -> LayoutJob {
     let plain = TextFormat {
         font_id: FontId::proportional(13.0),
         color: t.text,
@@ -73,14 +75,14 @@ fn highlighted(label: &str, matched: &[usize], t: &Tokens, width: f32) -> Layout
     };
     let hit = TextFormat {
         font_id: theme::semibold(13.0),
-        color: t.accent,
+        color: hit_color,
         ..Default::default()
     };
     let mut job = LayoutJob {
         wrap: TextWrapping::truncate_at_width(width),
         ..Default::default()
     };
-    for (text, is_hit) in segments(label, matched) {
+    for (text, is_hit) in segments(row.label, row.matched) {
         let format = if is_hit { hit.clone() } else { plain.clone() };
         job.append(text, 0.0, format);
     }

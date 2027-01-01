@@ -39,6 +39,7 @@ impl App {
         crate::image_fit::install(ctx);
         crate::image_cache::install(ctx);
         theme::install_fonts(ctx);
+        crate::system_fonts::install(ctx);
         let mut settings = saved.settings;
         theme::apply(ctx, &saved.theme, &settings.theme_tweaks);
         settings.ensure_profile();

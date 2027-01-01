@@ -28,6 +28,8 @@ pub(crate) enum SymbolAct {
     Find(Ask, Tab),
     /// The page as it was left, or to type a name in.
     Open,
+    /// A file was opened from the page: closing it comes back here.
+    Opened,
     Close,
 }
 
@@ -167,6 +169,12 @@ impl RepoTab {
     pub(in crate::repo) fn symbol_act(&mut self, act: SymbolAct, ctx: &egui::Context) {
         let (ask, tab) = match act {
             SymbolAct::Close => return self.symbols.close(),
+            SymbolAct::Opened => {
+                if let Some(view) = &mut self.file_view {
+                    view.from_symbols = true;
+                }
+                return;
+            }
             SymbolAct::Find(ask, tab) => (Some(ask), tab),
             SymbolAct::Open => {
                 let page = &self.symbols.navigation;

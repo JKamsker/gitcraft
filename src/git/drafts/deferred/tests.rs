@@ -207,7 +207,7 @@ fn pure_deferred_recording_enters_verified_cwd_before_git_and_keeps_paths_as_arg
     }
     #[cfg(target_os = "macos")]
     {
-        assert!(OWNED_ALIAS.contains(r#"GIT_COMMON_DIR="$common" git --no-lazy-fetch --git-dir="$metadata" --work-tree=. "$@""#));
+        assert!(OWNED_ALIAS.contains(r#"GIT_COMMON_DIR="$common" "${GITCRAFT_GIT:-git}" --no-lazy-fetch --git-dir="$metadata" --work-tree=. "$@""#));
         assert!(!OWNED_ALIAS.contains("--git-dir=/dev/fd/"));
         assert!(!OWNED_ALIAS.contains("GIT_COMMON_DIR=/dev/fd/"));
     }

@@ -3,6 +3,7 @@
 //! routes these here in one arm.
 
 use super::FileTab;
+use crate::repo::symbol_biography::navigate::SymbolAct;
 use crate::repo::{DiffKey, RepoTab};
 
 pub(crate) enum FileViewAct {
@@ -45,7 +46,11 @@ impl RepoTab {
                     view.marked_line = None;
                 }
             }
-            FileViewAct::Close => self.file_view = None,
+            FileViewAct::Close => {
+                if self.file_view.take().is_some_and(|view| view.from_symbols) {
+                    self.symbol_act(SymbolAct::Open, ctx);
+                }
+            }
             FileViewAct::LineHistory { path, at, range } => {
                 self.open_line_history(path, at, range, ctx)
             }

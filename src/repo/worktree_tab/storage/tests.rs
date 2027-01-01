@@ -210,5 +210,8 @@ fn the_window_asks_for_agreement_before_deleting() -> Result<(), String> {
         (h.state().1.iter()).any(|a| matches!(a, Action::WorktreeStorage(s) if s == act))
     };
     assert!(asked(&h, &StorageAct::DeleteBuild(linked)));
+    let (tab, acts) = h.state_mut();
+    assert!(tab.escape_worktree_storage(acts));
+    assert!(asked(&h, &StorageAct::Close));
     Ok(())
 }
