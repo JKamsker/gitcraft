@@ -96,8 +96,7 @@ fn capture_draft(
     control: Option<&Arc<git::OpControl>>,
 ) -> Result<(), String> {
     let needed = ops.iter().any(|op| {
-        command_envelope(op)
-            .is_ok_and(|(_, command)| matches!(command, "checkout" | "switch" | "rebase"))
+        command_envelope(op).is_ok_and(|(_, c)| matches!(c, "checkout" | "switch" | "rebase"))
     });
     if !needed {
         return Ok(());

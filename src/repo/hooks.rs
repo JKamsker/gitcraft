@@ -69,7 +69,7 @@ fn subcommand_at(step: &[String]) -> Option<usize> {
     let args = super::operations::gerrit_amend_args(step).unwrap_or(step);
     let offset = step.len() - args.len();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let sub = super::operations::command_envelope(args).ok()?.1;
+    let sub = crate::git::parse_command_envelope(args).ok()?.1;
     let mut i = 0;
     while i < words.len() {
         match words[i] {

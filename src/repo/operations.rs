@@ -286,4 +286,4 @@ fn recording_approved_fork_capture_binds_only_successful_exact_pushed_tips() -> 
 
 #[path = "operation_plan/grammar_adapter.rs"]
 mod grammar_adapter;
-pub(in crate::repo) use grammar_adapter::*;
+use grammar_adapter::*;
