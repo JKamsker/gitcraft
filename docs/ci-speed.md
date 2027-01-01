@@ -192,3 +192,8 @@ park for real, which is slow on Windows runners (see the `recovery recording` jo
 They now run on `repo-s`, one of the two shortest shards. On average that should leave about 430
 seconds on `core` and 370 on `repo-s`, close to the longest other shard.
 Runners, test threads, the selection of tests and the time limits are unchanged.
+
+The first run with this change, [53081882780](https://github.com/JKamsker/gitcraft/actions/runs/53081882780),
+took 432 seconds on `core` and 347 on `repo-s`; the longest other shard, `git-rest`, took 358. (`repo-s`
+failed there in the partial-clone fixture of `resolver::park::`, which had failed before on
+Ubuntu, in run 51931392103. It met a Git bug, described and avoided in the fixture since.)
