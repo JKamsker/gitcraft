@@ -53,7 +53,7 @@ repository and clears old forge views so identical PR/issue numbers cannot mix.
 
 ## Without a clone
 
-A GitHub pull request of a repository you have no clone of opens from its link, to read:
+A GitHub pull request of a repository you have no clone of opens from its link, to read and review:
 [Reviewing without a clone](clone-free-review.md).
 
 ## Start work from an issue

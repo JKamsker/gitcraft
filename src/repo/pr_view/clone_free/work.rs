@@ -113,9 +113,17 @@ impl CloneFreeReview {
         if !self.source.valid() {
             // Another account may not see what the last one did.
             let (id, renamed) = (self.id, self.renamed.take());
+            // What was typed stays, as does a line picked if no commit came meanwhile.
+            let mut draft = std::mem::take(&mut self.draft);
+            let head = self.version.take().map(|version| version.head);
+            draft.line_head = draft.line_head.or(head);
             *self = Self {
                 id,
                 renamed,
+                draft,
+                kept_as: std::mem::take(&mut self.kept_as),
+                sending: self.sending.take(),
+                notice: self.notice.take(),
                 ..Self::new(self.source.renewed())
             };
         }
@@ -143,6 +151,7 @@ impl CloneFreeReview {
             let ask = self.pending.remove(at).ask;
             self.take(ask, reply, ctx);
         }
+        self.take_sent(ctx);
         self.want_file(ctx);
     }
 
@@ -211,7 +220,7 @@ impl CloneFreeReview {
             let _ = tx.send(work());
             repaint.request_repaint();
         });
-        match submit(&scope, job) {
+        match submit(&scope.0, job) {
             Ok(()) => self.pending.push(Pending {
                 ask,
                 reply,
@@ -293,10 +302,10 @@ impl CloneFreeReview {
 type Job = Box<dyn FnOnce() + Send>;
 
 #[cfg(not(test))]
-fn submit(scope: &crate::tasks::Scope, job: Job) -> Result<(), String> {
+pub(super) fn submit(cancel: &crate::tasks::Cancellation, job: Job) -> Result<(), String> {
     crate::tasks::pool()?
         .submit(
-            scope.0.clone(),
+            cancel.clone(),
             crate::tasks::Priority::Interactive,
             None,
             job,
@@ -313,8 +322,8 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn submit(scope: &crate::tasks::Scope, job: Job) -> Result<(), String> {
-    HELD.with(|held| held.borrow_mut().push((scope.0.clone(), job)));
+pub(super) fn submit(cancel: &crate::tasks::Cancellation, job: Job) -> Result<(), String> {
+    HELD.with(|held| held.borrow_mut().push((cancel.clone(), job)));
     Ok(())
 }
 

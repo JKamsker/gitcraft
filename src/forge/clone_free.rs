@@ -1,12 +1,14 @@
 //! Reading a pull request of a repository that has no clone here. Nothing of it needs a Git
 //! directory: every read is one of the forge's API, bound to the pull request's commits as they
-//! were first read, so that what is shown never mixes two versions of it. GitHub only.
+//! were first read, so that what is shown never mixes two versions of it. What the user says on
+//! it is sent the same way. GitHub only.
 
 #[cfg(all(test, unix))]
 pub(crate) mod fake;
 
 use super::{Forge, Hosting};
 use crate::git::ChangedFile;
+use crate::pr_post::Target;
 use crate::pull_request::PrDetails;
 
 /// Why something couldn't be read.
@@ -173,6 +175,16 @@ impl Source {
     pub(crate) fn file(&self, commit: &str, path: &str) -> Result<Vec<u8>, ReadError> {
         self.ready()?;
         super::github::clone_free::file(&self.hosting, commit, path)
+    }
+
+    /// Does `job`, which says something on the pull request as `details` has it.
+    pub(crate) fn say(
+        &self,
+        details: &PrDetails,
+        job: impl FnOnce(&dyn Target) -> Result<(), String>,
+    ) -> Result<(), ReadError> {
+        self.ready()?;
+        super::github::clone_free::say(&self.hosting, details, job)
     }
 }
 

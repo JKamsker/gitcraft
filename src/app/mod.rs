@@ -203,6 +203,8 @@ pub struct App {
     toasts: Vec<Toast>,
     /// The folders of the last repository tabs closed, the last one at the end.
     closed: Vec<PathBuf>,
+    /// Reviews without a clone whose tab was closed while something was being sent.
+    closed_reviews: Vec<crate::repo::pr_view::clone_free::CloneFreeReview>,
     tab_drag: Option<TabDrag>,
     /// When what the tabs have typed is saved.
     keeper: crate::drafts::Keeper,

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::pr_threads::Thread;
 use crate::pull_request::DiffSide;
-use crate::repo::diff::Kind;
+use crate::repo::diff::{DiffData, Kind};
 
 use super::LineTarget;
 
@@ -77,8 +77,19 @@ pub(super) fn thread_is_on(thread: &Thread, path: &str, side: DiffSide, line: u6
     !thread.outdated && thread.path == path && thread.side == side && thread.line == Some(line)
 }
 
+/// The line `target` as it is in the pull request, from the changes shown: to suggest a change
+/// to. `None` for one that is gone, or not among them.
+pub(super) fn current_line<'a>(data: &'a DiffData, target: &LineTarget) -> Option<&'a str> {
+    let line = data
+        .lines
+        .iter()
+        .filter(|_| target.side == DiffSide::Right)
+        .find(|l| l.kind != Kind::Del && l.new.map(u64::from) == Some(target.line))?;
+    line.raw.get(1..)
+}
+
 /// How many comments each line of `path` has, the pending ones too.
-pub(super) fn line_marks(threads: &[Thread], path: &str) -> HashMap<(DiffSide, u64), usize> {
+fn line_marks(threads: &[Thread], path: &str) -> HashMap<(DiffSide, u64), usize> {
     let mut marks = HashMap::new();
     for thread in threads
         .iter()
@@ -98,6 +109,22 @@ pub(in crate::repo) struct DiffReview {
     pub path: String,
     /// Notes for the coding agent, kept here, not comments on a pull request.
     pub local: bool,
+}
+
+impl DiffReview {
+    /// That of the file at `path`: its lines with `threads` on them, and `target` if it is one.
+    pub(in crate::repo) fn new(
+        threads: &[Thread],
+        path: &str,
+        target: Option<&LineTarget>,
+    ) -> Self {
+        Self {
+            marks: line_marks(threads, path),
+            target: target.filter(|t| t.path == path).cloned(),
+            path: path.to_owned(),
+            local: false,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -70,6 +70,7 @@ impl App {
             palette_recent: saved.palette_recent,
             toasts: Vec::new(),
             closed: Vec::new(),
+            closed_reviews: Vec::new(),
             tab_drag: None,
             keeper: Default::default(),
             session: crate::drafts::Session::start(),

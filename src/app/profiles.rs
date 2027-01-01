@@ -119,7 +119,7 @@ impl App {
     /// Whether the profile can be switched now. Not while a tab has work that closing it would
     /// lose, nor while a repository is being cloned or connected to (it would open in the other
     /// profile), or a manifest's worktrees are being made: a toast says why.
-    fn can_switch_profile(&mut self) -> bool {
+    pub(super) fn can_switch_profile(&mut self) -> bool {
         if self.setup.busy()
             || self.practicing.is_some()
             || self.cloning.is_some()
@@ -141,10 +141,14 @@ impl App {
             .iter_mut()
             .chain(self.windows.parked.values_mut().flat_map(|w| &mut w.tabs))
         {
-            if let Tab::Repo(r) = tab
-                && let Some(work) = r.unfinished_anywhere()
-            {
-                let name = r.label(true).repo;
+            let unfinished = match tab {
+                Tab::Repo(r) => r
+                    .unfinished_anywhere()
+                    .map(|work| (r.label(true).repo, work)),
+                Tab::Review(r) => r.unsent().then(|| (r.name(), "review draft")),
+                _ => None,
+            };
+            if let Some((name, work)) = unfinished {
                 self.toasts.push(Toast::new(
                     crate::i18n::message(
                         "interaction-tabs-unfinished",

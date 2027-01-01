@@ -1,6 +1,7 @@
 //! The tabs of pull requests reviewed without a clone (see [`crate::repo::pr_view::clone_free`]): how a
 //! link gets one, and how a clone is made of one when it is asked for.
 
+use super::panels::Toast;
 use super::{App, Tab};
 use crate::forge::Hosting;
 use crate::forge::clone_free::Source;
@@ -37,13 +38,48 @@ impl App {
             return;
         };
         self.error = None;
-        let tab = Tab::Review(Box::new(CloneFreeReview::new(source)));
+        // One closed while something was on its way still has it.
+        let hosting = &source.hosting;
+        let closed = self
+            .closed_reviews
+            .iter()
+            .position(|r| r.is_of(&hosting.host, &hosting.path, number));
+        let tab = Tab::Review(Box::new(match closed {
+            Some(i) => self.closed_reviews.remove(i),
+            None => CloneFreeReview::open(source),
+        }));
         if matches!(self.tabs.get(self.active), Some(Tab::Home)) {
             self.tabs[self.active] = tab;
         } else {
             self.tabs.push(tab);
             self.active = self.tabs.len() - 1;
         }
+    }
+
+    /// Takes in what became of what was sent from the reviews: also from tabs that don't show,
+    /// and from closed ones, whose text was kept for the case that it didn't arrive.
+    pub(super) fn poll_reviews(&mut self, ctx: &egui::Context) {
+        let mut said = Vec::new();
+        for tab in self
+            .tabs
+            .iter_mut()
+            .chain(self.windows.parked.values_mut().flat_map(|w| &mut w.tabs))
+        {
+            if let Tab::Review(review) = tab {
+                said.extend(review.poll(ctx));
+            }
+        }
+        self.closed_reviews.retain_mut(|review| {
+            said.extend(review.poll(ctx));
+            if !review.is_sending() {
+                super::draft_saving::save_review(review);
+            }
+            review.is_sending()
+        });
+        let toasts = said
+            .into_iter()
+            .map(|(text, error)| Toast::new(text, error));
+        self.toasts.extend(toasts);
     }
 
     pub(super) fn review_intent(&mut self, intent: Intent, ctx: &egui::Context) {

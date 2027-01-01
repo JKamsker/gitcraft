@@ -11,6 +11,8 @@ use crate::forge::clone_free::fake::{self, BASE, FILES, FakeGh, HEAD, MERGE_BASE
 use crate::keymap;
 
 mod reading;
+mod speaking;
+mod typed;
 mod versions;
 
 type Done = Result<(), Box<dyn std::error::Error>>;

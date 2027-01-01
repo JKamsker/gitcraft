@@ -1,5 +1,7 @@
 //! Real pointer events against the diff's code and Git-action hit zones.
 use super::*;
+use crate::pull_request::DiffSide;
+use crate::repo::diff::Kind;
 use crate::repo::file_view::FileViewAct;
 use crate::repo::pr_review::PrAct;
 use egui::{Event, Modifiers, PointerButton, Pos2};

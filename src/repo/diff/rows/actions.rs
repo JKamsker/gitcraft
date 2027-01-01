@@ -135,36 +135,9 @@ impl Rows<'_> {
             (true, false) => crate::i18n::text("repo-core-2315"),
             (true, true) => crate::i18n::text("repo-core-2316"),
         };
-        let resp = ui.interact(
-            area,
-            ui.id().with(("diff_gutter", i, column_of(side))),
-            sense,
-        );
-        let resp = if sense == Sense::click() {
-            resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        } else {
-            resp
-        }
-        .on_hover_text(tip);
-        let count = review.marks.get(&(spot_side, number)).copied();
-        let active = self.is_target((spot_side, number));
-        crate::a11y::a11y(&resp, egui::WidgetType::Button, || {
-            crate::i18n::message(
-                "repo-core-2318",
-                &[
-                    ("tip", tip.to_string().into()),
-                    ("number", format!("{}", number).into()),
-                    ("count", (count.unwrap_or(0)).into()),
-                ],
-            )
-        });
-        paint_gutter_mark(ui, area, count, resp.hovered(), active);
-        if resp.clicked() {
-            let target = LineTarget {
-                path: review.path.clone(),
-                line: number,
-                side: spot_side,
-            };
+        let id = ui.id().with(("diff_gutter", i, column_of(side)));
+        let resp = ui.interact(area, id, sense);
+        if let Some(target) = gutter_mark(ui, &resp, review, (spot_side, number), tip) {
             acts.push(if review.local {
                 Action::Agent(crate::repo::agents::AgentAct::OpenNote(target))
             } else {
@@ -196,4 +169,41 @@ impl Rows<'_> {
         }
         right + 4.0
     }
+}
+
+/// A line's gutter `resp`, where `review` takes a comment on `spot`: how many are there, and the
+/// line once it was clicked.
+pub(in crate::repo::diff) fn gutter_mark(
+    ui: &Ui,
+    resp: &egui::Response,
+    review: &DiffReview,
+    spot: (DiffSide, u64),
+    tip: &str,
+) -> Option<LineTarget> {
+    let (side, line) = spot;
+    if resp.sense.senses_click() {
+        resp.clone().on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
+    resp.clone().on_hover_text(tip);
+    let count = review.marks.get(&spot).copied();
+    let active = review
+        .target
+        .as_ref()
+        .is_some_and(|t| t.side == side && t.line == line);
+    crate::a11y::a11y(resp, egui::WidgetType::Button, || {
+        crate::i18n::message(
+            "repo-core-2318",
+            &[
+                ("tip", tip.to_string().into()),
+                ("number", line.to_string().into()),
+                ("count", count.unwrap_or(0).into()),
+            ],
+        )
+    });
+    paint_gutter_mark(ui, resp.rect, count, resp.hovered(), active);
+    resp.clicked().then(|| LineTarget {
+        path: review.path.clone(),
+        line,
+        side,
+    })
 }

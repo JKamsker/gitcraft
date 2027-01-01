@@ -460,6 +460,7 @@ pub(super) fn row_of(data: &DiffData, split: bool, i: usize) -> Option<usize> {
 mod accessibility_tests;
 
 mod actions;
+pub(super) use actions::gutter_mark;
 
 mod paint;
 

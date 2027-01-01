@@ -30,8 +30,10 @@ impl App {
             return;
         }
         self.save_closing_tab(i);
-        if let Tab::Repo(r) = self.tabs.remove(i) {
-            remember_closed(&mut self.closed, &r.path);
+        match self.tabs.remove(i) {
+            Tab::Repo(r) => remember_closed(&mut self.closed, &r.path),
+            Tab::Review(r) if r.is_sending() => self.closed_reviews.push(*r),
+            _ => {}
         }
         // A drag going on holds a tab by its index, which now names another one.
         self.tab_drag = None;

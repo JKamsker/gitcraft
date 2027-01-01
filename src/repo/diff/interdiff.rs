@@ -2,15 +2,16 @@
 //! diffs range-diff prints), drawn the way a diff is: removed and added lines on their colours,
 //! the changed part of a line paired with its counterpart marked.
 
-use egui::{Sense, Ui, vec2};
+use egui::{Rect, Sense, Ui, vec2};
 
 use super::load::highlight_sides;
 use super::paint::paint_line;
 use super::parse::{pair_lines, parse};
-use super::rows::{line_label, map_keyboard};
+use super::rows::{gutter_mark, line_label, map_keyboard};
 use super::select::Side;
 use super::{DiffData, DiffLine, Kind, LINE_H, MARK_W, NUM_W};
 use crate::repo::highlight::{MAX_LINE_CHARS, Spans, cap_line};
+use crate::repo::pr_review::{DiffReview, LineTarget, unified_spot};
 use crate::theme::{self, Tokens};
 
 /// The lines of a diff of patches (each starting with its outer mark: ` `, `-`, `+` or `@`,
@@ -95,17 +96,19 @@ pub(in crate::repo) fn interdiff_rows(
     data: &DiffData,
     id: impl std::hash::Hash + std::fmt::Debug,
 ) {
-    rows(ui, data, ("interdiff", id), Side::Both, None);
+    rows(ui, data, ("interdiff", id), Side::Both, None, None);
 }
 
 /// Draws a [`forge_patch`] with its line numbers. `line`: the one to scroll to, as an index.
+/// With `review`, the lines take comments: gives back the one that was clicked for that.
 pub(in crate::repo) fn forge_patch_rows(
     ui: &mut Ui,
     data: &DiffData,
     id: impl std::hash::Hash + std::fmt::Debug,
     line: Option<usize>,
-) {
-    rows(ui, data, ("forge-patch", id), Side::Unified, line);
+    review: Option<&DiffReview>,
+) -> Option<LineTarget> {
+    rows(ui, data, ("forge-patch", id), Side::Unified, line, review)
 }
 
 fn rows(
@@ -114,7 +117,9 @@ fn rows(
     id: impl std::hash::Hash + std::fmt::Debug,
     side: Side,
     line: Option<usize>,
-) {
+    review: Option<&DiffReview>,
+) -> Option<LineTarget> {
+    let mut picked = None;
     let t = Tokens::get(ui.ctx());
     let font = theme::mono(12.0);
     let char_w = ui
@@ -160,9 +165,20 @@ fn rows(
             paint_line(
                 ui, rect, data, i, side, 0.0, &font, &t, false, None, None, None,
             );
+            let line = &data.lines[i];
+            if let Some(review) = review
+                && let Some(spot) = unified_spot(line.kind, line.old, line.new, &review.marks)
+            {
+                let area = Rect::from_min_size(rect.min, vec2(NUM_W * 2.0, LINE_H));
+                let id = ui.id().with(("patch-gutter", i));
+                let gutter = ui.interact(area, id, Sense::click());
+                let tip = crate::i18n::text("repo-core-2314");
+                picked = gutter_mark(ui, &gutter, review, spot, tip).or(picked.take());
+            }
         }
     });
     ui.data_mut(|d| d.insert_temp(keys.id, shown.state.offset.y));
+    picked
 }
 
 #[cfg(test)]

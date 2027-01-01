@@ -12,7 +12,7 @@ use crate::pull_request::{Block, DiffSide};
 use crate::repo::diff::{self, DiffData};
 use crate::repo::file_text;
 use crate::repo::find::Source;
-use crate::repo::pr_review::LineTarget;
+use crate::repo::pr_review::{LineTarget, PrAct};
 use crate::repo::pr_view::blocks;
 use crate::repo::widgets;
 use crate::spinner::Spinner;
@@ -34,6 +34,7 @@ impl CloneFreeReview {
         };
         self.file_bar(ui, &open);
         self.threads(ui, &open);
+        self.line_box(ui, &open);
         let Some(file) = self.opened().cloned() else {
             // It may be on a page not listed yet.
             let remedy = match &self.files_error {
@@ -110,9 +111,13 @@ impl CloneFreeReview {
         };
         let line = self.goto.take();
         let at = line.as_ref().and_then(|line| row_of(data, line));
-        diff::forge_patch_rows(ui, data, &file.path, at);
+        let lines = self.lines_of(&file.path);
+        let picked = diff::forge_patch_rows(ui, data, &file.path, at, lines.as_ref());
         if let Some(line) = line.filter(|_| at.is_none()) {
             self.show_in_file(ui, &line);
+        }
+        if let Some(line) = picked {
+            self.speak(PrAct::OpenLine(line), ui.ctx());
         }
     }
 
@@ -164,7 +169,7 @@ impl CloneFreeReview {
         }
     }
 
-    /// What was said on lines of the file, to read and to go to.
+    /// What was said on lines of the file, to read, and to go to and answer.
     fn threads(&mut self, ui: &mut Ui, open: &str) {
         let Some(details) = &self.details else {
             return;
@@ -209,9 +214,9 @@ impl CloneFreeReview {
                             });
                     });
             });
-        if goto.is_some() {
-            self.pane = Pane::Changes;
-            self.goto = goto;
+        if let Some(line) = goto {
+            self.open_file(open, Some(line.clone()));
+            self.speak(PrAct::OpenLine(line), ui.ctx());
         }
     }
 }
