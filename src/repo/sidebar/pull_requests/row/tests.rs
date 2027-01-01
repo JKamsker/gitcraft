@@ -1,4 +1,5 @@
 use super::*;
+use crate::repo::detached::Leave;
 
 fn fixture() -> (RepoTab, PullRequest) {
     let ctx = egui::Context::default();
@@ -49,15 +50,13 @@ fn fork_checkout_never_uses_same_named_local_or_remote_branch() {
     tab.refs.local = vec![branch("feature", &"b".repeat(40))];
     for remote_oid in ["b".repeat(40), pr.sha.clone()] {
         tab.refs.remotes = vec![("origin".into(), vec![branch("origin/feature", &remote_oid)])];
-        assert!(
-            matches!(tab.pr_checkout_action(&pr), Some(Action::Checkout(oid)) if oid == pr.sha)
-        );
+        assert!(matches!(tab.pr_checkout(&pr), Some(Leave::Checkout(oid)) if oid == pr.sha));
         // Even a remote at the right commit must not go through checkout_remote, which
         // would silently choose the unrelated same-named local branch.
     }
     tab.refs.local.clear();
     tab.refs.remotes.clear();
-    assert!(matches!(tab.pr_checkout_action(&pr), Some(Action::Checkout(oid)) if oid == pr.sha));
+    assert!(matches!(tab.pr_checkout(&pr), Some(Leave::Checkout(oid)) if oid == pr.sha));
 }
 
 #[test]
@@ -66,7 +65,7 @@ fn fork_without_valid_head_does_not_fall_back_to_a_branch_name() {
     tab.refs.local = vec![branch("feature", &"b".repeat(40))];
     for invalid in ["", "feature", "-Bother"] {
         pr.sha = invalid.into();
-        assert!(tab.pr_checkout_action(&pr).is_none());
+        assert!(tab.pr_checkout(&pr).is_none());
     }
 }
 
@@ -75,16 +74,14 @@ fn same_repository_checkout_keeps_local_remote_and_default_paths() {
     let (mut tab, mut pr) = fixture();
     pr.from_fork = false;
     tab.refs.local = vec![branch("feature", &"b".repeat(40))];
-    assert!(
-        matches!(tab.pr_checkout_action(&pr), Some(Action::Checkout(name)) if name == "feature")
-    );
+    assert!(matches!(tab.pr_checkout(&pr), Some(Leave::Checkout(name)) if name == "feature"));
     tab.refs.local.clear();
     tab.refs.remotes = vec![("origin".into(), vec![branch("origin/feature", &pr.sha)])];
     assert!(
-        matches!(tab.pr_checkout_action(&pr), Some(Action::CheckoutRemote(name)) if name == "origin/feature")
+        matches!(tab.pr_checkout(&pr), Some(Leave::CheckoutRemote(name)) if name == "origin/feature")
     );
     tab.refs.remotes.clear();
     assert!(
-        matches!(tab.pr_checkout_action(&pr), Some(Action::CheckoutRemote(name)) if name == "origin/feature")
+        matches!(tab.pr_checkout(&pr), Some(Leave::CheckoutRemote(name)) if name == "origin/feature")
     );
 }

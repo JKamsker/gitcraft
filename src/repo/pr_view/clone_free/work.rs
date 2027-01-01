@@ -320,7 +320,7 @@ fn submit(scope: &crate::tasks::Scope, job: Job) -> Result<(), String> {
 
 /// Does the work asked for so far that wasn't withdrawn; returns how much of it there was.
 #[cfg(all(test, unix))]
-pub(super) fn run_held() -> usize {
+pub(crate) fn run_held() -> usize {
     let held = HELD.with(|held| std::mem::take(&mut *held.borrow_mut()));
     held.into_iter()
         .filter(|(cancel, _)| !cancel.is_cancelled())

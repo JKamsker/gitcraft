@@ -23,7 +23,8 @@ chosen in the connection settings; nothing is written to disk and no Git folder 
 
 - **Check out locally…** is for commenting, editing and running it. It opens the pull request in
   the clone you have, else the clone dialog (HTTPS or SSH) and then the pull request in the new
-  clone. The branch is only switched to when you check it out there.
+  clone. The branch is only switched to when you check it out there. In a clone made with a
+  depth, for one branch or without file contents, what the pull request needs is fetched then.
 - **Not signed in, refused, not found, or another account chosen:** the page says which, with the way
   to the connection settings.
 - **Too many requests:** if GitHub says from what time on it takes more, so does the page, and

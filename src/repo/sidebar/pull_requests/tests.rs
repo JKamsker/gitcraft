@@ -394,3 +394,18 @@ fn only_plain_branch_names_are_taken_as_they_are() {
         assert!(!plain_branch_name(bad), "{bad}");
     }
 }
+
+/// git can't make the branch `fix/x` while there is one called `fix`, nor `fix` beside `fix/x`.
+#[test]
+fn a_branch_that_would_be_a_folder_of_another_gets_a_name_of_its_own() {
+    let mut tab = RepoTab::new_deferred("/nonexistent/pr-folders".into(), &Default::default());
+    tab.refs.local = vec![branch("fix", "a"), branch("topic/one", "b")];
+    for (number, name) in [(5, "fix/x"), (6, "topic")] {
+        let fetched = format!("refs/pull/{number}/head:refs/heads/pr-{number}");
+        assert!(
+            matches!(tab.pr_worktree_plan(number, name, "new"), PrWorktree::Create { ops, .. }
+                if ops.iter().any(|op| op.contains(&fetched))),
+            "{name}"
+        );
+    }
+}

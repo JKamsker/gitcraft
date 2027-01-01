@@ -133,6 +133,13 @@ impl RepoTab {
         let remote = self.remote_branch_of(branch, sha).filter(|b| at(&b.target));
         // What the forge says is a name only where git takes it as one (never an option).
         let usable = plain_branch_name(branch);
+        // Nor can git make `fix/x` beside a branch `fix`, or the other way round.
+        let free = usable
+            && local.is_none()
+            && !self.refs.local.iter().any(|b| {
+                b.name.starts_with(&format!("{branch}/"))
+                    || branch.starts_with(&format!("{}/", b.name))
+            });
         enum Source<'a> {
             Local(String),
             Track(&'a Branch),
@@ -143,11 +150,11 @@ impl RepoTab {
             (b.name.clone(), Source::Local(b.name.clone()))
         } else if local_named(&own_name).is_some_and(|b| at(&b.target)) {
             (own_name.clone(), Source::Local(own_name.clone()))
-        } else if let Some(remote) = remote.filter(|_| usable && local.is_none()) {
+        } else if let Some(remote) = remote.filter(|_| free) {
             (branch.to_owned(), Source::Track(remote))
         } else if let Some(remote) = remote {
             (own_name.clone(), Source::FromRemote(remote))
-        } else if usable && local.is_none() {
+        } else if free {
             (branch.to_owned(), Source::Fetch)
         } else {
             (own_name.clone(), Source::Fetch)

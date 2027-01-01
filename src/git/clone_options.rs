@@ -102,11 +102,26 @@ pub(super) fn downloads_allowed() -> bool {
     DOWNLOADS.with(|v| v.get())
 }
 pub(super) fn download_environment(args: &[&str]) -> &'static str {
-    if downloads_allowed() || super::command::after_options(args).first() == Some(&"clone") {
+    if downloads_allowed()
+        || super::command::after_options(args).first() == Some(&"clone")
+        || checks_out(args)
+    {
         "0"
     } else {
         "1"
     }
+}
+/// Whether `args` put files in a folder because someone asked for them: a partial clone may then
+/// get the contents it lacks, without which git could only refuse, unless the user is offline by
+/// choice.
+fn checks_out(args: &[&str]) -> bool {
+    let rest = super::command::after_options(args);
+    let files = match rest.first() {
+        Some(&"checkout") => true,
+        Some(&"worktree") => rest.get(1) == Some(&"add"),
+        _ => false,
+    };
+    files && crate::network::refused().is_none()
 }
 fn download_scope<T>(f: impl FnOnce() -> T) -> T {
     struct Restore(bool);
@@ -119,18 +134,22 @@ fn download_scope<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
-/// Adds a worktree of `repo` at `folder`, detached at `commit`. It was asked for, so a partial
-/// clone may get the file contents it lacks, unless the user is offline by choice.
+/// Runs `read`, which shows what someone asked to see: a partial clone may get the contents it
+/// lacks for that, unless the user is offline by choice.
+pub(crate) fn asked_for<T>(read: impl FnOnce() -> T) -> T {
+    if crate::network::refused().is_some() {
+        read()
+    } else {
+        download_scope(read)
+    }
+}
+
+/// Adds a worktree of `repo` at `folder`, detached at `commit`.
 pub(crate) fn add_detached_worktree(repo: &Path, folder: &str, commit: &str) -> Result<(), String> {
     let args = [
         "worktree", "add", "--quiet", "--detach", "--", folder, commit,
     ];
-    let add = || run(Some(repo), &args).map(drop);
-    if crate::network::refused().is_some() {
-        add()
-    } else {
-        download_scope(add)
-    }
+    run(Some(repo), &args).map(drop)
 }
 
 /// Modern Git must fail closed instead of silently downloading on a passive blob read.
@@ -156,6 +175,7 @@ pub(super) fn passive_object_read(args: &[&str]) -> bool {
             )
         )
         && !downloads_allowed()
+        && !checks_out(args)
 }
 
 /// Cone paths are literal repository-relative directories, never patterns or arguments.

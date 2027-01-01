@@ -74,6 +74,8 @@ pub(crate) enum Action {
         number: u64,
         remote: String,
     },
+    /// Check out what a listed pull request proposes, fetching it first when it isn't here.
+    CheckoutPr(u64),
     /// Open the worktree of a pull request (proposing `branch`, at `sha`), making it first
     /// when there is none.
     OpenPrWorktree {

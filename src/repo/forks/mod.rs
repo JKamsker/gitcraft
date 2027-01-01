@@ -241,9 +241,15 @@ impl RepoTab {
     }
 
     /// Invalidate pending confirmations and the next step of already running operations.
-    /// Generic OpDone is still delivered so completed local changes can be undone.
-    pub(super) fn clear_forge_forks(&mut self) {
-        if let Some(scope) = &self.forks.scope {
+    /// Generic OpDone is still delivered so completed local changes can be undone. A checkout
+    /// goes on when all that changed is the contributor's remote it just added itself: a read
+    /// of the repository that was under way may see it before the checkout is done.
+    /// `hosting`: the primary forge from now on.
+    pub(super) fn clear_forge_forks(&mut self, hosting: Option<&crate::forge::Hosting>) {
+        let running = self.busy_op.is_some() && self.busy_op == self.forks.scope_label;
+        if let Some(scope) = &self.forks.scope
+            && !(running && scope.only_added_its_remote(hosting, &self.remotes))
+        {
             scope.invalidate();
         }
         self.close_fork_confirmation();

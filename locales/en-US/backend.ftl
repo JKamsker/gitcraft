@@ -2486,3 +2486,7 @@ backend-your-own-ignore-file-besides-each-repository-s-gitignore-60ecaa = Your o
 backend-your-pending-review-was-sent-or-discarded-meanwhile-load-it-again-9836ae = Your pending review was sent or discarded meanwhile. Load it again.
 
 backend-reftable-migration-requires-git-252 = Reference migration requires Git 2.52 or later with reflog migration support; older versions can corrupt reflog identities.
+
+backend-pr-branched-off-before-shallow-history = This clone holds only part of the history, and even with more of it fetched, the commit the pull request branched off isn't there. Fetch all of it first: git fetch --unshallow
+backend-pr-repository-has-another-name-now = The pull request is in { $now }, but the remote here is { $remote }. If the repository was renamed or moved, change the remote's address to the new name, then load the pull request again
+backend-pr-of-no-remote-here = no remote of this repository is the one the pull request belongs to

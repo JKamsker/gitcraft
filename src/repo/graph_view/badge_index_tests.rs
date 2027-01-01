@@ -130,3 +130,17 @@ fn literal_full_namespace_branch_and_heads_remote_keep_their_ref_kind() {
         assert!(got.iter().any(|b| !b.local && b.remotes == ["heads"]));
     }
 }
+
+/// Git lists them as if they were refs, in a shallow clone and for a replaced commit.
+#[test]
+fn marks_of_git_s_own_are_no_branches_unless_there_is_one_called_that() {
+    let marks = ["grafted".to_owned(), "replaced".to_owned()];
+    assert!(BadgeIndex::new(&Refs::default()).badges(&marks).is_empty());
+    let refs = Refs {
+        local: vec![super::tests::branch("grafted")],
+        ..Default::default()
+    };
+    let got = BadgeIndex::new(&refs).badges(&marks);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].full_ref, "refs/heads/grafted");
+}

@@ -88,6 +88,7 @@ impl RepoTab {
             Action::Custom(act) => self.custom_act(act, ctx),
             Action::OpenLinkedPr { .. } => unreachable!("linked PR normalized above"),
             Action::OpenPr(number) => self.open_pr(number, ctx),
+            Action::CheckoutPr(number) => self.checkout_pr(number, ctx),
             Action::OpenPrWorktree {
                 number,
                 branch,

@@ -21,8 +21,8 @@ pub(super) struct Detached {
     reads: u64,
     /// A checkout is waiting for the commits it would leave behind to be listed.
     checking: bool,
-    /// The checkout to run once the branch made to keep the commits (the operation so
-    /// labelled) is there.
+    /// The checkout to run once the operation so labelled is done: the one that made a branch
+    /// to keep the commits, or that fetched what is checked out.
     resume: Option<(String, Leave)>,
 }
 
@@ -56,7 +56,7 @@ impl Leave {
     }
 
     /// The checkout as the views ask for it.
-    fn action(self) -> Action {
+    pub(super) fn action(self) -> Action {
         match self {
             Leave::Checkout(t) => Action::Checkout(t),
             Leave::CheckoutPull(t) => Action::CheckoutPull(t),
@@ -233,6 +233,11 @@ impl RepoTab {
         );
     }
 
+    /// Checks `leave` out once the operation labelled `label`, which brings it here, is done.
+    pub(super) fn leave_after(&mut self, label: &str, leave: Leave) {
+        self.detached.resume = Some((label.to_owned(), leave));
+    }
+
     /// Checks `leave` out at once.
     fn leave_now(&mut self, leave: Leave, ctx: &egui::Context) {
         match leave {
@@ -260,8 +265,8 @@ impl RepoTab {
         }
     }
 
-    /// An operation ended: once the branch keeping the commits is made, the checkout asked
-    /// for runs (on the next frame the view is shown), checked again first: commits made on
+    /// An operation ended: once the branch keeping the commits is made, or what is checked out
+    /// was fetched, the checkout asked for runs (on the next frame the view is shown), checked again first: commits made on
     /// the detached HEAD meanwhile are asked about too.
     pub(super) fn detached_op_done(&mut self, label: &str, ok: bool) {
         let Some((_, leave)) = self.detached.resume.take_if(|(l, _)| l == label) else {

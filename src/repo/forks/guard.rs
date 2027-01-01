@@ -72,6 +72,23 @@ impl Scope {
     pub fn invalidate(&self) {
         self.valid.store(false, Ordering::SeqCst);
     }
+    /// Whether `remotes`, newly read, have the remote this adds for the contributor's fork, and
+    /// the primary forge is where it was.
+    pub(super) fn only_added_its_remote(
+        &self,
+        hosting: Option<&Hosting>,
+        remotes: &[git::Remote],
+    ) -> bool {
+        let Some(fork) = &self.fork else {
+            return false;
+        };
+        let fork = fork.lock().unwrap_or_else(|e| e.into_inner());
+        let added = |r: &git::Remote| r.name == fork.name && r.url == fork.url;
+        fork.new
+            && hosting == Some(&self.hosting)
+            && remotes.contains(&self.primary)
+            && remotes.iter().any(added)
+    }
     pub fn check_remote(&self, repo: &Path) -> Result<(), String> {
         self.check()?;
         if !git::remotes(repo)?.iter().any(|r| r == &self.primary) {
