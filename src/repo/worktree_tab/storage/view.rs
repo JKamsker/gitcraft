@@ -67,6 +67,13 @@ impl RepoTab {
         acts.extend(asked.into_iter().map(Action::WorktreeStorage));
     }
 
+    /// Closes the window for Esc (one in which something runs stays); whether it is open.
+    pub(in crate::repo) fn escape_worktree_storage(&self, acts: &mut Vec<Action>) -> bool {
+        let open = self.worktree_storage.window.is_some();
+        acts.extend(open.then_some(Action::WorktreeStorage(StorageAct::Close)));
+        open
+    }
+
     /// The next step saved for each hibernated worktree's branch.
     fn hibernated_next_steps(&self) -> Vec<Option<String>> {
         let window = self.worktree_storage.window.as_ref();

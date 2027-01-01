@@ -76,7 +76,10 @@ impl RepoTab {
         let diff_keys =
             self.diff.is_some() && (self.main_keys(ctx, Panel::Diff) || self.conflict.is_some());
         // The windows that float over every view.
-        if self.escape_generators(acts) || self.escape_task_context(acts) {
+        if self.escape_generators(acts)
+            || self.escape_task_context(acts)
+            || self.escape_worktree_storage(acts)
+        {
         } else if self.file_comparison.is_some() {
             acts.push(Action::Comparison(ComparisonAct::Close));
         } else if self.close_drop_menu() || self.close_page_over(acts) {
