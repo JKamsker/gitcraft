@@ -212,3 +212,11 @@ fn boxed(t: &Tokens) -> egui::Frame {
 pub(super) fn kept(key: &Path) -> RepoDrafts {
     drafts::load(key).unwrap_or_default()
 }
+
+/// The comment box, for the tests of the window.
+#[cfg(test)]
+impl CloneFreeReview {
+    pub(crate) fn comment_mut(&mut self) -> &mut String {
+        &mut self.draft.comment
+    }
+}

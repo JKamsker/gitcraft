@@ -135,3 +135,35 @@ fn only_github_pull_requests_are_offered_without_a_clone() -> Result<(), String>
     assert!(!offered("https://gitlab.com/o/r/-/merge_requests/7")?);
     Ok(())
 }
+
+#[test]
+fn text_not_sent_outlives_the_tab_and_keeps_the_profile() -> Result<(), &'static str> {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    let open = |app: &mut App| {
+        let hosting = Hosting {
+            path: "o/typed".into(),
+            ..hosting()
+        };
+        resolved(app, Then::Review { hosting, number: 7 });
+    };
+    let typed = |app: &mut App| match app.tabs.as_mut_slice() {
+        [Tab::Review(review)] => Ok(std::mem::take(review.comment_mut())),
+        _ => Err("one review is open"),
+    };
+    open(&mut app);
+    assert!(app.can_switch_profile());
+    if let [Tab::Review(review)] = app.tabs.as_mut_slice() {
+        *review.comment_mut() = "Nice".into();
+    }
+    assert!(!app.can_switch_profile());
+    app.close_tab(0, &ctx);
+    assert!(matches!(app.tabs.as_slice(), [Tab::Home]));
+    open(&mut app);
+    assert_eq!(typed(&mut app)?, "Nice");
+    // Sent or deleted since: nothing comes back.
+    app.close_tab(0, &ctx);
+    open(&mut app);
+    assert_eq!(typed(&mut app)?, "");
+    Ok(())
+}

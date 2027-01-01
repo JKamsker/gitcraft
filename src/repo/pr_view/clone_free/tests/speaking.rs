@@ -57,7 +57,7 @@ fn comment_button(page: &mut Page, of_page: bool) -> Result<(), &'static str> {
 fn open_line(page: &mut Page, line: &str) {
     page.state_mut().review.open_file("src/lib.rs", None);
     settle(page);
-    click(page, &format!("Comment on this line {line}"));
+    click(page, &format!("Comment on this line, line {line}"));
 }
 
 #[test]

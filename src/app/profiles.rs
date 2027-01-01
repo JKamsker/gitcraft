@@ -119,7 +119,7 @@ impl App {
     /// Whether the profile can be switched now. Not while a tab has work that closing it would
     /// lose, nor while a repository is being cloned or connected to (it would open in the other
     /// profile), or a manifest's worktrees are being made: a toast says why.
-    fn can_switch_profile(&mut self) -> bool {
+    pub(super) fn can_switch_profile(&mut self) -> bool {
         if self.setup.busy()
             || self.practicing.is_some()
             || self.cloning.is_some()
