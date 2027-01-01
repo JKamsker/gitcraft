@@ -1,4 +1,4 @@
-//! Which templates a label may have been written with. There are about a thousand, and the
+//! Which templates a label may have been written with. There are over five hundred, and the
 //! palette translates hundreds of labels at once: a pattern is tried (and compiled) only when
 //! the label has the template's fixed words in it.
 use super::{PaintFamily, TemplateSpec};
@@ -196,6 +196,35 @@ mod tests {
         }
     }
 
+    /// A label written with `template`, each of its groups given what fits it: the first of
+    /// some choices, the digits of a hash, or `other`.
+    fn written_with(template: &Template, other: &str) -> String {
+        let mut label = String::new();
+        let mut rest = template
+            .pattern
+            .trim_start_matches("(?s)^")
+            .trim_end_matches('$')
+            .chars();
+        while let Some(c) = rest.next() {
+            match c {
+                '\\' => label.extend(rest.next()),
+                '(' => {
+                    let group: String = rest.by_ref().take_while(|c| *c != ')').collect();
+                    match group.split_once('|') {
+                        Some((first, _)) if first.ends_with("{40}") => {
+                            label.push_str(&"a1".repeat(20))
+                        }
+                        Some((first, _)) => label.push_str(first),
+                        None if group == "?:s?" => {}
+                        None => label.push_str(other),
+                    }
+                }
+                c => label.push(c),
+            }
+        }
+        label
+    }
+
     /// Every pattern compiles, and a label one matches is never kept from it.
     #[test]
     fn a_label_is_kept_only_from_patterns_that_do_not_match_it() {
@@ -204,11 +233,15 @@ mod tests {
             .templates
             .iter()
             .flat_map(|template| {
-                let fixed = template.fixed.as_ref();
-                assert!(fixed.is_some(), "always tried: {}", template.pattern);
-                // `3` fits the numbers, and a part of its own fits between words.
-                ["3", "", " for Stage "]
-                    .map(|between| fixed.map_or(String::new(), |f| f.join(between)))
+                let own = written_with(template, "3");
+                let pattern = template.pattern;
+                assert!(template.fixed.is_some(), "always tried: {pattern}");
+                assert!(template.captures(&own).is_some(), "{own:?}: {pattern}");
+                [
+                    own,
+                    written_with(template, ""),
+                    written_with(template, " for Stage "),
+                ]
             })
             .collect();
         for (n, template) in index.templates.iter().enumerate() {
