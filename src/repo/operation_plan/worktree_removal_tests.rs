@@ -81,3 +81,21 @@ fn a_worktree_that_is_away_keeps_its_commits_too() -> Result<(), String> {
     assert_eq!(back?.trim(), "only here");
     Ok(())
 }
+
+/// Git's list spells a folder its own way (`C:/x` for `C:\x`): it is the same one.
+#[test]
+fn a_folder_spelled_another_way_is_the_same_worktree() -> Result<(), String> {
+    let repo = TestRepo::new("remove spelled worktree")?;
+    let (folder, _) = loose(&repo)?;
+    let path = Path::new(&folder);
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err("no folder".into());
+    };
+    let other = format!("{}/./{}", parent.display(), name.to_string_lossy());
+    let refused = remove(&repo, &other, false);
+    let there = path.exists();
+    let _ = std::fs::remove_dir_all(path);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(there);
+    Ok(())
+}

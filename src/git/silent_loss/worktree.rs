@@ -13,7 +13,7 @@ pub(super) fn check(repo: &Path, op: &[String]) -> Result<(), String> {
     };
     let Some(head) = crate::git::worktree_list(repo, None)?
         .into_iter()
-        .find(|w| crate::remote::git_path(&w.path) == *folder)
+        .find(|w| is_at(repo, &w.path, folder))
         .filter(|w| w.branch.is_none() && !w.bare && w.head.bytes().any(|b| b != b'0'))
         .map(|w| w.head)
     else {
@@ -43,4 +43,12 @@ pub(super) fn check(repo: &Path, op: &[String]) -> Result<(), String> {
             ("head", crate::repo::short(&head).to_owned().into()),
         ],
     ))
+}
+
+/// Whether git lists the worktree at `folder` (as a command names it) as `listed`: on Windows it
+/// writes `C:/x` for `C:\x`, and whole names for short ones.
+fn is_at(repo: &Path, listed: &Path, folder: &str) -> bool {
+    use crate::git::worktree_cleanup::files::real;
+    crate::remote::git_path(listed) == folder
+        || !crate::remote::is_remote(repo) && real(listed) == real(&repo.join(folder))
 }

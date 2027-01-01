@@ -55,7 +55,7 @@ fn short_git(name: &str) -> bool {
 
 /// `path` without links and short names. What isn't there is named in the folder it would be
 /// made in, so that two spellings of a missing place are still the same.
-pub(super) fn real(path: &Path) -> PathBuf {
+pub(in crate::git) fn real(path: &Path) -> PathBuf {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
     while !existing.exists() {
