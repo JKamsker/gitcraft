@@ -16,6 +16,8 @@ Almost everything gitcraft does can be undone with Ctrl+Z. For what it can't rea
 - Undo and jumps keep the files git ignores: when a commit would put its own version over one
   that differs (a local settings file tracked in an older commit), nothing is changed and the
   files in the way are named.
+- They are refused too while a file holds something else than what you staged of it, or while a
+  submodule that a file or folder takes the place of has changes or files of its own.
 
 ## Reflog and lost commits
 
