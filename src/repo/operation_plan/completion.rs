@@ -150,8 +150,10 @@ impl RepoTab {
         self.after_op(result.is_ok(), quiet, ctx);
         self.link_status();
         self.after_worktree_add(&label, result.is_ok(), ctx);
+        // The push that follows starts with its review, which is a dialog.
         if let Some((_, pending)) = self.preflight_after.take_if(|(after, _)| after == &label)
             && result.is_ok()
+            && self.may_open_late(&pending.label)
         {
             self.run_ops_ex(
                 &pending.label,

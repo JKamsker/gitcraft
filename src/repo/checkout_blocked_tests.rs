@@ -260,3 +260,24 @@ fn every_retried_step_reads_back_as_the_step_it_was_built_from() {
         [guard, "git", "git", "git", "git", "git"]
     );
 }
+
+/// Refused while another dialog is open, the checkout's failure is explained like any other.
+#[test]
+fn a_blocked_checkout_is_not_offered_over_another_dialog() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/blocked-late".into(), &ctx);
+    let blocked = blocked(Blockers::default());
+    tab.last_op = Some(crate::repo::PendingOp {
+        label: blocked.label.clone(),
+        ops: blocked.ops,
+        refresh: crate::repo::Refresh::All,
+        kind: OpKind::plain(),
+        quiet: false,
+    });
+    tab.show_dialog(Dialog::ContentRecovery);
+    assert!(!tab.offer_blocked_checkout(&blocked.label, BOTH));
+    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    tab.close_dialog();
+    assert!(tab.offer_blocked_checkout(&blocked.label, BOTH));
+    assert!(matches!(*tab.dialog, Some(Dialog::CheckoutBlocked(_))));
+}

@@ -22,6 +22,7 @@ impl RepoTab {
         };
         let ticket = state.restart(scope, owner::Update::Dependencies);
         let id = state.id;
+        let teardown = state.teardown();
         let label = if publish {
             "Publish dependencies before parent review"
         } else {
@@ -67,6 +68,7 @@ impl RepoTab {
                         Ok(crate::i18n::text("repo-workflows-repository_tools-dependency-job-80d8056a").into())
                     }
                 });
+                tab.make_way_for_sign_in(teardown, &outcome);
                 tab.op_done(
                     label.into(),
                     outcome,

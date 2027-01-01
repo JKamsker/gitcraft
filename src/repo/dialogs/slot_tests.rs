@@ -40,3 +40,25 @@ fn a_feature_changes_what_its_dialog_holds() {
     assert!(matches!(tab.take_dialog(), Some(Dialog::PushError(e)) if e == "second"));
     assert!(tab.dialog.is_none());
 }
+
+/// An answer that comes late opens nothing over the dialog open by then, the agent ones
+/// included, and says so.
+#[test]
+fn a_late_answer_opens_its_dialog_only_over_none() {
+    let mut tab = tab();
+    assert!(tab.may_open_late("Merge side") && tab.status.is_none());
+    tab.show_dialog(Dialog::ContentRecovery);
+    assert!(!tab.may_open_late("Merge side"));
+    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    let status = tab.take_status().map(|s| s.raw().clone());
+    assert!(
+        status
+            .as_ref()
+            .is_some_and(|(said, failed)| *failed && said.starts_with("Merge side: not started")),
+        "{status:?}"
+    );
+    tab.close_dialog();
+    let ctx = egui::Context::default();
+    tab.agent_act(crate::repo::agents::AgentAct::OpenStart, &ctx);
+    assert!(!tab.may_open_late("Merge side"));
+}

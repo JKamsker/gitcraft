@@ -205,6 +205,21 @@ mod ui_completion_pure {
         assert!(retire(&mut tab, Some(2)));
         assert!(tab.dialog.is_none());
     }
+    /// A sign-in opens over no other dialog, so the one whose operation needs it goes first.
+    #[test]
+    fn a_tools_dialog_makes_way_only_for_the_sign_in_of_its_own_operation() {
+        let ctx = egui::Context::default();
+        let mut tab = RepoTab::new_deferred("/nowhere/tools-sign-in".into(), &ctx);
+        let refused = Err("fatal: Authentication failed for 'https://git.invalid/repo'".into());
+        let mine = lifecycle::Teardown::new(Some(2));
+        tab.show_dialog(dialog(2));
+        tab.make_way_for_sign_in(mine, &Ok(String::new()));
+        tab.make_way_for_sign_in(mine, &Err("2 destinations failed".into()));
+        tab.make_way_for_sign_in(lifecycle::Teardown::new(Some(1)), &refused);
+        assert!(tab.dialog.is_some());
+        tab.make_way_for_sign_in(mine, &refused);
+        assert!(tab.dialog.is_none());
+    }
     #[test]
     fn all_refs_renders_only_visible_rows() {
         let refs: Vec<_> = (0..10000)

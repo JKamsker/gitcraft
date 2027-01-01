@@ -212,6 +212,9 @@ impl RepoTab {
                 match found {
                     Ok((_, commits)) if commits.is_empty() => tab.leave_now(leave, ctx),
                     Ok((head, commits)) => {
+                        if !tab.may_open_late(&format!("Checkout {}", leave.label())) {
+                            return;
+                        }
                         tab.show_dialog(Dialog::KeepDetached(Box::new(KeepDialog {
                             name: suggested_name(&head),
                             commits,

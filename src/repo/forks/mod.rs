@@ -336,9 +336,13 @@ impl RepoTab {
                     )));
                     return;
                 }
+                let title = "Remove unused fork remotes";
+                if !tab.may_open_late(title) {
+                    return;
+                }
                 tab.show_dialog(
                     Dialog::confirm(
-                        "Remove unused fork remotes",
+                        title,
                         tidy_body(&unused, &keep),
                         crate::i18n::text("repo-workflows-forks-plan-tidy-c3812fc4"),
                         steps.clone(),

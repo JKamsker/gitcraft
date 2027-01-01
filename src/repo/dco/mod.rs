@@ -253,6 +253,9 @@ impl RepoTab {
                     move || signoff::plan(&repo, &base, Some(&head)),
                     move |tab, plan, _| match plan {
                         Ok(plan) => {
+                            if !tab.may_open_late(&fix_label(&plan)) {
+                                return;
+                            }
                             tab.show_dialog(fix_dialog(&plan, &who, &email));
                             tab.dco.running = Some(plan);
                         }

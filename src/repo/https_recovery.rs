@@ -54,9 +54,21 @@ impl RepoTab {
         self.https_checking = false;
         self.close_dialog_if(|open| matches!(open, Dialog::Credentials { .. }));
     }
-    pub(super) fn offer_https_signin(&mut self, url: String, refused: bool) {
-        self.https_challenge = Some(self.https_ticket(url.clone()));
-        self.show_dialog(Dialog::credentials(&url, refused));
+    /// Shows `dialog`, which asks for the sign-in `ticket` is for. Not over a dialog opened
+    /// while the operation ran: signing in is then left to its next run, and the status line
+    /// says so.
+    pub(super) fn ask_to_sign_in(&mut self, ticket: Option<Ticket>, dialog: Dialog) {
+        if self.dialog_open() {
+            self.say(crate::repo::Notice::plain((
+                crate::i18n::text("repo-core-late-sign-in").into(),
+                true,
+            )));
+            return;
+        }
+        if ticket.is_some() {
+            self.https_challenge = ticket;
+        }
+        self.show_dialog(dialog);
     }
     pub(super) fn offer_failed_https_signin(
         &mut self,
@@ -123,8 +135,7 @@ impl RepoTab {
         if let Dialog::Credentials { endpoints, .. } = &mut dialog {
             *endpoints = failure.endpoints;
         }
-        self.https_challenge = Some(ticket);
-        self.show_dialog(dialog);
+        self.ask_to_sign_in(Some(ticket), dialog);
     }
     pub(super) fn https_rejection_done(&mut self, ticket: Ticket, result: Result<(), String>) {
         if !self.https_ticket_current(&ticket) || !ticket.authorizes_endpoint(&ticket.url) {
@@ -153,10 +164,9 @@ impl RepoTab {
                     false,
                 )));
                 let url = ticket.url.clone();
-                self.offer_https_signin(url, false);
-                if let Some(current) = &mut self.https_challenge {
-                    current.binding = ticket.binding;
-                }
+                let mut current = self.https_ticket(url.clone());
+                current.binding = ticket.binding;
+                self.ask_to_sign_in(Some(current), Dialog::credentials(&url, false));
             }
             Err(e) => self.say(crate::repo::Notice::plain((
                 crate::i18n::message(
@@ -251,6 +261,41 @@ mod tests {
                 assert!(crate::settings::network_page::take_rejections(&ctx).is_empty());
                 assert!(!tab.https_checking && tab.running.is_none() && tab.busy_op.is_none());
             }
+            Ok(())
+        })
+    }
+    /// Neither a failed operation nor a rejected account asks to sign in over a dialog opened
+    /// meanwhile; the next run of the operation asks again.
+    #[test]
+    fn a_sign_in_is_not_asked_for_over_another_dialog() -> Result<(), String> {
+        crate::connections::Context::default().run(|| -> Result<(), String> {
+            let ctx = egui::Context::default();
+            let mut tab = RepoTab::new_deferred("/nonexistent/late-sign-in".into(), &ctx);
+            let url = "https://git.invalid/repo";
+            let mut failure = git::AuthFailure::from_error(
+                &format!("fatal: Authentication failed for '{url}'"),
+                &[],
+            );
+            failure.binding = Some(recorded_binding()?);
+            let mut ticket = tab.https_ticket(url.into());
+            ticket.binding = failure.binding.clone();
+            let late = |tab: &mut RepoTab| {
+                let said = tab.status.as_deref().map(|(said, _)| said.clone());
+                assert!(said.is_some_and(|said| said.starts_with("Sign-in needed")));
+                assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+                assert!(tab.https_challenge.is_none());
+            };
+            tab.show_dialog(Dialog::ContentRecovery);
+            tab.offer_failed_https_signin(failure.clone(), false, &ctx);
+            late(&mut tab);
+            tab.https_rejection_done(ticket.clone(), Ok(()));
+            late(&mut tab);
+
+            tab.close_dialog();
+            tab.https_rejection_done(ticket, Ok(()));
+            let asked = tab.https_challenge.as_ref().ok_or("No sign-in asked for")?;
+            assert!(asked.authorizes_endpoint(url));
+            assert!(matches!(*tab.dialog, Some(Dialog::Credentials { .. })));
             Ok(())
         })
     }

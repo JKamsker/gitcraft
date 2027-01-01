@@ -176,8 +176,12 @@ fn retryable(ops: &[Vec<String>]) -> bool {
 
 impl RepoTab {
     /// Opens the dialog for a checkout git refused because of files in the way; whether it
-    /// did.
+    /// did. Not over a dialog opened while git ran: the failure is then explained like any
+    /// other.
     pub(in crate::repo) fn offer_blocked_checkout(&mut self, label: &str, err: &str) -> bool {
+        if self.dialog_open() {
+            return false;
+        }
         let Some((changed, listed)) = parse(err) else {
             return false;
         };

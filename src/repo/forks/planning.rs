@@ -134,6 +134,10 @@ impl RepoTab {
                     Ok((info, plan)) => {
                         tab.say_nothing();
                         let label = format!("Rebase #{} onto {} and push", info.number, info.base);
+                        if !tab.may_open_late(&label) {
+                            tab.forks.scope = None;
+                            return;
+                        }
                         let body = rebase_preview(&info, &plan);
                         tab.show_dialog(
                             Dialog::confirm(

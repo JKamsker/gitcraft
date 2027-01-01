@@ -113,6 +113,25 @@ fn review14_rebase_planning_captures_primary_without_changing_transport() {
         config
     );
 }
+/// Planned while another dialog was opened: that one stays, and nothing waits to be confirmed.
+#[test]
+fn a_late_rebase_plan_does_not_replace_the_dialog_open_by_then() {
+    let _pause = crate::network::test_pause::set(Some(crate::network::Pause::Switch));
+    let w = World::new("late-plan");
+    let ctx = egui::Context::default();
+    let mut tab = recorded_tab(&w, &ctx);
+    let (_, gate) = record_plan(&w);
+    tab.plan_fork_rebase(7, &ctx);
+    tab.show_dialog(Dialog::ContentRecovery);
+    let _ = gate.send(());
+    drain_until(&mut tab, &ctx, |t| {
+        t.status
+            .as_deref()
+            .is_some_and(|(said, _)| said.contains("another dialog was open"))
+    });
+    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    assert!(tab.forks.running.is_none() && tab.forks.scope.is_none());
+}
 #[test]
 fn review14_queued_rebase_plan_cannot_repopulate_new_forge() {
     let _pause = crate::network::test_pause::set(Some(crate::network::Pause::Switch));

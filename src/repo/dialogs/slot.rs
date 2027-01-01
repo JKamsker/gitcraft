@@ -1,11 +1,11 @@
 //! The dialog a tab shows: one at a time (#194). Any feature may ask for one, and a dialog's
 //! fields are its feature's to change. What is open can be read as the `Option<Dialog>` it is;
 //! opening and closing go through the methods below. A feature whose answer comes late is to
-//! close or replace only the dialog it asked for, not one opened since: nothing here checks
-//! that for it.
+//! close or replace only the dialog it asked for, not one opened since: it asks
+//! [`RepoTab::may_open_late`] first, as nothing here checks that for it.
 
 use super::Dialog;
-use crate::repo::RepoTab;
+use crate::repo::{Notice, RepoTab};
 
 /// The dialog open, if any. Only the methods of [`RepoTab`] below put one in it.
 #[derive(Default)]
@@ -32,6 +32,32 @@ impl RepoTab {
     /// [`Self::open_dialog`].
     pub(in crate::repo) fn show_dialog(&mut self, dialog: Dialog) {
         self.dialog.0 = Some(dialog);
+    }
+
+    /// Whether an answer that came in the background may open its dialog, which asks about
+    /// `label`. Not over one opened since: what was typed there would be lost, and an Enter
+    /// meant for it would confirm something else. The answer then counts as a dialog dismissed
+    /// at once, and the status line says that nothing was started.
+    pub(in crate::repo) fn may_open_late(&mut self, label: &str) -> bool {
+        let free = !self.dialog_open();
+        if !free {
+            self.say(Notice::plain((
+                crate::i18n::message(
+                    "repo-core-late-dialog",
+                    &[(
+                        "label",
+                        crate::repo::messages::display_operation(label).into(),
+                    )],
+                ),
+                true,
+            )));
+        }
+        free
+    }
+
+    /// Whether a dialog of this tab is open, the agent ones included.
+    pub(in crate::repo) fn dialog_open(&self) -> bool {
+        self.dialog.is_some() || self.agents.dialog.is_some()
     }
 
     /// Closes the dialog, whichever is open.

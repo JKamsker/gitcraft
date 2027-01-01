@@ -111,3 +111,24 @@ fn a_confirmed_operation_refused_takes_what_waited_with_it() {
     let (text, failed) = tab.status.as_deref().cloned().unwrap_or_default();
     assert!(failed && text.contains("Fetch not run"), "{text}");
 }
+
+/// A dialog opened while the fence was checked stays: the merge isn't asked about, and what
+/// waited for it goes with it, as after one dismissed.
+#[test]
+fn a_dialog_opened_during_the_check_is_not_replaced() {
+    let ctx = egui::Context::default();
+    let mut tab = RepoTab::new_deferred("/nonexistent/fence-late".into(), &ctx);
+    lose_jobs(&mut tab, &ctx, |tab, ctx| {
+        assert!(tab.fence_gate(merge("Merge side"), ctx).is_none());
+        tab.apply(Action::Fetch, ctx);
+        tab.show_dialog(Dialog::ContentRecovery);
+    });
+    assert!(matches!(*tab.dialog, Some(Dialog::ContentRecovery)));
+    assert!(!tab.fence_asking() && tab.fence.asked.is_none());
+    assert!(tab.busy_op.is_none() && tab.waiting.is_empty());
+    let (text, failed) = tab.status.as_deref().cloned().unwrap_or_default();
+    assert!(
+        failed && text.contains("not started") && text.contains("Fetch not run"),
+        "{text}"
+    );
+}

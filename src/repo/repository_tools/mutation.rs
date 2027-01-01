@@ -46,6 +46,9 @@ impl RepoTab {
                 })
             },
             move |tab, result, ctx| {
+                // Drop snapshots after a mutation. A subsequent action must reread all guards.
+                // Before the operation ends: a sign-in it needs opens over no other dialog.
+                tab.close_dialog_if(|dialog| owner::retires(dialog, teardown));
                 tab.op_done(
                     label,
                     result,
@@ -54,8 +57,6 @@ impl RepoTab {
                     false,
                     ctx,
                 );
-                // Drop snapshots after a mutation. A subsequent action must reread all guards.
-                tab.close_dialog_if(|dialog| owner::retires(dialog, teardown));
             },
         );
     }

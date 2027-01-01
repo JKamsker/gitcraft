@@ -358,7 +358,7 @@ impl RepoTab {
                                 .map(|r| r.url.clone())
                                 .unwrap_or_default();
                             tab.forget_retry();
-                            tab.show_dialog(super::Dialog::credentials(&url, false));
+                            tab.ask_to_sign_in(None, super::Dialog::credentials(&url, false));
                         }
                     }
                 }

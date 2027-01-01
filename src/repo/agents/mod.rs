@@ -384,19 +384,38 @@ impl RepoTab {
             move || recipe.save(&repo),
             move |tab, result, _| match result {
                 Ok(()) => {
-                    tab.agents.dialog = None;
+                    if tab.saving_recipe().is_some() {
+                        tab.agents.dialog = None;
+                    }
                     tab.say(crate::repo::Notice::plain((
                         "Worktree setup recipe saved".to_owned(),
                         false,
                     )));
                 }
                 Err(e) => {
-                    if let Some(AgentDialog::Recipe(form)) = &mut tab.agents.dialog {
+                    if let Some(form) = tab.saving_recipe() {
                         form.save_failed(e, submitted);
+                    } else {
+                        tab.say(crate::repo::Notice::plain((
+                            crate::i18n::message(
+                                "interaction-recipe-not-saved",
+                                &[("problem", e.into())],
+                            ),
+                            true,
+                        )));
                     }
                 }
             },
         );
+    }
+
+    /// The recipe dialog, if it still waits for its recipe to be saved: it may be closed by
+    /// the time that is done, and another open.
+    fn saving_recipe(&mut self) -> Option<&mut RecipeForm> {
+        match &mut self.agents.dialog {
+            Some(AgentDialog::Recipe(form)) if form.saving => Some(form),
+            _ => None,
+        }
     }
 }
 
