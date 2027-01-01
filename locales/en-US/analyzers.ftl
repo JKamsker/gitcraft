@@ -49,6 +49,7 @@ diff-annotations-not-run = { $kind ->
    *[commits] Analyzers haven't been run on { $revisions }.
 }
 diff-annotations-checking = Checking whether these are still the changes the analyzers ran on…
+diff-annotations-unchecked = It couldn't be checked whether these are still the changes the analyzers ran on: { $why }
 diff-annotations-stale = { $kind ->
     [staged] The staged changes aren't those the analyzers ran on any more.
     [unstaged] The unstaged changes aren't those the analyzers ran on any more.

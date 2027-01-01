@@ -73,6 +73,8 @@ pub(in crate::repo) struct Shown {
     pub(in crate::repo) stale: bool,
     /// Whether they are is being looked at, and nothing it found is here until that is known.
     pub(in crate::repo) checking: bool,
+    /// Why that couldn't be told.
+    pub(in crate::repo) unchecked: Option<String>,
     /// Each one's name and how far it got, in the file's order.
     pub(in crate::repo) analyzers: Vec<(String, Progress)>,
     /// By line shown (a removed one by its old number, any other by its new one): the

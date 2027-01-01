@@ -38,6 +38,8 @@ pub(super) struct Run {
     pub(super) uncommitted: Option<Comparison>,
     /// The uncommitted changes it is of were others when last looked at.
     pub(super) outdated: bool,
+    /// Why it isn't known whether they are others, when the last look at them failed.
+    pub(super) unchecked: Option<String>,
     /// The analyzers' file it is of.
     pub(super) digest: String,
     pub(super) analyzers: Vec<(Runnable, Progress)>,
@@ -106,15 +108,20 @@ impl State {
         }
     }
 
-    /// Takes that the uncommitted changes of run `number` are `now` (`None`: they can't be
-    /// made commits any more). When that isn't what it was asked about, it ends, and what it
-    /// found is of no use: no diff shows those changes.
-    pub(super) fn looked(&mut self, number: u64, now: Option<&Revisions>) {
-        if let Some(run) = self.run_mut(number)
-            && run.revisions.as_ref() != now
-        {
-            run.outdated = true;
-            run.end(&Failure::Cancelled);
+    /// Takes that the uncommitted changes of run `number` are `now`, or why that couldn't be
+    /// told. When it was asked about others, it ends, and what it found is of no use: no diff
+    /// shows those changes.
+    pub(super) fn looked(&mut self, number: u64, now: Result<Revisions, String>) {
+        let Some(run) = self.run_mut(number) else {
+            return;
+        };
+        match now {
+            Ok(now) if run.revisions.as_ref() != Some(&now) => {
+                run.outdated = true;
+                run.end(&Failure::Cancelled);
+            }
+            Ok(_) => run.unchecked = None,
+            Err(why) => run.unchecked = Some(why),
         }
     }
 

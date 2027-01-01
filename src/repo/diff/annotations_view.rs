@@ -213,12 +213,17 @@ fn results(ui: &mut Ui, tokens: &Tokens, shown: &Shown, acts: &mut Vec<Action>) 
             }
             return;
         }
-        if shown.checking {
+        if shown.checking && shown.unchecked.is_none() {
             ui.add(crate::spinner::Spinner::new().size(10.0));
             ui.label(small(t("diff-annotations-checking").to_owned()));
             return;
         }
-        let (said, run) = if shown.stale {
+        let (said, run) = if let Some(why) = &shown.unchecked {
+            (
+                message("diff-annotations-unchecked", &[("why", why.clone().into())]),
+                "diff-annotations-run-again",
+            )
+        } else if shown.stale {
             (
                 message("diff-annotations-stale", &[kind, of]),
                 "diff-annotations-run-again",

@@ -91,6 +91,12 @@ impl RepoTab {
             AnnotationsAct::Place => return self.place_diff_annotations(ctx),
             AnnotationsAct::Trust(digest) => {
                 ctx.data_mut(|d| d.insert_persisted(trust_id(&self.path), digest));
+                // There may be a run of that file, from before another one was trusted: its
+                // changes weren't looked at while it wasn't.
+                let of = self.diff.as_ref().and_then(|view| comparison(&view.key));
+                if of.is_some_and(|of| self.to_look_at(&of, ctx).is_some()) {
+                    self.reload_diff_annotations();
+                }
             }
             AnnotationsAct::Distrust => {
                 ctx.data_mut(|d| d.remove::<String>(trust_id(&self.path)));
@@ -130,6 +136,11 @@ impl RepoTab {
         };
         let number = self.quality_gate.external.next();
         let (repo, comparison) = (self.path.clone(), comparison(&key));
+        // Why changes couldn't be taken is said of them as they were then.
+        self.quality_gate
+            .external
+            .runs
+            .retain(|r| r.active() || r.revisions.is_some() || r.uncommitted != comparison);
         let run = comparison.as_ref().and_then(|of| self.to_look_at(of, ctx));
         if let (Some(of), true) = (&comparison, run.is_some()) {
             // Meanwhile its analyzers show as running, and can be cancelled.
@@ -160,13 +171,13 @@ impl RepoTab {
                 })
             },
             move |tab, (file, compared), _| {
-                // Which run is of the changes as they are; of none when they can't be taken.
+                // What the changes of that run are now, or why they can't be taken.
                 let (compared, looked) = match (compared, number_of_run, of) {
-                    (Compared::Failed(_), Some(run), Some(of)) if file.is_ok() => {
-                        (Compared::Uncommitted(of, None), Some((run, None)))
+                    (Compared::Failed(why), Some(run), Some(of)) if file.is_ok() => {
+                        (Compared::Uncommitted(of, None), Some((run, Err(why))))
                     }
                     (Compared::Uncommitted(of, Some(now)), Some(run), _) => {
-                        let looked = Some((run, Some(now.clone())));
+                        let looked = Some((run, Ok(now.clone())));
                         (Compared::Uncommitted(of, Some(now)), looked)
                     }
                     (compared, ..) => (compared, None),
@@ -187,7 +198,7 @@ impl RepoTab {
                 if tab.annotations_arrived(&key, ticket, compared)
                     && let Some((run, now)) = looked
                 {
-                    tab.quality_gate.external.looked(run, now.as_ref());
+                    tab.quality_gate.external.looked(run, now);
                 }
             },
         );
@@ -270,6 +281,7 @@ impl RepoTab {
             revisions: asked.clone().ok(),
             uncommitted: asked.clone().err(),
             outdated: false,
+            unchecked: None,
             digest: file.digest.clone(),
             analyzers: analyzers.collect(),
             prepared: None,

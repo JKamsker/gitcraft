@@ -70,6 +70,9 @@ pub(super) fn shown(
         uncommitted: uncommitted.cloned(),
         stale,
         checking,
+        unchecked: run
+            .filter(|_| checking)
+            .and_then(|run| run.unchecked.clone()),
         analyzers: match run {
             Some(run) => run
                 .analyzers

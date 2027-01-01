@@ -26,6 +26,7 @@ fn run_of(head: &str, file: &File) -> Result<Run, String> {
         revisions: Some(revisions(head)),
         uncommitted: None,
         outdated: false,
+        unchecked: None,
         digest: file.digest.clone(),
         analyzers: analyzers.collect(),
         prepared: None,

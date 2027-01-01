@@ -24,11 +24,12 @@ pub(super) fn resolve(repo: &Path, of: &Comparison) -> Result<Revisions, String>
     };
     let checked_out = checked_out.as_deref();
     if let Comparison::Since(from) = of {
-        let base = Some(git::resolve(repo, from)?);
+        let base = git::resolve(repo, from)?;
         let files = snapshot::take(repo)?;
         return Ok(Revisions {
-            base,
-            head: uncommitted::commit(repo, &files, checked_out)?,
+            // On the base, so that committing some of the changes leaves it the same.
+            head: uncommitted::commit(repo, &files, Some(&base))?,
+            base: Some(base),
             kind: HeadKind::WorkingTree,
         });
     }

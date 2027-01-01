@@ -329,7 +329,7 @@ fn the_changes_since_a_commit_are_followed_too() -> Result<(), String> {
 }
 
 #[test]
-fn a_conflict_since_ends_the_run_and_it_can_be_asked_for_again() -> Result<(), String> {
+fn a_conflict_since_is_said_and_analyzers_can_be_run_once_it_is_gone() -> Result<(), String> {
     let (repo, mut h) = harness_of("changes-then-conflict", |repo, _| {
         write(repo, "src/lib.rs", "fn a() {\n    2\n}\n")?;
         Ok(work("src/lib.rs", Area::Unstaged))
@@ -346,10 +346,56 @@ fn a_conflict_since_ends_the_run_and_it_can_be_asked_for_again() -> Result<(), S
         &entries,
     )?;
     read_again(&mut h);
-    assert!(shows(&h, &said("diff-annotations-stale", "unstaged")));
+    let conflicts = crate::i18n::text("backend-index-has-conflicts");
+    let unchecked =
+        crate::i18n::message("diff-annotations-unchecked", &[("why", conflicts.into())]);
+    assert!(shows(&h, &unchecked));
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 0);
+    // Gone: these are still the changes.
+    repo.git(&["update-index", "--force-remove", "clash"])?;
+    read_again(&mut h);
+    assert!(shows(&h, &said("diff-annotations-current", "unstaged")));
+
+    // Asked for while there are some: why it wasn't run is said until the changes are others.
+    crate::git::run_input(
+        Some(repo.path()),
+        &["update-index", "--index-info"],
+        &entries,
+    )?;
+    read_again(&mut h);
     click(&mut h, t("diff-annotations-run-again"));
     h.run_steps(4);
-    let why = Failure::NotRun(crate::i18n::text("backend-index-has-conflicts").into());
+    let why = Failure::NotRun(conflicts.into());
     assert!(shows(&h, &format!("fake: {}", why.text())));
+    repo.git(&["update-index", "--force-remove", "clash"])?;
+    read_again(&mut h);
+    assert!(shows(&h, &said("diff-annotations-not-run", "unstaged")));
+    Ok(())
+}
+
+#[test]
+fn a_file_trusted_again_shows_its_run_once_the_changes_were_looked_at() -> Result<(), String> {
+    let (repo, mut h) = harness_of("changes-retrusted", |repo, _| {
+        write(repo, "src/lib.rs", "fn a() {\n    2\n}\n")?;
+        // Changing it is no change to analyze.
+        write(repo, ".git/info/exclude", ".gitcraft\n")?;
+        repo.git(&["rm", "-q", "--cached", "-r", ".gitcraft"])?;
+        Ok(work("src/lib.rs", Area::Unstaged))
+    })?;
+    trust(&mut h);
+    click(&mut h, t("diff-annotations-run"));
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
+    // Another file is trusted, then the first one again.
+    let file = repo.path().join(config::FILE);
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    for text in [text.replace("exit 2", "exit 3"), text] {
+        std::fs::write(&file, text).map_err(|e| e.to_string())?;
+        read_again(&mut h);
+        trust(&mut h);
+        h.run_steps(4);
+        assert!(!shows(&h, t("diff-annotations-checking")));
+    }
+    assert_eq!(h.query_all_by_label(&error_mark()).count(), 1);
     Ok(())
 }
