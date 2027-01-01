@@ -224,7 +224,7 @@ pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, St
         ));
     }
     // Not known (the connection dropped): as if something was there.
-    let taken = git::dest_exists(&path) != Some(false);
+    let taken = !matches!(crate::remote::try_is_dir(&path), Ok(false));
     if let Err(e) = git::run(
         Some(repo),
         &["worktree", "add", "-q", "-b", name, "--", &arg, &plan.old],
@@ -232,7 +232,7 @@ pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, St
         // git makes the branch before the folder (and a hook may fail after both): neither
         // is left behind, but what was in that folder before is someone's. Without a folder,
         // one git still lists there is another worktree's, whose disk may just be away.
-        if !taken && git::dest_exists(&path) == Some(true) {
+        if !taken && matches!(crate::remote::try_is_dir(&path), Ok(true)) {
             let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
         }
         let _ = git::run(Some(repo), &["branch", "-D", "--", name]);

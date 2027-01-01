@@ -48,8 +48,6 @@ pub use global_options::GlobalOptionError;
 pub use global_options::parse_command_envelope;
 pub mod history_scope;
 mod hooks;
-mod ignored_reset;
-pub(crate) use ignored_reset::{check_ignored_reset, check_ignored_resets};
 mod interaction;
 pub(crate) mod investigations;
 mod lfs;
@@ -81,6 +79,8 @@ pub(crate) mod repository_tools;
 mod revert;
 mod reviewed;
 mod rewrites;
+mod silent_loss;
+pub(crate) use silent_loss::check_silent_loss;
 pub mod search_query;
 mod signature;
 pub mod simulate;
@@ -119,7 +119,6 @@ pub use self::diff::*;
 pub use self::diff_algorithm::*;
 pub use self::files::*;
 pub use self::fold::*;
-pub use self::hooks::subcommand;
 pub use self::interaction::*;
 pub use self::lfs::*;
 pub use self::lfs_locks::*;
@@ -239,7 +238,7 @@ pub fn clone(
 
 /// Whether anything is at `dest`: a folder, a file or a link, even a broken one (`None`: it
 /// couldn't be told).
-pub(crate) fn dest_exists(dest: &Path) -> Option<bool> {
+fn dest_exists(dest: &Path) -> Option<bool> {
     if crate::remote::is_remote(dest) {
         let dir = crate::remote::try_is_dir(dest).ok()?;
         let file = crate::remote::try_is_file(dest).ok()?;

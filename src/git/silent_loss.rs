@@ -1,0 +1,24 @@
+//! What git would lose without a word, refused before it runs: an ignored file a reset puts a
+//! commit's own over, and commits only a worktree being removed holds.
+
+mod reset;
+mod worktree;
+
+use std::path::Path;
+
+/// Refuses `ops`, the steps of an operation in the repository at `repo`, when git would lose
+/// something by them silently. `ahead` of them all: refused only once it is a step's turn, they
+/// would be left half done. What can't be told before then is for when it is.
+pub(crate) fn check_silent_loss(
+    repo: &Path,
+    ops: &[Vec<String>],
+    ahead: bool,
+) -> Result<(), String> {
+    for op in ops {
+        if !ahead || reset::known_ahead(op) {
+            reset::check(op, |args| super::run(Some(repo), args))?;
+        }
+        worktree::check(repo, op)?;
+    }
+    Ok(())
+}

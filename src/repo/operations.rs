@@ -63,9 +63,6 @@ pub(crate) use preconditions::*;
 #[cfg(test)]
 #[path = "operation_plan/ignored_reset_tests.rs"]
 mod ignored_reset_tests;
-#[path = "operation_plan/worktree_removal.rs"]
-mod worktree_removal;
-use worktree_removal::*;
 #[cfg(test)]
 #[path = "operation_plan/legacy_fixture_tests.rs"]
 mod legacy_fixtures;
@@ -289,4 +286,4 @@ fn recording_approved_fork_capture_binds_only_successful_exact_pushed_tips() -> 
 
 #[path = "operation_plan/grammar_adapter.rs"]
 mod grammar_adapter;
-use grammar_adapter::*;
+pub(in crate::repo) use grammar_adapter::*;

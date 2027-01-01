@@ -103,25 +103,16 @@ fn target(op: &[String]) -> Option<(Option<&str>, &str)> {
     }
 }
 
-/// Whether `op` is a reset [`check_ignored_reset`] can answer for before the steps ahead of it
+/// Whether `op` is a reset [`check`] can answer for before the steps ahead of it
 /// ran: its commit is named by its hash.
-fn known_ahead(op: &[String]) -> bool {
+pub(super) fn known_ahead(op: &[String]) -> bool {
     target(op).is_some_and(|(_, to)| to.len() >= 40 && to.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
-/// [`check_ignored_reset`] for every reset among `ops` whose commit is known already, before any
-/// of them runs: refused later, it would leave them half done.
-pub(crate) fn check_ignored_resets(
-    ops: &[Vec<String>],
-    mut run: impl FnMut(&[&str]) -> Result<String, String>,
-) -> Result<(), String> {
-    (ops.iter().filter(|op| known_ahead(op))).try_for_each(|op| check_ignored_reset(op, &mut run))
 }
 
 /// Refuses a `git reset --keep` (an undo, mostly) that would put what its commit has over an
 /// ignored file here, or a folder in its place. `op` can be one for another worktree
 /// (`-C <folder>`); any other command passes.
-pub(crate) fn check_ignored_reset(
+pub(super) fn check(
     op: &[String],
     mut run: impl FnMut(&[&str]) -> Result<String, String>,
 ) -> Result<(), String> {

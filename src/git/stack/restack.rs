@@ -419,7 +419,7 @@ pub fn resume(repo: &Path) -> Result<Outcome, String> {
 /// can be asked for again: what is back already is left alone then.
 pub(super) fn put_back(at: &Path, tip: &str) -> Result<String, String> {
     let reset = ["reset", "-q", "--keep", tip];
-    git::check_ignored_reset(&reset.map(str::to_owned), |args| run(Some(at), args))?;
+    git::check_silent_loss(at, &[reset.map(str::to_owned).to_vec()], false)?;
     run(Some(at), &reset)
 }
 

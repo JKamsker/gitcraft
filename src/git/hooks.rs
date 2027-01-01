@@ -146,7 +146,7 @@ pub(super) fn wants_trace(args: &[&str]) -> bool {
 
 /// The subcommand of `args`: the first word that isn't an option before it (`-c x=y` and
 /// `-C dir` take the word after them).
-pub fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
+fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
     super::parse_command_envelope(args)
         .ok()
         .map(|(at, _)| args[at])

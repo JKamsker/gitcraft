@@ -45,7 +45,7 @@ impl<'a> Execution<'a> {
                 {
                     return Err(crate::i18n::text("repo-core-4166").into());
                 }
-                git::check_ignored_resets(ops, |args| git::run(Some(path), args))
+                git::check_silent_loss(path, ops, true)
             },
             || capture_draft(path, ops, control),
         )?;
@@ -96,8 +96,8 @@ fn capture_draft(
     control: Option<&Arc<git::OpControl>>,
 ) -> Result<(), String> {
     let needed = ops.iter().any(|op| {
-        git::subcommand(&op.iter().map(String::as_str).collect::<Vec<_>>())
-            .is_some_and(|command| matches!(command, "checkout" | "switch" | "rebase"))
+        command_envelope(op)
+            .is_ok_and(|(_, command)| matches!(command, "checkout" | "switch" | "rebase"))
     });
     if !needed {
         return Ok(());
