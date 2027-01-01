@@ -94,8 +94,14 @@ impl egui::Plugin for Missing {
             return;
         }
         let font = FontId::new(13.0, FontFamily::Proportional);
-        let (had, missing): (Vec<char>, Vec<char>) =
-            ctx.fonts_mut(|fonts| (letters.into_iter()).partition(|&c| fonts.has_glyph(&font, c)));
+        let (had, missing): (Vec<char>, Vec<char>) = ctx.fonts_mut(|fonts| {
+            letters.into_iter().partition(|&c| {
+                let drawn = fonts.has_glyph(&font, c);
+                // egui also says no for what is in the font of the box it shows instead.
+                let mut all = fonts.definitions().font_data.values();
+                drawn || all.any(|data| has(&data.font, data.index, c))
+            })
+        });
         self.known.extend(had);
         let letters: Vec<char> = missing.into_iter().take(AT_ONCE).collect();
         if letters.is_empty() {

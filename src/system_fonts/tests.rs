@@ -44,19 +44,17 @@ fn a_missing_letter_on_screen_is_looked_for_once() {
     assert_eq!(LOOKED.load(Ordering::Relaxed), 0);
     let text = format!("{FACE} {KANJI}");
     let until = Instant::now() + Duration::from_secs(20);
-    for family in [
-        FontFamily::Proportional,
-        FontFamily::Monospace,
-        FontFamily::Name("semibold".into()),
-    ] {
-        let font = FontId::new(13.0, family);
-        while !ctx.fonts_mut(|f| f.has_glyph(&font, FACE)) {
-            assert!(Instant::now() < until, "not found");
-            frame(&text);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(!ctx.fonts_mut(|f| f.has_glyph(&font, KANJI)));
+    let added = || ctx.fonts(|f| f.definitions().font_data.contains_key("system-1"));
+    while !added() {
+        assert!(Instant::now() < until, "not found");
+        frame(&text);
+        std::thread::sleep(Duration::from_millis(5));
     }
+    ctx.fonts(|fonts| {
+        for (family, names) in &fonts.definitions().families {
+            assert_eq!(names[..], ["Inter", "system-1"], "{family:?}");
+        }
+    });
     // Others of the font's letters need no second look.
     for _ in 0..3 {
         frame(&format!("{text} 😃🚀"));
