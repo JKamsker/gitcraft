@@ -217,3 +217,51 @@ fn keys_are_the_page_s_and_an_open_editor_comes_first() -> Outcome {
     }
     Ok(())
 }
+
+/// Esc takes an open menu away, not also the page or diff it was opened on.
+#[test]
+fn escape_over_an_open_menu_leaves_the_page_open() -> Outcome {
+    let repo = TestRepo::new("symbol menu")?;
+    let (_, after) = change(&repo)?;
+    let ctx = egui::Context::default();
+    let mut tab = shown(&repo, &after, "sums.rs")?;
+    tab.symbol_act(SymbolAct::Open, &ctx);
+    egui::Popup::open_id(&ctx, egui::Id::new("a menu"));
+    assert!(!closes(&mut tab, &ctx));
+    egui::Popup::close_all(&ctx);
+    assert!(closes(&mut tab, &ctx));
+    Ok(())
+}
+
+/// A definition or reference opened is marked in its file, and closing that goes back to the
+/// list it was picked from; a file opened in another way just closes.
+#[test]
+fn a_place_opened_is_marked_and_closing_it_comes_back() -> Outcome {
+    let repo = TestRepo::new("symbol back")?;
+    let (_, after) = change(&repo)?;
+    let ctx = egui::Context::default();
+    let mut tab = shown(&repo, &after, "sums.rs")?;
+    tab.file_view = None;
+    let ask = asked(&after, &format!("{after}^"));
+    tab.symbol_act(SymbolAct::Find(ask, Tab::References), &ctx);
+    let place = Seed {
+        commit: after.clone(),
+        path: "main.rs".into(),
+        line: 2,
+    };
+    let close = || Action::FileView(crate::repo::file_view::FileViewAct::Close);
+    tab.apply(Action::OpenPinnedFileLine(place.clone()), &ctx);
+    tab.apply(Action::Symbols(SymbolAct::Opened), &ctx);
+    assert!(!tab.symbol_page_shown());
+    let view = tab.file_view.as_ref().ok_or("no file")?;
+    assert_eq!(view.marked_line, Some(2));
+    tab.apply(close(), &ctx);
+    assert!(tab.file_view.is_none() && tab.symbol_page_shown());
+    assert_eq!(tab.symbols.navigation.tab, Tab::References);
+
+    tab.symbol_act(SymbolAct::Close, &ctx);
+    tab.apply(Action::OpenPinnedFileLine(place), &ctx);
+    tab.apply(close(), &ctx);
+    assert!(!tab.symbol_page_shown());
+    Ok(())
+}

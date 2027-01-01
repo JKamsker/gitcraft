@@ -40,7 +40,8 @@ impl RepoTab {
                     .filter(|&c| !(rewording && c == keymap::Command::Commit))
                     .map(Action::Key),
             );
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            // An open menu or list takes Esc for itself: what it was opened from stays.
+            if ctx.input(|i| i.key_pressed(Key::Escape)) && !egui::Popup::is_any_open(ctx) {
                 self.close_innermost_view(ctx, acts);
             }
             for command in keymap::pressed(ctx, keymap::Scope::Changes) {
@@ -74,7 +75,9 @@ impl RepoTab {
     fn close_innermost_view(&mut self, ctx: &egui::Context, acts: &mut Vec<Action>) {
         let diff_keys =
             self.diff.is_some() && (self.main_keys(ctx, Panel::Diff) || self.conflict.is_some());
-        if self.file_comparison.is_some() {
+        // The windows that float over every view.
+        if self.escape_generators(acts) || self.escape_task_context(acts) {
+        } else if self.file_comparison.is_some() {
             acts.push(Action::Comparison(ComparisonAct::Close));
         } else if self.close_drop_menu() || self.close_page_over(acts) {
         } else if diff_keys && self.note_open(ctx) {

@@ -90,6 +90,8 @@ pub(crate) struct FileView {
     /// A line to scroll to once the blame is read, and to mark (1 is the first).
     pub goto_line: std::cell::Cell<Option<usize>>,
     pub marked_line: Option<usize>,
+    /// Opened from the page of a followed name, which closing it goes back to.
+    pub from_symbols: bool,
 }
 
 #[derive(Default)]
@@ -146,6 +148,7 @@ impl FileView {
             observed_blame: None,
             goto_line: Default::default(),
             marked_line: None,
+            from_symbols: false,
         }
     }
 

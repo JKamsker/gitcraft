@@ -17,9 +17,9 @@ task-context-moved = { $count ->
     }
 task-context-rewritten = Der Branch hat sich seit dem Speichern bewegt, und nicht nur um neue Commits ({ $from } → { $to }).
 task-context-next-step = Nächster Schritt
-task-context-next-step-hint = Parser-Fehler reproduziert; als Nächstes ReadHeader untersuchen.
+task-context-next-step-hint = z. B. Parser-Fehler reproduziert; als Nächstes ReadHeader untersuchen.
 task-context-commands = Befehle zum Reproduzieren / Testen (einer pro Zeile)
-task-context-commands-hint = cargo test parser::header
+task-context-commands-hint = z. B. cargo test parser::header
 task-context-copy = Kopieren
 task-context-issue = Link zu Issue oder Diskussion
 task-context-issue-hint = https://…

@@ -120,6 +120,15 @@ impl RepoTab {
         }
     }
 
+    /// Closes the window for Esc, unless something typed in it isn't saved; whether it is open.
+    pub(in crate::repo) fn escape_task_context(&self, acts: &mut Vec<Action>) -> bool {
+        let Some(window) = &self.task_context.window else {
+            return false;
+        };
+        acts.extend((window.untouched()).then_some(Action::TaskContext(TaskAct::Close)));
+        true
+    }
+
     /// Each frame: reads the switcher's next steps when due, and draws the window if it is open.
     pub(in crate::repo) fn task_context_window(
         &mut self,

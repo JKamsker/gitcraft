@@ -114,6 +114,13 @@ impl RepoTab {
         })
     }
 
+    /// Closes the window for Esc; whether it is open.
+    pub(in crate::repo) fn escape_generators(&self, acts: &mut Vec<Action>) -> bool {
+        let open = self.test_lane.generators.open;
+        acts.extend(open.then(|| action(GeneratorAct::Close)));
+        open
+    }
+
     /// What a consent is kept under: the repository, whichever of its worktrees is shown.
     fn generator_repo(&self) -> String {
         self.repo_key().to_string_lossy().into_owned()

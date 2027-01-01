@@ -63,7 +63,10 @@ impl RepoTab {
                     page.reader.cancel();
                     page.result = Some(Err(text("symbol-nav-stopped").to_owned()));
                 }
-                Wish::Open(seed) => acts.push(Action::OpenPinnedFileLine(seed)),
+                Wish::Open(seed) => {
+                    acts.push(Action::OpenPinnedFileLine(seed));
+                    acts.push(Action::Symbols(SymbolAct::Opened));
+                }
                 Wish::OpenFile(path) => {
                     if let Some(Ok(answer)) = &page.result {
                         acts.push(Action::FileView(
@@ -73,6 +76,7 @@ impl RepoTab {
                                 tab: crate::repo::file_view::FileTab::File,
                             },
                         ));
+                        acts.push(Action::Symbols(SymbolAct::Opened));
                     }
                 }
             }
