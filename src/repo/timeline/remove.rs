@@ -201,7 +201,8 @@ pub(crate) fn folder(repo: &Path, name: &str) -> (String, PathBuf) {
 
 /// Plays `plan`'s later commits again on its branch as it was before the entry, on the new
 /// branch `name`, in a worktree beside the repository. Done, the worktree goes and the branch
-/// stays; stopped on a conflict, both stay, to resolve there.
+/// stays; stopped on a conflict, both stay, to resolve there. Anything in that folder already
+/// (another worktree, `a-b` for `a/b`) is someone's: nothing is done then.
 pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, String> {
     let (arg, path) = folder(repo, name);
     let tip = |rev: &str| {
@@ -222,13 +223,22 @@ pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, St
             &[("plan-branch-1", (plan.branch).clone().into())],
         ));
     }
+    if git::dest_exists(&path) != Some(false) {
+        return Err(crate::i18n::message(
+            "worktree-hibernate-occupied",
+            &[("path", path.display().to_string().into())],
+        ));
+    }
     if let Err(e) = git::run(
         Some(repo),
         &["worktree", "add", "-q", "-b", name, "--", &arg, &plan.old],
     ) {
         // git makes the branch before the folder (and a hook may fail after both): neither
-        // is left behind. The branch didn't exist before: it is this attempt's.
-        let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
+        // is left behind. Neither existed before: they are this attempt's. Without a folder,
+        // one git still lists there is another worktree's, whose disk may just be away.
+        if git::dest_exists(&path) == Some(true) {
+            let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
+        }
         let _ = git::run(Some(repo), &["branch", "-D", "--", name]);
         return Err(crate::i18n::message(
             "repo-workflows-timeline-replay-fddf601c",

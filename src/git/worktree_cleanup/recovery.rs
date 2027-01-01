@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Target;
 use super::archive::{self, Store};
+pub(super) use place::held;
 pub(super) use purge::Folder;
 
 #[derive(Serialize, Deserialize)]
@@ -95,9 +96,15 @@ impl Capture {
         };
         let json = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
         std::fs::write(directory.join("record.json"), json).map_err(|e| e.to_string())?;
+        // A prune meanwhile (a pull request opened in another tab) would delete the index and
+        // the reflog of a worktree whose folder is away.
+        place::hold(&record.admin)?;
         // No copy/delete fallback, including across devices. No TempDir destructor may
         // recursively delete this directory once it can contain user content.
-        rename(&target.path, &directory.join("tree")).map_err(|e| e.to_string())?;
+        if let Err(e) = rename(&target.path, &directory.join("tree")) {
+            place::release(&record.admin);
+            return Err(e.to_string());
+        }
         let captured = Self {
             directory,
             registered,
@@ -116,8 +123,10 @@ impl Capture {
     /// Unregister this worktree without Git's destructive remove/prune: move its complete
     /// private metadata instead. Its branch and the common object database are unchanged.
     pub fn unregister(&self) -> Result<(), String> {
-        std::fs::rename(&self.record.admin, self.directory.join("git-state"))
-            .map_err(|e| e.to_string())
+        let state = self.directory.join("git-state");
+        std::fs::rename(&self.record.admin, &state).map_err(|e| e.to_string())?;
+        place::release(&state);
+        Ok(())
     }
 
     /// Best-effort rollback. Rename cannot overwrite a nonempty directory. On failure the
@@ -126,6 +135,7 @@ impl Capture {
         if vacant(&self.record.original)
             && std::fs::rename(self.tree(), &self.record.original).is_ok()
         {
+            place::release(&self.record.admin);
             return error.to_owned();
         }
         format!("{error}. Full tree retained at {}", self.tree().display())

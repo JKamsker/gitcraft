@@ -237,7 +237,7 @@ pub fn clone(
 
 /// Whether anything is at `dest`: a folder, a file or a link, even a broken one (`None`: it
 /// couldn't be told).
-fn dest_exists(dest: &Path) -> Option<bool> {
+pub(crate) fn dest_exists(dest: &Path) -> Option<bool> {
     if crate::remote::is_remote(dest) {
         let dir = crate::remote::try_is_dir(dest).ok()?;
         let file = crate::remote::try_is_file(dest).ok()?;

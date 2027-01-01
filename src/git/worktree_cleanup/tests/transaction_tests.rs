@@ -32,6 +32,32 @@ fn ignored_write_after_final_inspection_is_never_deleted() -> Result {
     Ok(())
 }
 
+/// Opening a pull request in another tab prunes: git deletes the metadata of worktrees whose
+/// folder isn't there, as while one is on its way out.
+#[test]
+fn a_prune_while_the_tree_is_captured_takes_nothing() -> Result {
+    let f = Fixture::new("prune during capture")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let preview = inspect(f.repo.path(), &target)?;
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    f.repo.git(&["worktree", "prune"])?;
+    let said = captured.rollback("stopped");
+    assert_eq!(said, "stopped");
+    drop(captured);
+    assert_eq!(f.git(&wt, &["status", "--porcelain"])?, "");
+    // Nor is it left locked, back or put away.
+    assert_eq!(inspect(f.repo.path(), &target)?, preview);
+    let outcome = remove(f.repo.path(), &target, &preview, None, false);
+    assert!(matches!(outcome, Outcome::Removed { .. }), "{outcome:?}");
+    let items = Store::recoveries(f.repo.path())?;
+    assert!(!items[0].0.join("git-state/locked").exists());
+    Store::restore_recovery(f.repo.path(), &items[0].0)?;
+    assert_eq!(inspect(f.repo.path(), &target)?.blockers, preview.blockers);
+    Ok(())
+}
+
 /// Its files, branch and commit are as they were, only its reflog knows of the commit.
 #[test]
 fn a_commit_made_and_left_after_final_inspection_is_kept() -> Result {

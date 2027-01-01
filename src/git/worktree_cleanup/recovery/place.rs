@@ -69,7 +69,14 @@ pub(super) fn link(tree: &Path, admin: &Path) -> Result<(), String> {
 }
 
 /// Why git holds on to metadata whose tree is on its way: as `git worktree lock` notes it.
-const HELD: &str = "gitcraft is restoring this worktree";
+const HELD: &str = "gitcraft is moving this worktree";
+/// The same, as noted before worktrees on their way out were held too.
+const RESTORING: &str = "gitcraft is restoring this worktree";
+
+/// Whether `why` is what [`hold`] notes, and no lock of the user's.
+pub(in super::super) fn held(why: &str) -> bool {
+    matches!(why, HELD | RESTORING)
+}
 
 /// Has git keep the metadata `admin` while its tree isn't there: `git worktree prune` would
 /// delete it.
@@ -84,7 +91,7 @@ pub(super) fn hold(admin: &Path) -> Result<(), String> {
 /// Undoes [`hold`], also of an earlier attempt, but no lock of the user's.
 pub(super) fn release(admin: &Path) {
     let locked = admin.join("locked");
-    if std::fs::read_to_string(&locked).is_ok_and(|why| why == HELD) {
+    if std::fs::read_to_string(&locked).is_ok_and(|why| held(&why)) {
         let _ = std::fs::remove_file(&locked);
     }
 }
