@@ -12,10 +12,11 @@ use crate::pr_post::Suggestion;
 use crate::pr_threads::{Thread, ThreadComment};
 use crate::pull_request::{Block, DiffSide, PrDetails};
 use crate::repo::Action;
+use crate::repo::diff::DiffData;
 use crate::repo::pr_view::{self, PrView};
 use crate::theme::{self, Tokens};
 
-use super::lines::{suggestion_applies, suggestion_scope, thread_is_on};
+use super::lines::{current_line, suggestion_applies, suggestion_scope, thread_is_on};
 use super::{LineTarget, Place, PrAct, PrDraft, error_label, pr_acts};
 
 const THREAD_MAX_H: f32 = 260.0;
@@ -47,18 +48,19 @@ impl<'a> LineView<'a> {
 }
 
 /// The panel under a diff: the threads on the line, and the comment being written on it.
-/// `current` is the line as it is in the pull request, to suggest a change to.
+/// `changes`: those shown above it, whose line a change can be suggested to.
 pub(in crate::repo) fn line_panel(
     ui: &mut Ui,
     view: LineView<'_>,
     draft: &mut PrDraft,
-    current: Option<&str>,
+    changes: Option<&DiffData>,
     acts: &mut Vec<Action>,
 ) {
     let t = Tokens::get(ui.ctx());
     let Some(target) = draft.target.clone() else {
         return;
     };
+    let current = changes.and_then(|data| current_line(data, &target));
     let which = match target.side {
         DiffSide::Left => crate::i18n::text("repo-workflows-pr_review-line-panel-92567ea3"),
         DiffSide::Right => "",

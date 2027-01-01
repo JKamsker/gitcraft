@@ -177,10 +177,7 @@ impl CloneFreeReview {
         let t = Tokens::get(ui.ctx());
         let mut acts = Vec::new();
         let changes = self.drawn.get(&path.to_owned());
-        let current = changes
-            .and_then(|drawn| drawn.as_ref().ok())
-            .zip(self.draft.target.as_ref())
-            .and_then(|(data, target)| pr_review::current_line(data, target));
+        let changes = changes.and_then(|drawn| drawn.as_ref().ok());
         let view = LineView {
             details: self.details.as_ref(),
             relocated: Default::default(),
@@ -194,7 +191,7 @@ impl CloneFreeReview {
         egui::Panel::bottom("clone_free_line")
             .frame(boxed(&t))
             .show(ui, |ui| {
-                pr_review::line_panel(ui, view, draft, current, &mut acts);
+                pr_review::line_panel(ui, view, draft, changes, &mut acts);
             });
         self.act(ui.ctx(), acts);
     }

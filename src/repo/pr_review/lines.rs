@@ -79,10 +79,7 @@ pub(super) fn thread_is_on(thread: &Thread, path: &str, side: DiffSide, line: u6
 
 /// The line `target` as it is in the pull request, from the changes shown: to suggest a change
 /// to. `None` for one that is gone, or not among them.
-pub(in crate::repo) fn current_line<'a>(
-    data: &'a DiffData,
-    target: &LineTarget,
-) -> Option<&'a str> {
+pub(super) fn current_line<'a>(data: &'a DiffData, target: &LineTarget) -> Option<&'a str> {
     let line = data
         .lines
         .iter()

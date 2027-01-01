@@ -140,12 +140,7 @@ pub(super) fn line_comment_panel(
                 .stroke(Stroke::new(1.0, t.separator)),
         )
         .show(ui, |ui| {
-            // The line as it is in the pull request, to suggest a change to.
-            let current = draft
-                .target
-                .as_ref()
-                .and_then(|target| pr_review::current_line(data, target));
-            pr_review::line_panel(ui, pr_review::LineView::of(pr), draft, current, acts);
+            pr_review::line_panel(ui, pr_review::LineView::of(pr), draft, Some(data), acts);
             pr_view::only_web_links(ui.ctx());
         });
 }

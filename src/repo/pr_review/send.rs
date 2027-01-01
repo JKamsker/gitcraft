@@ -11,7 +11,7 @@ use super::lines::DiffReview;
 use super::{Posted, PrAct, PrDraft};
 
 /// Something to send, on a thread of its own.
-pub(in crate::repo) type PostJob = Box<dyn FnOnce(&dyn Target) -> Result<(), String> + Send>;
+type PostJob = Box<dyn FnOnce(&dyn Target) -> Result<(), String> + Send>;
 
 impl PrDraft {
     /// Does what only changes the draft; gives back what has to be sent.
