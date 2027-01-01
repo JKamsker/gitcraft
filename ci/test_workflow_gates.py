@@ -20,6 +20,8 @@ PLAN_CHECK = "python3 src/repo/operation_plan/check_plan.py"
 GRAMMAR_CHECK = "python3 src/repo/operation_plan/check_grammar.py src/git/global_options.rs"
 TOOLING_CHECK = "python3 -m unittest discover -s ci -p 'test_*.py' -v"
 CLIPPY_CHECK = "python ci/clippy_packages.py"
+# The app without its optional features. Linux only: none of them is specific to a platform.
+MINIMAL_CHECK = "cargo clippy --locked --no-default-features --all-targets -- -D warnings"
 AGGREGATE = "ci-result"
 AGGREGATE_CHECK = "python3 ci/require_results.py --allow-skipped forges"
 # A required check that is skipped counts as passing, so status jobs run after a failed,
@@ -251,6 +253,17 @@ class WorkflowGateTests(unittest.TestCase):
         for name, text, job in self.clippy:
             with self.subTest(workflow=name):
                 verify_required_commands(text, job, (CLIPPY_CHECK,))
+
+    def test_the_build_without_default_features_is_a_strict_required_check(self):
+        ci = self.callers["ci.yml"]
+        verify_required_commands(ci, "lint", (MINIMAL_CHECK,))
+        for old, new in ((f"run: {MINIMAL_CHECK}", f"run: {MINIMAL_CHECK} || true"),
+                         (" --no-default-features", ""), (" --all-targets -- -D warnings", ""),
+                         (f"run: {MINIMAL_CHECK}", f"continue-on-error: true\n        run: {MINIMAL_CHECK}")):
+            changed = ci.replace(old, new)
+            self.assertNotEqual(changed, ci, old)
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                verify_required_commands(changed, "lint", (MINIMAL_CHECK,))
 
     def test_package_lint_jobs_require_python_312_before_the_runner(self):
         for name, text, job in self.clippy:

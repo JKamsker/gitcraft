@@ -168,3 +168,32 @@ Application gates bind to green run 43741657210 for that commit, preserving the
 failed first-attempt evidence above. Independent read-only review passed on
 45ba60ed; its P2 baseline-attribution finding is corrected here. A documentation
 update does not constitute new execution of those application gates.
+
+## Core shard rebalanced (2027-01-01)
+
+In eight CI runs from 25 to 31 December 2026, `core` was the longest Windows shard every time,
+and in seven of them the last job to finish before `CI result`. Job seconds from GitHub's
+timestamps, queueing excluded:
+
+| Run | core | repo-s | longest other shard |
+| --- | ---: | ---: | ---: |
+| [51769369994](https://github.com/JKamsker/gitcraft/actions/runs/51769369994) | 642 | 119 | 451 |
+| [51773341173](https://github.com/JKamsker/gitcraft/actions/runs/51773341173) | 739 | 126 | 445 |
+| [51781385631](https://github.com/JKamsker/gitcraft/actions/runs/51781385631) | 738 | 78 | 466 |
+| [51795135037](https://github.com/JKamsker/gitcraft/actions/runs/51795135037) | 844 | 75 | 440 |
+| [51798406937](https://github.com/JKamsker/gitcraft/actions/runs/51798406937) | 707 | 114 | 299 |
+| [52285597121](https://github.com/JKamsker/gitcraft/actions/runs/52285597121) | 613 | 98 | 436 |
+| [52733498301](https://github.com/JKamsker/gitcraft/actions/runs/52733498301) | 553 | 100 | 403 |
+| [52951703643](https://github.com/JKamsker/gitcraft/actions/runs/52951703643) (failed) | 704 | 118 | 422 |
+
+In run 51798406937 the parked-merge tests (`resolver::park::`, about 70) ran from 14:33:28 to
+14:38:12, almost alone: over 260 of core's 672 test seconds. They flush every file and folder they
+park for real, which is slow on Windows runners (see the `recovery recording` job in `ci.yml`).
+They now run on `repo-s`, one of the two shortest shards. On average that should leave about 430
+seconds on `core` and 370 on `repo-s`, close to the longest other shard.
+Runners, test threads, the selection of tests and the time limits are unchanged.
+
+The first run with this change, [53081882780](https://github.com/JKamsker/gitcraft/actions/runs/53081882780),
+took 432 seconds on `core` and 347 on `repo-s`; the longest other shard, `git-rest`, took 358. (`repo-s`
+failed there in the partial-clone fixture of `resolver::park::`, which had failed before on
+Ubuntu, in run 51931392103. It met a Git bug, described and avoided in the fixture since.)

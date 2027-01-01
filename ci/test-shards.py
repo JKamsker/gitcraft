@@ -44,6 +44,10 @@ CORE_ON_REPO_G_M = [
     "parallel_bisect::tests::finds_the_first_bad_commit_with_any_parallelism",
     "app::palette::tests::thousands_of_branches_open_and_filter_quickly",
 ]
+# The same on repo-s: parked merges flush every file and folder for real, which takes minutes
+# on Windows runners.
+CORE_ON_REPO_S = ["resolver::park::"]
+CORE_ELSEWHERE = CORE_ON_REPO_G_M + CORE_ON_REPO_S
 
 # Tests that run alone in their own libtest process, per shard. An entry needs a documented
 # cause that is still valid, written next to it; a timing workaround whose cause is fixed goes
@@ -84,7 +88,7 @@ SHARDS = {
     "repo-g-m": [*REPO_G_M, *CORE_ON_REPO_G_M, "--skip", "git::", *separate("repo-g-m")],
     "repo-n-p": [*REPO_N_P, "--skip", "git::", *separate("repo-n-p")],
     "repo-q-r": [*REPO_Q_R, "--skip", "git::", *separate("repo-q-r")],
-    "repo-s": [*REPO_S, "--skip", "git::", *separate("repo-s")],
+    "repo-s": [*REPO_S, *CORE_ON_REPO_S, "--skip", "git::", *separate("repo-s")],
     "repo-rest": [
         "repo::",
         "--skip", "git::",
@@ -94,7 +98,7 @@ SHARDS = {
     "core": [
         "--skip", "git::",
         "--skip", "repo::",
-        *[arg for p in CORE_ON_REPO_G_M for arg in ("--skip", p)],
+        *[arg for p in CORE_ELSEWHERE for arg in ("--skip", p)],
         *separate("core"),
     ],
 }

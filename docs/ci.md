@@ -12,7 +12,7 @@ pull requests (the merge commit), merge-queue candidates (`merge_group`), pushes
 
 | Stage | Jobs |
 | --- | --- |
-| Fast preflight | `rust-file-size / check` (tooling tests, file-size, complexity-policy, and architecture fitness gates), `lint` (rustfmt, strict Clippy for every package), `windows-clippy` (strict Windows Clippy for every package, parallel with the test build) |
+| Fast preflight | `rust-file-size / check` (tooling tests, file-size, complexity-policy, and architecture fitness gates), `lint` (rustfmt, strict Clippy for every package, and again for the app without its default features), `windows-clippy` (strict Windows Clippy for every package, parallel with the test build) |
 | Correctness matrix | `test (ubuntu-22.04)`, `test (ubuntu-latest)`, the Windows build plus ten complete, disjoint shards (`windows-tests.yml`) aggregated as `test (windows-latest)`, and `recovery recording (ubuntu-latest | windows-latest)`: the parking recovery harness (`src/resolver/park/checks/`, built with `--cfg recovery_recording`, own cache) with real kill-and-restart of an owned child (#205). The Ubuntu `test` jobs also run `ci/power_cut.py`: parked merges on an ext4 image that loses power at each kind of step. The Windows `recovery recording` job also runs `ci/windows_volumes.py`: parked merges on ReFS, FAT32 and exFAT virtual disks |
 | Release smoke | `package-version` computes a dev prerelease version the way Release does. `package-smoke` builds the Windows zip and installer, the tarball, AppImage, `.deb` and `.rpm` through `package.yml`, the workflow Release builds with. |
 | Live services | `forges`: real Forgejo and Gitea, run for changes to `src/forge/`, `ci/forge-server.sh`, `Cargo.lock` or `ci.yml` (`ci/changed_paths.py`), nightly, and by hand |
@@ -255,8 +255,10 @@ configured it. A first run with the new key is a cold build.
 The ten shards remain complete and disjoint. `repo-g-m` also runs the
 `standalone::` tests and two slow core tests (`CORE_ON_REPO_G_M` in
 `ci/test-shards.py`), which shifted about 136s from the longest core shard to
-the lightest one without adding runners ([docs/ci-speed.md](ci-speed.md)). They
-run in its parallel process, apart from the serial group described in
+the lightest one without adding runners ([docs/ci-speed.md](ci-speed.md)). `repo-s`
+runs the parked-merge tests (`resolver::park::`, `CORE_ON_REPO_S`) for the same reason
+([measurements](ci-speed.md#core-shard-rebalanced-2027-01-01)). They all
+run in their shard's parallel process, apart from the serial group described in
 [Isolated and serial Windows tests](#isolated-and-serial-windows-tests).
 
 No verification is deferred to nightly: both Ubuntu runners, the full Windows

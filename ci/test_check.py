@@ -11,7 +11,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).parent))
 import check  # noqa: E402
 from test_workflow_gates import (ARCH_CHECK, BASELINE_CHECK, CLIPPY_CHECK, COMPLEXITY_CHECK,  # noqa: E402
-                                 GRAMMAR_CHECK, PLAN_CHECK, SIZE_CHECK, TOOLING_CHECK)
+                                 GRAMMAR_CHECK, MINIMAL_CHECK, PLAN_CHECK, SIZE_CHECK, TOOLING_CHECK)
 
 # CI's boundary check without its `--markdown "$GITHUB_STEP_SUMMARY"` output.
 ARCH_LOCAL = ARCH_CHECK.split(" --markdown ")[0]
@@ -30,12 +30,12 @@ class PrePushTests(unittest.TestCase):
     def test_the_gates_are_the_commands_ci_requires(self):
         ci = [normalized(command) for command in
               ("cargo fmt --check", TOOLING_CHECK, BASELINE_LOCAL, SIZE_CHECK, COMPLEXITY_CHECK, PLAN_CHECK,
-               GRAMMAR_CHECK, ARCH_LOCAL, CLIPPY_CHECK)]
+               GRAMMAR_CHECK, ARCH_LOCAL, CLIPPY_CHECK, MINIMAL_CHECK)]
         self.assertEqual([normalized(command) for _, command in check.gates("origin/dev")], ci)
         self.assertEqual(check.plan()[:len(ci)], check.gates("origin/dev"))
         workflows = "".join(path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("*.yml"))
         for command in ("cargo fmt --check", TOOLING_CHECK, SIZE_CHECK, COMPLEXITY_CHECK, PLAN_CHECK, GRAMMAR_CHECK,
-                        ARCH_CHECK, CLIPPY_CHECK, BASELINE_CHECK):
+                        ARCH_CHECK, CLIPPY_CHECK, MINIMAL_CHECK, BASELINE_CHECK):
             self.assertIn(f"run: {command}\n", workflows)
         self.assertNotEqual(ARCH_LOCAL, ARCH_CHECK)
         self.assertNotEqual(BASELINE_LOCAL, BASELINE_CHECK)
