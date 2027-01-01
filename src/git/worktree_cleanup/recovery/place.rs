@@ -87,11 +87,18 @@ pub(super) fn hold(admin: &Path) -> Result<bool, String> {
         .write(true)
         .create_new(true)
         .open(&locked);
-    match new.and_then(|mut file| file.write_all(HELD.as_bytes())) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(e.to_string()),
-    }
+    let mut file = match new {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(e) => return Err(e.to_string()),
+    };
+    let written = file.write_all(HELD.as_bytes());
+    drop(file);
+    // Half written (the disk is full), it would be taken for a lock of the user's.
+    written.map(|()| true).map_err(|e| {
+        let _ = std::fs::remove_file(&locked);
+        e.to_string()
+    })
 }
 
 /// Undoes [`hold`], also of an earlier attempt, but no lock of the user's.

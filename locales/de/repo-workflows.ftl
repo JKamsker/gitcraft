@@ -7687,6 +7687,14 @@ repo-reset-ignored-in-the-way = { $count ->
         [one] Eine ignorierte Datei ist im Weg und ginge verloren: { $files }. Verschiebe sie zuerst aus dem Repository.
        *[other] { $count } ignorierte Dateien sind im Weg und gingen verloren: { $files }. Verschiebe sie zuerst aus dem Repository.
     }
+repo-reset-submodule-in-use = { $count ->
+        [one] Das Submodul { $folders } würde ersetzt, samt Änderungen oder Dateien, die nur dort sind. Committe oder verschiebe sie zuerst.
+       *[other] { $count } Submodule würden ersetzt, samt Änderungen oder Dateien, die nur dort sind: { $folders }. Committe oder verschiebe sie zuerst.
+    }
+repo-reset-staged-only = { $count ->
+        [one] Was du von { $files } gestaged hast, steht so nicht mehr in der Datei und ginge verloren. Committe es, stage die Datei neu oder nimm sie aus dem Index.
+       *[other] Was du von { $count } Dateien gestaged hast, steht so nicht mehr in ihnen und ginge verloren: { $files }. Committe es, stage die Dateien neu oder nimm sie aus dem Index.
+    }
 
 repo-worktree-remove-detached = Worktree bei { $path } entfernen? Sein Ordner wird gelöscht. Er ist auf keinem Branch: Enthält kein Branch, Tag oder Remote-Branch den dort ausgecheckten Commit, wird er nur mit Erzwingen entfernt.
 repo-worktree-remove-detached-force = Erzwingen, auch mit nicht committeten Änderungen, mit Commits auf keinem Branch oder Sperre

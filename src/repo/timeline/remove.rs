@@ -223,16 +223,16 @@ pub(crate) fn replay(repo: &Path, plan: &Plan, name: &str) -> Result<Outcome, St
             &[("plan-branch-1", (plan.branch).clone().into())],
         ));
     }
-    // Not known (the connection dropped): as if something was there.
-    let taken = !matches!(crate::remote::try_is_dir(&path), Ok(false));
     if let Err(e) = git::run(
         Some(repo),
         &["worktree", "add", "-q", "-b", name, "--", &arg, &plan.old],
     ) {
         // git makes the branch before the folder (and a hook may fail after both): neither
-        // is left behind, but what was in that folder before is someone's. Without a folder,
-        // one git still lists there is another worktree's, whose disk may just be away.
-        if !taken && matches!(crate::remote::try_is_dir(&path), Ok(true)) {
+        // is left behind, but what was in that folder before is someone's: only the worktree
+        // that has the new branch is this one.
+        let ours = git::worktree_list(repo, None)
+            .is_ok_and(|all| all.iter().any(|w| w.branch.as_deref() == Some(name)));
+        if ours {
             let _ = git::run(Some(repo), &["worktree", "remove", "--force", "--", &arg]);
         }
         let _ = git::run(Some(repo), &["branch", "-D", "--", name]);

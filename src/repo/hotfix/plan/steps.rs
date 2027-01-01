@@ -105,13 +105,22 @@ impl Finish {
         }
         undo = undo.expect_ref(&format!("refs/tags/{}", c.tag.trim()));
         if c.delete {
-            // Not made again since.
+            // Not made again since. Made by the checkout: where that is refused (a file is in the
+            // way), nothing has changed, and undoing can be tried again.
             undo = undo
                 .expect_ref_at(&format!("refs/heads/{}", h.name), "")
-                .git(&["branch", &h.name, &h.head])
+                .git(&[
+                    "checkout",
+                    "--no-overwrite-ignore",
+                    "-b",
+                    &h.name,
+                    &h.head,
+                    "--",
+                ])
                 .then(upstream_back(h));
+        } else {
+            undo = undo.git(&["checkout", "--no-overwrite-ignore", &h.name, "--"]);
         }
-        undo = undo.git(&["checkout", "--no-overwrite-ignore", &h.name, "--"]);
         for t in self.targets(c) {
             undo = undo.git(&["update-ref", &format!("refs/heads/{}", t.name), &t.head]);
         }
@@ -129,6 +138,11 @@ impl Finish {
     ) -> Vec<Vec<String>> {
         let tag_ref = format!("refs/tags/{}", c.tag.trim());
         let mut redo = self.unfinished(c).expect_ref_at(&tag_ref, "");
+        // The files first: where that is refused, nothing has changed, and redoing can be tried
+        // again.
+        if let Some((_, at)) = merged.iter().find(|(name, _)| *name == self.main.name) {
+            redo = redo.git(&["checkout", "--no-overwrite-ignore", "--detach", at, "--"]);
+        }
         for (name, at) in merged {
             let old = self
                 .targets(c)

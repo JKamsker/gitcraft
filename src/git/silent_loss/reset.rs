@@ -1,8 +1,10 @@
 //! What `git reset --keep` would lose without a word: a file git ignores, where the commit it
 //! goes to has one. Git keeps local changes and untracked files then, but not those, and has no
-//! option to (`git checkout` has `--no-overwrite-ignore`).
+//! option to (`git checkout` has `--no-overwrite-ignore`). Nor does it look into a submodule whose
+//! place a file takes: it deletes the folder.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 /// The most paths hashed in one command: a command line has a length limit (32 767 characters on
 /// Windows).
@@ -20,6 +22,8 @@ struct Brought {
     folders: HashSet<String>,
     /// The submodules it brings: git leaves a folder that is there as it is.
     submodules: HashSet<String>,
+    /// The submodules something else takes the place of.
+    leaving: Vec<String>,
 }
 
 /// How something ignored stands to what is brought.
@@ -43,31 +47,41 @@ impl Brought {
         }
     }
 
-    /// From what `git diff-tree` lists: `:<mode> <mode> <object> <object> A`, then the path.
+    /// From what `git diff-tree` lists: `:<mode> <mode> <object> <object> <status>`, then the path.
     fn read(raw: &str, fold: bool) -> Self {
         let mut brought = Self {
             fold,
             files: HashMap::new(),
             folders: HashSet::new(),
             submodules: HashSet::new(),
+            leaving: Vec::new(),
         };
         let mut words = raw.split('\0');
         while let (Some(about), Some(path)) = (words.next(), words.next()) {
+            let about: Vec<&str> = about.split(' ').collect();
+            let [before, mode, _, object, status] = about.as_slice() else {
+                continue;
+            };
+            let left = *before == ":160000";
+            if left {
+                brought.leaving.push(path.to_owned());
+            }
+            // Only what HEAD doesn't have can be ignored here.
+            if *status != "A" && !(left && *status == "T") {
+                continue;
+            }
             let key = brought.key(path);
             for (at, _) in key.match_indices('/') {
                 brought.folders.insert(key[..at].to_owned());
             }
-            let mode = about.split(' ').nth(1).unwrap_or_default();
-            if mode == "160000" {
+            if *mode == "160000" {
                 brought.submodules.insert(key);
                 continue;
             }
             // A link is never what a plain file here holds.
             let plain = mode.starts_with("100");
-            let object = about.split(' ').nth(3).filter(|_| plain);
-            brought
-                .files
-                .insert(key, object.unwrap_or_default().to_owned());
+            let object = if plain { *object } else { "" };
+            brought.files.insert(key, object.to_owned());
         }
         brought
     }
@@ -96,7 +110,7 @@ impl Brought {
 }
 
 /// The commit a `git reset --keep` goes to, and the folder it is for when not this one.
-fn target(op: &[String]) -> Option<(Option<&str>, &str)> {
+pub(super) fn target(op: &[String]) -> Option<(Option<&str>, &str)> {
     let words: Vec<&str> = op.iter().map(String::as_str).collect();
     let (there, reset) = match words.as_slice() {
         ["-C", folder, ..] => (Some(*folder), &op[2..]),
@@ -121,23 +135,22 @@ pub(super) fn known_ahead(op: &[String]) -> bool {
 /// ignored file here, or a folder in its place. `op` can be one for another worktree
 /// (`-C <folder>`); any other command passes. When `checkout` runs before it and would itself
 /// refuse them all, that is left to it: what it says offers a way on.
-pub(super) fn check(
-    op: &[String],
-    checkout: Option<&str>,
-    mut run: impl FnMut(&[&str]) -> Result<String, String>,
-) -> Result<(), String> {
+pub(super) fn check(repo: &Path, op: &[String], checkout: Option<&str>) -> Result<(), String> {
     let Some((there, to)) = target(op) else {
         return Ok(());
     };
+    let here = there.map_or_else(
+        || repo.to_path_buf(),
+        |there| crate::remote::join(repo, there),
+    );
     let there = there.map_or_else(Vec::new, |folder| vec!["-C", folder]);
-    let mut ask = |args: &[&str]| run(&[&there, args].concat());
-    // Only what HEAD doesn't have can be ignored here.
+    let ask = |args: &[&str]| crate::git::run(Some(repo), &[&there, args].concat());
     let raw = ask(&[
         "diff-tree",
         "-r",
         "-z",
         "--no-renames",
-        "--diff-filter=A",
+        "--diff-filter=ADT",
         "HEAD",
         to,
         "--",
@@ -147,27 +160,80 @@ pub(super) fn check(
     }
     let fold = ask(&["config", "--type=bool", "--get", "core.ignorecase"]);
     let brought = Brought::read(&raw, fold.is_ok_and(|v| v.trim() == "true"));
-    let found = in_the_way(&mut ask, &brought)?;
+    let submodules = submodules_in_use(&ask, &brought);
+    if !submodules.is_empty() {
+        return Err(crate::i18n::message(
+            "repo-reset-submodule-in-use",
+            &[
+                ("count", submodules.len().into()),
+                ("folders", named(&submodules).into()),
+            ],
+        ));
+    }
+    let found = in_the_way(&here, &ask, &brought)?;
     let refuses = |to: &str| {
         (found.iter()).all(|path| ask(&["cat-file", "-e", &format!("{to}:{path}")]).is_ok())
     };
     if found.is_empty() || checkout.is_some_and(refuses) {
         return Ok(());
     }
-    let more = if found.len() > NAMED { ", …" } else { "" };
-    let named = found[..found.len().min(NAMED)].join(", ");
     Err(crate::i18n::message(
         "repo-reset-ignored-in-the-way",
         &[
             ("count", found.len().into()),
-            ("files", format!("{named}{more}").into()),
+            ("files", named(&found).into()),
         ],
     ))
 }
 
+/// The first few of `paths`, as a message names them.
+pub(super) fn named(paths: &[String]) -> String {
+    let more = if paths.len() > NAMED { ", …" } else { "" };
+    format!("{}{more}", paths[..paths.len().min(NAMED)].join(", "))
+}
+
+/// The submodules that go and hold what is nowhere else, where `brought` comes: changes, files
+/// that are untracked or ignored there, or all of the submodule's own commits.
+fn submodules_in_use(
+    ask: &impl Fn(&[&str]) -> Result<String, String>,
+    brought: &Brought,
+) -> Vec<String> {
+    let in_use = |folder: &&String| {
+        // Its folder is not there, or it was never checked out: git looks at this repository.
+        let Ok(dir) = ask(&["-C", folder, "rev-parse", "--show-prefix", "--git-dir"]) else {
+            return false;
+        };
+        let (prefix, dir) = dir.split_once('\n').unwrap_or_default();
+        if !prefix.trim().is_empty() {
+            return false;
+        }
+        // Its repository is in the folder itself, not in this one's.
+        if dir.trim() == ".git" && brought.files.contains_key(&brought.key(folder)) {
+            return true;
+        }
+        let status = [
+            "-C",
+            folder,
+            "status",
+            "--porcelain",
+            "-z",
+            "--no-renames",
+            "--untracked-files=normal",
+            "--ignored",
+        ];
+        // What can't be told counts as in use.
+        ask(&status).map_or(true, |out| {
+            (out.split('\0').filter_map(|line| line.get(3..)))
+                .any(|path| !matches!(brought.way(&format!("{folder}/{path}")), Way::Clear))
+        })
+    };
+    (brought.leaving.iter()).filter(in_use).cloned().collect()
+}
+
 /// The ignored files that `brought` would replace, but not those that are the same.
 fn in_the_way(
-    ask: &mut impl FnMut(&[&str]) -> Result<String, String>,
+    here: &Path,
+    ask: &impl Fn(&[&str]) -> Result<String, String>,
     brought: &Brought,
 ) -> Result<Vec<String>, String> {
     let list = [
@@ -217,7 +283,11 @@ fn in_the_way(
                 .collect::<Vec<_>>(),
         };
         for (i, (path, object)) in some.iter().enumerate() {
-            if object.is_empty() || ours.get(i) != Some(object) {
+            // What a link leads to was hashed: the link is lost, whatever that holds.
+            if object.is_empty()
+                || ours.get(i) != Some(object)
+                || crate::remote::try_is_link(&crate::remote::join(here, path)).unwrap_or(true)
+            {
                 found.push(path.clone());
             }
         }

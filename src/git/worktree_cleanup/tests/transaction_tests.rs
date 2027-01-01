@@ -76,6 +76,29 @@ fn a_capture_cut_short_leaves_nothing_locked_for_good() -> Result {
     Ok(())
 }
 
+/// Another worktree has the name and the place of one put away: it stays held while it is away
+/// itself.
+#[test]
+fn a_purge_lets_go_of_no_other_worktree() -> Result {
+    let f = Fixture::new("purge beside another")?;
+    let wt = f.merged_worktree("done")?;
+    let target = f.target(&wt, "done")?;
+    let preview = inspect(f.repo.path(), &target)?;
+    let outcome = remove(f.repo.path(), &target, &preview, None, false);
+    assert!(matches!(outcome, Outcome::Removed { .. }), "{outcome:?}");
+    let first = Store::recoveries(f.repo.path())?[0].0.clone();
+    let folder = wt.to_string_lossy();
+    f.repo.git(&["worktree", "add", "-q", &folder, "done"])?;
+    let target = f.target(&wt, "done")?;
+    let captured =
+        crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
+    Store::purge_recovery(f.repo.path(), &first, |_| Ok(None))?;
+    f.repo.git(&["worktree", "prune"])?;
+    assert_eq!(captured.rollback("stopped"), "stopped");
+    assert_eq!(f.git(&wt, &["status", "--porcelain"])?, "");
+    Ok(())
+}
+
 /// Its files, branch and commit are as they were, only its reflog knows of the commit.
 #[test]
 fn a_commit_made_and_left_after_final_inspection_is_kept() -> Result {

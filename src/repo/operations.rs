@@ -73,6 +73,9 @@ mod push_dispatch_tests;
 #[path = "operation_plan/real_git_tests.rs"]
 mod real_git_tests;
 #[cfg(test)]
+#[path = "operation_plan/reset_loss_tests.rs"]
+mod reset_loss_tests;
+#[cfg(test)]
 #[path = "operation_plan/sentinel_inventory_tests.rs"]
 mod sentinel_inventory;
 #[cfg(test)]

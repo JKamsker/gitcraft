@@ -7689,6 +7689,14 @@ repo-reset-ignored-in-the-way = { $count ->
         [one] An ignored file is in the way and would be lost: { $files }. Move it out of the repository first.
        *[other] { $count } ignored files are in the way and would be lost: { $files }. Move them out of the repository first.
     }
+repo-reset-submodule-in-use = { $count ->
+        [one] The submodule { $folders } would be replaced, with changes or files that are only there. Commit them or move them away first.
+       *[other] { $count } submodules would be replaced, with changes or files that are only there: { $folders }. Commit them or move them away first.
+    }
+repo-reset-staged-only = { $count ->
+        [one] What you staged of { $files } is no longer what the file holds, and would be lost. Commit it, stage the file again or unstage it first.
+       *[other] What you staged of { $count } files is no longer what they hold, and would be lost: { $files }. Commit it, stage the files again or unstage them first.
+    }
 
 repo-worktree-remove-detached = Remove the worktree at { $path }? Its folder is deleted. It is on no branch: when no branch, tag or remote branch has the commit checked out there, it is only removed when forced.
 repo-worktree-remove-detached-force = Force, even with uncommitted changes, with commits on no branch or locked

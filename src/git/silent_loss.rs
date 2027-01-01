@@ -1,7 +1,9 @@
 //! What git would lose without a word, refused before it runs: an ignored file a reset puts a
-//! commit's own over, and commits only a worktree being removed holds.
+//! commit's own over, what only the index has when it resets that, and commits only a worktree
+//! being removed holds.
 
 mod reset;
+mod staged;
 mod worktree;
 
 use std::path::Path;
@@ -24,7 +26,11 @@ pub(crate) fn check_silent_loss(
             checkout = Some(target.as_str());
         }
         if !ahead || reset::known_ahead(op) {
-            reset::check(op, checkout, |args| super::run(Some(repo), args))?;
+            reset::check(repo, op, checkout)?;
+        }
+        // The steps before it can commit or put away what is staged.
+        if !ahead {
+            staged::check(repo, op)?;
         }
         worktree::check(repo, op)?;
     }

@@ -315,6 +315,8 @@ fn purge_after_validation(
     let _operation = lock::acquire(&root(repo)?, directory)?;
     let held = purge::Purge::open(&root(repo)?, directory)?;
     let record = record(repo, directory)?;
+    // Put away whole, its metadata is in here: what has its name now is another worktree's.
+    let halfway = !plain_dir(&directory.join("git-state"));
     eprintln!(
         "gitcraft confirmed recovery purge requested: {}",
         directory.display()
@@ -329,7 +331,7 @@ fn purge_after_validation(
         Ok(())
     });
     // Put away half way, git still has its metadata: with the tree gone, a prune may take it.
-    if result.is_ok() && place::belongs(&record.admin, &record.original).is_ok() {
+    if result.is_ok() && halfway && place::belongs(&record.admin, &record.original).is_ok() {
         place::release(&record.admin);
     }
     eprintln!(
