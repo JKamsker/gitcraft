@@ -38,6 +38,9 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
         if let Ok(target) = file.canonicalize() {
             paths.push(target);
         }
+        if !may_include(&file) {
+            continue;
+        }
         let Ok(raw) = crate::git::run(
             Some(repo),
             &[
@@ -68,6 +71,19 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
         .collect::<std::collections::BTreeMap<_, _>>()
         .into_values()
         .collect()
+}
+/// Whether Git has to be asked what `file` includes. Most config files include nothing, and
+/// each tab looks at several whenever it is watched: a file that isn't there has no includes,
+/// nor has one without the word, which their sections' names can only be written with.
+fn may_include(file: &Path) -> bool {
+    match std::fs::metadata(file) {
+        Ok(meta) if meta.is_file() => std::fs::read(file).map_or(true, |text| {
+            text.windows(b"include".len())
+                .any(|word| word.eq_ignore_ascii_case(b"include"))
+        }),
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 fn key(path: &Path) -> String {
     let absolute = path

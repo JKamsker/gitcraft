@@ -83,3 +83,23 @@ fn symlinked_config_and_nested_missing_parents_keep_consistent_keys() -> Result<
     assert_eq!(key(&missing), key(&real.join("absent/nested/config")));
     Ok(())
 }
+
+/// Git is asked only about the files that can include another.
+#[test]
+fn a_file_is_read_by_git_only_when_it_may_include_another() -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("config");
+    assert!(!may_include(&file), "not there");
+    assert!(may_include(dir.path()), "not a file: Git's to judge");
+    for (text, expected) in [
+        ("", false),
+        ("[user]\n name = Ada\n", false),
+        ("[include]\n path = other\n", true),
+        ("[user]\n name = Ada\n[InClUdE]path=other\n", true),
+        ("[includeIf \"gitdir:~/work/\"]\n path = work\n", true),
+    ] {
+        std::fs::write(&file, text).map_err(|e| e.to_string())?;
+        assert_eq!(may_include(&file), expected, "{text:?}");
+    }
+    Ok(())
+}

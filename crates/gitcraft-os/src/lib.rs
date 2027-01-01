@@ -55,6 +55,8 @@ pub use windows_policy::{
 mod bounded_input;
 pub use bounded_input::BoundedInput;
 mod controller_reaper;
+#[cfg(unix)]
+mod group_members;
 mod owned_child;
 #[cfg(windows)]
 mod process_job;

@@ -35,10 +35,12 @@ pub(super) fn syntax_read_error(error: String) -> String {
     }
 }
 
-/// Bounded raw snapshots: no implicit network fetches, filters or detached workers.
+/// Bounded raw snapshots: no implicit network fetches, filters or detached workers. `input`
+/// goes to git's standard input.
 pub(in crate::git) fn comparison_output(
     repo: &Path,
     args: &[&str],
+    input: Option<Vec<u8>>,
     env: &[(&'static str, String)],
     active: &dyn Fn() -> bool,
 ) -> Result<remote::Output, String> {
@@ -49,7 +51,8 @@ pub(in crate::git) fn comparison_output(
         .chain(args.iter().copied())
         .collect();
     let out = if let Some(target) = remote::parse(repo) {
-        let mut request = bounded::request(&target, &guarded, Vec::new(), 8 * 1024 * 1024);
+        let input = input.unwrap_or_default();
+        let mut request = bounded::request(&target, &guarded, input, 8 * 1024 * 1024);
         request
             .env
             .extend(env.iter().map(|(k, v)| ((*k).into(), v.clone())));
@@ -63,6 +66,7 @@ pub(in crate::git) fn comparison_output(
         let out = crate::processes::run_while(
             cmd,
             crate::processes::Options {
+                input,
                 timeout: Some(std::time::Duration::from_secs(20)),
                 output_limit: 8 * 1024 * 1024,
                 stderr_limit: Some(64 * 1024),

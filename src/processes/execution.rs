@@ -106,8 +106,8 @@ pub(super) async fn execute(
             } => {
                 pipes.input_written(result, options.hold_input, &mut stopped);
             }
-            () = ended.worth_a_look(), if options.leaves_nothing && ended.status.is_none() && pipes.out.is_none() && pipes.err.is_none() => {
-                if let Err(e) = ended.look(&mut child, &mut pipes, options.drain_for) { stopped = Some(e); }
+            () = ended.worth_a_look(), if ended.status.is_none() && pipes.out.is_none() && pipes.err.is_none() => {
+                if let Err(e) = ended.look_early(&mut child, &mut pipes, &options) { stopped = Some(e); }
             }
             _ = tick.tick() => {
                 if let Err(e) = ended.look(&mut child, &mut pipes, options.drain_for) { stopped = Some(e); }

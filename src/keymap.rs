@@ -140,14 +140,26 @@ pub(crate) fn find(key: Key, modifiers: Modifiers) -> Option<Command> {
 /// The key of `command`, as the manual, the tooltips and the menus write it ("Ctrl+Shift+F", or
 /// "Cmd+Shift+F" on macOS). Empty for a command with no key.
 pub(crate) fn label(ctx: &egui::Context, command: Command) -> String {
-    config::effective(
-        &config::usable(&crate::settings::Settings::get(ctx).key_bindings),
-        command,
-    )
-    .iter()
-    .map(Stroke::label)
-    .collect::<Vec<_>>()
-    .join(" → ")
+    Labels::now(ctx).of(command)
+}
+
+/// The key bindings in use, to ask for the [`label`] of many commands: looking them up in the
+/// settings and checking them is done once.
+pub(crate) struct Labels(config::Overrides);
+
+impl Labels {
+    pub(crate) fn now(ctx: &egui::Context) -> Self {
+        let chosen = crate::settings::Settings::with(ctx, |s| s.key_bindings.clone());
+        Self(config::usable(&chosen))
+    }
+
+    pub(crate) fn of(&self, command: Command) -> String {
+        config::effective(&self.0, command)
+            .iter()
+            .map(Stroke::label)
+            .collect::<Vec<_>>()
+            .join(" → ")
+    }
 }
 
 /// `text` followed by the key of `command` in brackets, for a tooltip.

@@ -239,15 +239,29 @@ pub(crate) fn record_set_attempts<T>(work: impl FnOnce() -> T) -> (T, usize) {
 }
 
 pub(crate) fn current() -> Context {
-    PINNED
-        .with(|value| value.borrow().clone())
-        .unwrap_or_else(|| {
+    with_current(|now| now.cloned().unwrap_or_default())
+}
+
+/// Whether `context` is the one in use, without the copy [`current`] makes: each tab asks
+/// several times whenever it is looked after.
+pub(crate) fn is_current(context: &Context) -> bool {
+    with_current(|now| match now {
+        Some(now) => now == context,
+        None => *context == Context::default(),
+    })
+}
+
+/// `read` gets the context in use, `None` before one was ever set.
+fn with_current<T>(read: impl FnOnce(Option<&Context>) -> T) -> T {
+    PINNED.with(|pinned| match &*pinned.borrow() {
+        Some(pinned) => read(Some(pinned)),
+        None => read(
             ACTIVE
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone()
-                .unwrap_or_default()
-        })
+                .as_ref(),
+        ),
+    })
 }
 
 impl Context {

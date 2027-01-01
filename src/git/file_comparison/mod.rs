@@ -86,7 +86,7 @@ pub(super) fn output(
     args: &[&str],
     active: &dyn Fn() -> bool,
 ) -> Result<crate::remote::Output, String> {
-    super::command::comparison_output(repo, args, &[], active)
+    super::command::comparison_output(repo, args, None, &[], active)
 }
 pub(super) fn run(
     repo: &Path,
@@ -375,6 +375,26 @@ pub(crate) fn raw_output(
     active: &dyn Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
     run(repo, args, active)
+}
+
+/// The contents of the files named by `specs` (`<revision>:<path>`, `:0:<path>`), by one Git:
+/// `None` for one that isn't there or isn't a file. No name may have a line break in it.
+pub(crate) fn raw_blobs(
+    repo: &Path,
+    specs: &[String],
+    active: &dyn Fn() -> bool,
+) -> Result<Vec<Option<Vec<u8>>>, String> {
+    let input = specs.iter().map(|spec| format!("{spec}\n")).collect();
+    let input = Some(String::into_bytes(input));
+    let out =
+        super::command::comparison_output(repo, &["cat-file", "--batch"], input, &[], active)?;
+    if out.code != 0 {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(super::blobs::contents(&out.stdout, specs.len())
+        .into_iter()
+        .map(|found| found.map(<[u8]>::to_vec))
+        .collect())
 }
 
 /// Bounded, filter-free local object read; None keeps the private CLI reader authoritative.

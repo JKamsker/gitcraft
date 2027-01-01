@@ -47,13 +47,20 @@ threads, as used by worktree-status batches and regression tests.
 
 ## Lifetime
 
-A child's end is looked for every 20 ms, with cancellation and deadlines. Git commands that
-only read and start nothing that outlives them (`git::hooks::leaves_nothing`) don't wait for
-that: once their output has closed, their end is looked for at once and then after 1, 2, 4, 8
-and 16 ms. For the others the tick stays: stopping a finished command's group would otherwise
-hit a hook's `setsid` job that has closed the output and is about to leave the group. `git diff`
-with the working tree is one of the others: it writes the index again when a file was only
-touched, which runs `post-index-change`. So are the patches a textconv driver may be used for:
+A child's end is looked for every 20 ms, with cancellation and deadlines. Once its output has
+closed it is also looked for at once, and then after 1, 2, 4, 8 and 16 ms. Between two ticks an end
+counts only when nothing is left that stopping the command's group would hit: a hook's `setsid` job
+that has closed the output and is about to leave the group has until the tick for it. Nothing is left
+
+- after a Git command that only reads and starts nothing that outlives it
+  (`git::hooks::leaves_nothing`);
+- when nothing but the group's own anchor is found in it (`OwnedChild::left_nothing`): on Linux by
+  asking for the group of each process, on Windows by asking the job how many run. On macOS this
+  isn't asked, so there a command that may write still ends at the tick.
+
+What is found decides only how long to wait. It is never what gets signalled. `git diff`
+with the working tree counts as a command that may write: it writes the index again when a file was only
+touched, which runs `post-index-change`. So do the patches a textconv driver may be used for:
 with `cachetextconv` Git writes a note, which runs `reference-transaction`.
 
 Dropping a ticket requests cancellation instead of aborting the task owning its child.

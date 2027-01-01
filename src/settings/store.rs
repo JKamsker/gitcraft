@@ -12,6 +12,12 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// `read` gets the settings without the copy [`Self::get`] makes. It must not ask `ctx`
+    /// for anything: its data is locked meanwhile.
+    pub(crate) fn with<T>(ctx: &egui::Context, read: impl FnOnce(&Settings) -> T) -> T {
+        ctx.data_mut(|d| read(d.get_temp_mut_or_default::<Settings>(id())))
+    }
+
     /// Read just the history map's size without cloning the settings every frame.
     pub(crate) fn history_map(ctx: &egui::Context) -> HistoryMap {
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Settings>(id()).history_map)

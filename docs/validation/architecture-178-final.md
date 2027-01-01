@@ -14,8 +14,8 @@ name. #194 and #195 are still open on GitHub. In short:
   in the code. A CI check fails when one is added. The last 25 went by moving the status line and the dialog behind
   methods, which most features still call. `RepoTab` itself didn't get smaller: it has 242 fields,
   against 188 before the first phase and 245 before #200.
-- Steps of an operation are built and read through types, saved timelines still read, and requests that get
-  lost or come late are answered.
+- Steps of an operation are built and read through types, saved timelines still read, and requests whose job gets
+  lost are answered, as long as their tab stays open: closing or suspending it drops the answers still to come.
 - **It isn't faster.** Over 118 speed cases the app takes 20% more CPU time in the median than before the first phase, and
   opening ten or more tabs at once takes about twice as long. The [speed section](#speed) says where the
   time goes. The two versions are seven weeks of new features apart, so the numbers compare the two
@@ -203,7 +203,7 @@ limit that is named.
 | **4** Settings pages apart | done | `page_ui` is 31 lines; one file per page in `src/settings` |
 | **4** No registry, no string lookups | done | Contributors are composed in code, one line each |
 | **5** Audit of request lifetimes | done | [Async request ownership](../async-requests.md): a table per flow and eleven gaps, all fixed |
-| **5** Shared typed utilities where useful | done | `spawn_or`, `then`, `forge_then`: they don't compile for a result that can't say it was lost (#314) |
+| **5** Shared typed utilities where useful | done | `spawn_or`, `then`, `forge_then`. The last two don't compile for a result that can't say it was lost; with `spawn_or` the caller says it (#314) |
 | **5** Close, suspend, resume, switch, overlap, retry, late answers | done | The [test list](../async-requests.md#existing-coverage), with `race_tests.rs`, `refresh_stress.rs` and `lost_jobs.rs` |
 | **6** Cross-feature tests on real Git and the headless window | accepted | With real Git: `timeline/tests/tab_persistence.rs` (`operations_are_kept_across_a_restart_and_undo_still_works`), `real_git_tests.rs`, `request_lifetimes.rs`, `lifecycle_tests.rs`. On a tab without a window or Git, with the answers fed in the order that matters: `race_tests.rs`, `worktree_switch_reads.rs`, `commit_changes/selection_tests.rs`, `pr_view::stale_tests`, `ci_view::stale_tests`, `https_recovery.rs` |
 | **6** Flaky tests, the timeline test of run 42424817219 | done | [A real loss of data](#the-linux-timeline-test-of-release-run-42424817219), fixed in #305. The other causes found are in #211's records |

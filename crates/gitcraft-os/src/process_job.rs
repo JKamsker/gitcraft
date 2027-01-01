@@ -32,6 +32,28 @@ pub struct ProcessJob {
 }
 
 impl ProcessJob {
+    /// How many processes of this job run.
+    fn active(&self) -> std::io::Result<u32> {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        // SAFETY: this exact retained Job HANDLE, initialized matching structure.
+        unsafe {
+            QueryInformationJobObject(
+                Some(raw(&self.handle)),
+                JobObjectBasicAccountingInformation,
+                (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                std::mem::size_of_val(&info) as u32,
+                None,
+            )
+        }
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+        Ok(info.ActiveProcesses)
+    }
+
+    /// Whether none of its processes runs any more. `false` when that can't be told.
+    pub(super) fn is_empty(&self) -> bool {
+        matches!(self.active(), Ok(0))
+    }
+
     /// Stop every process in this job with a nonzero exit code. Closing the handle remains
     /// a fallback; kill-on-close alone can report a successful child exit on Windows.
     pub fn terminate(&self) -> Result<(), String> {
@@ -39,21 +61,7 @@ impl ProcessJob {
         unsafe { TerminateJobObject(raw(&self.handle), 1) }.map_err(|e| e.to_string())?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         super::suspended::wait_empty(
-            || {
-                let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-                // SAFETY: this exact retained Job HANDLE, initialized matching structure.
-                unsafe {
-                    QueryInformationJobObject(
-                        Some(raw(&self.handle)),
-                        JobObjectBasicAccountingInformation,
-                        (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
-                        std::mem::size_of_val(&info) as u32,
-                        None,
-                    )
-                }
-                .map_err(|e| std::io::Error::other(e.to_string()))?;
-                Ok(info.ActiveProcesses)
-            },
+            || self.active(),
             || std::time::Instant::now() >= deadline,
             || std::thread::sleep(std::time::Duration::from_millis(10)),
         )

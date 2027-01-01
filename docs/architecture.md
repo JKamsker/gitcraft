@@ -457,7 +457,10 @@ Background work flows through `messages::{JobSender,Msg,spawn}`, `then` and the
 tab job scope. Reload/paging use read/history generations; diff/rich/rendered,
 conflict, compare/PR selection, forge and watcher requests have their own checks.
 PR/CI polling and remote watchers add timers. The shared `spawn_or`, `then` and `forge_then`
-answer every request, a lost one too, while the feature decides invalidation. Test A→B→A, close/reopen, suspend/resume and late errors, not just
+answer every request of an open tab, one whose job was lost too, while the feature decides invalidation.
+Closing or suspending the tab drops the answers still to come. Only `then` and `forge_then` refuse at
+compile time a result that can't say it was lost; with `spawn_or` the caller says what a lost one sends.
+Test A→B→A, close/reopen, suspend/resume and late errors, not just
 different-query success. [Async request ownership](async-requests.md) lists each flow's
 owner, stale/fresh witness, invalidation and cancellation, and the gaps found, all fixed (#195).
 

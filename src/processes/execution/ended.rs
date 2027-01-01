@@ -34,14 +34,27 @@ impl Ended {
         Ok(())
     }
 
+    /// [`Self::look`] between two ticks. The end stops the whole group, and the tick is the
+    /// moment a hook's `setsid` job, which closes the output first, has to leave it. So the
+    /// end counts already only when nothing is left that needs the moment: because the command
+    /// is known to leave nothing ([`Options::leaves_nothing`]), or because nothing but it was
+    /// found in the group.
+    pub fn look_early(
+        &mut self,
+        child: &mut gitcraft_os::OwnedChild,
+        pipes: &mut pipe_io::Pipes,
+        options: &Options,
+    ) -> Result<(), String> {
+        if options.leaves_nothing || child.left_nothing() {
+            self.look(child, pipes, options.drain_for)?;
+        }
+        Ok(())
+    }
+
     /// Waits until a child whose output has closed is worth another look. It is most likely
     /// ending right then, so the first look is at once and the ones after it further and
     /// further apart. A child that only closed its output is left to the regular ticks, which
     /// come first once the wait has grown to [`POLL`].
-    ///
-    /// Only for commands known to leave nothing running ([`Options::leaves_nothing`]): the
-    /// end stops the whole group, and the regular tick is the moment a hook's `setsid` job,
-    /// which closes the output first, has to leave it.
     pub async fn worth_a_look(&mut self) {
         if !self.again_in.is_zero() {
             tokio::time::sleep(self.again_in).await;

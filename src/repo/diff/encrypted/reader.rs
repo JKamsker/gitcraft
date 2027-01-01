@@ -17,7 +17,7 @@ pub(super) fn read_sides_active(
     key: &DiffKey,
     active: &dyn Fn() -> bool,
 ) -> Result<(String, String), String> {
-    // In-process when it can be: the reads below start eight git processes.
+    // In-process when it can be: the reads below start git processes.
     if let DiffKey::Commit { hash, path } = key
         && let Ok((old, new)) = crate::git::commit_file_sides(repo, hash, path)
     {
@@ -32,7 +32,9 @@ pub(super) fn read_sides_active(
         deadline: Instant::now() + Duration::from_secs(20),
     };
     let (old, new) = locations(&read, key)?;
-    Ok((read_side(&read, old)?, read_side(&read, new)?))
+    let sides = read_both(&read, [old, new])?;
+    let [old, new] = sides.map(side_text);
+    Ok((old?, new?))
 }
 
 struct Read<'a> {
@@ -56,33 +58,46 @@ impl Read<'_> {
         String::from_utf8(self.bytes(args, MAX_BYTES)?)
             .map_err(|_| crate::i18n::text("repo-core-1760").to_owned())
     }
-    fn files(&self, from: Option<&str>, to: Option<&str>) -> Result<Vec<ChangedFile>, String> {
-        let mut args = match from {
-            Some(from) => vec![
-                "diff",
-                "--no-ext-diff",
-                "--no-textconv",
-                "-M",
-                "--name-status",
-                "-z",
-                "--end-of-options",
-                from,
-            ],
-            None => vec![
-                "diff-tree",
-                "--root",
-                "--no-commit-id",
-                "-r",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--name-status",
-                "-z",
-                "--end-of-options",
-            ],
-        };
+    fn files(&self, from: &str, to: Option<&str>) -> Result<Vec<ChangedFile>, String> {
+        let mut args = vec![
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-M",
+            "--name-status",
+            "-z",
+            "--end-of-options",
+            from,
+        ];
         args.extend(to);
         args.push("--");
         Ok(git::parse_name_status(&self.text(&args)?))
+    }
+    /// The first parent of commit `hash`, and the files it changed from there.
+    fn commit(&self, hash: &str) -> Result<(Option<String>, Vec<ChangedFile>), String> {
+        let out = self.text(&[
+            // All files of a first commit are new, whatever the log is set to show.
+            "-c",
+            "log.showRoot=true",
+            "show",
+            "--no-show-signature",
+            "--no-notes",
+            "-m",
+            "--first-parent",
+            "-M",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--name-status",
+            "-z",
+            "--format=%P",
+            "--end-of-options",
+            hash,
+            "--",
+        ])?;
+        let (parents, files) = out.split_once('\0').unwrap_or((&out, ""));
+        let parent = parents.split_whitespace().next().map(str::to_owned);
+        let files = files.strip_prefix('\n').unwrap_or(files);
+        Ok((parent, git::parse_name_status(files)))
     }
 }
 
@@ -102,21 +117,11 @@ fn locations(read: &Read<'_>, key: &DiffKey) -> Result<(At, At), String> {
     match key {
         DiffKey::Remerge { .. } => Err(crate::i18n::text("repo-core-1769").to_owned()),
         DiffKey::Commit { hash, path } => {
-            let parents = read.text(&[
-                "show",
-                "--no-show-signature",
-                "--no-notes",
-                "-s",
-                "--format=%P",
-                "--end-of-options",
-                hash,
-                "--",
-            ])?;
-            let parent = parents.split_whitespace().next();
-            changed(read.files(parent, Some(hash))?, path, parent, Some(hash))
+            let (parent, files) = read.commit(hash)?;
+            changed(files, path, parent.as_deref(), Some(hash))
         }
         DiffKey::Range { from, to, path } => changed(
-            read.files(Some(from), to.as_deref())?,
+            read.files(from, to.as_deref())?,
             path,
             Some(from),
             to.as_deref(),
@@ -147,38 +152,53 @@ fn locations(read: &Read<'_>, key: &DiffKey) -> Result<(At, At), String> {
     }
 }
 
-fn read_side(read: &Read<'_>, side: At) -> Result<String, String> {
-    check_active(read)?;
-    let Some((rev, path)) = side else {
-        return Ok(String::new());
-    };
-    let bytes = match rev {
-        Some(rev) => {
-            let object = if rev.is_empty() {
-                format!(":0:{path}")
-            } else {
-                format!("{rev}:{path}")
-            };
-            match git::file_comparison::native_blob(read.repo, &object, MAX_BYTES) {
-                Some(bytes) => {
-                    bytes.map_err(|()| crate::i18n::text("repo-core-1777").to_owned())?
+/// The bytes of the two sides, empty for one that isn't there. Those Git has to read are read
+/// by one of it.
+fn read_both(read: &Read<'_>, sides: [At; 2]) -> Result<[Vec<u8>; 2], String> {
+    let mut bytes = [Vec::new(), Vec::new()];
+    let mut by_git = Vec::new();
+    for (side, bytes) in sides.into_iter().zip(&mut bytes) {
+        check_active(read)?;
+        match side {
+            None => {}
+            Some((None, path)) => *bytes = working_file(read, &path)?,
+            Some((Some(rev), path)) => {
+                let object = if rev.is_empty() {
+                    format!(":0:{path}")
+                } else {
+                    format!("{rev}:{path}")
+                };
+                match git::file_comparison::native_blob(read.repo, &object, MAX_BYTES) {
+                    Some(Ok(native)) => *bytes = native,
+                    Some(Err(())) => return Err(crate::i18n::text("repo-core-1777").to_owned()),
+                    // It can't be asked for on one line.
+                    None if object.contains('\n') => *bytes = object_by_git(read, &object)?,
+                    None => by_git.push((object, bytes)),
                 }
-                None => object_by_git(read, &object)?,
             }
         }
-        None => {
-            let version = crate::git::file_comparison::raw_working(read.repo, &path, read.active)?;
-            if version.warning.is_some()
-                || !matches!(version.mode.as_deref(), None | Some("100644" | "100755"))
-            {
-                return Err(crate::i18n::text("repo-core-1778").into());
-            }
-            // Missing is distinct from a failed read. Only an actual missing side is empty.
-            version.bytes
+    }
+    if !by_git.is_empty() {
+        check_active(read)?;
+        let (specs, bytes): (Vec<String>, Vec<&mut Vec<u8>>) = by_git.into_iter().unzip();
+        let found = git::file_comparison::raw_blobs(read.repo, &specs, read.active)?;
+        for (found, bytes) in found.into_iter().zip(bytes) {
+            *bytes = found.ok_or_else(|| crate::i18n::text("repo-core-1776").to_owned())?;
         }
-    };
+    }
     check_active(read)?;
-    side_text(bytes)
+    Ok(bytes)
+}
+
+fn working_file(read: &Read<'_>, path: &str) -> Result<Vec<u8>, String> {
+    let version = crate::git::file_comparison::raw_working(read.repo, path, read.active)?;
+    if version.warning.is_some()
+        || !matches!(version.mode.as_deref(), None | Some("100644" | "100755"))
+    {
+        return Err(crate::i18n::text("repo-core-1778").into());
+    }
+    // Missing is distinct from a failed read. Only an actual missing side is empty.
+    Ok(version.bytes)
 }
 
 /// Reject a private diff read once cancelled or past its deadline.
@@ -252,6 +272,10 @@ mod tests {
             let k = key("space ü.cs", area, 'M', None);
             let (old, new) = locations(&read, &k)?;
             for side in [old, new] {
+                let read_side = |side: At| {
+                    let [only, _] = read_both(&read, [side, None])?;
+                    side_text(only)
+                };
                 let expected = match &side {
                     Some((Some(rev), path)) => side_text(object_by_git(
                         &read,
@@ -261,9 +285,9 @@ mod tests {
                             format!("{rev}:{path}")
                         },
                     )?)?,
-                    _ => read_side(&read, side.clone())?,
+                    _ => read_side(side.clone())?,
                 };
-                assert_eq!(read_side(&read, side)?, expected);
+                assert_eq!(read_side(side)?, expected);
             }
         }
         assert_eq!(
@@ -310,13 +334,13 @@ mod tests {
             active: &|| false,
             deadline: Instant::now() + Duration::from_secs(20),
         };
-        assert!(read_side(&cancelled, None).is_err());
+        assert!(read_both(&cancelled, [None, None]).is_err());
         let expired = Read {
             repo: repo.path(),
             active: &|| true,
             deadline: Instant::now() - Duration::from_secs(1),
         };
-        assert!(read_side(&expired, None).is_err());
+        assert!(read_both(&expired, [None, None]).is_err());
         Ok(())
     }
 
@@ -352,7 +376,7 @@ mod tests {
                         format!("{rev}:{path}")
                     },
                 )?),
-                side => read_side(&read, side),
+                side => side_text(read_both(&read, [side, None])?.concat()),
             };
             let expected = (legacy(old)?, legacy(new)?);
             git_time += start.elapsed();
