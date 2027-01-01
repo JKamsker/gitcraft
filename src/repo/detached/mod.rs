@@ -266,8 +266,8 @@ impl RepoTab {
     }
 
     /// An operation ended: once the branch keeping the commits is made, or what is checked out
-    /// was fetched, the checkout asked for runs (on the next frame the view is shown), checked again first: commits made on
-    /// the detached HEAD meanwhile are asked about too.
+    /// was fetched, the checkout asked for runs (on the next frame the view is shown), checked
+    /// again first: commits made on the detached HEAD meanwhile are asked about too.
     pub(super) fn detached_op_done(&mut self, label: &str, ok: bool) {
         let Some((_, leave)) = self.detached.resume.take_if(|(l, _)| l == label) else {
             return;

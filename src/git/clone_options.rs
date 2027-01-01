@@ -144,14 +144,6 @@ pub(crate) fn asked_for<T>(read: impl FnOnce() -> T) -> T {
     }
 }
 
-/// Adds a worktree of `repo` at `folder`, detached at `commit`.
-pub(crate) fn add_detached_worktree(repo: &Path, folder: &str, commit: &str) -> Result<(), String> {
-    let args = [
-        "worktree", "add", "--quiet", "--detach", "--", folder, commit,
-    ];
-    run(Some(repo), &args).map(drop)
-}
-
 /// Modern Git must fail closed instead of silently downloading on a passive blob read.
 /// Metadata/explicit network commands keep their compatibility and credential protocols.
 pub(super) fn passive_object_read(args: &[&str]) -> bool {

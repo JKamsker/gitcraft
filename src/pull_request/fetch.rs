@@ -50,7 +50,7 @@ pub fn files(
         }
     }
     let from = match git::merge_base(repo, &details.base_oid, &details.head_oid) {
-        Err(_) if details.forge != Some(Forge::Bitbucket) && git::is_shallow(repo) => {
+        Err(_) if details.forge != Some(Forge::Bitbucket) && is_shallow(repo) => {
             let remote = remote_of(details, remotes, hosting)?;
             deepened_merge_base(repo, details, remote, credentials)?
         }
@@ -101,11 +101,17 @@ fn deepened_merge_base(
         if let Ok(from) = git::merge_base(repo, &details.base_oid, &details.head_oid) {
             return Ok(from);
         }
-        if !git::is_shallow(repo) {
+        if !is_shallow(repo) {
             break;
         }
     }
     Err(crate::i18n::text("backend-pr-branched-off-before-shallow-history").to_owned())
+}
+
+/// Whether the history here ends early, as in a clone made with a depth.
+fn is_shallow(repo: &Path) -> bool {
+    git::run(Some(repo), &["rev-parse", "--is-shallow-repository"])
+        .is_ok_and(|said| said.trim() == "true")
 }
 
 /// The remote the pull request is fetched from, or why there is none.

@@ -308,11 +308,6 @@ pub fn merge_base(repo: &Path, a: &str, b: &str) -> Result<String, String> {
     run(Some(repo), &["merge-base", END_OPTS, a, b]).map(|s| s.trim().to_owned())
 }
 
-/// Whether the history here ends early, as in a clone made with a depth.
-pub(crate) fn is_shallow(repo: &Path) -> bool {
-    run(Some(repo), &["rev-parse", "--is-shallow-repository"]).is_ok_and(|s| s.trim() == "true")
-}
-
 /// The full hash of a branch, tag or abbreviated hash.
 pub fn resolve(repo: &Path, rev: &str) -> Result<String, String> {
     not_an_option(rev)?;
