@@ -103,7 +103,8 @@ fn start_watcher(
         .iter()
         .flat_map(|(own, common)| [own.clone(), common.clone()])
         .collect();
-    let configurations = config::paths(path);
+    let origins = config::origins(path);
+    let configurations = config::with_includes(path, origins.clone());
     let watched_parents = config::parents(&configurations);
     let retry = tx.clone();
     let retry_ctx = ctx.clone();
@@ -139,9 +140,7 @@ fn start_watcher(
             }
         }
     };
-    // Git keeps a symbolic link as a link: nothing behind one changes what it reports, and
-    // following them (pnpm's `node_modules` is full of them) walks the same folders over.
-    let config = notify::Config::default().with_follow_symlinks(false);
+    let config = watch_config();
     let cancel = crate::tasks::cancellation();
     if cancel.is_cancelled() {
         return None;
@@ -177,12 +176,22 @@ fn start_watcher(
     }
     // Cover dependencies changed during registration, before their parent watch
     // existed. The receiver rebuilds again while keeping the verdict unverified.
-    let latest = config::paths(path);
-    if latest != configurations || config::parents(&latest) != watched_parents {
+    if config::grew(path, origins, &configurations, &watched_parents) {
         let _ = retry.send(FsChange::Git);
         retry_ctx.request_repaint();
     }
     Some(watcher)
+}
+
+fn watch_config() -> notify::Config {
+    // Git keeps a symbolic link as a link: nothing behind one changes what it reports, and
+    // following them (pnpm's `node_modules` is full of them) walks the same folders over.
+    //
+    // Only changes: files opened or read call for nothing, and every Git command of every tab
+    // opens the config files that all of the tabs watch.
+    notify::Config::default()
+        .with_follow_symlinks(false)
+        .with_event_kinds(notify::EventKindMask::CORE)
 }
 
 /// A linked worktree's (or submodule's) own git folder and the repository's common one, both

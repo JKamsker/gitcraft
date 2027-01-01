@@ -51,7 +51,7 @@ fn gerrit_projects_and_explicit_web_overrides_are_detected_without_a_network_pro
         }]
     };
     let config = HashMap::from([("gitcraft.forge".into(), "gerrit".into())]);
-    let ssh = detect_with(
+    let ssh = detect(
         &remote("ssh://me@review.example:29418/project.git"),
         &config,
     );
@@ -64,7 +64,7 @@ fn gerrit_projects_and_explicit_web_overrides_are_detected_without_a_network_pro
             web_warning: None
         })
     );
-    let google = detect_with(
+    let google = detect(
         &remote("https://gerrit.googlesource.com/a/plugins/test"),
         &HashMap::new(),
     );
@@ -76,30 +76,30 @@ fn gerrit_projects_and_explicit_web_overrides_are_detected_without_a_network_pro
         ))
     );
     let off = HashMap::from([("gitcraft.forge".into(), "gitea".into())]);
-    assert!(detect_with(&remote("ssh://gerrit.example/project"), &off).is_none());
+    assert!(detect(&remote("ssh://gerrit.example/project"), &off).is_none());
     let mut config = config;
     config.insert(
         "gitcraft.gerriturl".into(),
         "https://review.example:8443/gerrit/".into(),
     );
-    let server = detect_with(&remote("ssh://me@review.example:29418/project"), &config);
+    let server = detect(&remote("ssh://me@review.example:29418/project"), &config);
     assert_eq!(
         server.map(|s| s.change_url(ID)),
         Some(format!(
             "https://review.example:8443/gerrit/q/project%3Aproject%20change%3A{ID}"
         ))
     );
-    let proxy = detect_with(
+    let proxy = detect(
         &remote("https://review.example:8443/gerrit/a/project"),
         &config,
     );
     assert_eq!(proxy.map(|server| server.project), Some("project".into()));
     config.insert("gitcraft.gerriturl".into(), "javascript:alert(1)".into());
-    let invalid = detect_with(&remote("ssh://review.example/project"), &config)
+    let invalid = detect(&remote("ssh://review.example/project"), &config)
         .ok_or("invalid web setting must keep review routing")?;
     assert_eq!(invalid.web, "https://review.example");
     assert!(invalid.web_warning.is_some());
-    assert!(detect_with(&remote("/tmp/project"), &config).is_none());
+    assert!(detect(&remote("/tmp/project"), &config).is_none());
     Ok(())
 }
 

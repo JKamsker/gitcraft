@@ -1,8 +1,10 @@
 //! Resource limits for the separate, already lifecycle-owned bundle helper process.
 //! Never call this in the GUI process: Linux hard limits deliberately cannot be restored.
 
-pub const BUNDLE_MEMORY_BYTES: u64 = 1 << 30;
-pub const BUNDLE_FILE_BYTES: u64 = 512 << 20;
+#[cfg(any(target_os = "linux", windows))]
+const BUNDLE_MEMORY_BYTES: u64 = 1 << 30;
+#[cfg(target_os = "linux")]
+const BUNDLE_FILE_BYTES: u64 = 512 << 20;
 
 fn keep_expected(hash: &str, message: &str) -> std::io::Result<(String, Vec<u8>)> {
     let hex = |s: &str| {

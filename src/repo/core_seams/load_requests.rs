@@ -123,8 +123,7 @@ impl RepoTab {
                     issues.join()?,
                 );
                 let path = path.as_path();
-                let gerrit = crate::gerrit::detect(path, &remotes);
-                let forge_remotes = forge::detect_remotes(path, &remotes);
+                let (gerrit, forge_remotes) = forge::detect_servers(path, &remotes);
                 Ok(Box::new(Loaded {
                     refs,
                     history,
@@ -292,14 +291,14 @@ impl RepoTab {
     /// Editing transport identity invalidates credentials and account-dependent read results.
     /// Already submitted operations keep their immutable original context.
     pub(crate) fn notice_connections(&mut self, ctx: &egui::Context) {
-        let now = crate::connections::current();
         let generation = crate::connections::generation();
-        if self.connection_context == now
-            && self.connection_generation == generation
+        if self.connection_generation == generation
             && generation != u64::MAX
+            && self.connection_context.is_current()
         {
             return;
         }
+        let now = crate::connections::current();
         self.connection_generation = generation;
         self.connection_context = now;
         self.invalidate_https_challenge();

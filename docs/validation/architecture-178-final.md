@@ -14,11 +14,11 @@ name. #194 and #195 are still open on GitHub. In short:
   in the code. A CI check fails when one is added. The last 25 went by moving the status line and the dialog behind
   methods, which most features still call. `RepoTab` itself didn't get smaller: it has 242 fields,
   against 188 before the first phase and 245 before #200.
-- Steps of an operation are built and read through types, saved timelines still read, and requests that get
-  lost or come late are answered.
+- Steps of an operation are built and read through types, saved timelines still read, and requests whose job gets
+  lost are answered, as long as their tab stays open: closing or suspending it drops the answers still to come.
 - **It isn't faster.** Over 118 speed cases the app takes 20% more CPU time in the median than before the first phase, and
   opening ten or more tabs at once takes about twice as long. The [speed section](#speed) says where the
-  time goes. The two versions are seven weeks of new features apart, so the numbers compare the two
+  time goes, and [what changed since](#after-327). The two versions are seven weeks of new features apart, so the numbers compare the two
   states of the app and not the refactoring alone.
 
 ## Central state
@@ -97,8 +97,9 @@ so only the second one is clear.
 
 - **A command that writes ends up to about 20 ms later**, and the cycles for checkout and commit run two each. The app
   used to be told at once when a command ended; now it looks every 20 ms. Since #324 it notices the end of
-  a read that can start nothing almost at once. Writes, diffs with the working tree and patches that may use a textconv driver
+  a read that can start nothing almost at once. In this version writes, diffs with the working tree and patches that may use a textconv driver
   still wait on purpose: stopping what a finished command left running any sooner would cut off a hook's background job.
+  Since #327 they wait only when they left something running.
 - **Opening a document or a file's diff** takes about 1.3 to 2.2 times as long. For `documents/model.bin` the app
   runs 15 Git commands instead of 6: it now looks up the size of each side before reading it, for example. At 40 ms each here that
   is most of the difference.
@@ -135,6 +136,42 @@ The CPU time has two more causes, seen in the time per thread:
 Tabs that aren't shown load only when they are, so opening the app with 50 tabs doesn't do this.
 
 Writing 20,000 files into a watched folder costs the watcher 0.32–0.38 s of CPU, against 0.27–0.30 s.
+
+### After #327
+
+The costs above were looked at again in #327. Measured on a machine of the same kind, with the same `git` wrapper:
+release builds of `ba56e6a4` and of the change, run in turn. "By Git" is a machine where the app leaves every read to
+`git` (a `GIT_CONFIG_*` variable is set there, as here). "In-process" is the same machine without those variables,
+where the app reads most things itself, as it does on most machines. Many tabs: medians of three runs.
+The others: one run, medians of its samples. A later single run on a busier machine had 19.5 s before and 14.1 s after
+for 50 tabs by Git, so the seconds vary more than the number of commands.
+
+| | By Git, before | after | In-process, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| 50 tabs at once | 17.2 s | 10.7 s | 6.6 s | 4.4 s |
+| Git commands for 50 tabs | 1,857 | 1,358 | 860 | 419 |
+| CPU time of the app for 50 tabs | 16.0 s | 3.6 s | 13.6 s | 8.9 s |
+| Git commands for 1 tab | 34 | 24 | 17 | 9 |
+| `operations/checkout-cycle` | 46 ms | 13 ms | 46 ms | 13 ms |
+| `operations/commit-reset-cycle` | 46 ms | 11 ms | 46 ms | 10 ms |
+| `operations/stash-restore-cycle` | 45 ms | 39 ms | 45 ms | 35 ms |
+| `transport/fetch-up-to-date-local` | 23 ms | 9 ms | 23 ms | 9 ms |
+| `documents/model.bin` | 460 ms | 311 ms | 0.9 ms | 0.8 ms |
+| `documents/spec.docx` | 499 ms | 458 ms | 84 ms | 78 ms |
+| `diff/open/*` (two files) | 456–508 ms | 298–303 ms | 6.2–9.3 ms | 6.3–9.4 ms |
+| `ui/palette-items` | 10.0 ms | 2.5 ms | 9.7 ms | 2.7 ms |
+
+- **Writes**: the end of a command counts at once when nothing that it started is left in its process group. A hook's
+  background job still has its moment to leave (see [process orchestration](../process-orchestration.md#lifetime)).
+  A stash and its restore take most of that time themselves.
+- **The folder watcher** no longer asks to be told of opened files (notify 9 lets the app choose). Git is asked what a config
+  file includes only when the file has the word in it, and lists the config once per tab, not twice.
+- **The main loop** compares the connection settings without copying them.
+- **Documents**: the check for encrypted files reads a commit's files and both sides with two Git commands, not eight.
+  Opening a document is still slower than in `760c79bb` where Git does the reading: it runs 9 commands there, not 6.
+- **The palette** tries only those label patterns whose fixed words the label has. The time goes into the translation, which
+  `760c79bb` didn't have.
+- 10 tabs at once take about as long as before in-process (1.1 s), and 2.4 s instead of 2.8 s by Git.
 
 ## Coverage and tests
 
@@ -203,7 +240,7 @@ limit that is named.
 | **4** Settings pages apart | done | `page_ui` is 31 lines; one file per page in `src/settings` |
 | **4** No registry, no string lookups | done | Contributors are composed in code, one line each |
 | **5** Audit of request lifetimes | done | [Async request ownership](../async-requests.md): a table per flow and eleven gaps, all fixed |
-| **5** Shared typed utilities where useful | done | `spawn_or`, `then`, `forge_then`: they don't compile for a result that can't say it was lost (#314) |
+| **5** Shared typed utilities where useful | done | `spawn_or`, `then`, `forge_then`. The last two don't compile for a result that can't say it was lost; with `spawn_or` the caller says it (#314) |
 | **5** Close, suspend, resume, switch, overlap, retry, late answers | done | The [test list](../async-requests.md#existing-coverage), with `race_tests.rs`, `refresh_stress.rs` and `lost_jobs.rs` |
 | **6** Cross-feature tests on real Git and the headless window | accepted | With real Git: `timeline/tests/tab_persistence.rs` (`operations_are_kept_across_a_restart_and_undo_still_works`), `real_git_tests.rs`, `request_lifetimes.rs`, `lifecycle_tests.rs`. On a tab without a window or Git, with the answers fed in the order that matters: `race_tests.rs`, `worktree_switch_reads.rs`, `commit_changes/selection_tests.rs`, `pr_view::stale_tests`, `ci_view::stale_tests`, `https_recovery.rs` |
 | **6** Flaky tests, the timeline test of run 42424817219 | done | [A real loss of data](#the-linux-timeline-test-of-release-run-42424817219), fixed in #305. The other causes found are in #211's records |
@@ -245,8 +282,8 @@ limit that is named.
 - **#194** is open for a decision: 83 cross-feature mutations are left.
 - **#211** is open. Nothing stops a merge with a failed check yet: that needs a [branch rule](../ci.md) only the
   repository's owner can set.
-- **Speed**: the costs above (writes, documents, many tabs at once) are known and not fixed here. How long the app takes to
-  start wasn't measured.
+- **Speed**: most of the costs above (writes, documents, many tabs at once) were fixed later, in
+  [#327](#after-327). How long the app takes to start wasn't measured.
 - **WSL** isn't covered by CI. Its speed and that of **SSH** weren't measured. CI tests the SSH transport against a real
   OpenSSH server on Linux, not the app's operations on a remote machine.
 - **Windows** runs the tests on every pull request; its speed and coverage weren't measured. The test that cancels between

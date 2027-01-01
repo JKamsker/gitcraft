@@ -1,6 +1,32 @@
 //! Effective configuration origins, plus absent default files that may be created later.
 use std::path::{Path, PathBuf};
-pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
+#[cfg(test)]
+fn paths(repo: &Path) -> Vec<PathBuf> {
+    with_includes(repo, origins(repo))
+}
+/// Whether something has to be watched that wasn't when `known` and their `watched` folders
+/// were worked out from `origins`: a file that one of them includes since, or a folder made
+/// above one. Git isn't asked for the origins again: what they include is seen in them. A
+/// file that wasn't among them and is made during the setup is missed: a system config, a
+/// linked worktree's `config.worktree`, or `.gitconfig` where `HOME` isn't set.
+///
+/// It has to start from the origins as they were spelled, not from `known`: that has links
+/// resolved, beside which a relative include means another file, and on Windows such names
+/// (`\\?\C:\…`) are none that Git can open.
+pub(super) fn grew(
+    repo: &Path,
+    origins: Vec<PathBuf>,
+    known: &[PathBuf],
+    watched: &[PathBuf],
+) -> bool {
+    let keys: std::collections::BTreeSet<_> = known.iter().map(|file| key(file)).collect();
+    parents(known) != watched
+        || with_includes(repo, origins)
+            .iter()
+            .any(|file| !keys.contains(&key(file)))
+}
+/// The files that Git reads its configuration of `repo` from, and those it would.
+pub(super) fn origins(repo: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if let Ok(raw) = crate::git::run(Some(repo), &["config", "--null", "--list", "--show-origin"]) {
         for pair in raw.split('\0').collect::<Vec<_>>().as_chunks::<2>().0 {
@@ -24,6 +50,10 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
     if let Some(profile) = crate::connections::current().git_config {
         paths.push(profile);
     }
+    paths
+}
+/// `paths` and all they include, each once.
+pub(super) fn with_includes(repo: &Path, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     // Parse every discovered file without evaluating includeIf conditions: an
     // inactive include can become active after HEAD/config changes. Missing targets
     // remain dependencies, so creating them invalidates before the poll fallback.
@@ -37,6 +67,9 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
         // edits in its target directory. Relative includes still use Git's spelling.
         if let Ok(target) = file.canonicalize() {
             paths.push(target);
+        }
+        if !may_include(&file) {
+            continue;
         }
         let Ok(raw) = crate::git::run(
             Some(repo),
@@ -68,6 +101,19 @@ pub(super) fn paths(repo: &Path) -> Vec<PathBuf> {
         .collect::<std::collections::BTreeMap<_, _>>()
         .into_values()
         .collect()
+}
+/// Whether Git has to be asked what `file` includes. Most config files include nothing, and
+/// each tab looks at several whenever it is watched: a file that isn't there has no includes,
+/// nor has one without the word, which their sections' names can only be written with.
+fn may_include(file: &Path) -> bool {
+    match std::fs::metadata(file) {
+        Ok(meta) if meta.is_file() => std::fs::read(file).map_or(true, |text| {
+            text.windows(b"include".len())
+                .any(|word| word.eq_ignore_ascii_case(b"include"))
+        }),
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 fn key(path: &Path) -> String {
     let absolute = path

@@ -47,3 +47,36 @@ fn watching_again_cancels_the_setup_under_way() -> Result<(), String> {
     assert_eq!(made, [false, true]);
     Ok(())
 }
+
+/// Every Git command opens the config files that all tabs watch. The watcher isn't even told
+/// of files opened, read and closed (#327).
+#[test]
+fn files_only_read_make_no_events() -> Result<(), String> {
+    use notify::Watcher;
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("config");
+    std::fs::write(&file, "[user]\n").map_err(|e| e.to_string())?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handler = move |event: notify::Result<notify::Event>| drop(tx.send(event));
+    let mut watcher = notify::RecommendedWatcher::new(handler, super::watch_config())
+        .map_err(|e| e.to_string())?;
+    watcher
+        .watch(dir.path(), notify::RecursiveMode::Recursive)
+        .map_err(|e| e.to_string())?;
+    for _ in 0..50 {
+        std::fs::read(&file).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&file, "[core]\n").map_err(|e| e.to_string())?;
+    // The write's own event comes after those of the reads, if there are any.
+    loop {
+        let event = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .map_err(|e| format!("the write was not told of: {e}"))?
+            .map_err(|e| e.to_string())?;
+        assert!(!event.kind.is_access(), "{event:?}");
+        // On macOS the folder's own beginnings can come first.
+        if event.kind.is_modify() {
+            return Ok(());
+        }
+    }
+}

@@ -127,6 +127,7 @@ pub(super) fn alternate(repo: &Path, index: &Path, args: &[&str]) -> Result<(), 
     let out = super::super::command::comparison_output(
         repo,
         args,
+        None,
         &[("GIT_INDEX_FILE", index.to_string_lossy().into_owned())],
         &|| true,
     )?;

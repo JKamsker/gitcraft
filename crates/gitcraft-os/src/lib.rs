@@ -28,9 +28,7 @@ pub struct Link {
 mod close_file;
 pub use close_file::close_file;
 mod bundle_resources;
-pub use bundle_resources::{
-    BUNDLE_FILE_BYTES, BUNDLE_MEMORY_BYTES, BundleResources, retire_bundle_keep,
-};
+pub use bundle_resources::{BundleResources, retire_bundle_keep};
 mod workspace_lock;
 pub use workspace_lock::{WorkspaceClaim, WorkspaceFence, WorkspaceGrant};
 mod private_directory;
@@ -55,6 +53,12 @@ pub use windows_policy::{
 mod bounded_input;
 pub use bounded_input::BoundedInput;
 mod controller_reaper;
+#[cfg(unix)]
+mod group_members;
+#[cfg(unix)]
+mod open_files;
+#[cfg(unix)]
+pub use open_files::allow_many_open_files;
 mod owned_child;
 #[cfg(windows)]
 mod process_job;

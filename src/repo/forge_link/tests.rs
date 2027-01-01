@@ -432,7 +432,8 @@ fn primary_forge_defaults_commit_links_but_explicit_remote_branch_links_keep_the
             git(dir, &["branch", "--set-upstream-to=origin/main", "main"])?;
             let ctx = egui::Context::default();
             let mut tab = tab_on(dir, &ctx)?;
-            tab.forge_remotes = crate::forge::detect_remotes(dir, &tab.remotes);
+            tab.forge_remotes =
+                crate::forge::detect_remotes(&crate::forge::gitcraft_config(dir), &tab.remotes);
             tab.take_forge_selection(false, &ctx);
             tab.set_primary_forge(Some("fork".into()), &ctx);
             assert_eq!(remotes_of(tab.link_menu(None)), ["fork"]);

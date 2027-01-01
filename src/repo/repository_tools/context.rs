@@ -15,14 +15,20 @@ impl RepoTab {
     /// Observe locally available changes before starting or completing any tool job.
     /// This supplements, but cannot replace, invalidation at central transitions.
     pub(super) fn repository_tool_scope(&mut self, ctx: &egui::Context) -> owner::Scope {
+        self.observe_repository_tool_scope(ctx);
+        owner::Scope::current(self, ctx)
+    }
+    /// [`Self::repository_tool_scope`] for those that look after the tab and seldom start a
+    /// job: as long as nothing changed it copies nothing.
+    pub(super) fn observe_repository_tool_scope(&mut self, ctx: &egui::Context) {
         self.notice_connections(ctx);
-        let current = owner::Scope::current(self, ctx);
-        if self.deferred.context_changed(&current) {
-            self.invalidate_repository_tool_requests();
+        match self.deferred.context() {
+            Some(seen) if seen.is_current(self, ctx) => return,
+            Some(_) => self.invalidate_repository_tool_requests(),
+            None => {}
         }
         let current = owner::Scope::current(self, ctx);
-        self.deferred.remember_context(current.clone());
-        current
+        self.deferred.remember_context(current);
     }
     pub(super) fn complete_repository_tool(
         &mut self,
@@ -65,5 +71,34 @@ impl owner::Scope {
             choices: profile.connections,
             signin: tab.https_generation,
         }
+    }
+    /// Whether [`Self::current`] would be equal, without making it.
+    fn is_current(&self, tab: &RepoTab, ctx: &egui::Context) -> bool {
+        let Self {
+            path,
+            profile,
+            epoch,
+            connection,
+            selected_connection,
+            profile_id,
+            choices,
+            signin,
+        } = self;
+        *path == tab.path
+            && *epoch == tab.deferred.epoch()
+            && *signin == tab.https_generation
+            && *connection == tab.connection_context
+            // The git config is the selected connection's own.
+            && *profile == selected_connection.git_config
+            && selected_connection.is_current()
+            && crate::settings::Settings::with(ctx, |settings| {
+                let same = |now: &crate::settings::UserProfile| {
+                    *profile_id == now.id && *choices == now.connections
+                };
+                match settings.profile_in_use() {
+                    Some(now) => same(now),
+                    None => same(&Default::default()),
+                }
+            })
     }
 }

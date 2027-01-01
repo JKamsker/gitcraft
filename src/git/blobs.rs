@@ -35,6 +35,19 @@ pub fn read(
 
 /// What `cat-file --batch` printed for `count` names.
 pub fn parse(raw: &[u8], count: usize, max: usize) -> Vec<Option<String>> {
+    contents(raw, count)
+        .into_iter()
+        .map(|found| {
+            found
+                .filter(|body| body.len() <= max)
+                .map(|body| String::from_utf8_lossy(body).into_owned())
+        })
+        .collect()
+}
+
+/// The files in what `cat-file --batch` printed for `count` names: `None` for a name that is
+/// missing or isn't a file, or whose contents were cut off.
+pub(super) fn contents(raw: &[u8], count: usize) -> Vec<Option<&[u8]>> {
     let mut found = Vec::with_capacity(count);
     let mut at = 0;
     while found.len() < count && at < raw.len() {
@@ -43,20 +56,18 @@ pub fn parse(raw: &[u8], count: usize, max: usize) -> Vec<Option<String>> {
         };
         let header = String::from_utf8_lossy(&raw[at..end]);
         at = end + 1;
-        let mut parts = header.split(' ');
-        let (_, kind, size) = (parts.next(), parts.next(), parts.next());
-        let Some(size) = size.and_then(|s| s.parse::<usize>().ok()) else {
+        // The kind and the size come last: in `<name> missing` a name can have spaces.
+        let mut parts = header.rsplit(' ');
+        let size = parts.next().and_then(|s| s.parse::<usize>().ok());
+        let kind = parts.next();
+        let Some(size) = size else {
             // `<name> missing` (or `ambiguous`): nothing follows.
             found.push(None);
             continue;
         };
-        let body_end = (at + size).min(raw.len());
-        let body = &raw[at..body_end];
-        at = body_end + 1;
-        found.push(
-            (kind == Some("blob") && size <= max)
-                .then(|| String::from_utf8_lossy(body).into_owned()),
-        );
+        let body = raw.get(at..at.saturating_add(size));
+        at = at.saturating_add(size).saturating_add(1);
+        found.push(body.filter(|_| kind == Some("blob")));
     }
     found.resize(count, None);
     found
@@ -72,6 +83,8 @@ mod tests {
         let got = parse(raw, 4, 4);
         assert_eq!(got, [Some("x\ny".to_owned()), None, None, None]);
         assert_eq!(parse(raw, 4, 100)[3].as_deref(), Some("hello"));
+        let spaced = b"main:a blob 7 missing\nabc blob 2\nok\nabc blob 9\ncut";
+        assert_eq!(contents(spaced, 3), [None, Some(&b"ok"[..]), None]);
     }
 
     #[test]

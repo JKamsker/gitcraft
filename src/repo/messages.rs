@@ -324,6 +324,7 @@ mod workflow;
 #[path = "direct_tests/messages_fluent_presentation_tests.rs"]
 mod fluent_presentation_tests;
 
+mod label_index;
 #[path = "core_seams/label_templates.rs"]
 mod label_templates;
 use label_templates::*;

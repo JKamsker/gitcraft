@@ -12,13 +12,24 @@ const RUNS: usize = 21;
 /// tick.
 #[test]
 fn the_end_of_a_command_that_leaves_nothing_does_not_wait_for_a_tick() -> Result<(), String> {
+    ends_before_a_tick(true)
+}
+
+/// A command that may leave something (any that writes) is checked for it, and didn't.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_end_of_a_command_that_left_nothing_does_not_wait_for_a_tick() -> Result<(), String> {
+    ends_before_a_tick(false)
+}
+
+fn ends_before_a_tick(leaves_nothing: bool) -> Result<(), String> {
     let service = Service::new(1, 1).map_err(|e| e.to_string())?;
     let mut took = Vec::new();
     for _ in 0..RUNS {
         let mut command = Command::new("sleep");
         command.arg("0.005");
         let options = Options {
-            leaves_nothing: true,
+            leaves_nothing,
             ..Default::default()
         };
         let output = service.submit(command, options)?.wait()?;
@@ -32,8 +43,7 @@ fn the_end_of_a_command_that_leaves_nothing_does_not_wait_for_a_tick() -> Result
 }
 
 /// A hook can start a job that closes our pipes and then leaves the process group with
-/// `setsid`. Unless a command is known to leave nothing, such a job has until the tick to do
-/// so; a job that stays in the group is stopped.
+/// `setsid`. Such a job has until the tick to do so; a job that stays in the group is stopped.
 #[test]
 fn what_a_command_leaves_behind_has_a_moment_to_leave_its_group() -> Result<(), String> {
     let service = Service::new(1, 1).map_err(|e| e.to_string())?;

@@ -49,7 +49,8 @@ miniz_oxide = "0.8"
 # At least 8.2.2: before it, stopping a Windows watcher could re-arm ReadDirectoryChangesW on
 # its closed handle. When another thread had just opened a synchronous directory handle with
 # the same value (`remove_dir_all`), both threads waited on each other forever (issue #211).
-notify = "8.2.2"
+# At least 9: before it, inotify told of every file opened in a watched folder (issue #327).
+notify = "9.0.1"
 notify-rust = "4"
 open = "5"
 portable-pty = "0.9"

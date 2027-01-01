@@ -136,6 +136,26 @@ impl OwnedChild {
         }
     }
 
+    /// Whether the child has ended and nothing that it started is left in its group or job, so
+    /// that [`Self::finish`] has nothing to stop. `false` when that can't be told, as for a
+    /// controller.
+    pub fn left_nothing(&mut self) -> bool {
+        if !matches!(self.observe(), Ok(Some(_))) {
+            return false;
+        }
+        let Some(process) = self.process.as_ref() else {
+            return false;
+        };
+        #[cfg(unix)]
+        {
+            process.anchor.as_ref().is_some_and(|anchor| anchor.alone())
+        }
+        #[cfg(windows)]
+        {
+            process.job.as_ref().is_some_and(|job| job.is_empty())
+        }
+    }
+
     /// Finish is idempotent. Group signals always precede anchor reaping, including failures.
     pub fn finish(&mut self) -> io::Result<ExitStatus> {
         finish(

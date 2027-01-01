@@ -25,8 +25,8 @@ impl Cache {
     pub(super) fn epoch(&self) -> u64 {
         self.epoch
     }
-    pub(super) fn context_changed(&self, current: &super::owner::Scope) -> bool {
-        self.context.as_ref().is_some_and(|old| old != current)
+    pub(super) fn context(&self) -> Option<&super::owner::Scope> {
+        self.context.as_ref()
     }
     pub(super) fn remember_context(&mut self, current: super::owner::Scope) {
         self.context = Some(current);
@@ -155,7 +155,7 @@ pub(super) fn act(tab: &mut RepoTab, act: Act, ctx: &egui::Context) -> Option<Ac
 }
 impl RepoTab {
     pub(in crate::repo) fn poll_deferred(&mut self, ctx: &egui::Context) {
-        let scope = self.repository_tool_scope(ctx);
+        self.observe_repository_tool_scope(ctx);
         if self.sleeping()
             || self.deferred.reading
             || self.is_busy()
@@ -166,6 +166,7 @@ impl RepoTab {
         {
             return;
         }
+        let scope = self.repository_tool_scope(ctx);
         self.deferred.reading = true;
         self.deferred.last = Some(std::time::Instant::now());
         let repo = self.path.clone();

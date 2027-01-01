@@ -20,12 +20,15 @@ impl Settings {
 
     /// The profile in use.
     pub fn profile(&self) -> UserProfile {
+        self.profile_in_use().cloned().unwrap_or_default()
+    }
+
+    /// [`Self::profile`], `None` while there is none at all.
+    pub(crate) fn profile_in_use(&self) -> Option<&UserProfile> {
         self.user_profiles
             .iter()
             .find(|p| p.id == self.active_profile)
             .or(self.user_profiles.first())
-            .cloned()
-            .unwrap_or_default()
     }
 
     /// The profile in use, to change.

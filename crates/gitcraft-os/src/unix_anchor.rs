@@ -169,6 +169,13 @@ impl Anchor {
         }
         Ok(())
     }
+    /// Whether the group has no member but this anchor. `false` when that can't be told.
+    pub(super) fn alone(&self) -> bool {
+        self.child
+            .as_ref()
+            .and_then(|child| owned_group(child.id()).ok())
+            .is_some_and(super::group_members::only_anchor)
+    }
     fn retire(&mut self) -> io::Result<()> {
         if self.child.is_none() {
             return Ok(());

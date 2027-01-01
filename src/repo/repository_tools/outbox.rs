@@ -160,7 +160,7 @@ fn start_send(tab: &mut RepoTab, p: Box<logic::Prepared>, automatic: bool, ctx: 
 impl RepoTab {
     pub(in crate::repo) fn poll_outbox(&mut self, ctx: &egui::Context) {
         use std::time::{Duration, Instant};
-        let scope = self.repository_tool_scope(ctx);
+        self.observe_repository_tool_scope(ctx);
         if self.sleeping()
             || self.is_busy()
             || self.dialog.is_some()
@@ -172,6 +172,7 @@ impl RepoTab {
         {
             return;
         }
+        let scope = self.repository_tool_scope(ctx);
         self.outbox_reading = true;
         self.outbox_last = Some(Instant::now());
         let repo = self.path.clone();

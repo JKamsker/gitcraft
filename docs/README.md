@@ -40,6 +40,6 @@ any action by name.
 - [Architecture boundaries](architecture-boundaries.md): feature domains, allowed dependency
   directions, `RepoTab` state ownership and the CI fitness checks.
 - [Async request ownership](async-requests.md): who owns each background request, how late
-  replies are rejected, and the known gaps.
+  replies are rejected, and the gaps that were found and fixed.
 - [CPU performance](cpu-performance.md), [workflow suite](cpu-workflows.md),
   [process orchestration](process-orchestration.md): measurements and how to reproduce them.

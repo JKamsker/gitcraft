@@ -133,6 +133,9 @@ fn main() -> eframe::Result {
     })?;
 
     app::install_panic_log();
+    // If it is refused, the last of many open tabs may go without a folder watcher.
+    #[cfg(target_os = "macos")]
+    let _ = gitcraft_os::allow_many_open_files();
     app::warm_up();
     let options = eframe::NativeOptions {
         viewport: app::window_viewport()

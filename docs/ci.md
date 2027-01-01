@@ -145,7 +145,7 @@ queued. That completion re-armed the read on the closed handle value, which
 The watcher thread then waited inside `ReadDirectoryChangesW` for a change in
 that directory, and the test thread waited for the same file object in
 `fill_dir_buff`. A stress probe's thread-stack dump showed exactly these two
-frames (#211). notify 8.2.2 fixes it, and `Cargo.toml` now requires it. The
+frames (#211). notify 8.2.2 fixes it, and `Cargo.toml` requires a later version. The
 same probe showed that removing the repository under a tab dropped without
 draining also failed with os error 32 in 273 of 1,440 tries, because the tab's
 `git -C <repository>` was still running; those fixtures ignored the error. The
