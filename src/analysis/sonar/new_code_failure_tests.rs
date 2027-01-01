@@ -53,18 +53,21 @@ fn refusals_and_rate_limits_are_typed_failures() {
 /// empty list for the findings of one that is gone.
 #[test]
 fn a_project_deleted_mid_read_is_not_found_rather_than_without_metrics() {
-    let (mut c, _) = client(
-        Edition::Server,
-        Server {
-            measures: Vec::new(),
-            newest_key: "",
-            ..Server::default()
-        },
-    );
-    assert_eq!(
-        c.new_code(&branch("main"), &observed()),
-        Err(Failure::ProjectNotFound)
-    );
+    for query in [branch("main"), query(Target::PullRequest("42".into()))] {
+        let (mut c, _) = client(
+            Edition::Server,
+            Server {
+                measures: Vec::new(),
+                newest_key: "",
+                ..Server::default()
+            },
+        );
+        assert_eq!(
+            c.new_code(&query, &observed()),
+            Err(Failure::ProjectNotFound),
+            "{query:?}"
+        );
+    }
 }
 
 #[test]
@@ -129,7 +132,14 @@ fn an_analysis_landing_mid_read_makes_the_report_inconsistent() -> Result<(), St
 
 #[test]
 fn one_client_reads_the_version_branches_and_organization_once() -> Result<(), String> {
-    let (mut c, calls) = client(Edition::Cloud, Server::default());
+    let measures = || Ok(r#"{"component":{"measures":[]}}"#.into());
+    let (mut c, calls) = client(
+        Edition::Cloud,
+        Server {
+            measures: vec![measures(), measures()],
+            ..Server::default()
+        },
+    );
     c.new_code(&branch("main"), &observed())
         .map_err(|e| format!("{e:?}"))?;
     c.new_code(&branch("main"), &observed())

@@ -22,22 +22,30 @@ const COMPONENTS_SINCE: Version = Version {
 };
 /// `inNewCodePeriod` replaced `sinceLeakPeriod` in Server 9.4.
 const IN_NEW_CODE_SINCE: Version = Version { major: 9, minor: 4 };
-/// `impactSeverities` takes all five severities since Server 10.8.
-const IMPACT_SEVERITIES_SINCE: Version = Version {
+/// `impactSeverities` came with the impacts, which decide the severity shown, in Server 10.2.
+const IMPACTS_SINCE: Version = COMPONENTS_SINCE;
+/// It takes `BLOCKER` and `INFO` since Server 10.8.
+const FIVE_IMPACTS_SINCE: Version = Version {
     major: 10,
     minor: 8,
 };
 
 /// One filter per severity, worst first.
-const IMPACT_SEVERITIES: [&str; 5] = [
+const IMPACT_SEVERITIES: &[&str] = &[
     "&impactSeverities=BLOCKER",
     "&impactSeverities=HIGH",
     "&impactSeverities=MEDIUM",
     "&impactSeverities=LOW",
     "&impactSeverities=INFO",
 ];
+/// The same from Server 10.2 to 10.7.
+const THREE_IMPACT_SEVERITIES: &[&str] = &[
+    "&impactSeverities=HIGH",
+    "&impactSeverities=MEDIUM",
+    "&impactSeverities=LOW",
+];
 /// The same on older servers.
-const LEGACY_SEVERITIES: [&str; 5] = [
+const LEGACY_SEVERITIES: &[&str] = &[
     "&severities=BLOCKER",
     "&severities=CRITICAL",
     "&severities=MAJOR",
@@ -102,6 +110,16 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
         )
     }
 
+    fn severity_filters(&self) -> &'static [&'static str] {
+        if self.older(IMPACTS_SINCE) {
+            LEGACY_SEVERITIES
+        } else if self.older(FIVE_IMPACTS_SINCE) {
+            THREE_IMPACT_SEVERITIES
+        } else {
+            IMPACT_SEVERITIES
+        }
+    }
+
     fn issue_page(
         &mut self,
         query: &str,
@@ -135,21 +153,23 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             }
             found.findings.len() < LISTED
         };
-        if total <= LISTED {
-            self.pages(&query, first, project_key, &mut add)?;
-        } else {
-            let filters = if self.older(IMPACT_SEVERITIES_SINCE) {
-                LEGACY_SEVERITIES
-            } else {
-                IMPACT_SEVERITIES
-            };
-            for filter in filters {
+        let mut by_file = Some(first);
+        if total > LISTED {
+            for filter in self.severity_filters() {
                 let query = format!("{query}{filter}");
-                let first = self.issue_page(&query, 1, project_key)?;
+                let first = match self.issue_page(&query, 1, project_key) {
+                    // An older server that doesn't tell its version: then in the order of files.
+                    Err(Failure::Http(400)) if self.version.is_none() => break,
+                    first => first?,
+                };
+                by_file = None;
                 if !self.pages(&query, first, project_key, &mut add)? {
                     break;
                 }
             }
+        }
+        if let Some(first) = by_file {
+            self.pages(&query, first, project_key, &mut add)?;
         }
         found.total = total.max(found.findings.len());
         Ok(found)

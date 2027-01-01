@@ -144,13 +144,13 @@ impl<F: FnMut(&str, Auth) -> Result<String, Failure>> Client<F> {
             );
             match self.get(&path) {
                 Ok(body) => return Ok(normalize(parse::measures(&body)?)),
-                // Not "project not found", although that is a 404 as well: the project has just
-                // answered, and if it vanished since, the analysis read after the findings says so.
+                // Not yet "project not found", although that is a 404 as well.
                 Err(Failure::Http(400 | 404)) => {}
                 Err(e) => return Err(e),
             }
         }
-        // No set is known: the metrics are missing, not the findings.
+        // No set is known: the metrics are missing, not the findings, if the project still is there.
+        project(self.get(&format!("api/project_branches/list?project={key}")))?;
         Ok(Vec::new())
     }
 

@@ -96,7 +96,7 @@ when they are older than 5 minutes. After any failed read they are only the *las
 
 **Findings are reused.** Every read asks for the quality gate and which analysis is the newest.
 If that is the same analysis (key, date and commit) whose findings were read less than 30
-minutes ago, the metrics and findings are not read again, which saves up to 20 of the about 28
+minutes ago, the metrics and findings are not read again, which saves up to about 20 of the about 28
 requests. The popup then says when they were read. An issue resolved in SonarQube without a new
 analysis can therefore stay listed until the first read after those 30 minutes, about 35
 minutes while reads run regularly: **Refresh** always reads everything.
@@ -199,7 +199,7 @@ New-code values are read from `period.value` (8.1+) or `periods[0].value`.
   refused so that the token cannot be replayed to another host: configure the server's
   final address.
 - Only `GET` requests of the endpoints above are sent. A refresh with new-code results makes
-  at most about 28 requests (most of them issue pages for a large backlog).
+  usually at most about 28 requests (most of them issue pages for a large backlog).
 - Finding messages are shown as plain text (control characters removed, 500 characters at
   most). A finding's link is built from the configured address, the project key and the
   URL-encoded issue key; no URL the server sends is opened.

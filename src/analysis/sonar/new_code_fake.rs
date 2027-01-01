@@ -21,7 +21,7 @@ pub(super) struct Server {
     pub issues: Box<dyn Fn(usize) -> Answer>,
     /// `(severity, page)`: what it answers when asked for one severity; else as without.
     pub of_severity: Option<fn(&str, usize) -> Answer>,
-    /// The newest analysis of a branch; empty: the project is gone.
+    /// The newest analysis of a branch; empty: the project is deleted once metrics are asked for.
     pub newest_key: &'static str,
     pub pr_sha: &'static str,
 }
@@ -61,10 +61,19 @@ pub(super) fn client(
         secret_ref: "profile-1".into(),
     };
     let mut measures = server.measures.into_iter();
+    let mut gone = false;
     let send = move |path: &str, _: Auth| -> Answer {
         seen.borrow_mut().push(path.to_owned());
         let route = path.split('?').next().unwrap_or_default();
+        gone |= server.newest_key.is_empty() && route == "api/measures/component";
         match route {
+            "api/project_branches/list"
+            | "api/project_pull_requests/list"
+            | "api/project_analyses/search"
+                if gone =>
+            {
+                Err(Failure::Http(404))
+            }
             "api/server/version" => Ok(server.version.into()),
             "api/components/show" => Ok(r#"{"component":{"organization":"my-org"}}"#.into()),
             "api/project_branches/list" => Ok(
@@ -75,9 +84,6 @@ pub(super) fn client(
                 r#"{{"pullRequests":[{{"key":"42","analysisDate":"2024-01-02T03:04:05+0000","commit":{{"sha":"{}"}}}}]}}"#,
                 server.pr_sha
             )),
-            "api/project_analyses/search" if server.newest_key.is_empty() => {
-                Err(Failure::Http(404))
-            }
             "api/project_analyses/search" => Ok(format!(
                 r#"{{"analyses":[{{"key":"{}","date":"2024-01-02T03:04:05+0000","revision":"{HEAD}"}}]}}"#,
                 server.newest_key

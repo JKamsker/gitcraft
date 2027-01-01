@@ -70,10 +70,13 @@ fn paging_reads_past_one_page_until_the_total_and_stops_at_the_cap() -> Result<(
 
 #[test]
 fn a_backlog_beyond_the_cap_lists_the_worst_wherever_they_are() -> Result<(), String> {
-    for (edition, version, parameter) in [
-        (Edition::Server, "26.12", "impactSeverities"),
-        (Edition::Server, "10.7", "severities"),
-        (Edition::Cloud, "8.0", "impactSeverities"),
+    // The parameter that selects what is shown as the severity, the worst one it takes, and how
+    // many severities are asked for until the worst finding is found.
+    for (edition, version, filter, until) in [
+        (Edition::Server, "26.12", "impactSeverities=BLOCKER", 2),
+        (Edition::Server, "10.7", "impactSeverities=HIGH", 1),
+        (Edition::Server, "10.1", "severities=BLOCKER", 2),
+        (Edition::Cloud, "8.0", "impactSeverities=BLOCKER", 2),
     ] {
         let (mut c, calls) = client(
             edition,
@@ -100,14 +103,28 @@ fn a_backlog_beyond_the_cap_lists_the_worst_wherever_they_are() -> Result<(), St
         assert_eq!(report.findings[0].key, "worst", "{version}");
         assert_eq!(report.findings[0].severity, Some(Severity::High));
         let asked = issue_calls(&calls);
-        // One unfiltered, one for each of the two worst severities, then the third's pages.
-        assert_eq!(asked.len(), 3 + LISTED / PAGE_SIZE, "{asked:#?}");
-        assert!(
-            asked[1].contains(&format!("&{parameter}=BLOCKER&p=1")),
-            "{}",
-            asked[1]
-        );
+        assert_eq!(asked.len(), 1 + until + LISTED / PAGE_SIZE, "{asked:#?}");
+        assert!(asked[1].contains(&format!("&{filter}&p=1")), "{asked:#?}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_backlog_is_listed_by_file_when_a_server_hides_that_it_is_too_old() -> Result<(), String> {
+    let (mut c, _) = client(
+        Edition::Server,
+        Server {
+            version: "",
+            issues: Box::new(|p| page(1_203, p)),
+            of_severity: Some(|_, _| Err(Failure::Http(400))),
+            ..Server::default()
+        },
+    );
+    let report = c
+        .new_code(&branch("main"), &observed())
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("analyzed")?;
+    assert_eq!((report.findings.len(), report.total), (LISTED, 1_203));
     Ok(())
 }
 
