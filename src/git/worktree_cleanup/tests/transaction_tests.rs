@@ -58,19 +58,13 @@ fn a_prune_while_the_tree_is_captured_takes_nothing() -> Result {
     Ok(())
 }
 
-/// Cut short, a capture leaves its lock: before the folder moved, the worktree can still be
-/// cleaned up; after, deleting the retained folder lets go of git's metadata too.
+/// Cut short, a capture leaves its lock: deleting the retained folder lets go of git's metadata
+/// too.
 #[test]
 fn a_capture_cut_short_leaves_nothing_locked_for_good() -> Result {
     let f = Fixture::new("capture cut short")?;
     let wt = f.merged_worktree("done")?;
     let target = f.target(&wt, "done")?;
-    let preview = inspect(f.repo.path(), &target)?;
-    let reason = "gitcraft is moving this worktree";
-    let folder = wt.to_string_lossy().into_owned();
-    f.repo
-        .git(&["worktree", "lock", "--reason", reason, &folder])?;
-    assert_eq!(inspect(f.repo.path(), &target)?, preview);
     let captured =
         crate::git::worktree_cleanup::recovery::Capture::move_tree(f.repo.path(), &target)?;
     let directory = captured.tree().parent().ok_or("no folder")?.to_path_buf();

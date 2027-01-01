@@ -2,7 +2,7 @@
 //! goes to has one. Git keeps local changes and untracked files then, but not those, and has no
 //! option to (`git checkout` has `--no-overwrite-ignore`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The most paths hashed in one command: a command line has a length limit (32 767 characters on
 /// Windows).
@@ -17,7 +17,9 @@ struct Brought {
     fold: bool,
     files: HashMap<String, String>,
     /// The folders they are in.
-    folders: HashMap<String, ()>,
+    folders: HashSet<String>,
+    /// The submodules it brings: git leaves a folder that is there as it is.
+    submodules: HashSet<String>,
 }
 
 /// How something ignored stands to what is brought.
@@ -46,19 +48,22 @@ impl Brought {
         let mut brought = Self {
             fold,
             files: HashMap::new(),
-            folders: HashMap::new(),
+            folders: HashSet::new(),
+            submodules: HashSet::new(),
         };
         let mut words = raw.split('\0');
         while let (Some(about), Some(path)) = (words.next(), words.next()) {
             let key = brought.key(path);
             for (at, _) in key.match_indices('/') {
-                brought.folders.insert(key[..at].to_owned(), ());
+                brought.folders.insert(key[..at].to_owned());
             }
-            // A link or a submodule is never what a plain file here holds.
-            let plain = about
-                .split(' ')
-                .nth(1)
-                .is_some_and(|m| m.starts_with("100"));
+            let mode = about.split(' ').nth(1).unwrap_or_default();
+            if mode == "160000" {
+                brought.submodules.insert(key);
+                continue;
+            }
+            // A link is never what a plain file here holds.
+            let plain = mode.starts_with("100");
             let object = about.split(' ').nth(3).filter(|_| plain);
             brought
                 .files
@@ -77,10 +82,13 @@ impl Brought {
         {
             return Way::Blocks;
         }
+        if self.submodules.contains(path) {
+            return if folder { Way::Clear } else { Way::Blocks };
+        }
         match (self.files.get(path), folder) {
             (Some(object), false) => Way::Same(object.clone()),
             (Some(_), true) => Way::Within,
-            (None, _) if !self.folders.contains_key(path) => Way::Clear,
+            (None, _) if !self.folders.contains(path) => Way::Clear,
             (None, true) => Way::Within,
             (None, false) => Way::Blocks,
         }
@@ -111,9 +119,11 @@ pub(super) fn known_ahead(op: &[String]) -> bool {
 
 /// Refuses a `git reset --keep` (an undo, mostly) that would put what its commit has over an
 /// ignored file here, or a folder in its place. `op` can be one for another worktree
-/// (`-C <folder>`); any other command passes.
+/// (`-C <folder>`); any other command passes. When `checkout` runs before it and would itself
+/// refuse them all, that is left to it: what it says offers a way on.
 pub(super) fn check(
     op: &[String],
+    checkout: Option<&str>,
     mut run: impl FnMut(&[&str]) -> Result<String, String>,
 ) -> Result<(), String> {
     let Some((there, to)) = target(op) else {
@@ -138,7 +148,10 @@ pub(super) fn check(
     let fold = ask(&["config", "--type=bool", "--get", "core.ignorecase"]);
     let brought = Brought::read(&raw, fold.is_ok_and(|v| v.trim() == "true"));
     let found = in_the_way(&mut ask, &brought)?;
-    if found.is_empty() {
+    let refuses = |to: &str| {
+        (found.iter()).all(|path| ask(&["cat-file", "-e", &format!("{to}:{path}")]).is_ok())
+    };
+    if found.is_empty() || checkout.is_some_and(refuses) {
         return Ok(());
     }
     let more = if found.len() > NAMED { ", …" } else { "" };
@@ -177,6 +190,10 @@ fn in_the_way(
     }
     for folder in within {
         let inside = ask(&[&["--literal-pathspecs"], &list[..], &["--", folder]].concat())?;
+        // A name that isn't UTF-8 is not found by what is left of it here.
+        if inside.is_empty() && folder.contains('\u{fffd}') {
+            found.push(folder.to_owned());
+        }
         for path in inside.split('\0').filter(|p| !p.is_empty()) {
             match brought.way(path) {
                 Way::Clear => {}

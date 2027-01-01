@@ -14,9 +14,17 @@ pub(crate) fn check_silent_loss(
     ops: &[Vec<String>],
     ahead: bool,
 ) -> Result<(), String> {
+    let mut checkout = None;
     for op in ops {
+        if let [checkout_, flag, target, end] = op.as_slice()
+            && checkout_ == "checkout"
+            && flag == "--no-overwrite-ignore"
+            && end == "--"
+        {
+            checkout = Some(target.as_str());
+        }
         if !ahead || reset::known_ahead(op) {
-            reset::check(op, |args| super::run(Some(repo), args))?;
+            reset::check(op, checkout, |args| super::run(Some(repo), args))?;
         }
         worktree::check(repo, op)?;
     }

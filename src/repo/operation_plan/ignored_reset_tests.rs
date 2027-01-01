@@ -150,3 +150,43 @@ fn a_reset_that_will_be_refused_stops_the_steps_before_it() -> Result<(), String
     assert!(repo.tip("moved").is_err());
     Ok(())
 }
+
+/// Git leaves the folder of a submodule that comes back as it is.
+#[test]
+fn a_submodule_does_not_take_what_is_in_its_folder() -> Result<(), String> {
+    let repo = TestRepo::new("ignored reset submodule")?;
+    let base = repo.commit("a.txt", "a\n", "base")?;
+    let link = format!("160000,{base},lib");
+    repo.git(&["update-index", "--add", "--cacheinfo", &link])?;
+    repo.git(&["commit", "-q", "-m", "submodule"])?;
+    let old = repo.tip("HEAD")?;
+    repo.git(&["rm", "-q", "--cached", "lib"])?;
+    repo.commit(".gitignore", "lib/\n", "ignored")?;
+    let file = repo.path().join("lib/mine.txt");
+    std::fs::create_dir_all(repo.path().join("lib"))
+        .and_then(|()| std::fs::write(&file, "mine\n"))
+        .map_err(|e| e.to_string())?;
+    run(repo.path(), reset(&["reset", "--keep"], &old))?;
+    let kept = std::fs::read_to_string(&file).unwrap_or_default();
+    assert_eq!(kept, "mine\n");
+    Ok(())
+}
+
+/// A checkout that is refused itself says so in git's words, which the dialog for files in the
+/// way reads.
+#[test]
+fn a_checkout_in_the_way_is_refused_by_git_itself() -> Result<(), String> {
+    let (repo, tracked) = world("dialog")?;
+    repo.git(&["branch", "old", &tracked])?;
+    write(repo.path(), "mine\n")?;
+    let plan = OperationPlan::default()
+        .git(&["checkout", "--no-overwrite-ignore", "old", "--"])
+        .git(&["reset", "--keep", &tracked]);
+    let refused = run(repo.path(), plan).err().unwrap_or_default();
+    assert!(
+        refused.contains("would be overwritten by checkout"),
+        "{refused}"
+    );
+    assert_eq!(read(repo.path()), "mine\n");
+    Ok(())
+}

@@ -32,22 +32,38 @@ pub(super) fn replayed_branch_undo(
     (undo.encode(), redo.encode())
 }
 
-/// The saved `steps` as they run now: those an earlier version saved could lose something.
-/// `git reset --merge` throws away what is staged, and a plain checkout replaces ignored files.
-pub(super) fn safe_steps(steps: &[Vec<String>]) -> Vec<Vec<String>> {
+/// The saved `steps`, whose inverse is `inverse`, as they run now: those an earlier version saved
+/// could lose something. `git reset --merge` throws away what is staged, a plain checkout
+/// replaces ignored files, and a branch was deleted wherever it had got to.
+pub(super) fn safe_steps(steps: &[Vec<String>], inverse: &[Vec<String>]) -> Vec<Vec<String>> {
+    if let ([delete], [make]) = (steps, inverse)
+        && let (["branch", "-D", name], ["branch", made, commit]) =
+            (words(delete).as_slice(), words(make).as_slice())
+        && name == made
+    {
+        return OperationPlan::default()
+            .expect_ref_at(&format!("refs/heads/{name}"), commit)
+            .git(&["branch", "-D", "--", name])
+            .encode();
+    }
     let mut steps = steps.to_vec();
     for step in &mut steps {
-        match step.as_mut_slice() {
-            [reset, mode, _] if reset == "reset" && mode == "--merge" => {
-                "--keep".clone_into(mode);
-            }
-            [checkout, _, end] if checkout == "checkout" && end == "--" => {
-                step.insert(1, "--no-overwrite-ignore".to_owned());
-            }
-            _ => {}
+        let (merges, overwrites) = match words(step).as_slice() {
+            ["reset", "--merge", _] => (true, false),
+            ["checkout", _, "--"] | ["checkout", "-b", ..] | ["switch", "-c", ..] => (false, true),
+            _ => (false, false),
+        };
+        if merges {
+            "--keep".clone_into(&mut step[1]);
+        } else if overwrites {
+            step.insert(1, "--no-overwrite-ignore".to_owned());
         }
     }
     steps
+}
+
+fn words(step: &[String]) -> Vec<&str> {
+    step.iter().map(String::as_str).collect()
 }
 
 #[cfg(test)]
