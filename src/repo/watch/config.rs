@@ -6,9 +6,9 @@ fn paths(repo: &Path) -> Vec<PathBuf> {
 }
 /// Whether something has to be watched that wasn't when `known` and their `watched` folders
 /// were worked out from `origins`: a file that one of them includes since, or a folder made
-/// above one. Git isn't asked for the origins again: what they include is seen in them, and
-/// a new `config.worktree` is in the git folder, whose changes count anyway. A system config
-/// that is only made now is missed, as one made later is.
+/// above one. Git isn't asked for the origins again: what they include is seen in them. A
+/// file that wasn't among them and is made during the setup is missed: a system config, a
+/// linked worktree's `config.worktree`, or `.gitconfig` where `HOME` isn't set.
 ///
 /// It has to start from the origins as they were spelled, not from `known`: that has links
 /// resolved, beside which a relative include means another file, and on Windows such names
