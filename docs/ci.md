@@ -255,8 +255,10 @@ configured it. A first run with the new key is a cold build.
 The ten shards remain complete and disjoint. `repo-g-m` also runs the
 `standalone::` tests and two slow core tests (`CORE_ON_REPO_G_M` in
 `ci/test-shards.py`), which shifted about 136s from the longest core shard to
-the lightest one without adding runners ([docs/ci-speed.md](ci-speed.md)). They
-run in its parallel process, apart from the serial group described in
+the lightest one without adding runners ([docs/ci-speed.md](ci-speed.md)). `repo-s`
+runs the parked-merge tests (`resolver::park::`, `CORE_ON_REPO_S`) for the same reason
+([measurements](ci-speed.md#core-shard-rebalanced-2027-01-01)). They all
+run in their shard's parallel process, apart from the serial group described in
 [Isolated and serial Windows tests](#isolated-and-serial-windows-tests).
 
 No verification is deferred to nightly: both Ubuntu runners, the full Windows

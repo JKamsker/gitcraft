@@ -59,7 +59,7 @@ SERIAL = [
 NAMES = ["git::apple::test", "git::zebra::test", "repo::apple::test", "repo::delta::test",
          "repo::golf::test", "repo::november::test", "repo::quebec::test", "repo::stack::other",
          "repo::zebra::test", "app::test", "parallel_bisect::tests::other",
-         "standalone::other", "standalone::windows_metadata::tests::other",
+         "resolver::park::tests::other", "resolver::other", "repo::resolver::other", "standalone::other", "standalone::windows_metadata::tests::other",
          *[name for names in RETURNED.values() for name in names], *SERIAL]
 
 
@@ -107,15 +107,20 @@ class BalancedPartitionTests(unittest.TestCase):
         self.assertEqual(set().union(*[s for kind, s in processes if kind == "serial"]), set(SERIAL))
         self.assertFalse(processes[0][1] & set(SERIAL))
         core = self.processes(NAMES, "core")
-        self.assertEqual(core, [("parallel", {"app::test", "parallel_bisect::tests::other"})])
+        self.assertEqual(core, [("parallel", {"app::test", "parallel_bisect::tests::other", "resolver::other"})])
+
+    def test_parked_merges_run_on_repo_s_only(self):
+        running = [shard for shard in shards.SHARDS
+                   if any("resolver::park::tests::other" in selected for _, selected in self.processes(NAMES, shard))]
+        self.assertEqual(running, ["repo-s"])
 
     def test_isolated_tests_run_alone_once_and_never_in_the_parallel_process(self):
         name = "repo::stack::tests::undoing_a_rebase_that_updated_dependent_branches_puts_them_back"
         with patch.dict(shards.ISOLATED, {"repo-s": [name]}), \
-             patch.dict(shards.SHARDS, {"repo-s": [*shards.REPO_S, "--skip", "git::",
+             patch.dict(shards.SHARDS, {"repo-s": [*shards.REPO_S, *shards.CORE_ON_REPO_S, "--skip", "git::",
                                                    "--skip", name]}):
             processes = self.processes(NAMES, "repo-s")
-            self.assertEqual(processes, [("parallel", {"repo::stack::other"}),
+            self.assertEqual(processes, [("parallel", {"repo::stack::other", "resolver::park::tests::other"}),
                                          ("isolated", {name})])
             with patch.object(shards, "inventory", side_effect=libtest(NAMES)), \
                  patch.object(shards, "verify_renamed_tests"):

@@ -168,3 +168,26 @@ Application gates bind to green run 43741657210 for that commit, preserving the
 failed first-attempt evidence above. Independent read-only review passed on
 45ba60ed; its P2 baseline-attribution finding is corrected here. A documentation
 update does not constitute new execution of those application gates.
+
+## Core shard rebalanced (2027-01-01)
+
+In eight CI runs from 25 to 31 December 2026, `core` was the longest Windows shard every time,
+and in seven of them the last job to finish before `CI result`. Job seconds from GitHub's
+timestamps, queueing excluded:
+
+| Run | core | repo-s | longest other shard |
+| --- | ---: | ---: | ---: |
+| [51769369994](https://github.com/JKamsker/gitcraft/actions/runs/51769369994) | 642 | 119 | 451 |
+| [51773341173](https://github.com/JKamsker/gitcraft/actions/runs/51773341173) | 739 | 126 | 445 |
+| [51781385631](https://github.com/JKamsker/gitcraft/actions/runs/51781385631) | 738 | 78 | 466 |
+| [51795135037](https://github.com/JKamsker/gitcraft/actions/runs/51795135037) | 844 | 75 | 440 |
+| [51798406937](https://github.com/JKamsker/gitcraft/actions/runs/51798406937) | 707 | 114 | 299 |
+| [52285597121](https://github.com/JKamsker/gitcraft/actions/runs/52285597121) | 613 | 98 | 436 |
+| [52733498301](https://github.com/JKamsker/gitcraft/actions/runs/52733498301) | 553 | 100 | 403 |
+| [52951703643](https://github.com/JKamsker/gitcraft/actions/runs/52951703643) (failed) | 704 | 118 | 422 |
+
+The log timestamps of run 51798406937 give the parked-merge tests (`resolver::park::`, 50 tests)
+263 of core's 672 test seconds. They flush every file and folder they park for real, which is
+slow on Windows runners (see the `recovery recording` job in `ci.yml`). They now run on `repo-s`, one of the two shortest shards.
+That should leave about 430 seconds on `core` and 370 on `repo-s`, no more than `git-rest` takes.
+Runners, test threads, the selection of tests and the time limits are unchanged.
