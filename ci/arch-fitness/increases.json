@@ -693,5 +693,15 @@
     "reason": "Issue #173 item 17: a repository's own analyzers annotate its diffs. forge (+19): ci::deployments::artifact_archive (used by the coverage import) and the analysis::external facade (the file and its trust, the request, the run, and the report's types) used by the review feature, which owns trust and runs, and by the diff, which paints. diff (+10): as for coverage and SonarQube findings, the diff owns and paints the overlay types the review side fills (AnnotationsAct, Overlay, Compared, Status, Shown, Note, Progress, Why). git (+1): run_shell_with, run_shell with input, a timeout and an output limit. repo-core (+1, declared with 173-coverage-ci-import): DiffAct::Annotations carries AnnotationsAct. The runs are nested in quality_gate::State, so RepoTab gets no field, and no domain edge is added.",
     "owner": "@JKamsker",
     "remediation": "When the diff gains a generic gutter-annotation interface, express coverage, findings and analyzer marks through it, put one facade in front of the analysis modules, and ratchet the budgets."
+  },
+  "173-analyzers-uncommitted": {
+    "changes": [
+      "budget/agents/exported=248",
+      "budget/forge/exported=280",
+      "budget/git/exported=1060"
+    ],
+    "reason": "Issue #173 item 17: the repository's own analyzers check uncommitted changes, which the review feature makes commits of. agents (+1): snapshot::take_staged, the tree of the index next to snapshot::take, which gives the files'. git (+1): uncommitted::commit, the commit on no branch of such a tree; git owns it, so that its scan for lost commits leaves them out. forge (+1): analysis::external::HeadKind, what the commit asked about is, which the diff needs to open the file on disk. No domain edge is added.",
+    "owner": "@JKamsker",
+    "remediation": "Move agent::snapshot into git, next to uncommitted, so that one facade makes the commits of a working tree, and ratchet the budgets."
   }
 }
